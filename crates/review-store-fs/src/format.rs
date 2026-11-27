@@ -6,7 +6,7 @@
 
 use anyhow::{Context, Result, bail};
 use review_core::ports::{LocalStoreState, SessionRecord, SyncRegistry};
-use review_model::{AgentKind, ChangedFile, PullRequest, ViewedState};
+use review_model::{AgentKind, ChangedFile, FileChangeKind, PullRequest, ViewedState};
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 
@@ -103,6 +103,9 @@ struct StoredChangedFile {
     additions: u64,
     deletions: u64,
     viewed: ViewedState,
+    status: FileChangeKind,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    previous_path: Option<String>,
 }
 
 impl Default for StoredChangedFile {
@@ -112,6 +115,8 @@ impl Default for StoredChangedFile {
             additions: 0,
             deletions: 0,
             viewed: ViewedState::Unviewed,
+            status: FileChangeKind::Modified,
+            previous_path: None,
         }
     }
 }
@@ -314,12 +319,16 @@ impl From<ChangedFile> for StoredChangedFile {
             additions,
             deletions,
             viewed,
+            status,
+            previous_path,
         } = file;
         Self {
             path,
             additions,
             deletions,
             viewed,
+            status,
+            previous_path,
         }
     }
 }
@@ -331,12 +340,16 @@ impl From<StoredChangedFile> for ChangedFile {
             additions,
             deletions,
             viewed,
+            status,
+            previous_path,
         } = file;
         Self {
             path,
             additions,
             deletions,
             viewed,
+            status,
+            previous_path,
         }
     }
 }

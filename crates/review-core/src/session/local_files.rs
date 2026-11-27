@@ -4,7 +4,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use anyhow::Result;
 use review_diff::{FileText, create_file_diff_view_from_texts};
-use review_model::{ChangedFile, Event, Origin, SessionView, ViewedState};
+use review_model::{ChangedFile, Event, FileChangeKind, Origin, SessionView, ViewedState};
 use serde::{Deserialize, Serialize};
 
 use super::ReviewSession;
@@ -53,7 +53,12 @@ impl ReviewSession {
     pub(super) fn effective_files(&self) -> Vec<(ChangedFile, bool)> {
         let mut combined = Vec::with_capacity(self.saved.files.len() + self.local_files.len());
         for file in &self.saved.files {
-            combined.push((file.clone(), false));
+            let mut pr_file = file.clone();
+            if let Some(old_path) = self.base_cache.renamed_from.get(&pr_file.path) {
+                pr_file.status = FileChangeKind::Renamed;
+                pr_file.previous_path = Some(old_path.clone());
+            }
+            combined.push((pr_file, false));
         }
         for file in &self.local_files {
             let mut local_file = file.clone();
@@ -97,10 +102,28 @@ impl ReviewSession {
             .iter()
             .map(|file| file.path.clone())
             .collect();
+        let changed_set: BTreeSet<&str> = changed_paths.iter().map(String::as_str).collect();
+        let paired_rename_sources: BTreeSet<String> = self
+            .base_cache
+            .renamed_from
+            .iter()
+            .filter(|(new_path, old_path)| {
+                (saved_paths.contains(*new_path) || changed_set.contains(new_path.as_str()))
+                    && !saved_paths.contains(*old_path)
+                    && self
+                        .ports
+                        .workspace
+                        .file_on_disk(old_path)
+                        .ok()
+                        .flatten()
+                        .is_none()
+            })
+            .map(|(_, old_path)| old_path.clone())
+            .collect();
         let mut next_local_files = Vec::new();
         let mut active_local_paths = BTreeSet::new();
         for path in changed_paths {
-            if saved_paths.contains(&path) {
+            if saved_paths.contains(&path) || paired_rename_sources.contains(&path) {
                 continue;
             }
             active_local_paths.insert(path.clone());
@@ -212,6 +235,7 @@ impl ReviewSession {
 
     fn build_local_changed_file(&mut self, path: &str) -> ChangedFile {
         let disk_bytes = self.ports.workspace.file_on_disk(path).ok().flatten();
+        let is_deleted = disk_bytes.is_none();
         let digest = disk_bytes
             .as_deref()
             .map_or(0, |bytes| hash_bounded_file_bytes(bytes, MAX_DIFF_BYTES));
@@ -226,6 +250,7 @@ impl ReviewSession {
                 .insert(path.to_owned(), (digest, counts));
             counts
         };
+        let (status, previous_path) = self.classify_local_file_change(path, is_deleted);
         let viewed = self
             .saved
             .local
@@ -238,7 +263,29 @@ impl ReviewSession {
             additions,
             deletions,
             viewed,
+            status,
+            previous_path,
         }
+    }
+
+    fn classify_local_file_change(
+        &mut self,
+        path: &str,
+        is_deleted: bool,
+    ) -> (FileChangeKind, Option<String>) {
+        if is_deleted {
+            return (FileChangeKind::Deleted, None);
+        }
+        if let Some(old_path) = self.base_cache.renamed_from.get(path).cloned() {
+            return (FileChangeKind::Renamed, Some(old_path));
+        }
+        if self
+            .base_text_after_prepare(path)
+            .is_ok_and(|base| base.is_missing())
+        {
+            return (FileChangeKind::Added, None);
+        }
+        (FileChangeKind::Modified, None)
     }
 
     fn compute_local_file_counts(&mut self, path: &str, disk_bytes: Option<Vec<u8>>) -> (u64, u64) {

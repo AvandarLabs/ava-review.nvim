@@ -210,6 +210,15 @@ impl ReviewSession {
         if did_promote {
             let _ = self.send_queued();
         }
+        if self.base_cache.merge_base.is_empty()
+            && self
+                .saved
+                .files
+                .iter()
+                .any(|file| file.status == review_model::FileChangeKind::Renamed)
+        {
+            let _ = self.prepare_base();
+        }
         if self.base_cache.merge_base.is_empty() {
             self.local_files
                 .retain(|local| !self.saved.files.iter().any(|pr| pr.path == local.path));

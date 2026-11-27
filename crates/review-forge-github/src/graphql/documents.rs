@@ -59,7 +59,7 @@ pub const FILES: &str = r"query($pr: ID!, $after: String) {
   node(id: $pr) { ... on PullRequest {
     files(first: 100, after: $after) {
       pageInfo { hasNextPage endCursor }
-      nodes { path additions deletions viewerViewedState }
+      nodes { path additions deletions viewerViewedState changeType }
     }
   } }
 }";

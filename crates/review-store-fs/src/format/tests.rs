@@ -73,7 +73,7 @@ fn the_viewed_file_is_a_version_1_envelope_around_the_files() {
         as_json(&bytes),
         json!({
             "version": 1,
-            "files": [{ "path": "src/a.rs", "additions": 3, "deletions": 1, "viewed": "VIEWED" }],
+            "files": [{ "path": "src/a.rs", "additions": 3, "deletions": 1, "viewed": "VIEWED", "status": "modified" }],
         })
     );
     assert!(bytes.ends_with(b"}\n"));

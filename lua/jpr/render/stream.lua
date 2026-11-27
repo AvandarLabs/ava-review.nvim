@@ -11,16 +11,26 @@ local SIGN = { added = "+", removed = "-", context = " " }
 local LINE_GROUP = { added = "JprDiffAdd", removed = "JprDiffDelete" }
 local WORD_GROUP = { added = "JprDiffAddText", removed = "JprDiffDeleteText" }
 
---- A file row's header line, such as `▾ ✓ src/a.rs  +12 -3`; `▸` marks a
---- folded file.
+--- A file row's header line, such as `▾ ✓ src/a.rs  +12 -3`, `▾   src/old.rs  ✕ deleted`,
+--- or `▾   src/old.rs → src/new.rs`; `▸` marks a folded file.
 function M.build_file_header(row)
-    return ("%s %s %s  +%d -%d"):format(
-        row.folded and "▸" or "▾",
-        VIEWED_MARK[row.viewed] or " ",
-        one_line(row.path),
-        row.additions,
-        row.deletions
-    )
+    local fold_icon = row.folded and "▸" or "▾"
+    local mark = VIEWED_MARK[row.viewed] or " "
+    local shown_path = one_line(row.path)
+    if row.status == "deleted" then
+        return ("%s %s %s  ✕ deleted"):format(fold_icon, mark, shown_path)
+    end
+    if row.status == "renamed" then
+        local previous = type(row.previousPath) == "string" and row.previousPath ~= "" and one_line(row.previousPath) or nil
+        local label = previous and (previous .. " → " .. shown_path) or ("↪ " .. shown_path .. " (moved)")
+        local additions = tonumber(row.additions) or 0
+        local deletions = tonumber(row.deletions) or 0
+        if additions > 0 or deletions > 0 then
+            return ("%s %s %s  +%d -%d"):format(fold_icon, mark, label, additions, deletions)
+        end
+        return ("%s %s %s"):format(fold_icon, mark, label)
+    end
+    return ("%s %s %s  +%d -%d"):format(fold_icon, mark, shown_path, row.additions, row.deletions)
 end
 
 local function create_column()

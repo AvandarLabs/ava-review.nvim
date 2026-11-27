@@ -85,6 +85,35 @@ impl ViewedState {
     }
 }
 
+/// How a pull request or local worktree changed a file relative to its base.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum FileChangeKind {
+    /// A new file not present at the base.
+    Added,
+    /// An existing file whose contents or mode changed.
+    #[default]
+    Modified,
+    /// A file removed relative to the base.
+    Deleted,
+    /// A file moved or renamed from another path.
+    Renamed,
+}
+
+impl FileChangeKind {
+    /// Parses GitHub GraphQL's `PatchStatus` spelling into [`FileChangeKind`],
+    /// defaulting unknown or generic statuses to [`FileChangeKind::Modified`].
+    #[must_use]
+    pub fn parse_github_change_type(value: &str) -> Self {
+        match value {
+            "ADDED" | "COPIED" => Self::Added,
+            "DELETED" => Self::Deleted,
+            "RENAMED" => Self::Renamed,
+            _ => Self::Modified,
+        }
+    }
+}
+
 /// One file the pull request changes, as the forge reports it. The session
 /// saves the list and turns it into the file rows a frontend draws.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -98,6 +127,12 @@ pub struct ChangedFile {
     pub deletions: u64,
     /// Whether the reviewer has viewed the file.
     pub viewed: ViewedState,
+    /// How this file changed relative to the base.
+    #[serde(default)]
+    pub status: FileChangeKind,
+    /// Previous repository-relative path when `status` is [`FileChangeKind::Renamed`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub previous_path: Option<String>,
 }
 
 #[cfg(test)]
@@ -191,5 +226,42 @@ mod tests {
         assert_eq!(json["updatedAt"], "2026-11-23T15:00:00Z");
         let decoded: PullRequestSummary = serde_json::from_value(json).unwrap();
         assert_eq!(decoded, summary);
+    }
+
+    #[test]
+    fn file_change_kind_parses_github_change_types_and_defaults_to_modified() {
+        assert_eq!(
+            FileChangeKind::parse_github_change_type("ADDED"),
+            FileChangeKind::Added
+        );
+        assert_eq!(
+            FileChangeKind::parse_github_change_type("COPIED"),
+            FileChangeKind::Added
+        );
+        assert_eq!(
+            FileChangeKind::parse_github_change_type("DELETED"),
+            FileChangeKind::Deleted
+        );
+        assert_eq!(
+            FileChangeKind::parse_github_change_type("RENAMED"),
+            FileChangeKind::Renamed
+        );
+        assert_eq!(
+            FileChangeKind::parse_github_change_type("MODIFIED"),
+            FileChangeKind::Modified
+        );
+        assert_eq!(
+            FileChangeKind::parse_github_change_type("CHANGED"),
+            FileChangeKind::Modified
+        );
+        assert_eq!(FileChangeKind::default(), FileChangeKind::Modified);
+        assert_eq!(
+            serde_json::to_string(&FileChangeKind::Deleted).unwrap(),
+            "\"deleted\""
+        );
+        assert_eq!(
+            serde_json::to_string(&FileChangeKind::Renamed).unwrap(),
+            "\"renamed\""
+        );
     }
 }

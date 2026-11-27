@@ -41,16 +41,64 @@ function M.find(session)
     return win
 end
 
+local function find_file_row(session, path)
+    local files = session and session.view and session.view.files or {}
+    for _, file in ipairs(files) do
+        if file.path == path then
+            return file
+        end
+    end
+    return nil
+end
+
+local function is_deleted_changed_file(session, path, full_path)
+    local file = find_file_row(session, path)
+    if file and file.status == "deleted" then
+        return true
+    end
+    return vim.uv.fs_stat(full_path) == nil
+end
+
+local function open_deleted_readonly_buffer(session, win, path)
+    local buf_key = require("jpr.session").buf_key(session)
+    local buf_name = ("jpr://deleted/%s/%s"):format(buf_key, path)
+    local existing = vim.fn.bufnr(buf_name)
+    local buf = (existing ~= -1 and vim.api.nvim_buf_is_valid(existing)) and existing or vim.api.nvim_create_buf(false, true)
+    if existing == -1 or not vim.api.nvim_buf_is_valid(existing) then
+        pcall(vim.api.nvim_buf_set_name, buf, buf_name)
+    end
+    vim.bo[buf].buftype = "nofile"
+    vim.bo[buf].bufhidden = "wipe"
+    vim.bo[buf].swapfile = false
+    vim.bo[buf].modifiable = false
+    vim.bo[buf].readonly = true
+    vim.b[buf].jpr_deleted_path = path
+    local matched_ft = vim.filetype.match({ filename = path })
+    if type(matched_ft) == "string" and matched_ft ~= "" then
+        vim.bo[buf].filetype = matched_ft
+    end
+    vim.api.nvim_set_current_win(win)
+    vim.api.nvim_win_set_buf(win, buf)
+    require("jpr").bind_session_keys(buf)
+    require("jpr").bind_buffer_keys(buf)
+    require("jpr.views.diff").apply(session, win)
+end
+
 --- Opens `path` (from the pull request, so untrusted) in `win`, focused, at
 --- `line` when given. Only a plain path inside the worktree opens: one with
 --- `..`, `.`, `//`, a leading `/`, or a symlink (even a dangling or looping
---- one) is refused, so a save can never write outside the worktree.
+--- one) is refused, so a save can never write outside the worktree. Deleted
+--- files open in a non-modifiable read-only buffer so the red diff renders
+--- without allowing edits or recreating the file on disk.
 function M.edit(session, win, path, line)
     -- Anchored in the worktree, so a leading `+cmd`, `~` or `-` is not
     -- special, and escaped, so `%`, `#` and spaces are taken literally.
     local full_path = session.worktree .. "/" .. path
     if require("jpr.views.diff").name_to_relative_path(session.worktree, full_path) ~= path then
         return require("jpr").error(("refusing to open %s: not a plain file path inside the worktree"):format(path))
+    end
+    if is_deleted_changed_file(session, path, full_path) then
+        return open_deleted_readonly_buffer(session, win, path)
     end
     vim.api.nvim_set_current_win(win)
     vim.cmd.edit(vim.fn.fnameescape(full_path))

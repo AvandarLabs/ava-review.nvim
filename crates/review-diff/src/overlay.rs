@@ -48,6 +48,7 @@ pub fn create_file_diff_view_with_threads(
         added: Vec::new(),
         removed: Vec::new(),
         threads: Vec::new(),
+        is_deleted: current.is_missing(),
     };
     let mut removed_spans: Vec<(Range<usize>, u64)> = Vec::new();
     if !view.binary {

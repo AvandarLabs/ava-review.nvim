@@ -35,6 +35,8 @@ fn create_sample_view() -> SessionView {
             is_modified: false,
             local_threads: 0,
             is_local_only: false,
+            status: FileChangeKind::Modified,
+            previous_path: None,
         }],
         tree: Vec::new(),
         viewed_count: 1,

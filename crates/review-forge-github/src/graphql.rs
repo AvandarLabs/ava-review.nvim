@@ -7,8 +7,8 @@ use std::collections::HashSet;
 
 use anyhow::{Context, Result, anyhow};
 use review_model::{
-    Anchor, AnchorKind, ChangedFile, MentionCandidate, Message, MessageSync, Origin, Reaction,
-    ReactionContent, Side, Thread, ThreadState, ViewedState,
+    Anchor, AnchorKind, ChangedFile, FileChangeKind, MentionCandidate, Message, MessageSync,
+    Origin, Reaction, ReactionContent, Side, Thread, ThreadState, ViewedState,
 };
 use serde_json::Value;
 
@@ -176,6 +176,11 @@ pub fn parse_files_page(data: &Value) -> Result<FilesPage> {
                 additions: file["additions"].as_u64().unwrap_or(0),
                 deletions: file["deletions"].as_u64().unwrap_or(0),
                 viewed: ViewedState::parse(file["viewerViewedState"].as_str()?)?,
+                status: file["changeType"].as_str().map_or(
+                    FileChangeKind::Modified,
+                    FileChangeKind::parse_github_change_type,
+                ),
+                previous_path: None,
             })
         })
         .collect();

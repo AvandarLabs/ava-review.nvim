@@ -307,4 +307,20 @@ local local_stream = stream.create_layout_from_stream({
 assert(local_stream.columns[1].lines[2] == "  ◆ @pablo: add doc comment [local · unsent]", vim.inspect(local_stream.columns[1].lines))
 assert(local_stream.columns[1].line_groups[2] == "JprThreadLocal", vim.inspect(local_stream.columns[1].line_groups))
 
+assert(
+    stream.build_file_header({ path = "src/gone.rs", additions = 0, deletions = 25, viewed = "UNVIEWED", folded = false, status = "deleted" })
+        == "▾   src/gone.rs  ✕ deleted",
+    "deleted stream header shows deleted indicator instead of line counts"
+)
+assert(
+    stream.build_file_header({ path = "src/new.rs", additions = 0, deletions = 0, viewed = "UNVIEWED", folded = false, status = "renamed", previousPath = "src/old.rs" })
+        == "▾   src/old.rs → src/new.rs",
+    "pure rename stream header omits +0 -0"
+)
+assert(
+    stream.build_file_header({ path = "src/new.rs", additions = 2, deletions = 1, viewed = "VIEWED", folded = true, status = "renamed", previousPath = "src/old.rs" })
+        == "▸ ✓ src/old.rs → src/new.rs  +2 -1",
+    "edited rename stream header includes line counts"
+)
+
 print("stream_render_spec: ok")

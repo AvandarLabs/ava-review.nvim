@@ -1,4 +1,4 @@
-# Engine protocol (version 12)
+# Engine protocol (version 13)
 
 `jpr-review serve` speaks JSON-RPC 2.0, one JSON message per line, UTF-8.
 Requests from the primary frontend arrive on stdin. Responses and notifications
@@ -51,7 +51,7 @@ with `:Lazy build jpr-nvim`.
 
 | Method | Params | Result |
 | --- | --- | --- |
-| `initialize` | `{ "protocolVersion": 12, "client": "..." }` (the server reads neither) | `{ "protocolVersion": 12, "version": "0.8.0" }` |
+| `initialize` | `{ "protocolVersion": 13, "client": "..." }` (the server reads neither) | `{ "protocolVersion": 13, "version": "0.8.0" }` |
 | `snapshot` | none | `SessionView` (carries `localContext` when unlinked, `pr` when linked) |
 | `sync` | none | `SessionView`; in PR mode, error `-32001` (`AUTH_REQUIRED`) when `gh` is unauthenticated or `-32000` when GitHub fails otherwise, after a `syncFailed` event (announces `headMoved` before `synced` when `pr.headSha` changes); in local mode, probes `gh pr view` and upgrades the live session in-place if an open PR exists (promoting locally `VIEWED` files to GitHub), returns `-32001` when `gh` is unauthenticated, or returns an informational `-32000` error without `syncFailed` when no open PR exists yet |
 | `push` | none | `PushResult`; pushes `HEAD` to `refs/heads/<headRef>` (stdio-only; refused over `JPR_SOCKET` with `-32600`); error `-32000` before the first sync, when local `HEAD` is behind or already at the remote head, when a cross-repository (`pr.isCrossRepository`) pull request lacks explicit fork tracking or targets the base repository, or when `git push` fails |
@@ -192,7 +192,7 @@ event is written before the `shutdown` response.
           "url": "https://github.com/octo/widgets/pull/7", "nodeId": "PR_7", "author": "alice",
           "headRef": "fix/widget", "headSha": "abc123", "baseRef": "main", "baseSha": "base000",
           "isCrossRepository": false },
-  "files": [ { "path": "src/a.rs", "additions": 12, "deletions": 3, "viewed": "VIEWED", "threads": 2, "isModified": false, "localThreads": 1, "isLocalOnly": false } ],
+  "files": [ { "path": "src/a.rs", "additions": 12, "deletions": 3, "viewed": "VIEWED", "threads": 2, "isModified": false, "localThreads": 1, "isLocalOnly": false, "status": "modified" } ],
   "tree": [ { "depth": 0, "name": "src", "file": null }, { "depth": 1, "name": "a.rs", "file": 0 } ],
   "viewedCount": 1,
   "threadCount": 2,
@@ -214,9 +214,12 @@ event is written before the `shutdown` response.
   local-only file), `threads` (all GitHub and local threads anchored to
   `path`), `isModified` (`true` when `path` has uncommitted local changes in
   `worktreeStatus.modifiedPaths`), `localThreads` (open or resolved
-  `origin: "local"` threads anchored to `path`), and `isLocalOnly` (`boolean`,
+  `origin: "local"` threads anchored to `path`), `isLocalOnly` (`boolean`,
   `#[serde(default)]`; `true` when `path` exists only in the local worktree and
-  has not been pushed to the pull request yet).
+  has not been pushed to the pull request yet), `status` (`"added"`,
+  `"modified"`, `"deleted"`, or `"renamed"`, defaulting to `"modified"`), and
+  optional `previousPath` (present when `status` is `"renamed"` and the
+  merge-base rename source is known).
 - `tree` is `files` drawn as a tree, in drawing order: directories first, then
   files, each sorted by name. A directory holding only one directory is joined
   to it (`"name": "docs/x"`). A file row's `file` is its index in `files`; a
@@ -473,7 +476,8 @@ checked-out head; the current side is the file on disk:
   "baseText": "fn main() {\nlet x = 1;\n}\n",
   "added": [ { "line": 2, "words": [ { "start": 8, "end": 9 } ] } ],
   "removed": [ { "above": 2, "lines": [ { "text": "let x = 1;", "words": [ { "start": 8, "end": 9 } ] } ] } ],
-  "threads": [ ThreadPreview ]
+  "threads": [ ThreadPreview ],
+  "isDeleted": false
 }
 ```
 
@@ -484,6 +488,8 @@ checked-out head; the current side is the file on disk:
 - `baseText` is `null` for an added file or a binary one; `binary` files have
   no `added` or `removed` lines.
 - `threads` holds `ThreadPreview` entries anchored on `path`.
+- `isDeleted` is `true` when the file does not exist on disk (deleted or moved
+  away), so frontends render the removed diff read-only without allowing edits.
 
 `StreamView`:
 
@@ -491,7 +497,7 @@ checked-out head; the current side is the file on disk:
 {
   "mode": "split",
   "rows": [
-    { "kind": "file", "path": "src/a.rs", "additions": 1, "deletions": 1, "viewed": "UNVIEWED", "folded": false },
+    { "kind": "file", "path": "src/a.rs", "additions": 1, "deletions": 1, "viewed": "UNVIEWED", "folded": false, "status": "modified" },
     { "kind": "thread", "path": "README.md", "thread": ThreadPreview, "target": 1 },
     { "kind": "hunk", "path": "src/a.rs", "header": "@@ -1,3 +1,3 @@", "target": 1 },
     { "kind": "line", "path": "src/a.rs", "target": 1,
@@ -581,3 +587,6 @@ result or an event changes shape, and update this document in the same commit.
   `filesChanged`, `newComments`, `updatedComments`, `resolvedThreads`,
   `reopenedThreads`, `headMoved`, excluding locally originated actions) to
   `synced`, plus the `agentReplied` and `agentPrepassWritten` notifications.
+- **Version 13** added `status` (`"added"`, `"modified"`, `"deleted"`,
+  `"renamed"`) and optional `previousPath` to `FileRow` and `StreamRow::File`,
+  and `isDeleted` to `FileDiffView`.

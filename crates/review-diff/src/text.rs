@@ -32,6 +32,12 @@ impl FileText {
         }
     }
 
+    /// Whether this side is missing (file added or deleted).
+    #[must_use]
+    pub const fn is_missing(&self) -> bool {
+        matches!(self, Self::Missing)
+    }
+
     /// Whether this side is binary.
     #[must_use]
     pub const fn is_binary(&self) -> bool {

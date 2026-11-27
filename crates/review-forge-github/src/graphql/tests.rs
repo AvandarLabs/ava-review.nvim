@@ -102,8 +102,10 @@ fn files_page_maps_diff_counts_viewed_states_and_clears_final_cursor() {
     let data = json!({ "node": { "files": {
         "pageInfo": { "hasNextPage": false, "endCursor": "X" },
         "nodes": [
-            { "path": "a.rs", "additions": 12, "deletions": 3, "viewerViewedState": "VIEWED" },
-            { "path": "b.rs", "additions": 1, "deletions": 0, "viewerViewedState": "DISMISSED" }
+            { "path": "a.rs", "additions": 12, "deletions": 3, "viewerViewedState": "VIEWED", "changeType": "MODIFIED" },
+            { "path": "b.rs", "additions": 1, "deletions": 0, "viewerViewedState": "DISMISSED", "changeType": "ADDED" },
+            { "path": "gone.rs", "additions": 0, "deletions": 9, "viewerViewedState": "UNVIEWED", "changeType": "DELETED" },
+            { "path": "moved.rs", "additions": 2, "deletions": 2, "viewerViewedState": "UNVIEWED", "changeType": "RENAMED" }
         ]
     } } });
     let (files, cursor) = parse_files_page(&data).unwrap();
@@ -113,11 +115,21 @@ fn files_page_maps_diff_counts_viewed_states_and_clears_final_cursor() {
             files[0].path.as_str(),
             files[0].additions,
             files[0].deletions,
-            files[0].viewed
+            files[0].viewed,
+            files[0].status
         ),
-        ("a.rs", 12, 3, ViewedState::Viewed)
+        (
+            "a.rs",
+            12,
+            3,
+            ViewedState::Viewed,
+            review_model::FileChangeKind::Modified
+        )
     );
     assert_eq!(files[1].viewed, ViewedState::Dismissed);
+    assert_eq!(files[1].status, review_model::FileChangeKind::Added);
+    assert_eq!(files[2].status, review_model::FileChangeKind::Deleted);
+    assert_eq!(files[3].status, review_model::FileChangeKind::Renamed);
 }
 
 #[test]

@@ -289,6 +289,8 @@ fn poll_worktree_files_before_initial_sync_does_not_emit_spurious_files_changed_
         additions: 1,
         deletions: 0,
         viewed: review_model::ViewedState::Unviewed,
+        status: review_model::FileChangeKind::Added,
+        previous_path: None,
     });
     fakes.forge.set_snapshot(expanded);
     session.sync().unwrap();

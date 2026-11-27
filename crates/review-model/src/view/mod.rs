@@ -5,7 +5,7 @@ use std::collections::BTreeSet;
 
 use serde::{Deserialize, Serialize};
 
-use crate::{PullRequest, ViewedState};
+use crate::{FileChangeKind, PullRequest, ViewedState};
 
 /// When the session last talked to the forge, and how it went, so a frontend
 /// can show how fresh its view is.
@@ -84,6 +84,12 @@ pub struct FileRow {
     /// Whether this file exists only in the local worktree and has not been pushed to the pull request yet.
     #[serde(default)]
     pub is_local_only: bool,
+    /// How this file changed relative to the base (`added`, `modified`, `deleted`, or `renamed`).
+    #[serde(default)]
+    pub status: FileChangeKind,
+    /// Previous repository-relative path when this file was moved or renamed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub previous_path: Option<String>,
 }
 
 /// One row of the changed files drawn as a tree: a directory, or a file of

@@ -10,8 +10,8 @@ use std::sync::{Arc, Mutex, MutexGuard};
 
 use anyhow::{Result, anyhow};
 use review_model::{
-    Anchor, AnchorKind, ChangedFile, Message, MessageSync, Origin, PullRequest, Reaction,
-    ReactionContent, ReviewEvent, Thread, ThreadState, ViewedState,
+    Anchor, AnchorKind, ChangedFile, FileChangeKind, Message, MessageSync, Origin, PullRequest,
+    Reaction, ReactionContent, ReviewEvent, Thread, ThreadState, ViewedState,
 };
 
 use crate::ports::{
@@ -51,6 +51,8 @@ pub fn changed_file(path: &str, viewed: ViewedState) -> ChangedFile {
         additions: 3,
         deletions: 1,
         viewed,
+        status: FileChangeKind::Modified,
+        previous_path: None,
     }
 }
 

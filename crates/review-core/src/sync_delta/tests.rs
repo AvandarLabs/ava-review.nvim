@@ -1,4 +1,4 @@
-use review_model::{Anchor, Message, MessageSync};
+use review_model::{Anchor, FileChangeKind, Message, MessageSync};
 
 use super::*;
 
@@ -8,6 +8,8 @@ fn file(path: &str, additions: u64, deletions: u64, viewed: ViewedState) -> Chan
         additions,
         deletions,
         viewed,
+        status: FileChangeKind::Modified,
+        previous_path: None,
     }
 }
 

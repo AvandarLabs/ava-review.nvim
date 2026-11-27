@@ -62,9 +62,10 @@ end
 assert(vim.fn.filereadable(not_yet .. ".lua") == 0 and vim.fn.isdirectory(not_yet) == 0, "nothing was created outside")
 for _, path in ipairs({ "deleted.md", "gone/deeper/deleted.md" }) do
     main_window.edit(review, win, path)
-    local deleted_name = vim.api.nvim_buf_get_name(0)
-    assert(diff_view.name_to_relative_path(worktree, deleted_name) == path, "a deleted file opens: " .. deleted_name)
-    assert(vim.deep_equal(vim.api.nvim_buf_get_lines(0, 0, -1, false), { "" }), "it is empty")
+    local deleted_buf = vim.api.nvim_win_get_buf(win)
+    assert(vim.b[deleted_buf].jpr_deleted_path == path, "a deleted file opens read-only: " .. tostring(vim.b[deleted_buf].jpr_deleted_path))
+    assert(vim.bo[deleted_buf].modifiable == false and vim.bo[deleted_buf].readonly == true, "a deleted file buffer is non-modifiable")
+    assert(vim.deep_equal(vim.api.nvim_buf_get_lines(deleted_buf, 0, -1, false), { "" }), "it is empty")
 end
 jpr.error = report_error
 

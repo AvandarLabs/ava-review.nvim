@@ -85,6 +85,8 @@ fn create_file_rows_from_files(
                 })
                 .count(),
             is_local_only: *is_local_only,
+            status: file.status,
+            previous_path: file.previous_path.clone(),
         })
         .collect()
 }

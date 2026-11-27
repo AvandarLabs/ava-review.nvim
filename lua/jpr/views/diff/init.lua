@@ -55,6 +55,15 @@ function M.apply(session, win)
             return require("jpr").error(("the engine sent no diff for %s"):format(path))
         end
         require("jpr").bind_buffer_keys(buf)
+        if diff.isDeleted == true then
+            vim.bo[buf].modifiable = false
+            vim.bo[buf].readonly = true
+            vim.b[buf].jpr_deleted_readonly = true
+        elseif vim.b[buf].jpr_deleted_readonly == true and vim.b[buf].jpr_deleted_path == nil then
+            vim.bo[buf].modifiable = true
+            vim.bo[buf].readonly = false
+            vim.b[buf].jpr_deleted_readonly = nil
+        end
         if diff.binary then
             return require("jpr").info(("%s is a binary file; it has no diff"):format(path))
         end

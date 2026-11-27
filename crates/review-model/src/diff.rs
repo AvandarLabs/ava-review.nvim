@@ -4,7 +4,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::ViewedState;
+use crate::{FileChangeKind, ViewedState};
 
 /// How a frontend lays a change out. The reviewer picks one, and the stream
 /// is built for it.
@@ -87,6 +87,12 @@ pub enum StreamRow {
         viewed: ViewedState,
         /// Whether a frontend should start with the file's rows folded away.
         folded: bool,
+        /// How this file changed relative to the base.
+        #[serde(default)]
+        status: FileChangeKind,
+        /// Previous repository-relative path when this file was moved or renamed.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        previous_path: Option<String>,
     },
     /// A hunk's header, such as `@@ -10,6 +10,8 @@`.
     Hunk {
@@ -204,6 +210,9 @@ pub struct FileDiffView {
     /// Review threads anchored on this file.
     #[serde(default)]
     pub threads: Vec<crate::ThreadPreview>,
+    /// Whether the file does not exist on disk (deleted or moved away).
+    #[serde(default)]
+    pub is_deleted: bool,
 }
 
 /// A local edit turned into a GitHub suggestion block, plus the text that
@@ -224,7 +233,7 @@ mod tests {
     use serde_json::json;
 
     use super::*;
-    use crate::ViewedState;
+    use crate::{FileChangeKind, ViewedState};
 
     #[test]
     fn view_modes_parse_and_serialize_in_lowercase() {
@@ -266,6 +275,8 @@ mod tests {
             deletions: 2,
             viewed: ViewedState::Dismissed,
             folded: false,
+            status: FileChangeKind::Modified,
+            previous_path: None,
         };
         assert_eq!(serde_json::to_value(&header).unwrap()["kind"], "file");
         assert_eq!(header.path(), "a.rs");
@@ -289,11 +300,13 @@ mod tests {
                 }],
             }],
             threads: Vec::new(),
+            is_deleted: false,
         };
         let json = serde_json::to_value(&view).unwrap();
         assert_eq!(json["baseText"], "old\n");
         assert_eq!(json["removed"][0]["above"], 1);
         assert_eq!(json["added"][0]["line"], 1);
         assert_eq!(json["binary"], false);
+        assert_eq!(json["isDeleted"], false);
     }
 }

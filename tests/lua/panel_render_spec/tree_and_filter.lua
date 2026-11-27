@@ -321,5 +321,39 @@ assert(joined_collapsed.lines[9] == "▸ docs/x/ (0/1)", vim.inspect(joined_coll
 assert(joined_collapsed.lines[10] == nil, "joined directory hides descendants when a prefix segment is collapsed")
 assert(joined_collapsed.rows[9].is_collapsed == true, vim.inspect(joined_collapsed.rows[9]))
 
+-- Deleted and moved/renamed file indicators replace raw line counts where appropriate.
+local status_view = panel.build({
+    pr = { number = 7, title = "Deleted and moved" },
+    files = {
+        { path = "src/gone.rs", additions = 0, deletions = 42, viewed = "UNVIEWED", threads = 1, status = "deleted" },
+        { path = "src/new_name.rs", additions = 0, deletions = 0, viewed = "UNVIEWED", threads = 0, status = "renamed", previousPath = "src/old_name.rs" },
+        { path = "src/edited_move.rs", additions = 3, deletions = 1, viewed = "UNVIEWED", threads = 0, status = "renamed", previousPath = "old/dir/origin.rs" },
+        { path = "src/unknown_origin.rs", additions = 0, deletions = 0, viewed = "UNVIEWED", threads = 0, status = "renamed" },
+    },
+    tree = {
+        { depth = 0, name = "src" },
+        { depth = 1, name = "gone.rs", file = 0 },
+        { depth = 1, name = "new_name.rs", file = 1 },
+        { depth = 1, name = "edited_move.rs", file = 2 },
+        { depth = 1, name = "unknown_origin.rs", file = 3 },
+    },
+    viewedCount = 0,
+    threadCount = 1,
+    sync = { state = "synced", at = 112 },
+}, 112)
+assert(status_view.lines[10] == "    gone.rs  ✕ deleted [1]", vim.inspect(status_view.lines))
+assert(not status_view.lines[10]:find("-42", 1, true), "deleted file must not show -42 line count")
+assert(status_view.lines[11] == "    old_name.rs → new_name.rs", vim.inspect(status_view.lines))
+assert(status_view.lines[12] == "    ↪ edited_move.rs  ← old/dir/origin.rs  +3 -1", vim.inspect(status_view.lines))
+assert(status_view.lines[13] == "    ↪ unknown_origin.rs  moved", vim.inspect(status_view.lines))
+
+local has_deleted_hl = false
+for _, hl in ipairs(status_view.highlights) do
+    if hl.line == 9 and hl.group == "JprRemoved" and status_view.lines[10]:sub(hl.col_start + 1, hl.col_end) == "✕ deleted" then
+        has_deleted_hl = true
+    end
+end
+assert(has_deleted_hl, "deleted badge must be highlighted with JprRemoved: " .. vim.inspect(status_view.highlights))
+
 
 end

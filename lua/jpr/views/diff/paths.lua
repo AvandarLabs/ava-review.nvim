@@ -48,10 +48,15 @@ function M.attach(diff_mod)
 
     --- The changed file `buf` shows, as its path in the pull request, or nil.
     function diff_mod.buffer_to_changed_path(session, buf)
-        if vim.bo[buf].buftype ~= "" then
+        local deleted_path = vim.b[buf].jpr_deleted_path
+        local path = nil
+        if type(deleted_path) == "string" and deleted_path ~= "" then
+            path = deleted_path
+        elseif vim.bo[buf].buftype == "" then
+            path = diff_mod.name_to_relative_path(session.worktree, vim.api.nvim_buf_get_name(buf))
+        else
             return nil
         end
-        local path = diff_mod.name_to_relative_path(session.worktree, vim.api.nvim_buf_get_name(buf))
         for _, file in ipairs((session.view and session.view.files) or {}) do
             if file.path == path then
                 return path

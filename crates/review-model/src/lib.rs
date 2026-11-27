@@ -19,7 +19,7 @@ pub use diff::{
     StreamView, SuggestedEdit, ViewMode, WordRange,
 };
 pub use forge::{ForgeOwner, ForgeRepo, OwnerKind};
-pub use pr::{ChangedFile, PullRequest, PullRequestSummary, ViewedState};
+pub use pr::{ChangedFile, FileChangeKind, PullRequest, PullRequestSummary, ViewedState};
 pub use review::{
     MentionCandidate, Reaction, ReactionContent, ReviewEvent, SubmitDraft, SubmitPreview,
 };

@@ -1,6 +1,8 @@
 //! The stream's tests, read through a one-line sketch of each row.
 
-use review_model::{ChangedFile, LineCell, LineChange, StreamRow, ViewMode, ViewedState};
+use review_model::{
+    ChangedFile, FileChangeKind, LineCell, LineChange, StreamRow, ViewMode, ViewedState,
+};
 
 use super::*;
 
@@ -16,6 +18,8 @@ fn create_stream_input(
             additions: 1,
             deletions: 1,
             viewed,
+            status: FileChangeKind::Modified,
+            previous_path: None,
         },
         content: Ok((base.clone(), current.clone())),
         threads: Vec::new(),

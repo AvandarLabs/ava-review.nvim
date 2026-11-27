@@ -50,6 +50,8 @@ fn create_file_rows_from_input(input: &StreamInput, mode: ViewMode) -> Vec<Strea
         deletions: file.deletions,
         viewed: file.viewed,
         folded: file.viewed == ViewedState::Viewed,
+        status: file.status,
+        previous_path: file.previous_path.clone(),
     }];
     let create_note_row = |text: String| StreamRow::Note {
         path: file.path.clone(),

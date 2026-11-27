@@ -24,7 +24,7 @@ pub(super) struct BaseCache {
     head_sha: String,
     pub(super) merge_base: String,
     /// New path to old path, for files renamed since the merge base.
-    renamed_from: HashMap<String, String>,
+    pub(super) renamed_from: HashMap<String, String>,
     texts: HashMap<String, FileText>,
     /// Paths whose base is over [`MAX_DIFF_BYTES`], remembered so the blob
     /// is not read again.
