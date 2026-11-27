@@ -73,9 +73,9 @@ local function open_deleted_readonly_buffer(session, win, path)
     vim.bo[buf].modifiable = false
     vim.bo[buf].readonly = true
     vim.b[buf].jpr_deleted_path = path
-    local matched_ft = vim.filetype.match({ filename = path })
-    if type(matched_ft) == "string" and matched_ft ~= "" then
-        vim.bo[buf].filetype = matched_ft
+    local matched_filetype = vim.filetype.match({ filename = path })
+    if type(matched_filetype) == "string" and matched_filetype ~= "" then
+        vim.bo[buf].filetype = matched_filetype
     end
     vim.api.nvim_set_current_win(win)
     vim.api.nvim_win_set_buf(win, buf)

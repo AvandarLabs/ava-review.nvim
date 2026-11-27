@@ -347,13 +347,13 @@ assert(status_view.lines[11] == "    old_name.rs → new_name.rs", vim.inspect(s
 assert(status_view.lines[12] == "    ↪ edited_move.rs  ← old/dir/origin.rs  +3 -1", vim.inspect(status_view.lines))
 assert(status_view.lines[13] == "    ↪ unknown_origin.rs  moved", vim.inspect(status_view.lines))
 
-local has_deleted_hl = false
-for _, hl in ipairs(status_view.highlights) do
-    if hl.line == 9 and hl.group == "JprRemoved" and status_view.lines[10]:sub(hl.col_start + 1, hl.col_end) == "✕ deleted" then
-        has_deleted_hl = true
+local has_deleted_highlight = false
+for _, highlight in ipairs(status_view.highlights) do
+    if highlight.line == 9 and highlight.group == "JprRemoved" and status_view.lines[10]:sub(highlight.col_start + 1, highlight.col_end) == "✕ deleted" then
+        has_deleted_highlight = true
     end
 end
-assert(has_deleted_hl, "deleted badge must be highlighted with JprRemoved: " .. vim.inspect(status_view.highlights))
+assert(has_deleted_highlight, "deleted badge must be highlighted with JprRemoved: " .. vim.inspect(status_view.highlights))
 
 
 end

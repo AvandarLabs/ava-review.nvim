@@ -21,8 +21,8 @@ function M.build_file_header(row)
         return ("%s %s %s  ✕ deleted"):format(fold_icon, mark, shown_path)
     end
     if row.status == "renamed" then
-        local previous = type(row.previousPath) == "string" and row.previousPath ~= "" and one_line(row.previousPath) or nil
-        local label = previous and (previous .. " → " .. shown_path) or ("↪ " .. shown_path .. " (moved)")
+        local previous_path = type(row.previousPath) == "string" and row.previousPath ~= "" and one_line(row.previousPath) or nil
+        local label = previous_path and (previous_path .. " → " .. shown_path) or ("↪ " .. shown_path .. " (moved)")
         local additions = tonumber(row.additions) or 0
         local deletions = tonumber(row.deletions) or 0
         if additions > 0 or deletions > 0 then
