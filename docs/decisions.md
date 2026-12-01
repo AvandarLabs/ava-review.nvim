@@ -1249,7 +1249,7 @@ the root card shifted two cells right: the gutter draws the reply rail, inline
 padding at column 0 shifts each reply line's first screen row, and long reply
 paragraph and list item lines are reflowed into soft line breaks at the text
 width of the window showing the buffer (the current window when it shows it,
-then a window in the current tab page, then any window),
+then a non-floating window in the current tab page, then any window),
 again on `WinResized` and whenever the buffer is shown again outside the view's
 `show()` (`BufWinEnter`: `:b`, `<C-^>`, `<C-o>`), since a resize or a fetch
 while it was hidden leaves the painted width stale. The ASCII box

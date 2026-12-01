@@ -57,24 +57,24 @@ function M.render()
 end
 
 --- The window showing `buf` that sets its text width: the current window when
---- it shows `buf`, then a window in the current tab page, then any window, or
---- nil when no window shows it.
+--- it shows `buf`, then a non-floating window in the current tab page, then
+--- any window, or nil when no window shows it.
 local function find_measured_window(buf)
     local current_win = vim.api.nvim_get_current_win()
     if vim.api.nvim_win_get_buf(current_win) == buf then
         return current_win
     end
     for _, tab_win in ipairs(vim.api.nvim_tabpage_list_wins(0)) do
-        if vim.api.nvim_win_get_buf(tab_win) == buf then
+        local is_floating = vim.api.nvim_win_get_config(tab_win).relative ~= ""
+        if not is_floating and vim.api.nvim_win_get_buf(tab_win) == buf then
             return tab_win
         end
     end
     return vim.fn.win_findbuf(buf)[1]
 end
 
---- The text width (window width minus the gutter) of the window showing
---- `buf`, preferring the current window, then a window in the current tab
---- page, then any window, or nil when no window shows it.
+--- The text width (window width minus the gutter) of the window that
+--- `find_measured_window` picks for `buf`, or nil when no window shows it.
 function M.measure_text_width(buf)
     local win = find_measured_window(buf)
     if win == nil then

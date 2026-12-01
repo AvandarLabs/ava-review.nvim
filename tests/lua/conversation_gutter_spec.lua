@@ -133,6 +133,11 @@ vim.api.nvim_win_close(other_win, true)
 local first_tab_win = win
 vim.cmd("tabnew")
 local scratch_win = vim.api.nvim_get_current_win()
+assert(gutter.measure_text_width(buf) == 35, "no window in this tab, so the other tab's: " .. tostring(gutter.measure_text_width(buf)))
+-- A floating window in the current tab showing the buffer is not measured.
+local float_win = vim.api.nvim_open_win(buf, false, { relative = "editor", row = 1, col = 1, width = 30, height = 5 })
+assert(gutter.measure_text_width(buf) == 35, "floats are skipped: " .. tostring(gutter.measure_text_width(buf)))
+vim.api.nvim_win_close(float_win, true)
 vim.cmd("split")
 local second_tab_win = vim.api.nvim_get_current_win()
 vim.api.nvim_win_set_buf(second_tab_win, buf)
