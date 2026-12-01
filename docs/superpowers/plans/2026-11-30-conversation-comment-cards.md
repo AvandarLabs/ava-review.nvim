@@ -1613,6 +1613,7 @@ help-me-pick: implement L2 (hours=2 cause=known material=familiar stakes=none ve
 **Files:**
 - Modify: `lua/jpr/views/conversation/layout.lua`
 - Modify: `lua/jpr/views/conversation/init.lua`
+- Modify: `lua/jpr/views/conversation/gutter.lua` (`measure_text_width` prefers the current window when it shows the buffer, a review follow-up to Task 7)
 - Modify: `tests/lua/support/helpers.lua`
 - Modify: `tests/lua/conversation_gutter_spec.lua`
 - Modify: `tests/lua/conversation_view_spec/render_and_compose.lua`
@@ -1625,7 +1626,7 @@ help-me-pick: implement L2 (hours=2 cause=known material=familiar stakes=none ve
 - Produces: the conversation state caches `state.threads` and redraws from it on `WinResized` when the measured text width changed.
 - Produces: `helpers.collect_virt_text(buf) -> string` (every extmark's virtual text, one mark per line).
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
 
 1. Append to `tests/lua/support/helpers.lua`, directly above `return M`:
 
@@ -1877,7 +1878,9 @@ assert(review.conversation.layout.text_width == narrow_width, "narrowing reflows
 
 ```
 
-- [ ] **Step 2: Run the tests to verify they fail**
+9. Review follow-ups folded into `tests/lua/conversation_gutter_spec.lua`: an `:edit` then `:buffer` switch in the card window keeps the card options local; `gutter.measure_text_width` follows the current window when two windows of different widths show the buffer; and `paint_and_read_rows` asserts `vim.fn.getwininfo(win)[1].textoff == 5` before reading the screen (the root body's wrapped row and the unbreakable reply's wrapped row are both read).
+
+- [x] **Step 2: Run the tests to verify they fail**
 
 Run: `XDG_STATE_HOME="$(mktemp -d)" nvim --headless -u NONE -i NONE -l tests/lua/conversation_gutter_spec.lua`
 Expected: FAIL with `root header with its top rule:` followed by boxed `|` rows (the layout still draws ASCII boxes).
@@ -1885,7 +1888,7 @@ Expected: FAIL with `root header with its top rule:` followed by boxed `|` rows 
 Run: `XDG_STATE_HOME="$(mktemp -d)" nvim --headless -u NONE -i NONE -l tests/lua/conversation_view_spec.lua`
 Expected: FAIL with `no ASCII box rules in the Markdown buffer`.
 
-- [ ] **Step 3: Write the minimal implementation**
+- [x] **Step 3: Write the minimal implementation**
 
 In `lua/jpr/views/conversation/layout.lua`:
 
@@ -2163,7 +2166,7 @@ with:
     end
 ```
 
-- [ ] **Step 4: Run the tests to verify they pass**
+- [x] **Step 4: Run the tests to verify they pass**
 
 Run: `XDG_STATE_HOME="$(mktemp -d)" nvim --headless -u NONE -i NONE -l tests/lua/conversation_gutter_spec.lua`
 Expected: PASS, prints `conversation_gutter_spec: ok`.
@@ -2174,13 +2177,13 @@ Expected: PASS, prints `conversation_view_spec: ok`.
 Run: `./scripts/test-lua.sh`
 Expected: PASS (no `FAILED:` lines; `session_lifecycle_spec` and `panel_view_spec` still find their conversation ranges).
 
-- [ ] **Step 5: Run `just check` and commit**
+- [x] **Step 5: Run `just check` and commit**
 
 Run: `just check`
 Expected: PASS.
 
 ```bash
-git add lua/jpr/views/conversation/layout.lua lua/jpr/views/conversation/init.lua tests/lua/support/helpers.lua tests/lua/conversation_gutter_spec.lua tests/lua/conversation_view_spec/render_and_compose.lua tests/lua/conversation_view_spec/actions.lua
+git add lua/jpr/views/conversation/gutter.lua lua/jpr/views/conversation/layout.lua lua/jpr/views/conversation/init.lua tests/lua/support/helpers.lua tests/lua/conversation_gutter_spec.lua tests/lua/conversation_view_spec/render_and_compose.lua tests/lua/conversation_view_spec/actions.lua
 git commit -m "feat(conversation): draw PR comments as extmark cards with indented, reflowed replies"
 ```
 

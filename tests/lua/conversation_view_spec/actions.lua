@@ -52,6 +52,16 @@ local pr_threads_fixture = {
                     { content = "THUMBS_UP", count = 2, viewerHasReacted = true },
                 },
             },
+            {
+                id = "M_PR_REPLY",
+                author = "bob",
+                body = "Agreed, and one more thought that runs long on purpose so the conversation has to reflow this reply into several shorter lines at any normal window width, and again when the window narrows.",
+                created = "2026-11-20T00:30:00Z",
+                updated = "2026-11-20T00:30:00Z",
+                sync = "published",
+                viewerDidAuthor = false,
+                reactions = {},
+            },
         },
     },
     {
@@ -124,11 +134,14 @@ end), "refresh redraws visible conversation")
 
 local rendered_lines = vim.api.nvim_buf_get_lines(conversation_buf, 0, -1, false)
 local rendered_text = table.concat(rendered_lines, "\n")
+local rendered_virt_text = helpers.collect_virt_text(conversation_buf)
 assert(rendered_text:find("should not appear in conversation", 1, true) == nil, rendered_text)
-assert(rendered_text:find(render_threads.REACTION_EMOJI.THUMBS_UP .. " 2*", 1, true) ~= nil, "reactions rendered: " .. rendered_text)
-assert(rendered_text:find("[failed]", 1, true) ~= nil, "failed badge rendered: " .. rendered_text)
-assert(rendered_text:find("rate limited", 1, true) ~= nil, "syncError rendered: " .. rendered_text)
-assert(rendered_text:find("[local · unsent]", 1, true) ~= nil, "local badge rendered: " .. rendered_text)
+assert(rendered_virt_text:find(render_threads.REACTION_EMOJI.THUMBS_UP .. " 2*", 1, true) ~= nil, "reactions rendered: " .. rendered_virt_text)
+assert(rendered_text:find("@pablo · 2026-11-20T01:00:00Z · failed", 1, true) ~= nil, "failed tag rendered: " .. rendered_text)
+assert(rendered_virt_text:find("error: rate limited", 1, true) ~= nil, "syncError rendered: " .. rendered_virt_text)
+assert(rendered_virt_text:find("press e to recover your offline text", 1, true) ~= nil, "recoverable note rendered: " .. rendered_virt_text)
+assert(rendered_text:find("@claude · 2026-11-20T02:00:00Z · local · unsent", 1, true) ~= nil, "local tags rendered: " .. rendered_text)
+assert(rendered_text:find("[local", 1, true) == nil and rendered_text:find("[failed]", 1, true) == nil, "no bracket badges: " .. rendered_text)
 assert(rendered_text:find("[p]romote", 1, true) ~= nil, "local conversation footer includes [p]romote: " .. rendered_text)
 
 local conversation_win = main_window.find(review)
@@ -289,7 +302,7 @@ end), "d deletes local thread message even when not viewerDidAuthor")
 assert(helpers.read_requests(log, "deleteMessage")[delete_local_before + 1].params.messageId == "M_PR_LOCAL")
 
 -- Verify JprThreadLocal highlight is placed on the [local * unsent] badge line and p guards already-promoted threads.
-local badge_line = helpers.find_line_number(rendered_lines, "[local · unsent]")
+local badge_line = helpers.find_line_number(rendered_lines, "· local · unsent")
 assert(badge_line ~= nil, "local badge line present")
 local extmarks = vim.api.nvim_buf_get_extmarks(conversation_buf, -1, { badge_line - 1, 0 }, { badge_line - 1, -1 }, { details = true })
 local has_local_highlight = false
@@ -304,7 +317,7 @@ pr_threads_fixture[4].promotedTo = "PRRT_77"
 conversation.refresh(review)
 assert(vim.wait(3000, function()
     local text = table.concat(vim.api.nvim_buf_get_lines(conversation_buf, 0, -1, false), "\n")
-    return text:find("[promoted]", 1, true) ~= nil
+    return text:find("· promoted", 1, true) ~= nil
 end), "promoted badge rendered")
 local promoted_line = helpers.find_line_number(vim.api.nvim_buf_get_lines(conversation_buf, 0, -1, false), "Local PR note")
 vim.api.nvim_win_set_cursor(conversation_win, { promoted_line, 0 })
@@ -313,6 +326,41 @@ helpers.press_key("p")
 assert(#infos == 1 and infos[1]:find("already promoted", 1, true) ~= nil, vim.inspect(infos))
 assert(helpers.find_floating_win("Promote") == nil, "p on already-promoted local thread does not open compose")
 pr_threads_fixture[4].promotedTo = nil
+
+-- Reply text is reflowed to the window width, a resize reflows it again, and
+-- the cursor stays on its message across the relayout.
+local function find_reply_range()
+    for _, entry in ipairs(review.conversation.layout.message_ranges) do
+        if entry.message_id == "M_PR_REPLY" then
+            return entry
+        end
+    end
+    return nil
+end
+local narrow_width = review.conversation.layout.text_width
+assert(narrow_width == vim.api.nvim_win_get_width(conversation_win) - 5, "the layout records the window text width: " .. tostring(narrow_width))
+local narrow_range = find_reply_range()
+for _, line in ipairs(vim.api.nvim_buf_get_lines(conversation_buf, narrow_range.first, narrow_range.last, false)) do
+    assert(not line:match("^%s"), "reply body lines carry no leading spaces: [" .. line .. "]")
+    assert(vim.fn.strdisplaywidth(line) <= narrow_width - 2, "reply body lines fit beside the reply indent: " .. line)
+end
+local own_line = helpers.find_line_number(vim.api.nvim_buf_get_lines(conversation_buf, 0, -1, false), "Offline follow-up")
+vim.api.nvim_win_set_cursor(conversation_win, { own_line, 0 })
+vim.api.nvim_win_set_width(conversation_win, narrow_width + 5 + 10)
+local wide_width = vim.api.nvim_win_get_width(conversation_win) - 5
+assert(wide_width > narrow_width, "the conversation window widened")
+vim.api.nvim_exec_autocmds("WinResized", {})
+assert(review.conversation.layout.text_width == wide_width, "WinResized reflows at the new width")
+local wide_range = find_reply_range()
+assert(wide_range.last - wide_range.first < narrow_range.last - narrow_range.first, "a wider window gives the reply fewer lines")
+local cursor_line = vim.api.nvim_win_get_cursor(conversation_win)[1]
+assert(
+    vim.api.nvim_buf_get_lines(conversation_buf, cursor_line - 1, cursor_line, false)[1] == "Offline follow-up",
+    "the cursor stays on its message across the relayout"
+)
+vim.api.nvim_win_set_width(conversation_win, narrow_width + 5)
+vim.api.nvim_exec_autocmds("WinResized", {})
+assert(review.conversation.layout.text_width == narrow_width, "narrowing reflows back")
 
 -- Stale threads request_id guard.
 hold_threads = true

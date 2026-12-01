@@ -1,5 +1,8 @@
 -- Pure layout builder and buffer painter for the unified Diff summary and PR
--- conversation buffer.
+-- conversation buffer. Comments are cards: Markdown lines, extmark chrome,
+-- and a per-line card map that the conversation gutter draws.
+local comment_text = require("jpr.render.comment_text")
+local gutter = require("jpr.views.conversation.gutter")
 local render = require("jpr.render.threads")
 
 local M = {}
@@ -29,40 +32,17 @@ local function has_local_thread(threads)
     return false
 end
 
-local function highlight_local_badge(layout, range_index, badge)
-    if badge == "" then
-        return
-    end
-    local range = layout.message_ranges[range_index]
-    for line_number = range.first, range.last do
-        local column = layout.lines[line_number]:find(badge, 1, true)
-        if column then
-            layout.highlights[#layout.highlights + 1] = {
-                line = line_number - 1,
-                col_start = column - 1,
-                col_end = column - 1 + #badge,
-                group = "JprThreadLocal",
-            }
-            return
-        end
-    end
-end
-
-local function append_thread(layout, thread, width)
-    local local_badge = render.build_local_badge_from_thread(thread)
+local function append_thread(layout, thread, widths)
+    local local_tags = render.create_local_tags_from_thread(thread)
     for index, message in ipairs(thread.messages or {}) do
-        local range_index = #layout.message_ranges + 1
-        render.append_formatted_message(layout, thread, message, {
-            box = true,
-            width = width,
-            indent = index == 1 and 0 or 4,
-            local_badge = index == 1 and local_badge or nil,
+        render.append_card_message(layout, thread, message, {
+            is_reply = index > 1,
+            local_tags = index == 1 and local_tags or nil,
+            rule_width = widths.rule_width,
+            text_width = widths.text_width,
         })
-        if index == 1 then
-            highlight_local_badge(layout, range_index, local_badge)
-        end
-        layout.add("")
     end
+    layout.add("")
 end
 
 local function build_diffstat_line_from_view(view)
@@ -108,7 +88,8 @@ local function append_pr_body_lines(layout, body)
         layout.add("  (no PR description)", "JprMuted")
         return
     end
-    for _, body_line in ipairs(vim.split(normalized, "\n", { plain = true })) do
+    local body_lines = comment_text.close_unterminated_fence(vim.split(normalized, "\n", { plain = true }))
+    for _, body_line in ipairs(body_lines) do
         layout.add(body_line)
     end
 end
@@ -142,10 +123,16 @@ local function append_diff_summary(layout, session, is_local)
     layout.add("")
 end
 
---- Builds the lines, highlights, and message ranges for `session`'s PR conversation.
-function M.create_layout_from_threads(session, threads, width)
+--- Builds the lines, highlights, card chrome, and message ranges for
+--- `session`'s PR conversation. `widths.rule_width` is how many cells each
+--- card's rules run before the window clips them, and `widths.text_width`
+--- (the window width minus the gutter, nil when hidden) is what reply text is
+--- reflowed to; the layout records it as `text_width`.
+function M.create_layout_from_threads(session, threads, widths)
+    local card_widths = widths or {}
     local pr_threads = filter_pr_threads(threads)
     local layout = render.create_message_layout()
+    layout.text_width = card_widths.text_width
     local is_local = session.mode == "local" and not (session.view and session.view.pr)
     append_diff_summary(layout, session, is_local)
     layout.conversation_start_line = #layout.lines + 1
@@ -161,7 +148,7 @@ function M.create_layout_from_threads(session, threads, width)
         layout.add("")
     else
         for _, thread in ipairs(pr_threads) do
-            append_thread(layout, thread, width)
+            append_thread(layout, thread, card_widths)
         end
     end
     local footer
@@ -176,16 +163,7 @@ function M.create_layout_from_threads(session, threads, width)
     return layout
 end
 
---- Paints `layout` into `buf` and restores window cursors clamped to the new line count.
-function M.paint_buffer(buf, layout)
-    local cursors = {}
-    for _, win in ipairs(vim.fn.win_findbuf(buf)) do
-        cursors[win] = vim.api.nvim_win_get_cursor(win)
-    end
-    vim.bo[buf].modifiable = true
-    vim.api.nvim_buf_set_lines(buf, 0, -1, false, layout.lines)
-    vim.bo[buf].modifiable = false
-    vim.api.nvim_buf_clear_namespace(buf, namespace, 0, -1)
+local function apply_extmarks(buf, layout)
     for _, highlight in ipairs(layout.highlights) do
         vim.api.nvim_buf_set_extmark(buf, namespace, highlight.line, highlight.col_start, {
             end_col = highlight.col_end,
@@ -193,9 +171,48 @@ function M.paint_buffer(buf, layout)
             strict = false,
         })
     end
-    for win, cursor in pairs(cursors) do
-        local clamped_line = math.max(1, math.min(cursor[1], #layout.lines))
-        pcall(vim.api.nvim_win_set_cursor, win, { clamped_line, cursor[2] })
+    for _, spec in ipairs(layout.extmarks or {}) do
+        vim.api.nvim_buf_set_extmark(buf, namespace, spec.line, spec.col, vim.tbl_extend("force", { strict = false }, spec.opts))
+    end
+end
+
+local function find_cursor_anchor(layout, line_number)
+    for _, entry in ipairs((layout and layout.message_ranges) or {}) do
+        if line_number >= entry.first and line_number <= entry.last then
+            return { message_id = entry.message_id, offset = line_number - entry.first }
+        end
+    end
+    return nil
+end
+
+local function find_anchored_line(layout, anchor, fallback_line)
+    for _, entry in ipairs(anchor and layout.message_ranges or {}) do
+        if entry.message_id == anchor.message_id then
+            return math.min(entry.first + anchor.offset, entry.last)
+        end
+    end
+    return math.max(1, math.min(fallback_line, #layout.lines))
+end
+
+--- Paints `layout` (lines, highlights, and card extmarks) into `buf`, hands its
+--- card lines to the conversation gutter, and keeps each window's cursor on the
+--- message it was on in `previous_layout` (same offset, clamped), or on the same
+--- line number, clamped, when the cursor was outside every message.
+function M.paint_buffer(buf, layout, previous_layout)
+    local saved_cursors = {}
+    for _, win in ipairs(vim.fn.win_findbuf(buf)) do
+        local cursor = vim.api.nvim_win_get_cursor(win)
+        saved_cursors[win] = { cursor = cursor, anchor = find_cursor_anchor(previous_layout, cursor[1]) }
+    end
+    vim.bo[buf].modifiable = true
+    vim.api.nvim_buf_set_lines(buf, 0, -1, false, layout.lines)
+    vim.bo[buf].modifiable = false
+    vim.api.nvim_buf_clear_namespace(buf, namespace, 0, -1)
+    apply_extmarks(buf, layout)
+    gutter.attach(buf, layout.card_lines or {})
+    for win, saved in pairs(saved_cursors) do
+        local line_number = find_anchored_line(layout, saved.anchor, saved.cursor[1])
+        pcall(vim.api.nvim_win_set_cursor, win, { line_number, saved.cursor[2] })
     end
 end
 

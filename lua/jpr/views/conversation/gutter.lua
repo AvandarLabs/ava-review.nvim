@@ -55,10 +55,12 @@ function M.render()
     })
 end
 
---- The text width (window width minus the gutter) of a window showing `buf`,
---- or nil when no window shows it.
+--- The text width (window width minus the gutter) of the window showing
+--- `buf`, preferring the current window when it shows `buf`, or nil when no
+--- window shows it.
 function M.measure_text_width(buf)
-    local win = vim.fn.win_findbuf(buf)[1]
+    local current_win = vim.api.nvim_get_current_win()
+    local win = vim.api.nvim_win_get_buf(current_win) == buf and current_win or vim.fn.win_findbuf(buf)[1]
     if win == nil then
         return nil
     end

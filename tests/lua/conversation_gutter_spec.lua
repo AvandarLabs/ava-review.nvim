@@ -103,4 +103,111 @@ assert(vim.wo[win].showbreak == "" and not vim.wo[win].linebreak, "other buffers
 vim.api.nvim_win_set_buf(win, buf)
 assert(vim.wo[win].statuscolumn == gutter.STATUSCOLUMN, "the card gutter returns with the conversation buffer")
 
+-- An `:edit`-style switch in the same window keeps the card options local too.
+local edited_path = vim.fn.tempname() .. ".txt"
+vim.fn.writefile({ "plain file" }, edited_path)
+vim.api.nvim_set_current_win(win)
+vim.cmd.edit(vim.fn.fnameescape(edited_path))
+assert(vim.api.nvim_win_get_buf(win) ~= buf, ":edit replaced the conversation buffer")
+assert(vim.wo[win].statuscolumn == "", ":edit does not inherit the card gutter: " .. vim.wo[win].statuscolumn)
+assert(vim.wo[win].number and vim.wo[win].signcolumn == "yes", ":edit keeps numbers and signs")
+assert(vim.wo[win].showbreak == "" and not vim.wo[win].linebreak, ":edit keeps its wrap options")
+vim.cmd.buffer(buf)
+assert(vim.wo[win].statuscolumn == gutter.STATUSCOLUMN, "the card gutter returns after :buffer")
+
+-- The text width prefers the current window when it shows the buffer.
+vim.api.nvim_set_current_win(win)
+vim.cmd("vsplit")
+local other_win = vim.api.nvim_get_current_win()
+vim.api.nvim_win_set_width(other_win, 20)
+assert(vim.api.nvim_win_get_width(other_win) ~= vim.api.nvim_win_get_width(win), "the two windows differ in width")
+for _, current_win in ipairs({ other_win, win, other_win }) do
+    vim.api.nvim_set_current_win(current_win)
+    local expected_width = vim.api.nvim_win_get_width(current_win) - 5
+    assert(gutter.measure_text_width(buf) == expected_width, "current window text width: " .. tostring(gutter.measure_text_width(buf)))
+end
+vim.api.nvim_set_current_win(win)
+vim.api.nvim_win_close(other_win, true)
+
+-- Painted conversations in a 40-column window: cards, indented replies, and edges.
+local layout_mod = require("jpr.views.conversation.layout")
+local window_width = 40
+local session_stub = {
+    mode = "pr",
+    number = 7,
+    view = { pr = { number = 7, title = "Cards", body = "" }, files = {}, viewedCount = 0 },
+}
+
+local function create_message(id, author, body)
+    return { id = id, author = author, created = "2026-11-20T00:00:00Z", updated = "2026-11-20T00:00:00Z", body = body, reactions = {} }
+end
+
+local function paint_and_read_rows(messages)
+    local card_buf = vim.api.nvim_create_buf(false, true)
+    vim.api.nvim_win_set_buf(win, card_buf)
+    vim.api.nvim_win_set_width(win, window_width)
+    gutter.apply_window_options(win)
+    local thread = { id = "T", origin = "github", anchor = { kind = "pr", side = "RIGHT" }, state = "open", messages = messages }
+    local card_layout = layout_mod.create_layout_from_threads(session_stub, { thread }, {
+        rule_width = 200,
+        text_width = gutter.measure_text_width(card_buf),
+    })
+    layout_mod.paint_buffer(card_buf, card_layout)
+    vim.fn.winrestview({ lnum = card_layout.conversation_start_line, topline = card_layout.conversation_start_line })
+    vim.cmd("redraw")
+    assert(vim.fn.getwininfo(win)[1].textoff == 5, "the conversation gutter is five cells: " .. vim.fn.getwininfo(win)[1].textoff)
+    local top_row, left_col = unpack(vim.fn.win_screenpos(win))
+    local rows = {}
+    for row = 1, vim.api.nvim_win_get_height(win) do
+        local cells = {}
+        for column = left_col, left_col + window_width - 1 do
+            cells[#cells + 1] = vim.fn.screenstring(top_row + row - 1, column)
+        end
+        rows[row] = table.concat(cells)
+    end
+    return rows
+end
+
+local function find_screen_row(rows, prefix)
+    for index, row_text in ipairs(rows) do
+        if vim.startswith(row_text, prefix) then
+            return index
+        end
+    end
+    return nil
+end
+
+local rows = paint_and_read_rows({
+    create_message("M_ROOT", "alice", "Root body words that keep going until they wrap onto another screen row."),
+    create_message("M_REPLY", "bob", "Reply body words that keep going until they wrap onto another screen row."),
+})
+local screen_text = table.concat(rows, "\n")
+local root_header_row = find_screen_row(rows, "╭─── @alice · 2026-11-20T00:00:00Z")
+assert(root_header_row and vim.endswith(rows[root_header_row], "─"), "root header with its top rule:\n" .. screen_text)
+local root_body_row = find_screen_row(rows, "│    Root body")
+assert(root_body_row, "root body beside its rail:\n" .. screen_text)
+assert(rows[root_body_row + 1]:match("^│    %S") and not rows[root_body_row + 1]:find("Root", 1, true), "wrapped root row keeps its rail:\n" .. screen_text)
+assert(find_screen_row(rows, "  ╭─── ↳ @bob · 2026-11-20T00:00:00Z"), "reply header shifted right by the reply indent:\n" .. screen_text)
+local reply_body_row = find_screen_row(rows, "  │    Reply body")
+assert(reply_body_row, "reply text indented beside its rail:\n" .. screen_text)
+assert(
+    rows[reply_body_row + 1]:match("^  │    %S") and rows[reply_body_row + 2]:match("^  │    %S"),
+    "every reflowed reply row is indented:\n" .. screen_text
+)
+assert(find_screen_row(rows, "╰" .. string.rep("─", window_width - 1)), "root bottom edge reaches the window edge:\n" .. screen_text)
+assert(find_screen_row(rows, "  ╰" .. string.rep("─", window_width - 3)), "reply bottom edge starts at the reply indent:\n" .. screen_text)
+assert(not screen_text:find("|", 1, true) and not screen_text:find("____", 1, true), "no ASCII box characters:\n" .. screen_text)
+
+-- Known limitation: a reply line that cannot be reflowed (one long token)
+-- soft-wraps, and its wrapped row starts at the root text column.
+local long_token = "https://example.com/" .. string.rep("segment/", 6)
+rows = paint_and_read_rows({
+    create_message("M_ROOT2", "alice", "Root."),
+    create_message("M_REPLY2", "carol", "see " .. long_token .. " ok"),
+})
+screen_text = table.concat(rows, "\n")
+local token_row = find_screen_row(rows, "  │    see https://example.com/")
+assert(token_row, "unbreakable reply line starts indented:\n" .. screen_text)
+assert(rows[token_row + 1]:match("^  │  %S"), "its wrapped row starts at the root text column:\n" .. screen_text)
+
 print("conversation_gutter_spec: ok")

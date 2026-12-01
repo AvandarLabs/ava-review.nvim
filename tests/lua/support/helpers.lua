@@ -135,4 +135,19 @@ function M.find_line_number(lines, needle)
     return nil
 end
 
+--- Joins the virtual text of every extmark in `buf`, one mark per line.
+function M.collect_virt_text(buf)
+    local texts = {}
+    for _, mark in ipairs(vim.api.nvim_buf_get_extmarks(buf, -1, 0, -1, { details = true })) do
+        local parts = {}
+        for _, chunk in ipairs((mark[4] and mark[4].virt_text) or {}) do
+            parts[#parts + 1] = chunk[1]
+        end
+        if #parts > 0 then
+            texts[#texts + 1] = table.concat(parts)
+        end
+    end
+    return table.concat(texts, "\n")
+end
+
 return M
