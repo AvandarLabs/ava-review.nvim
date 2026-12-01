@@ -1,6 +1,7 @@
--- Pure rendering of GitHub comment bodies: HTML and Markdown images become
--- readable text, and conversation messages can be drawn as ASCII boxes.
-local wrap_text = require("jpr.tui.render").wrap_text
+-- Pure HTML-to-text rendering of GitHub comment bodies: entities are decoded,
+-- anchors become Markdown links, images become italic bracket labels, and
+-- the HTML shapes seen on review comments are flattened. Fenced and inline
+-- code is protected so it is never rewritten.
 
 local M = {}
 
@@ -333,52 +334,6 @@ function M.render_body(body)
     converted = converted:gsub("[ \t]+\n", "\n"):gsub("\n\n\n+", "\n\n")
     converted = converted:gsub("^%s+", ""):gsub("%s+$", "")
     return restore_regions(converted, slots)
-end
-
-local function pad_display(text, width)
-    local gap = width - vim.fn.strdisplaywidth(text)
-    if gap <= 0 then
-        return text
-    end
-    return text .. string.rep(" ", gap)
-end
-
-local function append_segment_rows(rows, segment, inner)
-    local body = tostring(segment.text or ""):gsub("\r\n", "\n"):gsub("\r", "\n")
-    if segment.group == nil and vim.trim(body) == "" then
-        return
-    end
-    for line in (body .. "\n"):gmatch("(.-)\n") do
-        local pieces = { line }
-        if line ~= "" and vim.fn.strdisplaywidth(line) > inner then
-            pieces = wrap_text(line, inner)
-        end
-        for _, piece in ipairs(pieces) do
-            rows[#rows + 1] = { text = piece, group = segment.group }
-        end
-    end
-end
-
---- Draws `segments` (`{ text, group }`) inside an ASCII box.
---- `total_width` is the window width and `indent` is the reply indent.
-function M.build_box_lines(segments, total_width, indent)
-    local pad = math.max(0, math.floor(tonumber(indent) or 0))
-    local limit = math.max(pad + 12, math.floor(tonumber(total_width) or 72))
-    local inner = math.max(8, limit - pad - 2)
-    local prefix = string.rep(" ", pad)
-    local rows = {}
-    for _, segment in ipairs(segments or {}) do
-        append_segment_rows(rows, segment, inner)
-    end
-    if #rows == 0 then
-        rows[1] = { text = "", group = nil }
-    end
-    local lines = { { text = prefix .. " " .. string.rep("_", inner) .. " ", group = "JprMuted" } }
-    for _, row in ipairs(rows) do
-        lines[#lines + 1] = { text = prefix .. "|" .. pad_display(row.text, inner) .. "|", group = row.group }
-    end
-    lines[#lines + 1] = { text = prefix .. "|" .. string.rep("_", inner) .. "|", group = "JprMuted" }
-    return lines
 end
 
 return M

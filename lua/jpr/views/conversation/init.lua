@@ -1,6 +1,7 @@
 -- PR conversation view (`:Jpr conversation`): lists top-level PR issue
 -- comments (`anchor.kind == "pr"`) in the main window beside the panel.
 local actions = require("jpr.views.conversation.actions")
+local gutter = require("jpr.views.conversation.gutter")
 local diff_view = require("jpr.views.diff")
 local layout_mod = require("jpr.views.conversation.layout")
 local main_window = require("jpr.views.main_window")
@@ -14,6 +15,55 @@ local function is_visible(session)
         and state.buf ~= nil
         and vim.api.nvim_buf_is_valid(state.buf)
         and #vim.fn.win_findbuf(state.buf) > 0
+end
+
+local function draw_threads(session, state, threads)
+    local previous_layout = state.layout
+    local layout = layout_mod.create_layout_from_threads(session, threads, {
+        rule_width = vim.o.columns,
+        text_width = gutter.measure_text_width(state.buf),
+    })
+    state.threads = threads
+    state.layout = layout
+    layout_mod.paint_buffer(state.buf, layout, previous_layout)
+end
+
+--- Redraws the cached threads when the conversation window's text width no
+--- longer matches the painted layout (a resize, or a cached read-only view).
+local function redraw_for_width(session, state)
+    if session.closing or session.conversation ~= state or state.threads == nil then
+        return
+    end
+    if not vim.api.nvim_buf_is_valid(state.buf) then
+        return
+    end
+    local text_width = gutter.measure_text_width(state.buf)
+    if text_width == nil or (state.layout ~= nil and state.layout.text_width == text_width) then
+        return
+    end
+    draw_threads(session, state, state.threads)
+end
+
+-- Reflows on a resize, and when the buffer is shown again outside `show()`
+-- (`:b`, `<C-^>`, `<C-o>`) after a resize or a fetch while it was hidden.
+local function watch_window_width(session, state)
+    local group = vim.api.nvim_create_augroup("jpr-conversation-width-" .. state.buf, { clear = true })
+    vim.api.nvim_create_autocmd("WinResized", {
+        group = group,
+        callback = function()
+            redraw_for_width(session, state)
+        end,
+    })
+    vim.api.nvim_create_autocmd("BufWinEnter", {
+        group = group,
+        buffer = state.buf,
+        callback = function()
+            vim.schedule(function()
+                redraw_for_width(session, state)
+            end)
+        end,
+    })
+    return group
 end
 
 local function get_or_create_state(session)
@@ -31,10 +81,13 @@ local function get_or_create_state(session)
     vim.bo[buf].modifiable = false
     local state = { buf = buf, request_id = 0 }
     session.conversation = state
+    local width_group = watch_window_width(session, state)
     vim.api.nvim_create_autocmd("BufWipeout", {
         buffer = buf,
         once = true,
         callback = function()
+            gutter.detach(buf)
+            pcall(vim.api.nvim_del_augroup_by_id, width_group)
             if session.conversation == state then
                 session.conversation = nil
             end
@@ -68,20 +121,11 @@ local function fetch_and_draw(session, state)
         if not vim.api.nvim_buf_is_valid(buf) then
             return
         end
-        local width = 80
-        for _, win in ipairs(vim.fn.win_findbuf(buf)) do
-            if vim.api.nvim_win_is_valid(win) then
-                width = vim.api.nvim_win_get_width(win)
-                break
-            end
-        end
-        local layout = layout_mod.create_layout_from_threads(session, (result and result.threads) or {}, width)
-        state.layout = layout
-        layout_mod.paint_buffer(buf, layout)
+        draw_threads(session, state, (result and result.threads) or {})
         if state.pending_target then
             local target = state.pending_target
             state.pending_target = nil
-            scroll_to_target(buf, layout, target)
+            scroll_to_target(buf, state.layout, target)
         end
     end)
 end
@@ -109,9 +153,7 @@ function M.show(session, opts)
     diff_view.clear(session, main_win)
     stream_view.close_left_window(session)
     vim.api.nvim_win_set_buf(main_win, state.buf)
-    vim.api.nvim_set_option_value("wrap", true, { win = main_win, scope = "local" })
-    vim.api.nvim_set_option_value("scrollbind", false, { win = main_win, scope = "local" })
-    vim.api.nvim_set_option_value("cursorbind", false, { win = main_win, scope = "local" })
+    gutter.apply_window_options(main_win)
     vim.api.nvim_set_current_win(main_win)
     if state.layout then
         scroll_to_target(state.buf, state.layout, target)
@@ -120,6 +162,7 @@ function M.show(session, opts)
         fetch_and_draw(session, state)
     else
         state.pending_target = nil
+        redraw_for_width(session, state)
     end
 end
 

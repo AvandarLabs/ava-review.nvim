@@ -50,41 +50,201 @@ local rendered_fence = render_body(fenced)
 assert(rendered_fence:find('<img src="x" alt="nope">', 1, true) ~= nil, rendered_fence)
 assert(render_body("use `<img alt=\"x\">` here") == "use `<img alt=\"x\">` here", render_body("use `<img alt=\"x\">` here"))
 
-local layout = threads.create_message_layout()
-threads.append_formatted_message(layout, { threadId = "T" }, {
-    id = "M1",
-    author = "alice",
-    created = "2026-11-20T00:00:00Z",
-    updated = "2026-11-20T00:00:00Z",
-    body = '<a href="https://react.doctor">React Doctor</a> found issues.',
-}, { box = true, width = 48, indent = 0 })
-threads.append_formatted_message(layout, { threadId = "T" }, {
-    id = "M2",
-    author = "bob",
-    created = "2026-11-20T01:00:00Z",
-    updated = "2026-11-20T01:00:00Z",
-    body = "Agreed.",
-}, { box = true, width = 48, indent = 4 })
-
-local boxed = table.concat(layout.lines, "\n")
-assert(boxed:find("[React Doctor](https://react.doctor)", 1, true) ~= nil, boxed)
-assert(boxed:find("<a ", 1, true) == nil, boxed)
-assert(boxed:find("_", 1, true) ~= nil and boxed:find("|", 1, true) ~= nil, boxed)
-local saw_reply = false
-for _, line in ipairs(layout.lines) do
-    assert(vim.fn.strdisplaywidth(line) <= 48, line .. " width " .. vim.fn.strdisplaywidth(line))
-    if line:find("@alice", 1, true) then
-        assert(line:sub(1, 1) == "|", "root comment box is not indented: " .. line)
-    end
-    if line:find("@bob", 1, true) then
-        assert(line:sub(1, 4) == "    ", "reply box is indented: " .. line)
-        saw_reply = true
-    end
+-- close_unterminated_blocks: a body's open code fence or raw HTML block is
+-- closed so it cannot swallow the Markdown of the next card.
+local unclosed = comment_text.close_unterminated_blocks({ "see", "```lua", "local x = 1" })
+assert(vim.deep_equal(unclosed, { "see", "```lua", "local x = 1", "```" }), vim.inspect(unclosed))
+local balanced = { "```", "code", "```", "after" }
+assert(vim.deep_equal(comment_text.close_unterminated_blocks(balanced), balanced), "closed fences stay as they are")
+local long_opener = comment_text.close_unterminated_blocks({ "~~~~", "~~~", "still code" })
+assert(vim.deep_equal(long_opener, { "~~~~", "~~~", "still code", "~~~~" }), vim.inspect(long_opener))
+local tick_info = { "``` not a fence ` here", "text" }
+assert(vim.deep_equal(comment_text.close_unterminated_blocks(tick_info), tick_info), "a backtick in the info string means no fence")
+local indented_code = { "    ```", "text" }
+assert(vim.deep_equal(comment_text.close_unterminated_blocks(indented_code), indented_code), "four spaces of indent is code, not a fence")
+local closer_with_text = comment_text.close_unterminated_blocks({ "```", "``` not a closer" })
+assert(vim.deep_equal(closer_with_text, { "```", "``` not a closer", "```" }), vim.inspect(closer_with_text))
+local list_fence = comment_text.close_unterminated_blocks({ "- item", "  ```lua", "  code" })
+assert(vim.deep_equal(list_fence, { "- item", "  ```lua", "  code", "  ```" }), "the closer keeps the opener's indent: " .. vim.inspect(list_fence))
+local original = { "```" }
+comment_text.close_unterminated_blocks(original)
+assert(#original == 1, "the input list is not mutated")
+local unclosed_pre = comment_text.close_unterminated_blocks({ "see", "<pre>", "raw text" })
+assert(vim.deep_equal(unclosed_pre, { "see", "<pre>", "raw text", "</pre>" }), vim.inspect(unclosed_pre))
+local unclosed_script = comment_text.close_unterminated_blocks({ "<SCRIPT type=x>", "let x = 1" })
+assert(vim.deep_equal(unclosed_script, { "<SCRIPT type=x>", "let x = 1", "</script>" }), vim.inspect(unclosed_script))
+for _, closed_raw in ipairs({ { "<pre>one line</pre>", "after" }, { "<style>", "a {}", "</STYLE>", "after" } }) do
+    assert(vim.deep_equal(comment_text.close_unterminated_blocks(closed_raw), closed_raw), "closed raw blocks stay: " .. vim.inspect(closed_raw))
 end
-assert(saw_reply, boxed)
-assert(layout.message_ranges[1].last >= layout.message_ranges[1].first + 2, vim.inspect(layout.message_ranges[1]))
-assert(layout.message_ranges[2].first > layout.message_ranges[1].last, vim.inspect(layout.message_ranges))
+local list_pre = comment_text.close_unterminated_blocks({ "- item", "   <pre>", "   raw text" })
+assert(
+    vim.deep_equal(list_pre, { "- item", "   <pre>", "   raw text", "   </pre>" }),
+    "a raw opener indented 1 to 3 spaces is closed with its indent, inside its list item: " .. vim.inspect(list_pre)
+)
+local indented_raw = { "    <pre>", "text" }
+assert(vim.deep_equal(comment_text.close_unterminated_blocks(indented_raw), indented_raw), "four spaces of indent is code, not a raw block")
+local dashed_tag = { "<pre-x>", "text" }
+assert(vim.deep_equal(comment_text.close_unterminated_blocks(dashed_tag), dashed_tag), "<pre-x> does not open a raw block")
+local prefix_closer = comment_text.close_unterminated_blocks({ "<PRE class=x>", "</prefix>", "text" })
+assert(vim.deep_equal(prefix_closer, { "<PRE class=x>", "</prefix>", "text", "</pre>" }), "</prefix> does not close <pre>: " .. vim.inspect(prefix_closer))
+local other_closer = { "<pre>", "x", "</style>", "text" }
+assert(vim.deep_equal(comment_text.close_unterminated_blocks(other_closer), other_closer), "any raw closing tag ends a raw block")
+local fence_in_pre = comment_text.close_unterminated_blocks({ "<textarea>", "```", "text" })
+assert(vim.deep_equal(fence_in_pre, { "<textarea>", "```", "text", "</textarea>" }), "a fence inside a raw block is text: " .. vim.inspect(fence_in_pre))
+local pre_in_fence = comment_text.close_unterminated_blocks({ "```", "<pre>", "code" })
+assert(vim.deep_equal(pre_in_fence, { "```", "<pre>", "code", "```" }), "a raw tag inside a fence is code: " .. vim.inspect(pre_in_fence))
 
+-- separate_tables: a table header row right after a non-blank line gets a
+-- blank line before it (same GFM meaning), so render-markdown's top border
+-- overwrites a real line instead of drawing a virtual one.
+local separate = comment_text.separate_tables
+local intro_table = { "Intro text", "| a | b |", "| - | - |", "| 1 | 2 |" }
+assert(
+    vim.deep_equal(separate(intro_table), { "Intro text", "", "| a | b |", "| - | - |", "| 1 | 2 |" }),
+    vim.inspect(separate(intro_table))
+)
+local second_table = { "| a |", "| - |", "", "text", "b | c", ":--- | ---:" }
+assert(
+    vim.deep_equal(separate(second_table), { "| a |", "| - |", "", "text", "", "b | c", ":--- | ---:" }),
+    "a later table after a paragraph is separated too: " .. vim.inspect(separate(second_table))
+)
+assert(vim.deep_equal(separate({ "# Title", "| a |", "| - |" }), { "# Title", "", "| a |", "| - |" }), "a table right after a heading gets a blank line before it")
+for _, unchanged in ipairs({
+    { "Intro", "", "| a | b |", "| - | - |" },
+    { "| a | b |", "| - | - |", "| c | d |", "| - | - |" },
+    { "```", "text", "| a | b |", "| - | - |", "```" },
+    { "<pre>", "text", "| a | b |", "| - | - |", "</pre>" },
+    { "- item", "| a | b |", "| - | - |" },
+    { "> quote", "| a | b |", "| - | - |" },
+    { "text", "a | b | c", "- | -" },
+    { "text", "a | b", "- | -" },
+    { "text", "| a |", "    | - |" },
+    { "text", "| a |", " \t| - |" },
+    { "text", "a | b", "c | d" },
+    { "text", "a \\| b", "--- | ---" },
+    { "<div>", "| a | b |", "| - | - |" },
+    { "text", "<details>", "| a |", "| - |" },
+}) do
+    assert(vim.deep_equal(separate(unchanged), unchanged), "kept as is: " .. vim.inspect(separate(unchanged)))
+end
+local separate_input = { "Intro", "| a |", "| - |" }
+separate(separate_input)
+assert(#separate_input == 3, "the input list is not mutated")
+
+-- reflow_markdown_lines: long paragraph and list item lines become soft line
+-- breaks that fit the width; everything else is kept as it is.
+local reflow = comment_text.reflow_markdown_lines
+local twelve_words = "one two three four five six seven eight nine ten eleven twelve"
+assert(
+    vim.deep_equal(reflow({ twelve_words }, 22), { "one two three four", "five six seven eight", "nine ten eleven twelve" }),
+    vim.inspect(reflow({ twelve_words }, 22))
+)
+assert(
+    vim.deep_equal(reflow({ "- alpha beta gamma delta epsilon zeta eta theta" }, 20), { "- alpha beta gamma", "delta epsilon zeta", "eta theta" }),
+    "list items continue as lazy continuation lines"
+)
+assert(
+    vim.deep_equal(reflow({ "- supercalifragilisticexpialidocious word" }, 20), { "- supercalifragilisticexpialidocious", "word" }),
+    "a list marker never ends a line alone"
+)
+assert(
+    vim.deep_equal(reflow({ "aaaa bbbb cccc dddd - eeee # ffff > gggg 1. hhhh" }, 20), { "aaaa bbbb cccc dddd -", "eeee # ffff > gggg 1.", "hhhh" }),
+    "never breaks before a word that could start a block"
+)
+assert(
+    vim.deep_equal(reflow({ "run `cmd with many words inside` please now" }, 20), { "run `cmd with many words inside`", "please now" }),
+    "never breaks inside an inline code span"
+)
+assert(
+    vim.deep_equal(reflow({ "alpha beta gamma delta epsilon zeta  " }, 20), { "alpha beta gamma", "delta epsilon zeta  " }),
+    "a trailing hard line break stays on the last piece"
+)
+assert(
+    vim.deep_equal(reflow({ "alpha  beta gamma delta epsilon zeta" }, 20), { "alpha  beta gamma", "delta epsilon zeta" }),
+    "spacing inside a piece is kept"
+)
+local kept_lines = {
+    "| a long table row | with many cells | that is wide |",
+    "",
+    "$$ a long display math line that keeps going and going $$",
+    "- - - - - - - - - - - - - - - -",
+    "# a long heading line that keeps going and going",
+    "> a long quote line that keeps going and going",
+    "    an indented code line that keeps going and going",
+    "<details> an html line that keeps going and going",
+    "[vc]: #a-long-reference-definition that keeps going",
+    "```",
+    "code inside a fence that keeps going and going on",
+    "```",
+    "short line",
+}
+assert(vim.deep_equal(reflow(kept_lines, 20), kept_lines), vim.inspect(reflow(kept_lines, 20)))
+assert(vim.deep_equal(reflow({ twelve_words }, 10), { twelve_words }), "widths under 20 do not reflow")
+assert(vim.deep_equal(reflow({ twelve_words }, nil), { twelve_words }), "no width, no reflow")
+local long_url = "see https://example.com/a/very/long/path/that/never/fits/anywhere ok"
+assert(
+    vim.deep_equal(reflow({ long_url }, 20), { "see https://example.com/a/very/long/path/that/never/fits/anywhere", "ok" }),
+    "a word longer than the width stays whole"
+)
+assert(
+    vim.deep_equal(reflow({ "alpha beta gamma (delta epsilon)" }, 20), { "alpha beta gamma", "(delta epsilon)" }),
+    "a word starting with ( can start a continuation line"
+)
+local reflowed_words = reflow({ twelve_words }, 20)
+local function assert_block_kept(block_lines, message)
+    local input = vim.list_extend(vim.list_extend({}, block_lines), { twelve_words })
+    local expected = vim.list_extend(vim.list_extend({}, block_lines), reflowed_words)
+    assert(
+        vim.deep_equal(reflow(input, 20), expected),
+        message .. " is kept whole and the next paragraph reflows: " .. vim.inspect(reflow(input, 20))
+    )
+end
+assert_block_kept({
+    "| a | b |",
+    "| - | - |",
+    "| 1 | 2 |",
+    "a long lazy table row without pipes that keeps going",
+    "",
+}, "a table and its lazy rows up to a blank line")
+assert_block_kept({ "<pre>", "a long line inside pre that keeps going and going", "</pre>" }, "lines inside a pre block")
+assert_block_kept({ "<textarea>", "a long line inside a textarea that keeps going", "</textarea>" }, "lines inside a textarea block")
+assert_block_kept({ "<SCRIPT type=x>", "a long line inside a script that keeps going", "</script>" }, "lines inside a script block")
+assert_block_kept({ "<style>", "a long line inside a style that keeps going and going", "</style>" }, "lines inside a style block")
+assert_block_kept({ "<pre>one line</pre>" }, "a raw block that closes on its own line")
+assert_block_kept({ "$$", "a long line inside display math that keeps going", "$$" }, "lines inside a display math block")
+assert(
+    vim.deep_equal(reflow({ "<pre-x>", twelve_words }, 20), vim.list_extend({ "<pre-x>" }, reflowed_words)),
+    "<pre-x> opens no kept block: " .. vim.inspect(reflow({ "<pre-x>", twelve_words }, 20))
+)
+assert_block_kept({ "<pre>", "</prefix>", "a long line inside pre after a prefix tag", "</PRE>" }, "a pre block that </prefix> does not close")
+assert(
+    vim.deep_equal(reflow({ "<pre>", "x", "</style>", twelve_words }, 20), vim.list_extend({ "<pre>", "x", "</style>" }, reflowed_words)),
+    "a raw block ends at any raw closing tag: " .. vim.inspect(reflow({ "<pre>", "x", "</style>", twelve_words }, 20))
+)
+assert_block_kept({ "- item", "   <pre>", "a long line inside an indented pre that keeps going", "</pre>" }, "lines inside an indented pre block")
+assert(
+    vim.deep_equal(reflow({ "aaaa bbbb cccc C:\\ dddd eeee" }, 20), { "aaaa bbbb cccc C:\\ dddd", "eeee" }),
+    "never breaks right after a backslash: " .. vim.inspect(reflow({ "aaaa bbbb cccc C:\\ dddd eeee" }, 20))
+)
+for _, task_line in ipairs({ "- [ ] supercalifragilisticexpialidocious word", "* [x] supercalifragilisticexpialidocious word" }) do
+    local expected = { task_line:sub(1, -6), "word" }
+    assert(vim.deep_equal(reflow({ task_line }, 20), expected), "a task checkbox never ends a line alone: " .. vim.inspect(reflow({ task_line }, 20)))
+end
+assert(
+    vim.deep_equal(reflow({ "1. [ ] supercalifragilisticexpialidocious word" }, 20), { "1. [ ] supercalifragilisticexpialidocious", "word" }),
+    "an ordered task checkbox never ends a line alone: " .. vim.inspect(reflow({ "1. [ ] supercalifragilisticexpialidocious word" }, 20))
+)
+local cjk_line = "日本語の文章 です ここに 長い 文章が あります とても 長い"
+assert(
+    vim.deep_equal(reflow({ cjk_line }, 20), { "日本語の文章 です", "ここに 長い 文章が", "あります とても 長い" }),
+    "wide characters are measured in display cells: " .. vim.inspect(reflow({ cjk_line }, 20))
+)
+assert_block_kept({ "| a | b |", "```", "a long line inside a fence right after a table row", "```" }, "a fence right after a table row")
+assert_block_kept({ "| a | b |", "<pre>", "", "a long line inside pre right after a table row", "</pre>" }, "a pre block right after a table row")
+assert_block_kept({ "| a | b |", "$$", "", "a long line inside math right after a table row", "$$" }, "a math block right after a table row")
+local reflow_input = { twelve_words }
+reflow(reflow_input, 20)
+assert(#reflow_input == 1 and reflow_input[1] == twelve_words, "the input list is not mutated")
 local plain = threads.create_message_layout()
 threads.append_formatted_message(plain, { threadId = "T" }, {
     id = "M",

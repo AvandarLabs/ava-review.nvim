@@ -57,15 +57,11 @@ assert(conversation_text:find("Includes regression test.", 1, true) ~= nil, "PR 
 assert(conversation_text:find("\r", 1, true) == nil, "CRLF normalized out of PR body")
 assert(conversation_text:find("@alice", 1, true) ~= nil, "author header rendered: " .. conversation_text)
 assert(conversation_text:find("nit: rename this", 1, true) == nil, "code threads excluded: " .. conversation_text)
-assert(conversation_text:find("|", 1, true) ~= nil, "conversation comments are boxed: " .. conversation_text)
-assert(conversation_text:find("_", 1, true) ~= nil, "comment boxes use underscore rules: " .. conversation_text)
-local comment_box_line = nil
-for _, line in ipairs(conversation_lines) do
-    if line:find("Overall looks clean!", 1, true) then
-        comment_box_line = line
-    end
-end
-assert(comment_box_line ~= nil and comment_box_line:find("|", 1, true) ~= nil, "comment body sits inside a box: " .. tostring(comment_box_line))
+assert(conversation_text:find("____", 1, true) == nil, "no ASCII box rules in the Markdown buffer: " .. conversation_text)
+local comment_line_number = helpers.find_line_number(conversation_lines, "Overall looks clean!")
+assert(conversation_lines[comment_line_number] == "Overall looks clean!", "comment body is plain Markdown: " .. tostring(conversation_lines[comment_line_number]))
+assert(helpers.find_line_number(conversation_lines, "@alice · 2026-11-20T00:00:00Z") ~= nil, "card header line rendered: " .. conversation_text)
+assert(vim.wo[win].statuscolumn == require("jpr.views.conversation.gutter").STATUSCOLUMN, "conversation draws card rails in its statuscolumn")
 
 local conversation_start = review.conversation.layout.conversation_start_line
 assert(type(conversation_start) == "number" and conversation_start > 1, "conversation_start_line is below summary: " .. tostring(conversation_start))
@@ -148,6 +144,19 @@ local stream_left_win = find_tab_win_by_buf_name(review.tab, "jpr://stream/7/bas
 session.conversation_current()
 assert(not vim.api.nvim_win_is_valid(stream_left_win), "conversation closes stream left_win")
 assert(vim.api.nvim_win_get_buf(main_window.find(review)) == conversation_buf, "reuses jpr://conversation/7")
+
+-- 2c. Card window options stay local to the conversation buffer in the shared main window.
+local conversation_gutter = require("jpr.views.conversation.gutter")
+local card_win = main_window.find(review)
+assert(vim.wo[card_win].statuscolumn == conversation_gutter.STATUSCOLUMN, "conversation sets its card gutter")
+main_window.edit(review, card_win, "README.md", 1)
+assert(vim.wait(3000, function()
+    return find_tab_win_by_buf_name(review.tab, "jpr://base/7/README.md") ~= nil
+end), "README.md reopens with its split diff")
+assert(vim.wo[card_win].statuscolumn == "", "README.md does not inherit the card gutter: " .. vim.wo[card_win].statuscolumn)
+assert(vim.wo[card_win].showbreak ~= "NONE" and not vim.wo[card_win].linebreak, "README.md does not inherit card wrapping")
+session.conversation_current()
+assert(vim.wo[main_window.find(review)].statuscolumn == conversation_gutter.STATUSCOLUMN, "reopening the conversation restores its gutter")
 
 -- 3. Pressing c opens real compose with PR Conversation title and <C-s> sends comment with PR anchor.
 local comments_before = #helpers.read_requests(log, "comment")
