@@ -10,6 +10,8 @@
 
 **Spec:** `docs/superpowers/specs/2026-11-30-conversation-comment-cards-design.md`
 
+**Note:** `close_unterminated_fence` was later renamed `close_unterminated_blocks` (it also closes raw HTML blocks); the tasks below keep the original name as history.
+
 **Worktree:** a `wt` worktree on branch `feat/conversation-comment-cards`. Commit per task on this branch; never push.
 
 ## Global Constraints

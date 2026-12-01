@@ -197,14 +197,17 @@ sees a blank line between cards.
   edge line already is one.
 - The body is `comment_text.render_body(message.body)` split on newlines with
   no added indentation.
-- **Unclosed fences:** a blank line does not end a fenced code block, so a body
-  whose last fence never closes would swallow every later card.
-  `comment_text.close_unterminated_fence(lines)` appends a matching closing
+- **Unclosed blocks:** a blank line does not end a fenced code block or a raw
+  `<pre>`, `<textarea>`, `<script>`, or `<style>` block, so a body whose last
+  one never closes would swallow every later card.
+  `comment_text.close_unterminated_blocks(lines)` appends a matching closing
   fence (CommonMark rules: up to three spaces of indent, three or more
   backticks or tildes, a backtick fence's info string has no backtick, the
-  closer uses the same character and is at least as long). GitHub renders each
-  comment on its own, so this matches what the author saw. The PR description
-  at the top of the same buffer goes through the same function.
+  closer uses the same character and is at least as long) or the raw block's
+  closing tag (the opener may be indented up to three spaces), each at the
+  opener's indent. GitHub renders each comment on its own, so this matches
+  what the author saw. The PR description at the top of the same buffer goes
+  through the same function.
 
 ### 2. Header line
 
@@ -388,7 +391,7 @@ does not change.
 
 | File | Status | Responsibility |
 | --- | --- | --- |
-| `lua/jpr/render/comment_text.lua` | modified | `close_unterminated_fence`, `reflow_markdown_lines`; loses `build_box_lines` and its helpers |
+| `lua/jpr/render/comment_text.lua` | modified | `close_unterminated_blocks`, `reflow_markdown_lines`; loses `build_box_lines` and its helpers |
 | `lua/jpr/render/threads/card_header.lua` | new | pure header text and highlight spans |
 | `lua/jpr/render/threads/card_gutter.lua` | new | pure gutter text, reply indent chunks, widths, card group names |
 | `lua/jpr/render/threads/card_layout.lua` | new | pure card lines, card parts, extmark specs, reply reflow, and range |

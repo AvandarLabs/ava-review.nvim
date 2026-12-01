@@ -378,13 +378,15 @@ local function has_block_closer(block, line, search_from)
     return line:lower():find(block.closer, search_from, true) ~= nil
 end
 
--- Opens the raw `<pre>`, `<textarea>`, `<script>`, or `<style>` block or `$$`
--- math block `line` starts, with the byte index its closer search starts from
--- (`closer_search_from`, past the opener so `$$` cannot close itself).
+-- Opens the raw `<pre>`, `<textarea>`, `<script>`, or `<style>` block (up to
+-- 3 spaces of indent, as in CommonMark) or `$$` math block `line` starts, with
+-- the byte index its closer search starts from (`closer_search_from`, past the
+-- opener so `$$` cannot close itself).
 local function open_raw_block(line)
-    local tag = (line:match("^<(%a+)") or ""):lower()
-    if RAW_HTML_TAGS[tag] then
-        return { kind = "html", tag = tag, closer = "</" .. tag }, #tag + 2
+    local indent, tag = line:match("^( *)<(%a+)")
+    if indent ~= nil and #indent <= 3 and RAW_HTML_TAGS[tag:lower()] then
+        local name = tag:lower()
+        return { kind = "html", tag = name, indent = indent, closer = "</" .. name }, #indent + #name + 2
     end
     if line:match("^%$%$") then
         return { kind = "math" }, 3
@@ -414,7 +416,8 @@ end
 --- `<pre>`, `<textarea>`, `<script>`, or `<style>` block never closes, so one
 --- comment's block cannot swallow the Markdown that follows it in the same
 --- buffer. A fence closer keeps the opener's indent so a fence inside a list
---- item stays in that item, and a raw block gets its closing tag.
+--- item stays in that item, and a raw block gets its closing tag at the
+--- opener's indent for the same reason.
 function M.close_unterminated_blocks(lines)
     local state = {}
     for _, line in ipairs(lines or {}) do
@@ -424,7 +427,7 @@ function M.close_unterminated_blocks(lines)
     if state.fence ~= nil then
         closed[#closed + 1] = state.fence.indent .. string.rep(state.fence.char, state.fence.length)
     elseif state.raw ~= nil then
-        closed[#closed + 1] = "</" .. state.raw.tag .. ">"
+        closed[#closed + 1] = state.raw.indent .. "</" .. state.raw.tag .. ">"
     end
     return closed
 end

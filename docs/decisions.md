@@ -1271,9 +1271,10 @@ checkbox, and it keeps tables (through their pipe-less continuation rows),
 fenced code, raw `<pre>`, `<textarea>`, `<script>`, and `<style>` blocks, `$$`
 math blocks, headings, quotes, HTML, link definitions, thematic breaks, and
 indented lines whole. A fence, raw block, or `$$` opener right after a table
-row (no blank line between) ends the table and starts that block. Header tags are bracket-free buffer text because
-end-of-line virtual text is clipped at the window edge and Markdown conceals
-`[...]` (a bot's `name[bot]` shows as `name (bot)`).
+row (no blank line between) ends the table and starts that block. Header tags
+are bracket-free buffer text because end-of-line virtual text is clipped at the
+window edge and Markdown conceals `[...]` (a bot's `name[bot]` shows as
+`name (bot)`).
 
 **Consequences.** Reply lines that cannot be reflowed (wide table rows, code,
 headings, quotes, HTML, a token longer than the width) still soft-wrap, and
@@ -1282,21 +1283,23 @@ measures raw text, so a reply line with a long concealed link can end short of
 the window edge, and yanking a reply copies the reflowed lines. Repaints keep
 the cursor on its message; outside every message it keeps its offset after the
 nearest preceding message, or its distance from the buffer end below the last
-message (the footer), so it never drifts into another card. The card options are set with `scope = "local"`,
-which Neovim keeps per buffer in a window, so files and diffs shown later in
-the main window keep their own. A background-only `CursorLine` is drawn beneath
-the card background, so while `cursorline` is set the gutter draws the cursor
-line's rail heavy (`┃`, `┎`). A `statuscolumn` item takes one highlight group,
-so `JprCommentGutter` and `JprCommentReplyGutter` are derived from the rail and
-card groups on every `define_highlights` (which runs on `ColorScheme`). They
-are not user-overridable: users restyle cards through the four source groups
+message (the footer), so it never drifts into another card. The card options
+are set with `scope = "local"`, which Neovim keeps per buffer in a window, so
+files and diffs shown later in the main window keep their own. A
+background-only `CursorLine` is drawn beneath the card background, so while
+`cursorline` is set the gutter draws the cursor line's rail heavy (`┃`, `┎`). A
+`statuscolumn` item takes one highlight group, so `JprCommentGutter` and
+`JprCommentReplyGutter` are derived from the rail and card groups on every
+`define_highlights` (which runs on `ColorScheme`). They are not
+user-overridable: users restyle cards through the four source groups
 `JprCommentCard`, `JprCommentReplyCard`, `JprCommentRail`, and
-`JprCommentReplyRail`. The rail's box-drawing characters
-assume `ambiwidth=single`. A body's (or the PR description's) unclosed code
-fence is closed, with the closer keeping the opener's indent so a fence inside
-a list item stays in that item, and an unclosed raw `<pre>`, `<textarea>`,
-`<script>`, or `<style>` block gets its closing tag, so neither can swallow
-later cards.
+`JprCommentReplyRail`. The rail's box-drawing characters assume
+`ambiwidth=single`. A body's (or the PR description's) unclosed code fence is
+closed, and an unclosed raw `<pre>`, `<textarea>`, `<script>`, or `<style>`
+block (opener indented up to three spaces, as in CommonMark) gets its closing
+tag. Either closer keeps the opener's indent, so a block inside a list item
+ends inside that item: an unindented `</pre>` would end the item instead and
+start a new HTML block, so neither block can swallow later cards.
 
 **Revisit when.** Neovim gains a per-line continuation indent (for example
 `breakindent` counting inline virtual text), which would let replies drop the

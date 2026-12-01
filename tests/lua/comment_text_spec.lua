@@ -76,6 +76,13 @@ assert(vim.deep_equal(unclosed_script, { "<SCRIPT type=x>", "let x = 1", "</scri
 for _, closed_raw in ipairs({ { "<pre>one line</pre>", "after" }, { "<style>", "a {}", "</STYLE>", "after" } }) do
     assert(vim.deep_equal(comment_text.close_unterminated_blocks(closed_raw), closed_raw), "closed raw blocks stay: " .. vim.inspect(closed_raw))
 end
+local list_pre = comment_text.close_unterminated_blocks({ "- item", "   <pre>", "   raw text" })
+assert(
+    vim.deep_equal(list_pre, { "- item", "   <pre>", "   raw text", "   </pre>" }),
+    "a raw opener indented 1 to 3 spaces is closed with its indent, inside its list item: " .. vim.inspect(list_pre)
+)
+local indented_raw = { "    <pre>", "text" }
+assert(vim.deep_equal(comment_text.close_unterminated_blocks(indented_raw), indented_raw), "four spaces of indent is code, not a raw block")
 local fence_in_pre = comment_text.close_unterminated_blocks({ "<textarea>", "```", "text" })
 assert(vim.deep_equal(fence_in_pre, { "<textarea>", "```", "text", "</textarea>" }), "a fence inside a raw block is text: " .. vim.inspect(fence_in_pre))
 local pre_in_fence = comment_text.close_unterminated_blocks({ "```", "<pre>", "code" })
@@ -161,6 +168,7 @@ assert_block_kept({ "<SCRIPT type=x>", "a long line inside a script that keeps g
 assert_block_kept({ "<style>", "a long line inside a style that keeps going and going", "</style>" }, "style block")
 assert_block_kept({ "<pre>one line</pre>" }, "a raw block can close on its own line")
 assert_block_kept({ "$$", "a long line inside display math that keeps going", "$$" }, "display math block")
+assert_block_kept({ "- item", "   <pre>", "a long line inside an indented pre that keeps going", "</pre>" }, "an indented pre block")
 assert(
     vim.deep_equal(reflow({ "aaaa bbbb cccc C:\\ dddd eeee" }, 20), { "aaaa bbbb cccc C:\\ dddd", "eeee" }),
     "never breaks right after a backslash: " .. vim.inspect(reflow({ "aaaa bbbb cccc C:\\ dddd eeee" }, 20))
