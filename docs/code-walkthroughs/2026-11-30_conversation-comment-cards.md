@@ -108,7 +108,7 @@ This strand replaces the ASCII box; it answers what one card<sup>G2</sup> is mad
 
 Every comment becomes the same sequence of buffer lines. Only the header and the body hold text; every other card<sup>G2</sup> line is blank in the buffer, so the Markdown parser always sees a blank line between two cards and never joins one comment's paragraph or list to the next.
 
-![The top of the conversation buffer: the Diff summary and one GitHub comment drawn as a card](feat-conversation-comment-cards-difit-at-main-walkthrough-assets/card-root-lettered.png)
+![The top of the conversation buffer: the Diff summary and one GitHub comment drawn as a card](2026-11-30_conversation-comment-cards-assets/card-root-lettered.png)
 
 > *Rendered by the branch's layout<sup>G9</sup> and painter in Neovim 0.12 with render-markdown.nvim, from fixture comments. The table inside alice's comment renders as a table inside the card<sup>G2</sup>.*
 >
@@ -123,7 +123,7 @@ Every comment becomes the same sequence of buffer lines. Only the header and the
 > | **E** | Reactions, drawn as virtual text<sup>G26</sup> on a blank card<sup>G2</sup> line. |
 > | **F** | Bottom rule<sup>G1</sup>, drawn over the card's<sup>G2</sup> last, blank, line. |
 
-![A local thread with two replies drawn as indented cards](feat-conversation-comment-cards-difit-at-main-walkthrough-assets/card-replies-lettered.png)
+![A local thread with two replies drawn as indented cards](2026-11-30_conversation-comment-cards-assets/card-replies-lettered.png)
 
 > *The same buffer further down, with the cursor in claude's reply. The reply's long paragraph is split into three buffer lines, all starting right of the reply's rail<sup>G12</sup>.*
 >
@@ -167,7 +167,7 @@ Every card<sup>G2</sup> line goes through this one function, so a line can never
 
 Status notes<sup>G19</sup> and reactions are not Markdown, so they never enter the buffer. Each sits on its own blank card<sup>G2</sup> line as inline virtual text<sup>G26</sup>: placed on a blank line, it cannot be mistaken for comment text by the Markdown parser, and it still wraps with the window. Reactions come after the trailing blank on purpose, so they never land on the line where render-markdown draws a closing table border.
 
-![A failed comment card with its two status notes](feat-conversation-comment-cards-difit-at-main-walkthrough-assets/card-notes.png)
+![A failed comment card with its two status notes](2026-11-30_conversation-comment-cards-assets/card-notes.png)
 
 > *A comment whose last edit failed to reach GitHub. Both status notes<sup>G19</sup> are virtual text<sup>G26</sup> on blank card<sup>G2</sup> lines above the body, so the body below them is the only Markdown in the card.*
 >
@@ -415,7 +415,7 @@ Only replies are separated. A root card<sup>G15</sup> has no inline padding<sup>
 
 The only interface that changes is the Conversation section of the Diff summary<sup>G4</sup> + Conversation buffer. The capture in §4.1 shows it after this change. The capture below shows the same fixture comments drawn by the code before this change.
 
-![The same comments drawn as ASCII boxes before this change](feat-conversation-comment-cards-difit-at-main-walkthrough-assets/before-ascii-boxes.png)
+![The same comments drawn as ASCII boxes before this change](2026-11-30_conversation-comment-cards-assets/before-ascii-boxes.png)
 
 > *Before: the underscore row above each top-level box draws as a horizontal rule, the table rows render as raw pipes inside the box, both replies render as code blocks because of their four-space indent (so `**Thanks.**` shows its asterisks), `vercel[bot]` shows as `vercelbot`, and the `[local · answered]` tag<sup>G22</sup> loses its brackets to link concealment.*
 
