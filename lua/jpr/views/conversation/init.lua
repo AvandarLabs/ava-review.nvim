@@ -44,12 +44,23 @@ local function redraw_for_width(session, state)
     draw_threads(session, state, state.threads)
 end
 
+-- Reflows on a resize, and when the buffer is shown again outside `show()`
+-- (`:b`, `<C-^>`, `<C-o>`) after a resize or a fetch while it was hidden.
 local function watch_window_width(session, state)
     local group = vim.api.nvim_create_augroup("jpr-conversation-width-" .. state.buf, { clear = true })
     vim.api.nvim_create_autocmd("WinResized", {
         group = group,
         callback = function()
             redraw_for_width(session, state)
+        end,
+    })
+    vim.api.nvim_create_autocmd("BufWinEnter", {
+        group = group,
+        buffer = state.buf,
+        callback = function()
+            vim.schedule(function()
+                redraw_for_width(session, state)
+            end)
         end,
     })
     return group

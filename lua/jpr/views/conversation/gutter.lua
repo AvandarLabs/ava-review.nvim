@@ -37,7 +37,8 @@ function M.detach(buf)
 end
 
 local function is_cursor_line(win, line_number)
-    return vim.wo[win].cursorline and vim.api.nvim_win_get_cursor(win)[1] == line_number
+    return vim.api.nvim_get_option_value("cursorline", { win = win })
+        and vim.api.nvim_win_get_cursor(win)[1] == line_number
 end
 
 --- Evaluates the gutter for the screen row being drawn (`v:lnum`, `v:virtnum`)

@@ -11,6 +11,7 @@ return function(context)
     local view_mode = require("jpr.view_mode")
     local render_threads = require("jpr.render.threads")
     local conversation = require("jpr.views.conversation")
+    local card_gutter = require("jpr.render.threads.card_gutter")
 
 -- 4. Multi-message PR threads: reactions, author checks on e/d, failed X, refresh visibility, q, close.
 local pr_threads_fixture = {
@@ -337,30 +338,50 @@ local function find_reply_range()
     end
     return nil
 end
+local function resize_text_width(text_width)
+    vim.api.nvim_win_set_width(conversation_win, text_width + card_gutter.GUTTER_WIDTH)
+    vim.api.nvim_exec_autocmds("WinResized", {})
+end
+local function read_cursor_line()
+    return vim.api.nvim_win_get_cursor(conversation_win)[1]
+end
 local narrow_width = review.conversation.layout.text_width
-assert(narrow_width == vim.api.nvim_win_get_width(conversation_win) - 5, "the layout records the window text width: " .. tostring(narrow_width))
+assert(
+    narrow_width == vim.api.nvim_win_get_width(conversation_win) - card_gutter.GUTTER_WIDTH,
+    "the layout records the window text width: " .. tostring(narrow_width)
+)
 local narrow_range = find_reply_range()
 for _, line in ipairs(vim.api.nvim_buf_get_lines(conversation_buf, narrow_range.first, narrow_range.last, false)) do
     assert(not line:match("^%s"), "reply body lines carry no leading spaces: [" .. line .. "]")
-    assert(vim.fn.strdisplaywidth(line) <= narrow_width - 2, "reply body lines fit beside the reply indent: " .. line)
+    assert(vim.fn.strdisplaywidth(line) <= narrow_width - card_gutter.REPLY_INDENT, "reply body lines fit beside the reply indent: " .. line)
 end
 local own_line = helpers.find_line_number(vim.api.nvim_buf_get_lines(conversation_buf, 0, -1, false), "Offline follow-up")
 vim.api.nvim_win_set_cursor(conversation_win, { own_line, 0 })
-vim.api.nvim_win_set_width(conversation_win, narrow_width + 5 + 10)
-local wide_width = vim.api.nvim_win_get_width(conversation_win) - 5
+resize_text_width(narrow_width + 10)
+local wide_width = vim.api.nvim_win_get_width(conversation_win) - card_gutter.GUTTER_WIDTH
 assert(wide_width > narrow_width, "the conversation window widened")
-vim.api.nvim_exec_autocmds("WinResized", {})
 assert(review.conversation.layout.text_width == wide_width, "WinResized reflows at the new width")
 local wide_range = find_reply_range()
 assert(wide_range.last - wide_range.first < narrow_range.last - narrow_range.first, "a wider window gives the reply fewer lines")
-local cursor_line = vim.api.nvim_win_get_cursor(conversation_win)[1]
 assert(
-    vim.api.nvim_buf_get_lines(conversation_buf, cursor_line - 1, cursor_line, false)[1] == "Offline follow-up",
+    vim.api.nvim_buf_get_lines(conversation_buf, read_cursor_line() - 1, read_cursor_line(), false)[1] == "Offline follow-up",
     "the cursor stays on its message across the relayout"
 )
-vim.api.nvim_win_set_width(conversation_win, narrow_width + 5)
-vim.api.nvim_exec_autocmds("WinResized", {})
+assert(
+    render_threads.find_message_at_line(review.conversation.layout, read_cursor_line()).message_id == "M_PR_OWN",
+    "the message under the cursor is still its message after the resize"
+)
+
+-- Outside every message the cursor keeps its place: the blank line after a
+-- card follows that card, and the footer stays on the footer.
+vim.api.nvim_win_set_cursor(conversation_win, { wide_range.last + 1, 0 })
+resize_text_width(narrow_width)
 assert(review.conversation.layout.text_width == narrow_width, "narrowing reflows back")
+assert(read_cursor_line() == find_reply_range().last + 1, "the cursor stays on the blank line after the reply: " .. read_cursor_line())
+resize_text_width(wide_width)
+vim.api.nvim_win_set_cursor(conversation_win, { vim.api.nvim_buf_line_count(conversation_buf), 0 })
+resize_text_width(narrow_width)
+assert(read_cursor_line() == vim.api.nvim_buf_line_count(conversation_buf), "the cursor stays on the footer: " .. read_cursor_line())
 
 -- Stale threads request_id guard.
 hold_threads = true
@@ -388,6 +409,27 @@ main_window.edit(review, conversation_win, "README.md", 1)
 local calls_while_hidden = threads_calls
 conversation.refresh(review)
 assert(threads_calls == calls_while_hidden, "refresh does nothing while conversation is hidden")
+
+-- Re-showing the buffer outside show() (`:b`, `<C-^>`, `<C-o>`) after a
+-- resize while hidden reflows the cached threads at the window's current
+-- width. Threads responses are held so a stray threadsChanged refresh cannot
+-- do the reflow instead.
+local hidden_text_width = review.conversation.layout.text_width
+vim.api.nvim_win_set_width(conversation_win, hidden_text_width + card_gutter.GUTTER_WIDTH + 8)
+local reshown_width = vim.api.nvim_win_get_width(conversation_win) - card_gutter.GUTTER_WIDTH
+assert(reshown_width ~= hidden_text_width, "the hidden conversation's window was resized")
+local first_held_index = #pending_threads_callbacks + 1
+hold_threads = true
+vim.api.nvim_win_call(conversation_win, function()
+    vim.cmd("buffer " .. conversation_buf)
+end)
+assert(vim.wait(3000, function()
+    return review.conversation.layout.text_width == reshown_width
+end), "BufWinEnter reflows at the new width: " .. tostring(review.conversation.layout.text_width))
+hold_threads = false
+for held_index = first_held_index, #pending_threads_callbacks do
+    pending_threads_callbacks[held_index](nil, { threads = vim.deepcopy(pr_threads_fixture) })
+end
 
 -- Mouse clicks (message select, footer actions, outside passthrough) in dedicated module.
 dofile(root .. "/tests/lua/conversation_view_spec/mouse.lua")({
