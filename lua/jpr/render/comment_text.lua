@@ -343,7 +343,7 @@ local function read_fence(line)
     if not run or #indent > 3 then
         return nil
     end
-    return { char = run:sub(1, 1), length = #run, rest = line:sub(#indent + #run + 1) }
+    return { indent = indent, char = run:sub(1, 1), length = #run, rest = line:sub(#indent + #run + 1) }
 end
 
 local function can_open_fence(fence)
@@ -371,7 +371,8 @@ end
 --- Returns a copy of `lines` with a closing fence appended when the last fenced
 --- code block (up to 3 spaces of indent, then 3 or more backticks or tildes)
 --- never closes, so one comment's code block cannot swallow the Markdown that
---- follows it in the same buffer.
+--- follows it in the same buffer. The closer keeps the opener's indent so a
+--- fence inside a list item stays in that item.
 function M.close_unterminated_fence(lines)
     local open_fence = nil
     for _, line in ipairs(lines or {}) do
@@ -379,7 +380,7 @@ function M.close_unterminated_fence(lines)
     end
     local closed = vim.list_extend({}, lines or {})
     if open_fence ~= nil then
-        closed[#closed + 1] = string.rep(open_fence.char, open_fence.length)
+        closed[#closed + 1] = open_fence.indent .. string.rep(open_fence.char, open_fence.length)
     end
     return closed
 end

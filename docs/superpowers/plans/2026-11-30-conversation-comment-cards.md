@@ -64,8 +64,8 @@ help-me-pick: implement L1 (hours=0.5 cause=known material=familiar stakes=none 
 - Test: `tests/lua/comment_text_spec.lua`
 
 **Interfaces:**
-- Produces: `comment_text.close_unterminated_fence(lines: string[]) -> string[]` (a new list; the input is never mutated).
-- Produces (file-local, reused by Task 5): `read_fence(line)`, `can_open_fence(fence)`, `is_closing_fence(fence, open_fence)`, and `advance_fence_state(open_fence, line) -> open_fence, is_code_line`.
+- Produces: `comment_text.close_unterminated_fence(lines: string[]) -> string[]` (a new list; the input is never mutated; the appended closer keeps the opener's indent).
+- Produces (file-local, reused by Task 5): `read_fence(line) -> { indent, char, length, rest } | nil`, `can_open_fence(fence)`, `is_closing_fence(fence, open_fence)`, and `advance_fence_state(open_fence, line) -> open_fence, is_code_line`.
 
 - [x] **Step 1: Write the failing test**
 
@@ -86,6 +86,8 @@ local indented_code = { "    ```", "text" }
 assert(vim.deep_equal(comment_text.close_unterminated_fence(indented_code), indented_code), "four spaces of indent is code, not a fence")
 local closer_with_text = comment_text.close_unterminated_fence({ "```", "``` not a closer" })
 assert(vim.deep_equal(closer_with_text, { "```", "``` not a closer", "```" }), vim.inspect(closer_with_text))
+local list_fence = comment_text.close_unterminated_fence({ "- item", "  ```lua", "  code" })
+assert(vim.deep_equal(list_fence, { "- item", "  ```lua", "  code", "  ```" }), "the closer keeps the opener's indent: " .. vim.inspect(list_fence))
 local original = { "```" }
 comment_text.close_unterminated_fence(original)
 assert(#original == 1, "the input list is not mutated")
@@ -109,7 +111,7 @@ local function read_fence(line)
     if not run or #indent > 3 then
         return nil
     end
-    return { char = run:sub(1, 1), length = #run, rest = line:sub(#indent + #run + 1) }
+    return { indent = indent, char = run:sub(1, 1), length = #run, rest = line:sub(#indent + #run + 1) }
 end
 
 local function can_open_fence(fence)
@@ -137,7 +139,8 @@ end
 --- Returns a copy of `lines` with a closing fence appended when the last fenced
 --- code block (up to 3 spaces of indent, then 3 or more backticks or tildes)
 --- never closes, so one comment's code block cannot swallow the Markdown that
---- follows it in the same buffer.
+--- follows it in the same buffer. The closer keeps the opener's indent so a
+--- fence inside a list item stays in that item.
 function M.close_unterminated_fence(lines)
     local open_fence = nil
     for _, line in ipairs(lines or {}) do
@@ -145,7 +148,7 @@ function M.close_unterminated_fence(lines)
     end
     local closed = vim.list_extend({}, lines or {})
     if open_fence ~= nil then
-        closed[#closed + 1] = string.rep(open_fence.char, open_fence.length)
+        closed[#closed + 1] = open_fence.indent .. string.rep(open_fence.char, open_fence.length)
     end
     return closed
 end
@@ -296,6 +299,10 @@ assert(
 )
 local reply_gutter = vim.api.nvim_get_hl(0, { name = "JprCommentReplyGutter", link = false })
 assert(reply_gutter.fg == 0xa6d189 and reply_gutter.bg == 0x232634, "reply gutter follows the linked card: " .. vim.inspect(reply_gutter))
+vim.api.nvim_set_hl(0, "JprCommentRail", { fg = 0xe78284, ctermfg = 210 })
+vim.api.nvim_exec_autocmds("ColorScheme", {})
+local refreshed_gutter = vim.api.nvim_get_hl(0, { name = "JprCommentGutter", link = false })
+assert(refreshed_gutter.fg == 0xe78284 and refreshed_gutter.ctermfg == 210, "ColorScheme refreshes the gutter: " .. vim.inspect(refreshed_gutter))
 ```
 
 - [x] **Step 2: Run the test to verify it fails**

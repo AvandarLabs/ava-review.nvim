@@ -64,6 +64,8 @@ local indented_code = { "    ```", "text" }
 assert(vim.deep_equal(comment_text.close_unterminated_fence(indented_code), indented_code), "four spaces of indent is code, not a fence")
 local closer_with_text = comment_text.close_unterminated_fence({ "```", "``` not a closer" })
 assert(vim.deep_equal(closer_with_text, { "```", "``` not a closer", "```" }), vim.inspect(closer_with_text))
+local list_fence = comment_text.close_unterminated_fence({ "- item", "  ```lua", "  code" })
+assert(vim.deep_equal(list_fence, { "- item", "  ```lua", "  code", "  ```" }), "the closer keeps the opener's indent: " .. vim.inspect(list_fence))
 local original = { "```" }
 comment_text.close_unterminated_fence(original)
 assert(#original == 1, "the input list is not mutated")

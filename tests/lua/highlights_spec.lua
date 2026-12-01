@@ -140,5 +140,9 @@ assert(
 )
 local reply_gutter = vim.api.nvim_get_hl(0, { name = "JprCommentReplyGutter", link = false })
 assert(reply_gutter.fg == 0xa6d189 and reply_gutter.bg == 0x232634, "reply gutter follows the linked card: " .. vim.inspect(reply_gutter))
+vim.api.nvim_set_hl(0, "JprCommentRail", { fg = 0xe78284, ctermfg = 210 })
+vim.api.nvim_exec_autocmds("ColorScheme", {})
+local refreshed_gutter = vim.api.nvim_get_hl(0, { name = "JprCommentGutter", link = false })
+assert(refreshed_gutter.fg == 0xe78284 and refreshed_gutter.ctermfg == 210, "ColorScheme refreshes the gutter: " .. vim.inspect(refreshed_gutter))
 
 print("highlights_spec: ok")
