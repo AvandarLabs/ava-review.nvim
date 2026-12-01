@@ -239,6 +239,24 @@ local fenced_layout = threads.create_message_layout()
 threads.append_card_message(fenced_layout, card_thread, { id = "M4", author = "a", created = "c", updated = "c", body = "```lua\nlocal x = 1" }, { rule_width = 8 })
 assert(vim.deep_equal(fenced_layout.lines, { "@a · c", "", "```lua", "local x = 1", "```", "", "" }), vim.inspect(fenced_layout.lines))
 
+-- An unclosed raw HTML block is closed inside its card, and in the PR description.
+local raw_layout = threads.create_message_layout()
+threads.append_card_message(raw_layout, card_thread, { id = "M7", author = "a", created = "c", updated = "c", body = "<pre>\nraw text" }, { rule_width = 8 })
+assert(vim.deep_equal(raw_layout.lines, { "@a · c", "", "<pre>", "raw text", "</pre>", "", "" }), vim.inspect(raw_layout.lines))
+local conversation_layout = require("jpr.views.conversation.layout")
+local description_layout = conversation_layout.create_layout_from_threads({
+    mode = "pr",
+    number = 7,
+    view = { pr = { number = 7, title = "Raw", body = "intro\n<style>\na {}" }, files = {}, viewedCount = 0 },
+}, {}, { rule_width = 8 })
+local style_line = nil
+for line_number, line in ipairs(description_layout.lines) do
+    if line == "a {}" then
+        style_line = line_number
+    end
+end
+assert(style_line ~= nil and description_layout.lines[style_line + 1] == "</style>", vim.inspect(description_layout.lines))
+
 -- Reply bodies are reflowed to the text width minus the reply indent; root bodies are not.
 local long_body = "one two three four five six seven eight nine ten eleven twelve"
 local reflow_layout = threads.create_message_layout()

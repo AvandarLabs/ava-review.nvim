@@ -1,7 +1,7 @@
 -- Pure rendering of GitHub comment bodies: HTML and Markdown images become
--- readable text, a body's unclosed code fence can be closed so it never
--- swallows the Markdown after it, and long lines can be reflowed into soft
--- line breaks.
+-- readable text, a body's unclosed code fence or raw HTML block can be closed
+-- so it never swallows the Markdown after it, and long lines can be reflowed
+-- into soft line breaks.
 
 local M = {}
 
@@ -369,19 +369,62 @@ local function advance_fence_state(open_fence, line)
     return open_fence, true
 end
 
---- Returns a copy of `lines` with a closing fence appended when the last fenced
---- code block (up to 3 spaces of indent, then 3 or more backticks or tildes)
---- never closes, so one comment's code block cannot swallow the Markdown that
---- follows it in the same buffer. The closer keeps the opener's indent so a
---- fence inside a list item stays in that item.
-function M.close_unterminated_fence(lines)
-    local open_fence = nil
+local RAW_HTML_TAGS = { pre = true, textarea = true, script = true, style = true }
+
+local function has_block_closer(block, line, search_from)
+    if block.kind == "math" then
+        return line:find("$$", search_from, true) ~= nil
+    end
+    return line:lower():find(block.closer, search_from, true) ~= nil
+end
+
+-- Opens the raw `<pre>`, `<textarea>`, `<script>`, or `<style>` block or `$$`
+-- math block `line` starts, with the byte index its closer search starts from
+-- (`closer_search_from`, past the opener so `$$` cannot close itself).
+local function open_raw_block(line)
+    local tag = (line:match("^<(%a+)") or ""):lower()
+    if RAW_HTML_TAGS[tag] then
+        return { kind = "html", tag = tag, closer = "</" .. tag }, #tag + 2
+    end
+    if line:match("^%$%$") then
+        return { kind = "math" }, 3
+    end
+    return nil, nil
+end
+
+-- Advances the fenced code and raw HTML block state past `line`. A fence
+-- inside a raw block is text and a raw tag inside a fence is code.
+local function advance_close_state(state, line)
+    if state.raw ~= nil then
+        return has_block_closer(state.raw, line, 1) and {} or state
+    end
+    local open_fence, is_code_line = advance_fence_state(state.fence, line)
+    if is_code_line then
+        return { fence = open_fence }
+    end
+    local opened, closer_search_from = open_raw_block(line)
+    if opened ~= nil and opened.kind == "html" and not has_block_closer(opened, line, closer_search_from) then
+        return { raw = opened }
+    end
+    return {}
+end
+
+--- Returns a copy of `lines` with a closer appended when the last fenced code
+--- block (up to 3 spaces of indent, then 3 or more backticks or tildes) or raw
+--- `<pre>`, `<textarea>`, `<script>`, or `<style>` block never closes, so one
+--- comment's block cannot swallow the Markdown that follows it in the same
+--- buffer. A fence closer keeps the opener's indent so a fence inside a list
+--- item stays in that item, and a raw block gets its closing tag.
+function M.close_unterminated_blocks(lines)
+    local state = {}
     for _, line in ipairs(lines or {}) do
-        open_fence = advance_fence_state(open_fence, line)
+        state = advance_close_state(state, line)
     end
     local closed = vim.list_extend({}, lines or {})
-    if open_fence ~= nil then
-        closed[#closed + 1] = open_fence.indent .. string.rep(open_fence.char, open_fence.length)
+    if state.fence ~= nil then
+        closed[#closed + 1] = state.fence.indent .. string.rep(state.fence.char, state.fence.length)
+    elseif state.raw ~= nil then
+        closed[#closed + 1] = "</" .. state.raw.tag .. ">"
     end
     return closed
 end
@@ -397,8 +440,6 @@ local KEPT_LINE_PATTERNS = {
     "^[-*_=][-*_=%s]*$",
 }
 
-local RAW_HTML_TAGS = { pre = true, textarea = true, script = true, style = true }
-
 local TASK_PREFIX_PATTERNS = { "^[-*+]%s+%[[ xX]%]%s", "^%d+[.)]%s+%[[ xX]%]%s" }
 
 local function is_reflowable_line(line)
@@ -410,43 +451,38 @@ local function is_reflowable_line(line)
     return true
 end
 
-local function has_block_closer(block, line, search_from)
-    if block.kind == "math" then
-        return line:find("$$", search_from, true) ~= nil
+local function open_kept_block(line)
+    local opened, closer_search_from = open_raw_block(line)
+    if opened ~= nil and has_block_closer(opened, line, closer_search_from) then
+        return nil, true
     end
-    return line:lower():find(block.closer, search_from, true) ~= nil
+    if opened == nil and line:find("|", 1, true) then
+        opened = { kind = "table" }
+    end
+    return opened, opened ~= nil
 end
 
-local function open_kept_block(line)
-    local tag = (line:match("^<(%a+)") or ""):lower()
-    if RAW_HTML_TAGS[tag] then
-        return { kind = "html", closer = "</" .. tag }, #tag + 2
+local function advance_table_block(block, line)
+    if vim.trim(line) == "" then
+        return nil, false
     end
-    if line:match("^%$%$") then
-        return { kind = "math" }, 3
+    local opened, closer_search_from = open_raw_block(line)
+    if opened ~= nil and not has_block_closer(opened, line, closer_search_from) then
+        return opened, true
     end
-    if line:find("|", 1, true) then
-        return { kind = "table" }, nil
-    end
-    return nil, nil
+    return block, true
 end
 
 -- Advances the kept block (a table until a blank line, a raw `<pre>`,
 -- `<textarea>`, `<script>`, or `<style>` block until its closing tag, or `$$`
 -- math until the closing `$$`) past `line`, and says whether `line` is in one.
+-- A raw block or math opener inside a table switches to that block.
 local function advance_kept_block(block, line)
     if block == nil then
-        local opened, search_from = open_kept_block(line)
-        if opened ~= nil and search_from ~= nil and has_block_closer(opened, line, search_from) then
-            return nil, true
-        end
-        return opened, opened ~= nil
+        return open_kept_block(line)
     end
     if block.kind == "table" then
-        if vim.trim(line) == "" then
-            return nil, false
-        end
-        return block, true
+        return advance_table_block(block, line)
     end
     if has_block_closer(block, line, 1) then
         return nil, true
@@ -484,8 +520,9 @@ local function has_odd_backticks(text)
     return count % 2 == 1
 end
 
--- The index of the first word a line may break before: never before the word
--- after a list marker, or after a task list item's checkbox.
+-- The index of the first word a line may break before: never before a line's
+-- second word (the first word after a list marker), or before the first word
+-- after a task checkbox.
 local function find_first_break_index(line)
     for _, pattern in ipairs(TASK_PREFIX_PATTERNS) do
         local task_prefix = line:match(pattern)
@@ -500,15 +537,23 @@ local function can_break_before(word, previous_word, is_in_code)
     return not is_in_code and previous_word.text:sub(-1) ~= "\\" and can_start_continuation(word.text)
 end
 
+-- Splits `line` at spaces into pieces at most `width` cells wide where it
+-- may break. The piece's width is kept as a running sum (each gap and word
+-- measured from the column it starts at, so tabs count as they render) rather
+-- than re-measuring the growing piece for every word.
 local function split_line(line, width)
-    local pieces, piece_start, previous_word, is_in_code = {}, 1, nil, false
+    local pieces, piece_start, piece_width, previous_word, is_in_code = {}, 1, 0, nil, false
     local first_break_index = find_first_break_index(line)
     for index, word in ipairs(list_words(line)) do
-        local is_too_wide = vim.fn.strdisplaywidth(line:sub(piece_start, word.end_at)) > width
+        local gap_start = previous_word and previous_word.end_at + 1 or piece_start
+        local candidate_width = piece_width + vim.fn.strdisplaywidth(line:sub(gap_start, word.end_at), piece_width)
+        local is_too_wide = candidate_width > width
         if index >= first_break_index and is_too_wide and can_break_before(word, previous_word, is_in_code) then
             pieces[#pieces + 1] = line:sub(piece_start, previous_word.end_at)
             piece_start = word.start_at
+            candidate_width = vim.fn.strdisplaywidth(word.text)
         end
+        piece_width = candidate_width
         is_in_code = is_in_code ~= has_odd_backticks(word.text)
         previous_word = word
     end
@@ -523,8 +568,10 @@ end
 --- blocks, `$$` math blocks, headings, quotes, HTML, link definitions, thematic
 --- breaks, and indented lines are kept whole. A line never breaks before a word
 --- that could start a block, inside an inline code span, right after a word
---- ending in `\`, or before the first word after a list marker or task
---- checkbox. Widths under 20 (or nil) do nothing.
+--- ending in `\`, before a line's second word (the first word after a list
+--- marker), or before the first word after a task checkbox. A raw block or
+--- math opener inside a table ends the table and starts that block. Widths
+--- under 20 (or nil) do nothing.
 function M.reflow_markdown_lines(lines, width)
     local reflowed, state = {}, {}
     local is_too_narrow = type(width) ~= "number" or width < MIN_REFLOW_WIDTH

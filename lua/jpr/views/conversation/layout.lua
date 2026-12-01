@@ -88,7 +88,7 @@ local function append_pr_body_lines(layout, body)
         layout.add("  (no PR description)", "JprMuted")
         return
     end
-    local body_lines = comment_text.close_unterminated_fence(vim.split(normalized, "\n", { plain = true }))
+    local body_lines = comment_text.close_unterminated_blocks(vim.split(normalized, "\n", { plain = true }))
     for _, body_line in ipairs(body_lines) do
         layout.add(body_line)
     end

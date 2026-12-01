@@ -70,7 +70,7 @@ local function create_body_lines(card, message)
     if body == "" then
         return {}
     end
-    local body_lines = comment_text.close_unterminated_fence(vim.split(body, "\n", { plain = true }))
+    local body_lines = comment_text.close_unterminated_blocks(vim.split(body, "\n", { plain = true }))
     if card.is_reply and card.text_width then
         return comment_text.reflow_markdown_lines(body_lines, card.text_width - card_gutter.REPLY_INDENT)
     end
