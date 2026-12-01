@@ -67,7 +67,7 @@ help-me-pick: implement L1 (hours=0.5 cause=known material=familiar stakes=none 
 - Produces: `comment_text.close_unterminated_fence(lines: string[]) -> string[]` (a new list; the input is never mutated).
 - Produces (file-local, reused by Task 5): `read_fence(line)`, `can_open_fence(fence)`, `is_closing_fence(fence, open_fence)`, and `advance_fence_state(open_fence, line) -> open_fence, is_code_line`.
 
-- [ ] **Step 1: Write the failing test**
+- [x] **Step 1: Write the failing test**
 
 In `tests/lua/comment_text_spec.lua`, insert this block directly above the line `local layout = threads.create_message_layout()`:
 
@@ -91,12 +91,12 @@ comment_text.close_unterminated_fence(original)
 assert(#original == 1, "the input list is not mutated")
 ````
 
-- [ ] **Step 2: Run the test to verify it fails**
+- [x] **Step 2: Run the test to verify it fails**
 
 Run: `XDG_STATE_HOME="$(mktemp -d)" nvim --headless -u NONE -i NONE -l tests/lua/comment_text_spec.lua`
 Expected: FAIL with `attempt to call field 'close_unterminated_fence' (a nil value)`.
 
-- [ ] **Step 3: Write the minimal implementation**
+- [x] **Step 3: Write the minimal implementation**
 
 In `lua/jpr/render/comment_text.lua`, insert directly after the `M.render_body` function:
 
@@ -151,12 +151,12 @@ function M.close_unterminated_fence(lines)
 end
 ```
 
-- [ ] **Step 4: Run the test to verify it passes**
+- [x] **Step 4: Run the test to verify it passes**
 
 Run: `XDG_STATE_HOME="$(mktemp -d)" nvim --headless -u NONE -i NONE -l tests/lua/comment_text_spec.lua`
 Expected: PASS, prints `comment_text_spec: ok`.
 
-- [ ] **Step 5: Run `just check` and commit**
+- [x] **Step 5: Run `just check` and commit**
 
 Run: `just check`
 Expected: PASS.

@@ -335,6 +335,55 @@ function M.render_body(body)
     return restore_regions(converted, slots)
 end
 
+local function read_fence(line)
+    local indent, run = line:match("^( *)(```+)")
+    if not run then
+        indent, run = line:match("^( *)(~~~+)")
+    end
+    if not run or #indent > 3 then
+        return nil
+    end
+    return { char = run:sub(1, 1), length = #run, rest = line:sub(#indent + #run + 1) }
+end
+
+local function can_open_fence(fence)
+    return fence.char ~= "`" or not fence.rest:find("`", 1, true)
+end
+
+local function is_closing_fence(fence, open_fence)
+    return fence.char == open_fence.char and fence.length >= open_fence.length and vim.trim(fence.rest) == ""
+end
+
+local function advance_fence_state(open_fence, line)
+    local fence = read_fence(line)
+    if open_fence == nil then
+        if fence and can_open_fence(fence) then
+            return fence, true
+        end
+        return nil, false
+    end
+    if fence and is_closing_fence(fence, open_fence) then
+        return nil, true
+    end
+    return open_fence, true
+end
+
+--- Returns a copy of `lines` with a closing fence appended when the last fenced
+--- code block (up to 3 spaces of indent, then 3 or more backticks or tildes)
+--- never closes, so one comment's code block cannot swallow the Markdown that
+--- follows it in the same buffer.
+function M.close_unterminated_fence(lines)
+    local open_fence = nil
+    for _, line in ipairs(lines or {}) do
+        open_fence = advance_fence_state(open_fence, line)
+    end
+    local closed = vim.list_extend({}, lines or {})
+    if open_fence ~= nil then
+        closed[#closed + 1] = string.rep(open_fence.char, open_fence.length)
+    end
+    return closed
+end
+
 local function pad_display(text, width)
     local gap = width - vim.fn.strdisplaywidth(text)
     if gap <= 0 then

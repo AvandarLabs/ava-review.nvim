@@ -50,6 +50,24 @@ local rendered_fence = render_body(fenced)
 assert(rendered_fence:find('<img src="x" alt="nope">', 1, true) ~= nil, rendered_fence)
 assert(render_body("use `<img alt=\"x\">` here") == "use `<img alt=\"x\">` here", render_body("use `<img alt=\"x\">` here"))
 
+-- close_unterminated_fence: a body's open code fence is closed so it cannot
+-- swallow the Markdown of the next card.
+local unclosed = comment_text.close_unterminated_fence({ "see", "```lua", "local x = 1" })
+assert(vim.deep_equal(unclosed, { "see", "```lua", "local x = 1", "```" }), vim.inspect(unclosed))
+local balanced = { "```", "code", "```", "after" }
+assert(vim.deep_equal(comment_text.close_unterminated_fence(balanced), balanced), "closed fences stay as they are")
+local long_opener = comment_text.close_unterminated_fence({ "~~~~", "~~~", "still code" })
+assert(vim.deep_equal(long_opener, { "~~~~", "~~~", "still code", "~~~~" }), vim.inspect(long_opener))
+local tick_info = { "``` not a fence ` here", "text" }
+assert(vim.deep_equal(comment_text.close_unterminated_fence(tick_info), tick_info), "a backtick in the info string means no fence")
+local indented_code = { "    ```", "text" }
+assert(vim.deep_equal(comment_text.close_unterminated_fence(indented_code), indented_code), "four spaces of indent is code, not a fence")
+local closer_with_text = comment_text.close_unterminated_fence({ "```", "``` not a closer" })
+assert(vim.deep_equal(closer_with_text, { "```", "``` not a closer", "```" }), vim.inspect(closer_with_text))
+local original = { "```" }
+comment_text.close_unterminated_fence(original)
+assert(#original == 1, "the input list is not mutated")
+
 local layout = threads.create_message_layout()
 threads.append_formatted_message(layout, { threadId = "T" }, {
     id = "M1",
