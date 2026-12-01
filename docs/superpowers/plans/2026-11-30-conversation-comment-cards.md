@@ -678,7 +678,7 @@ git commit -m "feat(render): add pure comment card header and gutter text"
 
 ### Task 5: Reflow long Markdown lines into soft line breaks
 
-help-me-pick: implement L2 (hours=1 cause=known material=familiar stakes=low verified=yes)
+help-me-pick: implement L2 (hours=1 cause=known material=familiar stakes=none verified=yes)
 
 **Files:**
 - Modify: `lua/jpr/render/comment_text.lua` (add after `M.close_unterminated_fence`)
@@ -859,7 +859,7 @@ git commit -m "feat(render): reflow long Markdown lines into soft line breaks"
 
 ### Task 6: Pure card layout
 
-help-me-pick: implement L2 (hours=1.25 cause=known material=familiar stakes=low verified=yes)
+help-me-pick: implement L2 (hours=1.25 cause=known material=familiar stakes=none verified=yes)
 
 **Files:**
 - Create: `lua/jpr/render/threads/card_layout.lua`
@@ -1259,7 +1259,7 @@ git commit -m "feat(render): build conversation comment cards as Markdown lines 
 
 ### Task 7: Conversation gutter runtime and window options
 
-help-me-pick: implement L2 (hours=1 cause=known material=familiar stakes=low verified=yes)
+help-me-pick: implement L2 (hours=1 cause=known material=familiar stakes=none verified=yes)
 
 **Files:**
 - Create: `lua/jpr/views/conversation/gutter.lua`
@@ -1490,7 +1490,7 @@ git commit -m "feat(conversation): add the comment card statuscolumn gutter"
 
 ### Task 8: Draw the conversation as cards
 
-help-me-pick: implement L2 (hours=2 cause=known material=familiar stakes=low verified=yes)
+help-me-pick: implement L2 (hours=2 cause=known material=familiar stakes=none verified=yes)
 
 **Files:**
 - Modify: `lua/jpr/views/conversation/layout.lua`
@@ -2316,7 +2316,7 @@ git commit -m "docs: document conversation comment cards, reply reflow, and the 
 
 ## Final Review
 
-help-me-pick: bug-hunting-and-code-review L3 (hours=1 cause=unknown material=familiar stakes=low verified=yes)
+help-me-pick: bug-hunting-and-code-review L3 (hours=1 cause=unknown material=familiar stakes=none verified=yes)
 
 After Task 10 passes `just check`, run the repository's mandatory completion sequence on `feat/conversation-comment-cards`:
 
