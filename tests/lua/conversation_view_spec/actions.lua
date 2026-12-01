@@ -383,6 +383,41 @@ vim.api.nvim_win_set_cursor(conversation_win, { vim.api.nvim_buf_line_count(conv
 resize_text_width(narrow_width)
 assert(read_cursor_line() == vim.api.nvim_buf_line_count(conversation_buf), "the cursor stays on the footer: " .. read_cursor_line())
 
+-- The blank line under the last card follows that card when a new card is
+-- appended below it, rather than keeping its distance from the buffer end.
+local function find_message_range(message_id)
+    for _, entry in ipairs(review.conversation.layout.message_ranges) do
+        if entry.message_id == message_id then
+            return entry
+        end
+    end
+    return nil
+end
+vim.api.nvim_win_set_cursor(conversation_win, { find_message_range("M_PR_LOCAL").last + 1, 0 })
+pr_threads_fixture[#pr_threads_fixture + 1] = {
+    id = "T_PR_NEW",
+    origin = "github",
+    anchor = { kind = "pr", side = "RIGHT" },
+    state = "open",
+    outdated = false,
+    messages = {
+        { id = "M_PR_NEW", author = "dana", body = "Appended card", created = "2026-11-20T03:00:00Z", updated = "2026-11-20T03:00:00Z", reactions = {} },
+    },
+}
+conversation.refresh(review)
+assert(vim.wait(3000, function()
+    return find_message_range("M_PR_NEW") ~= nil
+end), "the appended card is drawn")
+assert(
+    read_cursor_line() == find_message_range("M_PR_LOCAL").last + 1,
+    "the cursor stays on the blank line under its card: " .. read_cursor_line()
+)
+table.remove(pr_threads_fixture)
+conversation.refresh(review)
+assert(vim.wait(3000, function()
+    return find_message_range("M_PR_NEW") == nil
+end), "the appended card is gone again")
+
 -- Stale threads request_id guard.
 hold_threads = true
 conversation.refresh(review)

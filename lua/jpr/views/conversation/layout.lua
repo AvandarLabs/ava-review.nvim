@@ -176,29 +176,30 @@ local function apply_extmarks(buf, layout)
     end
 end
 
--- Where the cursor on `line_number` sits in `layout`: inside a message (that
--- message and the offset from its first line), after a message (the nearest
--- preceding message and the offset from its last line), after the last message
--- (the distance from the buffer end, which keeps the footer on the footer), or
--- nil above every message.
+-- Where the cursor on `line_number` sits in `layout`: on the footer (the last
+-- line), inside a message (that message and the offset from its first line),
+-- after a message (the nearest preceding message and the offset from its last
+-- line), or nil above every message.
 local function find_cursor_anchor(layout, line_number)
-    local ranges = (layout and layout.message_ranges) or {}
-    local preceding = nil
-    for _, entry in ipairs(ranges) do
+    if layout == nil then
+        return nil
+    end
+    if line_number == #layout.lines then
+        return { kind = "footer" }
+    end
+    local preceding_range = nil
+    for _, entry in ipairs(layout.message_ranges or {}) do
         if line_number >= entry.first and line_number <= entry.last then
             return { kind = "message", message_id = entry.message_id, offset = line_number - entry.first }
         end
         if entry.last < line_number then
-            preceding = entry
+            preceding_range = entry
         end
     end
-    if preceding == nil then
+    if preceding_range == nil then
         return nil
     end
-    if preceding == ranges[#ranges] then
-        return { kind = "end", distance = #layout.lines - line_number }
-    end
-    return { kind = "after", message_id = preceding.message_id, offset = line_number - preceding.last }
+    return { kind = "after", message_id = preceding_range.message_id, offset = line_number - preceding_range.last }
 end
 
 local function clamp_line(layout, line_number)
@@ -209,8 +210,8 @@ local function find_anchored_line(layout, anchor, fallback_line)
     if anchor == nil then
         return clamp_line(layout, fallback_line)
     end
-    if anchor.kind == "end" then
-        return clamp_line(layout, #layout.lines - anchor.distance)
+    if anchor.kind == "footer" then
+        return #layout.lines
     end
     for _, entry in ipairs(layout.message_ranges or {}) do
         if entry.message_id == anchor.message_id then
@@ -226,8 +227,8 @@ end
 --- card lines to the conversation gutter, and keeps each window's cursor on the
 --- message it was on in `previous_layout` (same offset, clamped). Outside every
 --- message the cursor keeps its offset from the nearest preceding message's
---- last line, or its distance from the buffer end after the last message, or
---- its line number, clamped, above every message.
+--- last line, stays on the footer, or keeps its line number, clamped, above
+--- every message.
 function M.paint_buffer(buf, layout, previous_layout)
     local saved_cursors = {}
     for _, win in ipairs(vim.fn.win_findbuf(buf)) do
