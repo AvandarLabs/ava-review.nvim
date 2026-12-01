@@ -406,7 +406,7 @@ help-me-pick: implement L1 (hours=0.75 cause=known material=familiar stakes=none
 - Produces: `card_gutter.build_gutter_text(card_line?, opts?) -> string` (a `statuscolumn` format string, always `GUTTER_WIDTH` cells) with `card_line = { part = "top"|"inner"|"bottom", is_reply }`, `opts.virtnum`, `opts.is_cursor_line`.
 - Produces: `card_gutter.create_reply_indent_chunk(part) -> { text, group }` (the last `REPLY_INDENT` cells of a reply card's prefix); `card_gutter.pick_card_groups(is_reply) -> { card, gutter, rail }`; `card_gutter.GUTTER_WIDTH = 5`; `card_gutter.REPLY_INDENT = 2`.
 
-- [ ] **Step 1: Write the failing test**
+- [x] **Step 1: Write the failing test**
 
 Create `tests/lua/comment_cards_spec.lua`:
 
@@ -521,12 +521,12 @@ assert(vim.deep_equal(card_gutter.create_reply_indent_chunk("bottom"), { "──
 print("comment_cards_spec: ok")
 ```
 
-- [ ] **Step 2: Run the test to verify it fails**
+- [x] **Step 2: Run the test to verify it fails**
 
 Run: `XDG_STATE_HOME="$(mktemp -d)" nvim --headless -u NONE -i NONE -l tests/lua/comment_cards_spec.lua`
 Expected: FAIL with `module 'jpr.render.threads.card_header' not found`.
 
-- [ ] **Step 3: Write the minimal implementation**
+- [x] **Step 3: Write the minimal implementation**
 
 Create `lua/jpr/render/threads/card_header.lua`:
 
@@ -666,12 +666,12 @@ end
 return M
 ```
 
-- [ ] **Step 4: Run the test to verify it passes**
+- [x] **Step 4: Run the test to verify it passes**
 
 Run: `XDG_STATE_HOME="$(mktemp -d)" nvim --headless -u NONE -i NONE -l tests/lua/comment_cards_spec.lua`
 Expected: PASS, prints `comment_cards_spec: ok`.
 
-- [ ] **Step 5: Run `just check` and commit**
+- [x] **Step 5: Run `just check` and commit**
 
 Run: `just check`
 Expected: PASS.
