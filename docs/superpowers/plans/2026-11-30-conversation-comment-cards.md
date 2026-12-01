@@ -10,7 +10,7 @@
 
 **Spec:** `docs/superpowers/specs/2026-11-30-conversation-comment-cards-design.md`
 
-**Worktree:** `/Users/pablo/src/worktrees/jpsyx/feat/conversation-comment-cards` on branch `feat/conversation-comment-cards`. Commit per task on this branch; never push.
+**Worktree:** a `wt` worktree on branch `feat/conversation-comment-cards`. Commit per task on this branch; never push.
 
 ## Global Constraints
 

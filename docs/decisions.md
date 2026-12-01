@@ -1249,7 +1249,10 @@ the root card shifted two cells right: the gutter draws the reply rail, inline
 padding at column 0 shifts each reply line's first screen row, and long reply
 paragraph and list item lines are reflowed into soft line breaks at the text
 width of the window showing the buffer (the current window when it shows it),
-again on `WinResized`. The ASCII box (`build_box_lines`) is gone.
+again on `WinResized` and whenever the buffer is shown again outside the view's
+`show()` (`BufWinEnter`: `:b`, `<C-^>`, `<C-o>`), since a resize or a fetch
+while it was hidden leaves the painted width stale. The ASCII box
+(`build_box_lines`) is gone.
 
 **Why.** The box was buffer text in a Markdown buffer: `|` rows parsed as
 tables, `____` as thematic breaks, and hard wrapping split lines, so tables and
@@ -1267,7 +1270,8 @@ span, right after a word ending in `\`, or right after a list marker or task
 checkbox, and it keeps tables (through their pipe-less continuation rows),
 fenced code, raw `<pre>`, `<textarea>`, `<script>`, and `<style>` blocks, `$$`
 math blocks, headings, quotes, HTML, link definitions, thematic breaks, and
-indented lines whole. Header tags are bracket-free buffer text because
+indented lines whole. A fence, raw block, or `$$` opener right after a table
+row (no blank line between) ends the table and starts that block. Header tags are bracket-free buffer text because
 end-of-line virtual text is clipped at the window edge and Markdown conceals
 `[...]` (a bot's `name[bot]` shows as `name (bot)`).
 
@@ -1276,7 +1280,9 @@ headings, quotes, HTML, a token longer than the width) still soft-wrap, and
 their wrapped rows start two cells left, at the root text column. Reflow
 measures raw text, so a reply line with a long concealed link can end short of
 the window edge, and yanking a reply copies the reflowed lines. Repaints keep
-the cursor on its message. The card options are set with `scope = "local"`,
+the cursor on its message; outside every message it keeps its offset after the
+nearest preceding message, or its distance from the buffer end below the last
+message (the footer), so it never drifts into another card. The card options are set with `scope = "local"`,
 which Neovim keeps per buffer in a window, so files and diffs shown later in
 the main window keep their own. A background-only `CursorLine` is drawn beneath
 the card background, so while `cursorline` is set the gutter draws the cursor
@@ -1288,7 +1294,9 @@ are not user-overridable: users restyle cards through the four source groups
 `JprCommentReplyRail`. The rail's box-drawing characters
 assume `ambiwidth=single`. A body's (or the PR description's) unclosed code
 fence is closed, with the closer keeping the opener's indent so a fence inside
-a list item stays in that item, so it cannot swallow later cards.
+a list item stays in that item, and an unclosed raw `<pre>`, `<textarea>`,
+`<script>`, or `<style>` block gets its closing tag, so neither can swallow
+later cards.
 
 **Revisit when.** Neovim gains a per-line continuation indent (for example
 `breakindent` counting inline virtual text), which would let replies drop the
