@@ -695,7 +695,7 @@ help-me-pick: implement L2 (hours=1 cause=known material=familiar stakes=none ve
 - Consumes: the file-local `advance_fence_state` from Task 1.
 - Produces: `comment_text.reflow_markdown_lines(lines: string[], width: integer?) -> string[]` (a new list; widths under 20 or nil return a copy).
 
-- [ ] **Step 1: Write the failing test**
+- [x] **Step 1: Write the failing test**
 
 In `tests/lua/comment_text_spec.lua`, insert this block directly above the line `local layout = threads.create_message_layout()`:
 
@@ -759,12 +759,12 @@ reflow(reflow_input, 20)
 assert(#reflow_input == 1 and reflow_input[1] == twelve_words, "the input list is not mutated")
 ````
 
-- [ ] **Step 2: Run the test to verify it fails**
+- [x] **Step 2: Run the test to verify it fails**
 
 Run: `XDG_STATE_HOME="$(mktemp -d)" nvim --headless -u NONE -i NONE -l tests/lua/comment_text_spec.lua`
 Expected: FAIL with `attempt to call field 'reflow_markdown_lines' (a nil value)`.
 
-- [ ] **Step 3: Write the minimal implementation**
+- [x] **Step 3: Write the minimal implementation**
 
 In `lua/jpr/render/comment_text.lua`, insert directly after the `M.close_unterminated_fence` function:
 
@@ -847,12 +847,12 @@ function M.reflow_markdown_lines(lines, width)
 end
 ```
 
-- [ ] **Step 4: Run the test to verify it passes**
+- [x] **Step 4: Run the test to verify it passes**
 
 Run: `XDG_STATE_HOME="$(mktemp -d)" nvim --headless -u NONE -i NONE -l tests/lua/comment_text_spec.lua`
 Expected: PASS, prints `comment_text_spec: ok`.
 
-- [ ] **Step 5: Run `just check` and commit**
+- [x] **Step 5: Run `just check` and commit**
 
 Run: `just check`
 Expected: PASS.

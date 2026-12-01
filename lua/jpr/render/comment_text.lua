@@ -385,6 +385,83 @@ function M.close_unterminated_fence(lines)
     return closed
 end
 
+local MIN_REFLOW_WIDTH = 20
+
+local KEPT_LINE_PATTERNS = {
+    "^%s",
+    "^#",
+    "^>",
+    "^<",
+    "^%$%$",
+    "^%[[^%]]*%]:",
+    "^[-*_=][-*_=%s]*$",
+}
+
+local function is_reflowable_line(line)
+    if line:find("|", 1, true) then
+        return false
+    end
+    for _, pattern in ipairs(KEPT_LINE_PATTERNS) do
+        if line:match(pattern) then
+            return false
+        end
+    end
+    return true
+end
+
+local function can_start_continuation(word)
+    return word:match("^[%w\128-\255%(\"'!]") ~= nil and word:match("^%d+[.)]$") == nil
+end
+
+local function list_words(line)
+    local words = {}
+    for start_at, text, after_at in line:gmatch("()(%S+)()") do
+        words[#words + 1] = { start_at = start_at, end_at = after_at - 1, text = text }
+    end
+    return words
+end
+
+local function has_odd_backticks(text)
+    local _, count = text:gsub("`", "")
+    return count % 2 == 1
+end
+
+local function split_line(line, width)
+    local pieces, piece_start, previous_end, is_in_code = {}, 1, 0, false
+    for index, word in ipairs(list_words(line)) do
+        local is_too_wide = vim.fn.strdisplaywidth(line:sub(piece_start, word.end_at)) > width
+        if index > 2 and is_too_wide and not is_in_code and can_start_continuation(word.text) then
+            pieces[#pieces + 1] = line:sub(piece_start, previous_end)
+            piece_start = word.start_at
+        end
+        is_in_code = is_in_code ~= has_odd_backticks(word.text)
+        previous_end = word.end_at
+    end
+    pieces[#pieces + 1] = line:sub(piece_start)
+    return pieces
+end
+
+--- Returns a copy of `lines` where each paragraph or list item line wider than
+--- `width` display cells is split at spaces into soft line breaks, so the
+--- Markdown means the same. Fenced code, tables, headings, quotes, HTML, math,
+--- link definitions, thematic breaks, and indented lines are kept whole, and a
+--- line never breaks before a word that could start a block, inside an inline
+--- code span, or before its second word. Widths under 20 (or nil) do nothing.
+function M.reflow_markdown_lines(lines, width)
+    local reflowed, open_fence = {}, nil
+    local is_too_narrow = type(width) ~= "number" or width < MIN_REFLOW_WIDTH
+    for _, line in ipairs(lines or {}) do
+        local is_code_line
+        open_fence, is_code_line = advance_fence_state(open_fence, line)
+        if is_too_narrow or is_code_line or vim.fn.strdisplaywidth(line) <= width or not is_reflowable_line(line) then
+            reflowed[#reflowed + 1] = line
+        else
+            vim.list_extend(reflowed, split_line(line, width))
+        end
+    end
+    return reflowed
+end
+
 local function pad_display(text, width)
     local gap = width - vim.fn.strdisplaywidth(text)
     if gap <= 0 then

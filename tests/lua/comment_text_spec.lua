@@ -70,6 +70,63 @@ local original = { "```" }
 comment_text.close_unterminated_fence(original)
 assert(#original == 1, "the input list is not mutated")
 
+-- reflow_markdown_lines: long paragraph and list item lines become soft line
+-- breaks that fit the width; everything else is kept as it is.
+local function reflow(lines, width)
+    return comment_text.reflow_markdown_lines(lines, width)
+end
+local twelve_words = "one two three four five six seven eight nine ten eleven twelve"
+assert(
+    vim.deep_equal(reflow({ twelve_words }, 22), { "one two three four", "five six seven eight", "nine ten eleven twelve" }),
+    vim.inspect(reflow({ twelve_words }, 22))
+)
+assert(
+    vim.deep_equal(reflow({ "- alpha beta gamma delta epsilon zeta eta theta" }, 20), { "- alpha beta gamma", "delta epsilon zeta", "eta theta" }),
+    "list items continue as lazy continuation lines"
+)
+assert(
+    vim.deep_equal(reflow({ "- supercalifragilisticexpialidocious word" }, 20), { "- supercalifragilisticexpialidocious", "word" }),
+    "a list marker never ends a line alone"
+)
+assert(
+    vim.deep_equal(reflow({ "aaaa bbbb cccc dddd - eeee # ffff > gggg 1. hhhh" }, 20), { "aaaa bbbb cccc dddd -", "eeee # ffff > gggg 1.", "hhhh" }),
+    "never breaks before a word that could start a block"
+)
+assert(
+    vim.deep_equal(reflow({ "run `cmd with many words inside` please now" }, 20), { "run `cmd with many words inside`", "please now" }),
+    "never breaks inside an inline code span"
+)
+assert(
+    vim.deep_equal(reflow({ "alpha beta gamma delta epsilon zeta  " }, 20), { "alpha beta gamma", "delta epsilon zeta  " }),
+    "a trailing hard line break stays on the last piece"
+)
+assert(
+    vim.deep_equal(reflow({ "alpha  beta gamma delta epsilon zeta" }, 20), { "alpha  beta gamma", "delta epsilon zeta" }),
+    "spacing inside a piece is kept"
+)
+local kept_lines = {
+    "| a long table row | with many cells | that is wide |",
+    "# a long heading line that keeps going and going",
+    "> a long quote line that keeps going and going",
+    "    an indented code line that keeps going and going",
+    "<details> an html line that keeps going and going",
+    "[vc]: #a-long-reference-definition that keeps going",
+    "```",
+    "code inside a fence that keeps going and going on",
+    "```",
+    "short line",
+}
+assert(vim.deep_equal(reflow(kept_lines, 20), kept_lines), vim.inspect(reflow(kept_lines, 20)))
+assert(vim.deep_equal(reflow({ twelve_words }, 10), { twelve_words }), "widths under 20 do not reflow")
+assert(vim.deep_equal(reflow({ twelve_words }, nil), { twelve_words }), "no width, no reflow")
+local long_url = "see https://example.com/a/very/long/path/that/never/fits/anywhere ok"
+assert(
+    vim.deep_equal(reflow({ long_url }, 20), { "see https://example.com/a/very/long/path/that/never/fits/anywhere", "ok" }),
+    "a word longer than the width stays whole"
+)
+local reflow_input = { twelve_words }
+reflow(reflow_input, 20)
+assert(#reflow_input == 1 and reflow_input[1] == twelve_words, "the input list is not mutated")
 local layout = threads.create_message_layout()
 threads.append_formatted_message(layout, { threadId = "T" }, {
     id = "M1",
