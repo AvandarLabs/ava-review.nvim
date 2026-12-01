@@ -298,6 +298,19 @@ assert(vim.deep_equal(reflow_layout.lines, {
     "@b · c", "", long_body, "", "",
     "↳ @c · c", "", "one two three four", "five six seven eight", "nine ten eleven twelve", "", "",
 }), vim.inspect(reflow_layout.lines))
+local table_body = "Intro\n| a | b |\n| - | - |\n| 1 | 2 |"
+local table_layout = threads.create_message_layout()
+threads.append_card_message(table_layout, card_thread, { id = "M10", author = "b", created = "c", updated = "c", body = table_body }, { rule_width = 8 })
+threads.append_card_message(
+    table_layout,
+    card_thread,
+    { id = "M11", author = "c", created = "c", updated = "c", body = table_body },
+    { is_reply = true, rule_width = 8, text_width = 40 }
+)
+assert(vim.deep_equal(table_layout.lines, {
+    "@b · c", "", "Intro", "| a | b |", "| - | - |", "| 1 | 2 |", "", "",
+    "↳ @c · c", "", "Intro", "", "| a | b |", "| - | - |", "| 1 | 2 |", "", "",
+}), "a reply table gets a real blank line above it for its top border: " .. vim.inspect(table_layout.lines))
 local unmeasured_layout = threads.create_message_layout()
 threads.append_card_message(
     unmeasured_layout,

@@ -71,10 +71,16 @@ local function create_body_lines(card, message)
         return {}
     end
     local body_lines = comment_text.close_unterminated_blocks(vim.split(body, "\n", { plain = true }))
-    if card.is_reply and card.text_width then
-        return comment_text.reflow_markdown_lines(body_lines, card.text_width - card_gutter.REPLY_INDENT)
+    if not card.is_reply then
+        return body_lines
     end
-    return body_lines
+    -- A reply's inline padding never shifts virtual lines, so each table's top
+    -- border must overwrite a real blank line to sit inside the reply.
+    local separated_lines = comment_text.separate_tables(body_lines)
+    if card.text_width then
+        return comment_text.reflow_markdown_lines(separated_lines, card.text_width - card_gutter.REPLY_INDENT)
+    end
+    return separated_lines
 end
 
 local function append_body(layout, card, message)

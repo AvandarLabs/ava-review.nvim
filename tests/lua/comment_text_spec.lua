@@ -92,6 +92,40 @@ assert(vim.deep_equal(fence_in_pre, { "<textarea>", "```", "text", "</textarea>"
 local pre_in_fence = comment_text.close_unterminated_blocks({ "```", "<pre>", "code" })
 assert(vim.deep_equal(pre_in_fence, { "```", "<pre>", "code", "```" }), "a raw tag inside a fence is code: " .. vim.inspect(pre_in_fence))
 
+-- separate_tables: a table header row right after a non-blank line gets a
+-- blank line before it (same GFM meaning), so render-markdown's top border
+-- overwrites a real line instead of drawing a virtual one.
+local function separate(lines)
+    return comment_text.separate_tables(lines)
+end
+local intro_table = { "Intro text", "| a | b |", "| - | - |", "| 1 | 2 |" }
+assert(
+    vim.deep_equal(separate(intro_table), { "Intro text", "", "| a | b |", "| - | - |", "| 1 | 2 |" }),
+    vim.inspect(separate(intro_table))
+)
+local second_table = { "| a |", "| - |", "", "text", "b | c", ":--- | ---:" }
+assert(
+    vim.deep_equal(separate(second_table), { "| a |", "| - |", "", "text", "", "b | c", ":--- | ---:" }),
+    "a later table after a paragraph is separated too: " .. vim.inspect(separate(second_table))
+)
+assert(vim.deep_equal(separate({ "# Title", "| a |", "| - |" }), { "# Title", "", "| a |", "| - |" }), "a table after a heading")
+for _, unchanged in ipairs({
+    { "Intro", "", "| a | b |", "| - | - |" },
+    { "| a | b |", "| - | - |", "| c | d |", "| - | - |" },
+    { "```", "text", "| a | b |", "| - | - |", "```" },
+    { "<pre>", "text", "| a | b |", "| - | - |", "</pre>" },
+    { "- item", "| a | b |", "| - | - |" },
+    { "> quote", "| a | b |", "| - | - |" },
+    { "text", "a | b | c", "- | -" },
+    { "text", "a | b", "c | d" },
+    { "text", "a \\| b", "--- | ---" },
+}) do
+    assert(vim.deep_equal(separate(unchanged), unchanged), "kept as is: " .. vim.inspect(separate(unchanged)))
+end
+local separate_input = { "Intro", "| a |", "| - |" }
+separate(separate_input)
+assert(#separate_input == 3, "the input list is not mutated")
+
 -- reflow_markdown_lines: long paragraph and list item lines become soft line
 -- breaks that fit the width; everything else is kept as it is.
 local function reflow(lines, width)
