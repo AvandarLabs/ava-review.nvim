@@ -225,8 +225,8 @@ PR conversation comment cards use `JprCommentCard` (card background, linked to
 `NormalFloat`), `JprCommentReplyCard` (linked to `JprCommentCard`),
 `JprCommentRail` (root rail and rules, linked to `DiagnosticInfo`), and
 `JprCommentReplyRail` (reply rail, rules, and `↳`, linked to `DiagnosticOk`).
-Restyle cards through `JprCommentRail`, `JprCommentReplyRail`, and
-`JprCommentCard`. The gutter groups `JprCommentGutter` and
+Restyle cards through the four source groups: `JprCommentCard`,
+`JprCommentReplyCard`, `JprCommentRail`, and `JprCommentReplyRail`. The gutter groups `JprCommentGutter` and
 `JprCommentReplyGutter` are derived from them (rail foreground on card
 background) and recomputed on every `ColorScheme`, so they are not
 user-overridable. The card rail uses box-drawing characters and assumes

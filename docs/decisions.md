@@ -1283,8 +1283,9 @@ the card background, so while `cursorline` is set the gutter draws the cursor
 line's rail heavy (`┃`, `┎`). A `statuscolumn` item takes one highlight group,
 so `JprCommentGutter` and `JprCommentReplyGutter` are derived from the rail and
 card groups on every `define_highlights` (which runs on `ColorScheme`). They
-are not user-overridable: users restyle cards through `JprCommentRail`,
-`JprCommentReplyRail`, and `JprCommentCard`. The rail's box-drawing characters
+are not user-overridable: users restyle cards through the four source groups
+`JprCommentCard`, `JprCommentReplyCard`, `JprCommentRail`, and
+`JprCommentReplyRail`. The rail's box-drawing characters
 assume `ambiwidth=single`. A body's (or the PR description's) unclosed code
 fence is closed, with the closer keeping the opener's indent so a fence inside
 a list item stays in that item, so it cannot swallow later cards.
