@@ -1387,7 +1387,7 @@ help-me-pick: implement L2 (hours=1 cause=known material=familiar stakes=none ve
 - Consumes: `card_gutter.build_gutter_text`, `card_gutter.GUTTER_WIDTH`.
 - Produces: `gutter.STATUSCOLUMN` (the `statuscolumn` expression), `gutter.attach(buf, card_lines)`, `gutter.detach(buf)`, `gutter.render() -> string` (reads `g:statusline_winid`, `v:lnum`, `v:virtnum`), `gutter.measure_text_width(buf) -> integer?`, `gutter.apply_window_options(win)`.
 
-- [ ] **Step 1: Write the failing test**
+- [x] **Step 1: Write the failing test**
 
 Create `tests/lua/conversation_gutter_spec.lua`:
 
@@ -1500,12 +1500,12 @@ assert(vim.wo[win].statuscolumn == gutter.STATUSCOLUMN, "the card gutter returns
 print("conversation_gutter_spec: ok")
 ```
 
-- [ ] **Step 2: Run the test to verify it fails**
+- [x] **Step 2: Run the test to verify it fails**
 
 Run: `XDG_STATE_HOME="$(mktemp -d)" nvim --headless -u NONE -i NONE -l tests/lua/conversation_gutter_spec.lua`
 Expected: FAIL with `module 'jpr.views.conversation.gutter' not found`.
 
-- [ ] **Step 3: Write the minimal implementation**
+- [x] **Step 3: Write the minimal implementation**
 
 Create `lua/jpr/views/conversation/gutter.lua`:
 
@@ -1589,12 +1589,12 @@ end
 return M
 ```
 
-- [ ] **Step 4: Run the test to verify it passes**
+- [x] **Step 4: Run the test to verify it passes**
 
 Run: `XDG_STATE_HOME="$(mktemp -d)" nvim --headless -u NONE -i NONE -l tests/lua/conversation_gutter_spec.lua`
 Expected: PASS, prints `conversation_gutter_spec: ok`.
 
-- [ ] **Step 5: Run `just check` and commit**
+- [x] **Step 5: Run `just check` and commit**
 
 Run: `just check`
 Expected: PASS.
