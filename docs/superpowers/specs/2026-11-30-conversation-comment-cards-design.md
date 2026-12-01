@@ -304,14 +304,19 @@ screen row.
 spaces so each piece fits `width` display cells. Every split becomes a soft
 line break, so the Markdown means the same:
 
-- Only paragraph and list item lines are split. Lines in fenced code, table
-  rows (any `|`), headings, block quotes, HTML, `$$` math, link reference
+- Only paragraph and list item lines are split. Lines in fenced code, tables
+  (a line with any `|` and every line after it until a blank line, since GFM
+  table rows continue without pipes), raw `<pre>`, `<textarea>`, `<script>`,
+  and `<style>` blocks (until the line with the closing tag), `$$` math blocks
+  (until the closing `$$`), headings, block quotes, HTML, link reference
   definitions, thematic breaks or setext underlines, and indented lines are
   kept whole, as is any line when `width` is under 20.
 - A break never comes before a word that could start a block (anything not
   starting with a letter, a digit, a non-ASCII character, `(`, `"`, `'`, or
-  `!`, and any `1.` / `1)` style number), never inside an inline code span, and
-  never before the second word (so a list marker is never left alone). A list
+  `!`, and any `1.` / `1)` style number), never inside an inline code span,
+  never right after a word ending in `\` (that would become a hard line
+  break), and never before the second word, or before the first word after a
+  task list checkbox (so a list marker or checkbox is never left alone). A list
   item's later pieces are lazy continuation lines.
 - Spacing inside a piece is kept, and the last piece keeps the line's trailing
   spaces (a hard line break stays one).
@@ -421,7 +426,8 @@ layout and `tests/lua/comment_text_spec.lua` are the only users.
 ## Testing
 
 - `tests/lua/comment_text_spec.lua`: fence closing; reflow (paragraphs, list
-  items, block-start words, code spans, hard breaks, spacing, kept lines,
+  items, task checkboxes, block-start words, code spans, backslashes, hard
+  breaks, spacing, kept lines, table continuation, raw HTML and math blocks,
   narrow widths, long tokens, no mutation).
 - `tests/lua/threads_render_spec.lua`: `create_local_tags_from_thread`; the
   existing badge assertions guard the rebuilt `build_local_badge_from_thread`.

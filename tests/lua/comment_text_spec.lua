@@ -106,6 +106,9 @@ assert(
 )
 local kept_lines = {
     "| a long table row | with many cells | that is wide |",
+    "",
+    "$$ a long display math line that keeps going and going $$",
+    "- - - - - - - - - - - - - - - -",
     "# a long heading line that keeps going and going",
     "> a long quote line that keeps going and going",
     "    an indented code line that keeps going and going",
@@ -124,6 +127,37 @@ assert(
     vim.deep_equal(reflow({ long_url }, 20), { "see https://example.com/a/very/long/path/that/never/fits/anywhere", "ok" }),
     "a word longer than the width stays whole"
 )
+assert(
+    vim.deep_equal(reflow({ "alpha beta gamma (delta epsilon)" }, 20), { "alpha beta gamma", "(delta epsilon)" }),
+    "a word starting with ( can start a continuation line"
+)
+local reflowed_words = reflow({ twelve_words }, 20)
+local function assert_block_kept(block_lines, message)
+    local input = vim.list_extend(vim.list_extend({}, block_lines), { twelve_words })
+    local expected = vim.list_extend(vim.list_extend({}, block_lines), reflowed_words)
+    assert(vim.deep_equal(reflow(input, 20), expected), message .. ": " .. vim.inspect(reflow(input, 20)))
+end
+assert_block_kept({
+    "| a | b |",
+    "| - | - |",
+    "| 1 | 2 |",
+    "a long lazy table row without pipes that keeps going",
+    "",
+}, "a table continues until a blank line")
+assert_block_kept({ "<pre>", "a long line inside pre that keeps going and going", "</pre>" }, "pre block")
+assert_block_kept({ "<textarea>", "a long line inside a textarea that keeps going", "</textarea>" }, "textarea block")
+assert_block_kept({ "<SCRIPT type=x>", "a long line inside a script that keeps going", "</script>" }, "script block")
+assert_block_kept({ "<style>", "a long line inside a style that keeps going and going", "</style>" }, "style block")
+assert_block_kept({ "<pre>one line</pre>" }, "a raw block can close on its own line")
+assert_block_kept({ "$$", "a long line inside display math that keeps going", "$$" }, "display math block")
+assert(
+    vim.deep_equal(reflow({ "aaaa bbbb cccc C:\\ dddd eeee" }, 20), { "aaaa bbbb cccc C:\\ dddd", "eeee" }),
+    "never breaks right after a backslash: " .. vim.inspect(reflow({ "aaaa bbbb cccc C:\\ dddd eeee" }, 20))
+)
+for _, task_line in ipairs({ "- [ ] supercalifragilisticexpialidocious word", "* [x] supercalifragilisticexpialidocious word" }) do
+    local expected = { task_line:sub(1, -6), "word" }
+    assert(vim.deep_equal(reflow({ task_line }, 20), expected), "a task checkbox never ends a line alone: " .. vim.inspect(reflow({ task_line }, 20)))
+end
 local reflow_input = { twelve_words }
 reflow(reflow_input, 20)
 assert(#reflow_input == 1 and reflow_input[1] == twelve_words, "the input list is not mutated")

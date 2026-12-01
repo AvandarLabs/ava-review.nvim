@@ -27,7 +27,7 @@
 ## Review Focus
 
 1. **Reply text is indented on every row it can be:** reflowed reply rows all start `  │    `, and an unbreakable reply line's wrapped rows start `  │  ` (the documented limitation), pinned in Task 8 by `screenstring` reads.
-2. **Reflow keeps the Markdown's meaning:** it never breaks before a block-start word, inside a code span, or right after a list marker, and keeps tables, code, headings, quotes, HTML, definitions, and indented lines whole (Task 5).
+2. **Reflow keeps the Markdown's meaning:** it never breaks before a block-start word, inside a code span, right after a word ending in `\`, or right after a list marker or task checkbox, and keeps tables (through their pipe-less continuation rows), code, raw `<pre>`/`<textarea>`/`<script>`/`<style>` blocks, `$$` math blocks, headings, quotes, HTML, definitions, and indented lines whole (Task 5).
 3. **Markdown never merges across cards:** every card ends in blank buffer lines, and an unclosed code fence is closed (Tasks 1, 6, and 8).
 4. **No bracket badges in buffer text:** `vercel[bot]` shows as `vercel (bot)`, tags are `· failed`, `· local · unsent`, `· promoted` (Tasks 4, 6, and 8).
 5. **Options stay local to the conversation buffer** in the shared main window (Tasks 7 and 8).
@@ -736,6 +736,9 @@ assert(
 )
 local kept_lines = {
     "| a long table row | with many cells | that is wide |",
+    "",
+    "$$ a long display math line that keeps going and going $$",
+    "- - - - - - - - - - - - - - - -",
     "# a long heading line that keeps going and going",
     "> a long quote line that keeps going and going",
     "    an indented code line that keeps going and going",
@@ -754,6 +757,37 @@ assert(
     vim.deep_equal(reflow({ long_url }, 20), { "see https://example.com/a/very/long/path/that/never/fits/anywhere", "ok" }),
     "a word longer than the width stays whole"
 )
+assert(
+    vim.deep_equal(reflow({ "alpha beta gamma (delta epsilon)" }, 20), { "alpha beta gamma", "(delta epsilon)" }),
+    "a word starting with ( can start a continuation line"
+)
+local reflowed_words = reflow({ twelve_words }, 20)
+local function assert_block_kept(block_lines, message)
+    local input = vim.list_extend(vim.list_extend({}, block_lines), { twelve_words })
+    local expected = vim.list_extend(vim.list_extend({}, block_lines), reflowed_words)
+    assert(vim.deep_equal(reflow(input, 20), expected), message .. ": " .. vim.inspect(reflow(input, 20)))
+end
+assert_block_kept({
+    "| a | b |",
+    "| - | - |",
+    "| 1 | 2 |",
+    "a long lazy table row without pipes that keeps going",
+    "",
+}, "a table continues until a blank line")
+assert_block_kept({ "<pre>", "a long line inside pre that keeps going and going", "</pre>" }, "pre block")
+assert_block_kept({ "<textarea>", "a long line inside a textarea that keeps going", "</textarea>" }, "textarea block")
+assert_block_kept({ "<SCRIPT type=x>", "a long line inside a script that keeps going", "</script>" }, "script block")
+assert_block_kept({ "<style>", "a long line inside a style that keeps going and going", "</style>" }, "style block")
+assert_block_kept({ "<pre>one line</pre>" }, "a raw block can close on its own line")
+assert_block_kept({ "$$", "a long line inside display math that keeps going", "$$" }, "display math block")
+assert(
+    vim.deep_equal(reflow({ "aaaa bbbb cccc C:\\ dddd eeee" }, 20), { "aaaa bbbb cccc C:\\ dddd", "eeee" }),
+    "never breaks right after a backslash: " .. vim.inspect(reflow({ "aaaa bbbb cccc C:\\ dddd eeee" }, 20))
+)
+for _, task_line in ipairs({ "- [ ] supercalifragilisticexpialidocious word", "* [x] supercalifragilisticexpialidocious word" }) do
+    local expected = { task_line:sub(1, -6), "word" }
+    assert(vim.deep_equal(reflow({ task_line }, 20), expected), "a task checkbox never ends a line alone: " .. vim.inspect(reflow({ task_line }, 20)))
+end
 local reflow_input = { twelve_words }
 reflow(reflow_input, 20)
 assert(#reflow_input == 1 and reflow_input[1] == twelve_words, "the input list is not mutated")
@@ -776,21 +810,78 @@ local KEPT_LINE_PATTERNS = {
     "^#",
     "^>",
     "^<",
-    "^%$%$",
     "^%[[^%]]*%]:",
     "^[-*_=][-*_=%s]*$",
 }
 
+local RAW_HTML_TAGS = { pre = true, textarea = true, script = true, style = true }
+
+local TASK_PREFIX_PATTERNS = { "^[-*+]%s+%[[ xX]%]%s", "^%d+[.)]%s+%[[ xX]%]%s" }
+
 local function is_reflowable_line(line)
-    if line:find("|", 1, true) then
-        return false
-    end
     for _, pattern in ipairs(KEPT_LINE_PATTERNS) do
         if line:match(pattern) then
             return false
         end
     end
     return true
+end
+
+local function has_block_closer(block, line, search_from)
+    if block.kind == "math" then
+        return line:find("$$", search_from, true) ~= nil
+    end
+    return line:lower():find(block.closer, search_from, true) ~= nil
+end
+
+local function open_kept_block(line)
+    local tag = (line:match("^<(%a+)") or ""):lower()
+    if RAW_HTML_TAGS[tag] then
+        return { kind = "html", closer = "</" .. tag }, #tag + 2
+    end
+    if line:match("^%$%$") then
+        return { kind = "math" }, 3
+    end
+    if line:find("|", 1, true) then
+        return { kind = "table" }, nil
+    end
+    return nil, nil
+end
+
+-- Advances the kept block (a table until a blank line, a raw `<pre>`,
+-- `<textarea>`, `<script>`, or `<style>` block until its closing tag, or `$$`
+-- math until the closing `$$`) past `line`, and says whether `line` is in one.
+local function advance_kept_block(block, line)
+    if block == nil then
+        local opened, search_from = open_kept_block(line)
+        if opened ~= nil and search_from ~= nil and has_block_closer(opened, line, search_from) then
+            return nil, true
+        end
+        return opened, opened ~= nil
+    end
+    if block.kind == "table" then
+        if vim.trim(line) == "" then
+            return nil, false
+        end
+        return block, true
+    end
+    if has_block_closer(block, line, 1) then
+        return nil, true
+    end
+    return block, true
+end
+
+-- Advances the fenced code and kept block state past `line`, and says whether
+-- `line` must be kept whole. Fences only open outside raw HTML and math.
+local function advance_reflow_state(state, line)
+    if state.block == nil or state.block.kind == "table" then
+        local open_fence, is_code_line = advance_fence_state(state.fence, line)
+        if is_code_line then
+            return { fence = open_fence, block = nil }, true
+        end
+    end
+    local block, is_kept_line = advance_kept_block(state.block, line)
+    return { fence = nil, block = block }, is_kept_line
 end
 
 local function can_start_continuation(word)
@@ -810,16 +901,33 @@ local function has_odd_backticks(text)
     return count % 2 == 1
 end
 
+-- The index of the first word a line may break before: never before the word
+-- after a list marker, or after a task list item's checkbox.
+local function find_first_break_index(line)
+    for _, pattern in ipairs(TASK_PREFIX_PATTERNS) do
+        local task_prefix = line:match(pattern)
+        if task_prefix then
+            return #list_words(task_prefix) + 2
+        end
+    end
+    return 3
+end
+
+local function can_break_before(word, previous_word, is_in_code)
+    return not is_in_code and previous_word.text:sub(-1) ~= "\\" and can_start_continuation(word.text)
+end
+
 local function split_line(line, width)
-    local pieces, piece_start, previous_end, is_in_code = {}, 1, 0, false
+    local pieces, piece_start, previous_word, is_in_code = {}, 1, nil, false
+    local first_break_index = find_first_break_index(line)
     for index, word in ipairs(list_words(line)) do
         local is_too_wide = vim.fn.strdisplaywidth(line:sub(piece_start, word.end_at)) > width
-        if index > 2 and is_too_wide and not is_in_code and can_start_continuation(word.text) then
-            pieces[#pieces + 1] = line:sub(piece_start, previous_end)
+        if index >= first_break_index and is_too_wide and can_break_before(word, previous_word, is_in_code) then
+            pieces[#pieces + 1] = line:sub(piece_start, previous_word.end_at)
             piece_start = word.start_at
         end
         is_in_code = is_in_code ~= has_odd_backticks(word.text)
-        previous_end = word.end_at
+        previous_word = word
     end
     pieces[#pieces + 1] = line:sub(piece_start)
     return pieces
@@ -827,17 +935,20 @@ end
 
 --- Returns a copy of `lines` where each paragraph or list item line wider than
 --- `width` display cells is split at spaces into soft line breaks, so the
---- Markdown means the same. Fenced code, tables, headings, quotes, HTML, math,
---- link definitions, thematic breaks, and indented lines are kept whole, and a
---- line never breaks before a word that could start a block, inside an inline
---- code span, or before its second word. Widths under 20 (or nil) do nothing.
+--- Markdown means the same. Fenced code, tables (and every line after a `|` row
+--- until a blank line), raw `<pre>`, `<textarea>`, `<script>`, and `<style>`
+--- blocks, `$$` math blocks, headings, quotes, HTML, link definitions, thematic
+--- breaks, and indented lines are kept whole. A line never breaks before a word
+--- that could start a block, inside an inline code span, right after a word
+--- ending in `\`, or before the first word after a list marker or task
+--- checkbox. Widths under 20 (or nil) do nothing.
 function M.reflow_markdown_lines(lines, width)
-    local reflowed, open_fence = {}, nil
+    local reflowed, state = {}, {}
     local is_too_narrow = type(width) ~= "number" or width < MIN_REFLOW_WIDTH
     for _, line in ipairs(lines or {}) do
-        local is_code_line
-        open_fence, is_code_line = advance_fence_state(open_fence, line)
-        if is_too_narrow or is_code_line or vim.fn.strdisplaywidth(line) <= width or not is_reflowable_line(line) then
+        local is_kept_line
+        state, is_kept_line = advance_reflow_state(state, line)
+        if is_too_narrow or is_kept_line or vim.fn.strdisplaywidth(line) <= width or not is_reflowable_line(line) then
             reflowed[#reflowed + 1] = line
         else
             vim.list_extend(reflowed, split_line(line, width))
