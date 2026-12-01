@@ -1,6 +1,7 @@
 -- Highlight group definitions for jpr: semantic UI links, soft background-only
--- diff tints blended from the active colorscheme's Normal.bg, and lazy
--- OKLCH contrast-adjusted foreground companion groups.
+-- diff tints blended from the active colorscheme's Normal.bg, lazy OKLCH
+-- contrast-adjusted foreground companion groups, and the conversation card
+-- gutter groups derived from the card and rail groups.
 local contrast = require("jpr.highlights.contrast")
 
 local M = {}
@@ -24,6 +25,10 @@ local SEMANTIC_LINKS = {
     JprThreadResolved = "Comment",
     JprReactionActive = "DiagnosticOk",
     JprAuthor = "Identifier",
+    JprCommentCard = "NormalFloat",
+    JprCommentReplyCard = "JprCommentCard",
+    JprCommentRail = "DiagnosticInfo",
+    JprCommentReplyRail = "DiagnosticOk",
     JprNotifyErrorBorder = "DiagnosticError",
     JprNotifyErrorTitle = "DiagnosticError",
     JprNotifySuccessBorder = "DiagnosticOk",
@@ -34,6 +39,11 @@ local SEMANTIC_LINKS = {
     JprNotifyWarnTitle = "DiagnosticWarn",
     JprNotifyProgressBorder = "DiagnosticInfo",
     JprNotifyProgressTitle = "DiagnosticInfo",
+}
+
+local CARD_GUTTER_SOURCES = {
+    JprCommentGutter = { rail = "JprCommentRail", card = "JprCommentCard" },
+    JprCommentReplyGutter = { rail = "JprCommentReplyRail", card = "JprCommentReplyCard" },
 }
 
 local DARK_TINTS = {
@@ -340,10 +350,31 @@ end
 
 --- Defines jpr's semantic highlight links, soft background-only diff tints, and
 --- refreshes any derived contrast foreground groups whenever the colorscheme changes.
+--- Creates the spec for a card gutter group: `rail_highlight`'s foreground on
+--- `card_highlight`'s background. A 'statuscolumn' item takes exactly one
+--- highlight group, so the rail cannot be stacked over the card there.
+function M.create_card_gutter_highlight(rail_highlight, card_highlight)
+    return {
+        fg = rail_highlight.fg,
+        ctermfg = rail_highlight.ctermfg,
+        bg = card_highlight.bg,
+        ctermbg = card_highlight.ctermbg,
+    }
+end
+
+local function apply_card_gutter_highlights()
+    for group_name, sources in pairs(CARD_GUTTER_SOURCES) do
+        local rail_highlight = vim.api.nvim_get_hl(0, { name = sources.rail, link = false })
+        local card_highlight = vim.api.nvim_get_hl(0, { name = sources.card, link = false })
+        vim.api.nvim_set_hl(0, group_name, M.create_card_gutter_highlight(rail_highlight, card_highlight))
+    end
+end
+
 function M.define_highlights()
     for group_name, target in pairs(SEMANTIC_LINKS) do
         vim.api.nvim_set_hl(0, group_name, { link = target, default = true })
     end
+    apply_card_gutter_highlights()
     apply_diff_highlights()
     local group = vim.api.nvim_create_augroup("jpr-highlights", { clear = true })
     vim.api.nvim_create_autocmd("ColorScheme", {

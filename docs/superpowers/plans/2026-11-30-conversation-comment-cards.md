@@ -265,7 +265,7 @@ help-me-pick: implement L1 (hours=0.5 cause=known material=familiar stakes=none 
 - Produces: derived `JprCommentGutter` and `JprCommentReplyGutter` (rail `fg`/`ctermfg` on card `bg`/`ctermbg`), set on every `define_highlights`.
 - Produces: pure `highlights.create_card_gutter_highlight(rail_highlight, card_highlight) -> { fg, ctermfg, bg, ctermbg }`.
 
-- [ ] **Step 1: Write the failing test**
+- [x] **Step 1: Write the failing test**
 
 In `tests/lua/highlights_spec.lua`, insert directly above the final `print("highlights_spec: ok")`:
 
@@ -298,12 +298,12 @@ local reply_gutter = vim.api.nvim_get_hl(0, { name = "JprCommentReplyGutter", li
 assert(reply_gutter.fg == 0xa6d189 and reply_gutter.bg == 0x232634, "reply gutter follows the linked card: " .. vim.inspect(reply_gutter))
 ```
 
-- [ ] **Step 2: Run the test to verify it fails**
+- [x] **Step 2: Run the test to verify it fails**
 
 Run: `XDG_STATE_HOME="$(mktemp -d)" nvim --headless -u NONE -i NONE -l tests/lua/highlights_spec.lua`
 Expected: FAIL with `JprCommentCard links to NormalFloat`.
 
-- [ ] **Step 3: Write the minimal implementation**
+- [x] **Step 3: Write the minimal implementation**
 
 In `lua/jpr/highlights/init.lua`:
 
@@ -368,12 +368,12 @@ end
     apply_diff_highlights()
 ```
 
-- [ ] **Step 4: Run the test to verify it passes**
+- [x] **Step 4: Run the test to verify it passes**
 
 Run: `XDG_STATE_HOME="$(mktemp -d)" nvim --headless -u NONE -i NONE -l tests/lua/highlights_spec.lua`
 Expected: PASS, prints `highlights_spec: ok`.
 
-- [ ] **Step 5: Run `just check` and commit**
+- [x] **Step 5: Run `just check` and commit**
 
 Run: `just check`
 Expected: PASS.

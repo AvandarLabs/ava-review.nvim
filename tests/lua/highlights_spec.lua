@@ -114,4 +114,31 @@ jpr.define_highlights()
 local custom_add = vim.api.nvim_get_hl(0, { name = "JprDiffAdd", link = true })
 assert(custom_add.bg == 0x112233 and custom_add.ctermbg == 23, "user custom JprDiffAdd bg and ctermbg are preserved")
 
+-- Comment card groups: semantic links plus derived statuscolumn gutter groups.
+assert(vim.api.nvim_get_hl(0, { name = "JprCommentCard", link = true }).link == "NormalFloat", "JprCommentCard links to NormalFloat")
+assert(vim.api.nvim_get_hl(0, { name = "JprCommentReplyCard", link = true }).link == "JprCommentCard", "reply cards share the card background")
+assert(vim.api.nvim_get_hl(0, { name = "JprCommentRail", link = true }).link == "DiagnosticInfo", "root rail links to DiagnosticInfo")
+assert(vim.api.nvim_get_hl(0, { name = "JprCommentReplyRail", link = true }).link == "DiagnosticOk", "reply rail links to DiagnosticOk")
+assert(
+    vim.deep_equal(
+        highlights.create_card_gutter_highlight(
+            { fg = 0x8caaee, ctermfg = 111, bold = true },
+            { bg = 0x232634, ctermbg = 235, fg = 0xffffff }
+        ),
+        { fg = 0x8caaee, ctermfg = 111, bg = 0x232634, ctermbg = 235 }
+    ),
+    "a gutter group takes only the rail foreground and the card background"
+)
+vim.api.nvim_set_hl(0, "JprCommentRail", { fg = 0x8caaee, ctermfg = 111 })
+vim.api.nvim_set_hl(0, "JprCommentCard", { bg = 0x232634, ctermbg = 235 })
+vim.api.nvim_set_hl(0, "JprCommentReplyRail", { fg = 0xa6d189, ctermfg = 150 })
+jpr.define_highlights()
+local root_gutter = vim.api.nvim_get_hl(0, { name = "JprCommentGutter", link = false })
+assert(
+    root_gutter.fg == 0x8caaee and root_gutter.ctermfg == 111 and root_gutter.bg == 0x232634 and root_gutter.ctermbg == 235,
+    vim.inspect(root_gutter)
+)
+local reply_gutter = vim.api.nvim_get_hl(0, { name = "JprCommentReplyGutter", link = false })
+assert(reply_gutter.fg == 0xa6d189 and reply_gutter.bg == 0x232634, "reply gutter follows the linked card: " .. vim.inspect(reply_gutter))
+
 print("highlights_spec: ok")
