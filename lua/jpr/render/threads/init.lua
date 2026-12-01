@@ -55,24 +55,34 @@ function M.is_local_thread(thread)
     return type(thread) == "table" and (thread.origin == "local" or thread.kind == "local")
 end
 
+--- Lists the bracket-free agent delivery and promotion tags for a local thread
+--- (`{ "local · unsent" }`, `{ "local · answered", "promoted" }`), or `{}` for
+--- non-local threads. Markdown buffers show these without brackets.
+function M.create_local_tags_from_thread(thread)
+    if not M.is_local_thread(thread) then
+        return {}
+    end
+    local agent = type(thread.agent) == "table" and thread.agent or nil
+    local status_tag = "local"
+    if agent and agent.state == "unsent" then
+        status_tag = "local · unsent"
+    elseif agent and agent.state == "sent" then
+        local round = type(agent.round) == "number" and agent.round or 1
+        status_tag = ("local · sent #%d"):format(round)
+    elseif agent and agent.state == "answered" then
+        status_tag = "local · answered"
+    end
+    local is_promoted = thread.promotedTo ~= nil and thread.promotedTo ~= vim.NIL and thread.promotedTo ~= ""
+    return is_promoted and { status_tag, "promoted" } or { status_tag }
+end
+
 --- Formats the agent delivery state and promotion badge for a local thread,
 --- or returns `""` for non-local threads.
 function M.build_local_badge_from_thread(thread)
-    if not M.is_local_thread(thread) then
-        return ""
-    end
-    local agent = type(thread.agent) == "table" and thread.agent or nil
-    local badge = "[local]"
-    if agent and agent.state == "unsent" then
-        badge = "[local · unsent]"
-    elseif agent and agent.state == "sent" then
-        local round = type(agent.round) == "number" and agent.round or 1
-        badge = ("[local · sent #%d]"):format(round)
-    elseif agent and agent.state == "answered" then
-        badge = "[local · answered]"
-    end
-    local is_promoted = thread.promotedTo ~= nil and thread.promotedTo ~= vim.NIL and thread.promotedTo ~= ""
-    return is_promoted and (badge .. " [promoted]") or badge
+    local badges = vim.tbl_map(function(tag)
+        return "[" .. tag .. "]"
+    end, M.create_local_tags_from_thread(thread))
+    return table.concat(badges, " ")
 end
 
 --- Picks the highest-priority sign character and highlight group for `threads`.

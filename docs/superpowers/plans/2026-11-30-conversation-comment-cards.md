@@ -180,7 +180,7 @@ help-me-pick: implement L1 (hours=0.25 cause=known material=familiar stakes=none
 - Produces: `threads.create_local_tags_from_thread(thread) -> string[]`, for example `{ "local · unsent" }` or `{ "local · answered", "promoted" }`, and `{}` for non-local threads.
 - Keeps: `threads.build_local_badge_from_thread(thread)` output byte-for-byte (`[local · unsent]`, `[local · answered] [promoted]`, `""`).
 
-- [ ] **Step 1: Write the failing test**
+- [x] **Step 1: Write the failing test**
 
 In `tests/lua/threads_render_spec.lua`, insert directly above the final `print("threads_render_spec: ok")`:
 
@@ -194,12 +194,12 @@ assert(vim.deep_equal(render.create_local_tags_from_thread(local_nil_fields), { 
 assert(vim.deep_equal(render.create_local_tags_from_thread(vim.NIL), {}), "a vim.NIL thread has no tags")
 ```
 
-- [ ] **Step 2: Run the test to verify it fails**
+- [x] **Step 2: Run the test to verify it fails**
 
 Run: `XDG_STATE_HOME="$(mktemp -d)" nvim --headless -u NONE -i NONE -l tests/lua/threads_render_spec.lua`
 Expected: FAIL with `attempt to call field 'create_local_tags_from_thread' (a nil value)`.
 
-- [ ] **Step 3: Write the minimal implementation**
+- [x] **Step 3: Write the minimal implementation**
 
 In `lua/jpr/render/threads/init.lua`, replace the whole `M.build_local_badge_from_thread` function (its doc comment included) with:
 
@@ -235,12 +235,12 @@ function M.build_local_badge_from_thread(thread)
 end
 ```
 
-- [ ] **Step 4: Run the tests to verify they pass**
+- [x] **Step 4: Run the tests to verify they pass**
 
 Run: `XDG_STATE_HOME="$(mktemp -d)" nvim --headless -u NONE -i NONE -l tests/lua/threads_render_spec.lua`
 Expected: PASS, prints `threads_render_spec: ok` (the existing `[local ...]` badge assertions still pass).
 
-- [ ] **Step 5: Run `just check` and commit**
+- [x] **Step 5: Run `just check` and commit**
 
 Run: `just check`
 Expected: PASS.
