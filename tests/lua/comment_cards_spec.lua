@@ -221,6 +221,33 @@ assert(
 assert(vim.deep_equal(find_virt_chunks(layout, 15, "inline"), { { "  ", "JprCommentReplyCard" } }), "reply body lines are indented")
 assert(vim.deep_equal(find_virt_chunks(layout, 17, "inline"), { { "──", "JprCommentReplyRail" } }), "the reply bottom edge continues")
 assert(has_highlight(layout, 1, "JprAuthor") and has_highlight(layout, 11, "JprThreadFailed"), vim.inspect(layout.highlights))
+for _, spec in ipairs(layout.extmarks) do
+    assert(spec.col == 0, "every card extmark starts at column 0: " .. vim.inspect(spec))
+    if spec.opts.line_hl_group then
+        assert(spec.opts.priority == 10, "the card background has priority 10: " .. vim.inspect(spec))
+    end
+end
+local reply_author_span = nil
+for _, highlight in ipairs(layout.highlights) do
+    if highlight.line == 10 and highlight.group == "JprAuthor" then
+        reply_author_span = highlight
+    end
+end
+assert(
+    reply_author_span ~= nil and reply_author_span.col_start == #"↳ " and reply_author_span.col_end == #"↳ @pablo",
+    "the reply author span covers @pablo after the arrow: " .. vim.inspect(reply_author_span)
+)
+local root_error_layout = threads.create_message_layout()
+threads.append_card_message(
+    root_error_layout,
+    card_thread,
+    { id = "M8", author = "a", created = "c", updated = "c", body = "", syncError = "rate\nlimited" },
+    { rule_width = 8 }
+)
+assert(
+    vim.deep_equal(find_virt_chunks(root_error_layout, 2, "inline"), { { "error: rate limited", "JprError" } }),
+    "a root card's sync error has no indent chunk: " .. vim.inspect(find_specs(root_error_layout, 2))
+)
 
 assert(layout.message_ranges[1].first == 1 and layout.message_ranges[1].last == 10, vim.inspect(layout.message_ranges[1]))
 assert(layout.message_ranges[2].first == 11 and layout.message_ranges[2].last == 17, vim.inspect(layout.message_ranges[2]))
@@ -271,6 +298,17 @@ assert(vim.deep_equal(reflow_layout.lines, {
     "@b · c", "", long_body, "", "",
     "↳ @c · c", "", "one two three four", "five six seven eight", "nine ten eleven twelve", "", "",
 }), vim.inspect(reflow_layout.lines))
+local unmeasured_layout = threads.create_message_layout()
+threads.append_card_message(
+    unmeasured_layout,
+    card_thread,
+    { id = "M9", author = "c", created = "c", updated = "c", body = long_body },
+    { is_reply = true, rule_width = 8 }
+)
+assert(
+    vim.deep_equal(unmeasured_layout.lines, { "↳ @c · c", "", long_body, "", "" }),
+    "a reply with no text width is not reflowed: " .. vim.inspect(unmeasured_layout.lines)
+)
 
 -- Local tags reach the header with the JprThreadLocal highlight.
 local local_layout = threads.create_message_layout()
