@@ -348,8 +348,6 @@ local function apply_diff_highlights()
     refresh_contrast_highlights()
 end
 
---- Defines jpr's semantic highlight links, soft background-only diff tints, and
---- refreshes any derived contrast foreground groups whenever the colorscheme changes.
 --- Creates the spec for a card gutter group: `rail_highlight`'s foreground on
 --- `card_highlight`'s background. A 'statuscolumn' item takes exactly one
 --- highlight group, so the rail cannot be stacked over the card there.
@@ -370,6 +368,8 @@ local function apply_card_gutter_highlights()
     end
 end
 
+--- Defines jpr's semantic highlight links, soft background-only diff tints, and
+--- refreshes any derived contrast foreground groups whenever the colorscheme changes.
 function M.define_highlights()
     for group_name, target in pairs(SEMANTIC_LINKS) do
         vim.api.nvim_set_hl(0, group_name, { link = target, default = true })
