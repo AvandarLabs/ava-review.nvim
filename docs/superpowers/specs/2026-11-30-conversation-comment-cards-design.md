@@ -125,8 +125,8 @@ wrapped rows for prose. Inline text at the same column is ordered by
 `priority` (lowest leftmost, regardless of creation order), so padding at
 priority 0 always sits left of render-markdown's own inline decorations
 (bullets, heading icons, code language labels); headings, code blocks, lists,
-and tables inside a reply sat exactly two cells right of the same content in a
-root card. Final rendering:
+and tables that fit within the text width minus 2 inside a reply sat exactly
+two cells right of the same content in a root card. Final rendering:
 
 ```text
           Conversation (2 comments)
@@ -425,6 +425,14 @@ layout and `tests/lua/comment_text_spec.lua` are the only users.
   still use the message body from the engine.
 - A list item's reflowed pieces are lazy continuation lines, so they line up
   under the bullet, not under the item's text.
+- **render-markdown virtual lines inside reply cards are not shifted by the
+  inline padding.** Rows wider than the window that render-markdown conceals
+  and redraws (for example a table row with a long link) and wrapped-cell
+  tables sized to the full window width draw two cells left of the reply text
+  and may wrap their right border. A table's top border is the exception: a
+  reply gets a blank line before each table that follows a non-blank line
+  (`comment_text.separate_tables`, same GFM meaning), so the border overwrites
+  that real line instead of drawing a virtual one.
 
 ## Testing
 

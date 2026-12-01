@@ -1282,16 +1282,22 @@ their wrapped rows start two cells left, at the root text column. Reflow
 measures raw text, so a reply line with a long concealed link can end short of
 the window edge, and yanking a reply copies the reflowed lines. Repaints keep
 the cursor on its message; outside every message it keeps its offset after the
-nearest preceding message, or its distance from the buffer end below the last
-message (the footer), so it never drifts into another card. The card options
-are set with `scope = "local"`, which Neovim keeps per buffer in a window, so
-files and diffs shown later in the main window keep their own. A
-background-only `CursorLine` is drawn beneath the card background, so while
-`cursorline` is set the gutter draws the cursor line's rail heavy (`┃`, `┎`). A
-`statuscolumn` item takes one highlight group, so `JprCommentGutter` and
-`JprCommentReplyGutter` are derived from the rail and card groups on every
-`define_highlights` (which runs on `ColorScheme`). They are not
-user-overridable: users restyle cards through the four source groups
+nearest preceding message, or stays on the footer, so it never drifts into
+another card. render-markdown's virtual lines inside reply cards are not
+shifted by the reply's inline padding: rows wider than the window that it
+conceals and redraws (such as rows with long links) and wrapped-cell tables
+sized to the full width draw two cells left and may wrap their right border. A
+table's top border is also a virtual line when the table follows a non-blank
+line, so reply bodies get a blank line before each such table (GFM reads the
+same tables and paragraphs either way) and the border overwrites that real
+line. The card options are set with `scope = "local"`, which Neovim keeps per
+buffer in a window, so files and diffs shown later in the main window keep
+their own. A background-only `CursorLine` is drawn beneath the card background,
+so while `cursorline` is set the gutter draws the cursor line's rail heavy
+(`┃`, `┎`). A `statuscolumn` item takes one highlight group, so
+`JprCommentGutter` and `JprCommentReplyGutter` are derived from the rail and
+card groups on every `define_highlights` (which runs on `ColorScheme`). They
+are not user-overridable: users restyle cards through the four source groups
 `JprCommentCard`, `JprCommentReplyCard`, `JprCommentRail`, and
 `JprCommentReplyRail`. The rail's box-drawing characters assume
 `ambiwidth=single`. A body's (or the PR description's) unclosed code fence is
