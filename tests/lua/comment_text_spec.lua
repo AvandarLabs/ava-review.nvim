@@ -83,6 +83,10 @@ assert(
 )
 local indented_raw = { "    <pre>", "text" }
 assert(vim.deep_equal(comment_text.close_unterminated_blocks(indented_raw), indented_raw), "four spaces of indent is code, not a raw block")
+local dashed_tag = { "<pre-x>", "text" }
+assert(vim.deep_equal(comment_text.close_unterminated_blocks(dashed_tag), dashed_tag), "<pre-x> does not open a raw block")
+local prefix_closer = comment_text.close_unterminated_blocks({ "<PRE class=x>", "</prefix>", "text" })
+assert(vim.deep_equal(prefix_closer, { "<PRE class=x>", "</prefix>", "text", "</pre>" }), "</prefix> does not close <pre>: " .. vim.inspect(prefix_closer))
 local fence_in_pre = comment_text.close_unterminated_blocks({ "<textarea>", "```", "text" })
 assert(vim.deep_equal(fence_in_pre, { "<textarea>", "```", "text", "</textarea>" }), "a fence inside a raw block is text: " .. vim.inspect(fence_in_pre))
 local pre_in_fence = comment_text.close_unterminated_blocks({ "```", "<pre>", "code" })
@@ -168,6 +172,11 @@ assert_block_kept({ "<SCRIPT type=x>", "a long line inside a script that keeps g
 assert_block_kept({ "<style>", "a long line inside a style that keeps going and going", "</style>" }, "style block")
 assert_block_kept({ "<pre>one line</pre>" }, "a raw block can close on its own line")
 assert_block_kept({ "$$", "a long line inside display math that keeps going", "$$" }, "display math block")
+assert(
+    vim.deep_equal(reflow({ "<pre-x>", twelve_words }, 20), vim.list_extend({ "<pre-x>" }, reflowed_words)),
+    "<pre-x> opens no kept block: " .. vim.inspect(reflow({ "<pre-x>", twelve_words }, 20))
+)
+assert_block_kept({ "<pre>", "</prefix>", "a long line inside pre after a prefix tag", "</PRE>" }, "</prefix> does not close pre")
 assert_block_kept({ "- item", "   <pre>", "a long line inside an indented pre that keeps going", "</pre>" }, "an indented pre block")
 assert(
     vim.deep_equal(reflow({ "aaaa bbbb cccc C:\\ dddd eeee" }, 20), { "aaaa bbbb cccc C:\\ dddd", "eeee" }),

@@ -379,14 +379,16 @@ local function has_block_closer(block, line, search_from)
 end
 
 -- Opens the raw `<pre>`, `<textarea>`, `<script>`, or `<style>` block (up to
--- 3 spaces of indent, as in CommonMark) or `$$` math block `line` starts, with
--- the byte index its closer search starts from (`closer_search_from`, past the
--- opener so `$$` cannot close itself).
+-- 3 spaces of indent, the tag name followed by whitespace, `>`, or the line's
+-- end, as in CommonMark) or `$$` math block `line` starts, with the byte index
+-- its closer search starts from (`closer_search_from`, past the opener so `$$`
+-- cannot close itself). A raw block closes at `</name>`, in any case.
 local function open_raw_block(line)
-    local indent, tag = line:match("^( *)<(%a+)")
-    if indent ~= nil and #indent <= 3 and RAW_HTML_TAGS[tag:lower()] then
-        local name = tag:lower()
-        return { kind = "html", tag = name, indent = indent, closer = "</" .. name }, #indent + #name + 2
+    local indent, tag, after_tag = line:match("^( *)<(%a+)(.?)")
+    local name = tag and tag:lower()
+    local is_tag_end = after_tag == "" or (after_tag ~= nil and after_tag:match("[%s>]") ~= nil)
+    if name ~= nil and #indent <= 3 and is_tag_end and RAW_HTML_TAGS[name] then
+        return { kind = "html", tag = name, indent = indent, closer = "</" .. name .. ">" }, #indent + #name + 2
     end
     if line:match("^%$%$") then
         return { kind = "math" }, 3
@@ -542,8 +544,9 @@ end
 
 -- Splits `line` at spaces into pieces at most `width` cells wide where it
 -- may break. The piece's width is kept as a running sum (each gap and word
--- measured from the column it starts at, so tabs count as they render) rather
--- than re-measuring the growing piece for every word.
+-- measured from the column it starts at within the piece, so a tab counts as
+-- it would when measuring the whole piece) rather than re-measuring the
+-- growing piece for every word.
 local function split_line(line, width)
     local pieces, piece_start, piece_width, previous_word, is_in_code = {}, 1, 0, nil, false
     local first_break_index = find_first_break_index(line)
