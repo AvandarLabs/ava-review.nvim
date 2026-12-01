@@ -221,6 +221,17 @@ explicit user overrides) so native Treesitter syntax highlighting and green/red
 diff backgrounds remain legible in both truecolor and 256-color terminals (such
 as Termius on iPad).
 
+PR conversation comment cards use `JprCommentCard` (card background, linked to
+`NormalFloat`), `JprCommentReplyCard` (linked to `JprCommentCard`),
+`JprCommentRail` (root rail and rules, linked to `DiagnosticInfo`), and
+`JprCommentReplyRail` (reply rail, rules, and `↳`, linked to `DiagnosticOk`).
+Restyle cards through `JprCommentRail`, `JprCommentReplyRail`, and
+`JprCommentCard`. The gutter groups `JprCommentGutter` and
+`JprCommentReplyGutter` are derived from them (rail foreground on card
+background) and recomputed on every `ColorScheme`, so they are not
+user-overridable. The card rail uses box-drawing characters and assumes
+`ambiwidth=single`.
+
 ## Statusline
 
 `require("jpr").statusline()` returns a compact summary of the current tab's

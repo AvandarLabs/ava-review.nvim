@@ -1235,3 +1235,60 @@ with `JprHunk`) while on, and the tree says `all files viewed` when nothing
 remains.
 
 **Revisit when.** Reviewers want the lens remembered per pull request.
+
+## Conversation comments are extmark cards with a `statuscolumn` rail and reflowed replies
+
+**Decision.** The Diff summary + Conversation buffer keeps comment bodies as
+Markdown lines. Each message is a card: a real header line
+(`@login · time (edited) · tags`, `↳ ` on replies) plus blank spacer, note,
+reaction, and bottom-edge lines. Card backgrounds and the top and bottom rules
+are extmarks, notes (`syncError`, the recoverable-body hint) and reactions are
+inline virtual text on blank lines, and the left rail is a window-local
+`statuscolumn` that reads a per-line card map. A reply card, text included, is
+the root card shifted two cells right: the gutter draws the reply rail, inline
+padding at column 0 shifts each reply line's first screen row, and long reply
+paragraph and list item lines are reflowed into soft line breaks at the text
+width of the window showing the buffer (the current window when it shows it),
+again on `WinResized`. The ASCII box (`build_box_lines`) is gone.
+
+**Why.** The box was buffer text in a Markdown buffer: `|` rows parsed as
+tables, `____` as thematic breaks, and hard wrapping split lines, so tables and
+links inside comments broke. Extmarks are invisible to the parser. A
+`statuscolumn` is evaluated per screen row (`v:virtnum`), so wrapped rows keep
+the rail at the card's indent, and render-markdown's table borders stay
+aligned. Neovim 0.12 has no per-line indent for soft-wrapped rows other than
+leading buffer whitespace (which would turn indented text into code blocks):
+`breakindent` ignores inline virtual text, `virt_text_repeat_linebreak` does
+not repeat inline text, and `showbreak` and `breakindentopt` are per window.
+Reflowing replies is the only way to keep reply prose fully indented. Reflow
+only turns spaces into soft line breaks and keeps the Markdown's meaning: it
+never breaks before a word that could start a block, inside an inline code
+span, right after a word ending in `\`, or right after a list marker or task
+checkbox, and it keeps tables (through their pipe-less continuation rows),
+fenced code, raw `<pre>`, `<textarea>`, `<script>`, and `<style>` blocks, `$$`
+math blocks, headings, quotes, HTML, link definitions, thematic breaks, and
+indented lines whole. Header tags are bracket-free buffer text because
+end-of-line virtual text is clipped at the window edge and Markdown conceals
+`[...]` (a bot's `name[bot]` shows as `name (bot)`).
+
+**Consequences.** Reply lines that cannot be reflowed (wide table rows, code,
+headings, quotes, HTML, a token longer than the width) still soft-wrap, and
+their wrapped rows start two cells left, at the root text column. Reflow
+measures raw text, so a reply line with a long concealed link can end short of
+the window edge, and yanking a reply copies the reflowed lines. Repaints keep
+the cursor on its message. The card options are set with `scope = "local"`,
+which Neovim keeps per buffer in a window, so files and diffs shown later in
+the main window keep their own. A background-only `CursorLine` is drawn beneath
+the card background, so while `cursorline` is set the gutter draws the cursor
+line's rail heavy (`┃`, `┎`). A `statuscolumn` item takes one highlight group,
+so `JprCommentGutter` and `JprCommentReplyGutter` are derived from the rail and
+card groups on every `define_highlights` (which runs on `ColorScheme`). They
+are not user-overridable: users restyle cards through `JprCommentRail`,
+`JprCommentReplyRail`, and `JprCommentCard`. The rail's box-drawing characters
+assume `ambiwidth=single`. A body's (or the PR description's) unclosed code
+fence is closed, with the closer keeping the opener's indent so a fence inside
+a list item stays in that item, so it cannot swallow later cards.
+
+**Revisit when.** Neovim gains a per-line continuation indent (for example
+`breakindent` counting inline virtual text), which would let replies drop the
+reflow, or a second frontend draws the conversation.

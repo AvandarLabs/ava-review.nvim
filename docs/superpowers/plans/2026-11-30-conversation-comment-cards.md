@@ -2296,7 +2296,7 @@ help-me-pick: implement L1 (hours=0.5 cause=known material=familiar stakes=none 
 - Modify: `docs/decisions.md`
 - Modify: `README.md`
 
-- [ ] **Step 1: Update `docs/architecture.md`**
+- [x] **Step 1: Update `docs/architecture.md`**
 
 1. In the `jpr.highlights` row, replace `while locking OKLab hue |` with:
 
@@ -2349,7 +2349,7 @@ with:
   local-only compose destination locking, and conversation comment cards).
 ```
 
-- [ ] **Step 2: Append a decision to `docs/decisions.md`**
+- [x] **Step 2: Append a decision to `docs/decisions.md`**
 
 Append at the end of the file:
 
@@ -2402,7 +2402,7 @@ unclosed code fence is closed so it cannot swallow later cards.
 reflow, or a second frontend draws the conversation.
 ```
 
-- [ ] **Step 3: Document the card groups in `README.md`**
+- [x] **Step 3: Document the card groups in `README.md`**
 
 Insert this paragraph directly above the `## Statusline` heading (after the paragraph that ends `(such as Termius on iPad).`):
 
@@ -2418,7 +2418,7 @@ groups.
 
 ```
 
-- [ ] **Step 4: Verify no em dashes and run `just check`**
+- [x] **Step 4: Verify no em dashes and run `just check`**
 
 Run: `grep -n "$(printf '\342\200\224')" docs/architecture.md docs/decisions.md README.md docs/superpowers/specs/2026-11-30-conversation-comment-cards-design.md docs/superpowers/plans/2026-11-30-conversation-comment-cards.md lua/jpr/render/comment_text.lua lua/jpr/render/threads/card_*.lua lua/jpr/views/conversation/*.lua`
 Expected: no output.
@@ -2426,7 +2426,7 @@ Expected: no output.
 Run: `just check`
 Expected: PASS.
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add docs/architecture.md docs/decisions.md README.md
