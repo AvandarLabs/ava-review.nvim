@@ -12,9 +12,10 @@ local SYNC_BADGE = {
     failed = "[failed]",
 }
 
---- Creates an empty `{ lines, highlights, message_ranges, add }` layout buffer.
+--- Creates an empty `{ lines, highlights, message_ranges, extmarks,
+--- card_lines, add }` layout buffer.
 function M.create_message_layout()
-    local layout = { lines = {}, highlights = {}, message_ranges = {} }
+    local layout = { lines = {}, highlights = {}, message_ranges = {}, extmarks = {}, card_lines = {} }
     function layout.add(text, group)
         layout.lines[#layout.lines + 1] = text
         if group then
@@ -96,22 +97,28 @@ local function append_boxed_message(threads_mod, layout, message, opts)
     end
 end
 
---- Appends one formatted `message` from `thread` into `layout`.
-function M.append_formatted_message(threads_mod, layout, thread, message, opts)
-    local start_line = #layout.lines + 1
-    if type(opts) == "table" and opts.box then
-        append_boxed_message(threads_mod, layout, message, opts)
-    else
-        append_plain_message(threads_mod, layout, message)
-    end
+--- Records that lines `first_line` through the current last line of `layout`
+--- show `message` from `thread`, for cursor-to-message lookups.
+function M.add_message_range(layout, thread, message, first_line)
     layout.message_ranges[#layout.message_ranges + 1] = {
-        first = start_line,
+        first = first_line,
         last = #layout.lines,
         thread_id = thread.threadId or thread.id,
         message_id = message.id,
         message = message,
         thread = thread,
     }
+end
+
+--- Appends one formatted `message` from `thread` into `layout`.
+function M.append_formatted_message(threads_mod, layout, thread, message, opts)
+    local first_line = #layout.lines + 1
+    if type(opts) == "table" and opts.box then
+        append_boxed_message(threads_mod, layout, message, opts)
+    else
+        append_plain_message(threads_mod, layout, message)
+    end
+    M.add_message_range(layout, thread, message, first_line)
 end
 
 local function append_popup_thread_title(threads_mod, layout, thread)

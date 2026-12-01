@@ -1,5 +1,7 @@
 -- Pure: turns ThreadPreview lists into sign + EOL extmarks, expanded virtual
--- lines, reaction pills, and popup buffer layouts. No windows or buffers here.
+-- lines, reaction pills, popup buffer layouts, and conversation comment
+-- cards. No windows or buffers here.
+local card_layout = require("jpr.render.threads.card_layout")
 local extmarks = require("jpr.render.threads.extmarks")
 local popup_layout = require("jpr.render.threads.popup_layout")
 
@@ -115,6 +117,11 @@ M.create_message_layout = popup_layout.create_message_layout
 --- Appends one formatted `message` from `thread` into `layout`.
 function M.append_formatted_message(layout, thread, message, opts)
     return popup_layout.append_formatted_message(M, layout, thread, message, opts)
+end
+
+--- Appends `message` from `thread` to `layout` as one conversation comment card.
+function M.append_card_message(layout, thread, message, opts)
+    return card_layout.append_card(M, layout, thread, message, opts)
 end
 
 --- Creates the lines, highlights, and cursor-to-message ranges for the thread popup.

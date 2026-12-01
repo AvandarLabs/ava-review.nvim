@@ -991,7 +991,7 @@ help-me-pick: implement L2 (hours=1.25 cause=known material=familiar stakes=none
 - Produces: `popup_layout.add_message_range(layout, thread, message, first_line)` (range `first_line .. #layout.lines`).
 - Produces: `threads.append_card_message(layout, thread, message, opts?)` with `opts.is_reply`, `opts.local_tags`, `opts.rule_width`, `opts.text_width` (window width minus the gutter; reply bodies are reflowed to `text_width - REPLY_INDENT`); fills `layout.lines`, `layout.highlights`, `layout.extmarks` (`{ line = 0-based, col = 0, opts }`), `layout.card_lines` (`[line_number] = { part, is_reply }`), and one `layout.message_ranges` entry.
 
-- [ ] **Step 1: Write the failing test**
+- [x] **Step 1: Write the failing test**
 
 In `tests/lua/comment_cards_spec.lua`, insert directly above the final `print("comment_cards_spec: ok")`:
 
@@ -1157,12 +1157,12 @@ assert(local_layout.lines[1] == "@claude · c · local · unsent", local_layout.
 assert(has_highlight(local_layout, 1, "JprThreadLocal"), vim.inspect(local_layout.highlights))
 ````
 
-- [ ] **Step 2: Run the test to verify it fails**
+- [x] **Step 2: Run the test to verify it fails**
 
 Run: `XDG_STATE_HOME="$(mktemp -d)" nvim --headless -u NONE -i NONE -l tests/lua/comment_cards_spec.lua`
 Expected: FAIL with `attempt to call field 'append_card_message' (a nil value)`.
 
-- [ ] **Step 3: Write the minimal implementation**
+- [x] **Step 3: Write the minimal implementation**
 
 In `lua/jpr/render/threads/popup_layout.lua`:
 
@@ -1355,7 +1355,7 @@ function M.append_card_message(layout, thread, message, opts)
 end
 ```
 
-- [ ] **Step 4: Run the tests to verify they pass**
+- [x] **Step 4: Run the tests to verify they pass**
 
 Run: `XDG_STATE_HOME="$(mktemp -d)" nvim --headless -u NONE -i NONE -l tests/lua/comment_cards_spec.lua`
 Expected: PASS, prints `comment_cards_spec: ok`.
@@ -1363,7 +1363,7 @@ Expected: PASS, prints `comment_cards_spec: ok`.
 Run: `XDG_STATE_HOME="$(mktemp -d)" nvim --headless -u NONE -i NONE -l tests/lua/threads_render_spec.lua && XDG_STATE_HOME="$(mktemp -d)" nvim --headless -u NONE -i NONE -l tests/lua/comment_text_spec.lua`
 Expected: PASS (popup ranges and the still-present box path are unchanged).
 
-- [ ] **Step 5: Run `just check` and commit**
+- [x] **Step 5: Run `just check` and commit**
 
 Run: `just check`
 Expected: PASS.

@@ -105,4 +105,164 @@ assert(vim.deep_equal(card_gutter.create_reply_indent_chunk("top"), { "─ ", "J
 assert(vim.deep_equal(card_gutter.create_reply_indent_chunk("inner"), { "  ", "JprCommentReplyCard" }), "inner lines get card padding")
 assert(vim.deep_equal(card_gutter.create_reply_indent_chunk("bottom"), { "──", "JprCommentReplyRail" }), "bottom edge continues")
 
+-- Card layout: Markdown lines, card parts, chrome specs, and ranges.
+local threads = require("jpr.render.threads")
+
+local function find_specs(layout, line_number)
+    return vim.tbl_filter(function(spec)
+        return spec.line == line_number - 1
+    end, layout.extmarks)
+end
+
+local function find_line_hl_group(layout, line_number)
+    for _, spec in ipairs(find_specs(layout, line_number)) do
+        if spec.opts.line_hl_group then
+            return spec.opts.line_hl_group
+        end
+    end
+    return nil
+end
+
+local function find_virt_chunks(layout, line_number, position)
+    for _, spec in ipairs(find_specs(layout, line_number)) do
+        if spec.opts.virt_text_pos == position then
+            return spec.opts.virt_text, spec.opts.priority
+        end
+    end
+    return nil, nil
+end
+
+local function has_highlight(layout, line_number, group)
+    for _, highlight in ipairs(layout.highlights) do
+        if highlight.line == line_number - 1 and highlight.group == group then
+            return true
+        end
+    end
+    return false
+end
+
+local recover_note = "concurrent edit on GitHub won; press e to recover your offline text"
+local card_thread = { id = "T1", origin = "github", anchor = { kind = "pr", side = "RIGHT" } }
+local root_message = {
+    id = "M1",
+    author = "vercel[bot]",
+    created = "2026-11-30T20:17:00Z",
+    updated = "2026-11-30T20:20:00Z",
+    body = "Learn more about [Vercel](https://vercel.link).\n\n| Project | Status |\n| :--- | :--- |\n| avandar | Ready |",
+    reactions = { { content = "THUMBS_UP", count = 2, viewerHasReacted = true } },
+}
+local reply_message = {
+    id = "M2",
+    author = "pablo",
+    created = "2026-11-30T20:30:00Z",
+    updated = "2026-11-30T20:30:00Z",
+    body = "Looks **good**.",
+    sync = "failed",
+    syncError = "rate\nlimited",
+    recoverableBody = "offline text",
+    reactions = {},
+}
+local layout = threads.create_message_layout()
+threads.append_card_message(layout, card_thread, root_message, { rule_width = 30 })
+threads.append_card_message(layout, card_thread, reply_message, { is_reply = true, rule_width = 30 })
+
+assert(vim.deep_equal(layout.lines, {
+    "@vercel (bot) · 2026-11-30T20:17:00Z (edited)",
+    "",
+    "Learn more about [Vercel](https://vercel.link).",
+    "",
+    "| Project | Status |",
+    "| :--- | :--- |",
+    "| avandar | Ready |",
+    "",
+    "",
+    "",
+    "↳ @pablo · 2026-11-30T20:30:00Z · failed",
+    "",
+    "",
+    "",
+    "Looks **good**.",
+    "",
+    "",
+}), vim.inspect(layout.lines))
+
+local expected_parts = {
+    "top", "inner", "inner", "inner", "inner", "inner", "inner", "inner", "inner", "bottom",
+    "top", "inner", "inner", "inner", "inner", "inner", "bottom",
+}
+for line_number, part in ipairs(expected_parts) do
+    local card_line = layout.card_lines[line_number]
+    assert(card_line ~= nil and card_line.part == part, line_number .. ": " .. vim.inspect(card_line))
+    assert(card_line.is_reply == (line_number >= 11), line_number .. ": reply flag " .. vim.inspect(card_line))
+    local expected_group = nil
+    if part ~= "bottom" then
+        expected_group = line_number >= 11 and "JprCommentReplyCard" or "JprCommentCard"
+    end
+    assert(find_line_hl_group(layout, line_number) == expected_group, line_number .. ": card background")
+end
+
+local rule = string.rep("─", 30)
+assert(vim.deep_equal(find_virt_chunks(layout, 1, "eol"), { { rule, "JprCommentGutter" } }), vim.inspect(find_specs(layout, 1)))
+assert(vim.deep_equal(find_virt_chunks(layout, 11, "eol"), { { rule, "JprCommentReplyGutter" } }), vim.inspect(find_specs(layout, 11)))
+assert(vim.deep_equal(find_virt_chunks(layout, 10, "overlay"), { { rule, "JprCommentRail" } }), vim.inspect(find_specs(layout, 10)))
+assert(vim.deep_equal(find_virt_chunks(layout, 17, "overlay"), { { rule, "JprCommentReplyRail" } }), vim.inspect(find_specs(layout, 17)))
+assert(find_virt_chunks(layout, 1, "inline") == nil and find_virt_chunks(layout, 3, "inline") == nil, "root lines get no indent chunk")
+assert(vim.deep_equal(find_virt_chunks(layout, 9, "inline"), { { "👍 2*", "JprReactionActive" } }), vim.inspect(find_specs(layout, 9)))
+local reply_header_chunks, inline_priority = find_virt_chunks(layout, 11, "inline")
+assert(vim.deep_equal(reply_header_chunks, { { "─ ", "JprCommentReplyGutter" } }) and inline_priority == 0, vim.inspect(find_specs(layout, 11)))
+assert(
+    vim.deep_equal(find_virt_chunks(layout, 12, "inline"), { { "  ", "JprCommentReplyCard" }, { "error: rate limited", "JprError" } }),
+    vim.inspect(find_specs(layout, 12))
+)
+assert(
+    vim.deep_equal(find_virt_chunks(layout, 13, "inline"), { { "  ", "JprCommentReplyCard" }, { recover_note, "JprThreadDraft" } }),
+    vim.inspect(find_specs(layout, 13))
+)
+assert(vim.deep_equal(find_virt_chunks(layout, 15, "inline"), { { "  ", "JprCommentReplyCard" } }), "reply body lines are indented")
+assert(vim.deep_equal(find_virt_chunks(layout, 17, "inline"), { { "──", "JprCommentReplyRail" } }), "the reply bottom edge continues")
+assert(has_highlight(layout, 1, "JprAuthor") and has_highlight(layout, 11, "JprThreadFailed"), vim.inspect(layout.highlights))
+
+assert(layout.message_ranges[1].first == 1 and layout.message_ranges[1].last == 10, vim.inspect(layout.message_ranges[1]))
+assert(layout.message_ranges[2].first == 11 and layout.message_ranges[2].last == 17, vim.inspect(layout.message_ranges[2]))
+assert(layout.message_ranges[2].thread_id == "T1" and layout.message_ranges[2].message_id == "M2", vim.inspect(layout.message_ranges[2]))
+assert(threads.find_message_at_line(layout, 11).message_id == "M2", "a header line belongs to its own message")
+assert(threads.find_message_at_line(layout, 10).message_id == "M1", "a bottom edge belongs to its own message")
+for _, line in ipairs(layout.lines) do
+    assert(line:find("[bot]", 1, true) == nil and line:find("____", 1, true) == nil, "no bracket badges or box rules: " .. line)
+end
+
+-- An empty body has no spacer; an unclosed fence is closed inside its card.
+local empty_layout = threads.create_message_layout()
+threads.append_card_message(empty_layout, card_thread, { id = "M3", author = "a", created = "c", updated = "c", body = "" }, { rule_width = 8 })
+assert(vim.deep_equal(empty_layout.lines, { "@a · c", "", "" }), vim.inspect(empty_layout.lines))
+local fenced_layout = threads.create_message_layout()
+threads.append_card_message(fenced_layout, card_thread, { id = "M4", author = "a", created = "c", updated = "c", body = "```lua\nlocal x = 1" }, { rule_width = 8 })
+assert(vim.deep_equal(fenced_layout.lines, { "@a · c", "", "```lua", "local x = 1", "```", "", "" }), vim.inspect(fenced_layout.lines))
+
+-- Reply bodies are reflowed to the text width minus the reply indent; root bodies are not.
+local long_body = "one two three four five six seven eight nine ten eleven twelve"
+local reflow_layout = threads.create_message_layout()
+threads.append_card_message(reflow_layout, card_thread, { id = "M5", author = "b", created = "c", updated = "c", body = long_body }, { rule_width = 8, text_width = 24 })
+threads.append_card_message(
+    reflow_layout,
+    card_thread,
+    { id = "M6", author = "c", created = "c", updated = "c", body = long_body },
+    { is_reply = true, rule_width = 8, text_width = 24 }
+)
+assert(vim.deep_equal(reflow_layout.lines, {
+    "@b · c", "", long_body, "", "",
+    "↳ @c · c", "", "one two three four", "five six seven eight", "nine ten eleven twelve", "", "",
+}), vim.inspect(reflow_layout.lines))
+
+-- Local tags reach the header with the JprThreadLocal highlight.
+local local_layout = threads.create_message_layout()
+threads.append_card_message(
+    local_layout,
+    { id = "loc-1", origin = "local" },
+    { id = "loc-m-1", author = "claude", created = "c", updated = "c", body = "note" },
+    { local_tags = { "local · unsent" }, rule_width = 8 }
+)
+assert(local_layout.lines[1] == "@claude · c · local · unsent", local_layout.lines[1])
+assert(has_highlight(local_layout, 1, "JprThreadLocal"), vim.inspect(local_layout.highlights))
+
 print("comment_cards_spec: ok")
