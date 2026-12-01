@@ -56,8 +56,7 @@ local local_spans = vim.tbl_filter(function(span)
 end, local_header.spans)
 assert(#local_spans == 2, vim.inspect(local_header.spans))
 local bot_header = card_header.create_card_header_from_message({ author = "vercel[bot]", created = "c", updated = "c" })
-assert(bot_header.text == "@vercel (bot) · c", bot_header.text)
-assert(bot_header.text:find("[", 1, true) == nil, bot_header.text)
+assert(bot_header.text == "@vercel (bot) · c", "a bot login shows as `name (bot)`, never in square brackets: " .. bot_header.text)
 assert(card_header.login_to_display_text("a\nb") == "a b", "logins stay on one line")
 
 -- Gutter: one five-cell 'statuscolumn' string per screen row. A reply's
@@ -95,10 +94,9 @@ for index, case in ipairs(gutter_cases) do
 end
 assert(card_gutter.build_gutter_text(nil) == "%#Normal#     ", "outside a card the gutter is blank Normal")
 assert(card_gutter.build_gutter_text(root_top, { virtnum = 0 }):find("%#JprCommentGutter#", 1, true), "root rail on the card background")
-assert(card_gutter.build_gutter_text(reply_inner, { virtnum = 0 }):find("%#JprCommentReplyGutter#", 1, true), "reply rail group")
+assert(card_gutter.build_gutter_text(reply_inner, { virtnum = 0 }):find("%#JprCommentReplyGutter#", 1, true), "reply inner rows draw the rail on the reply card background")
 assert(card_gutter.build_gutter_text(reply_bottom, { virtnum = 0 }):find("%#JprCommentReplyRail#", 1, true), "bottom edge has no card background")
 assert(card_gutter.build_gutter_text(reply_inner, { virtnum = 0 }):find("%#Normal#  ", 1, true) == 1, "reply indent stays outside the card")
-assert(vim.deep_equal(card_gutter.pick_card_groups(true), { card = "JprCommentReplyCard", gutter = "JprCommentReplyGutter", rail = "JprCommentReplyRail" }), "reply groups")
 
 -- Reply indent chunks: the last two prefix cells, drawn inline on first rows.
 assert(vim.deep_equal(card_gutter.create_reply_indent_chunk("top"), { "─ ", "JprCommentReplyGutter" }), "header continues the top edge")

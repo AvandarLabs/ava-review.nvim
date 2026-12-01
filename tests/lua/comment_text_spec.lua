@@ -97,9 +97,7 @@ assert(vim.deep_equal(pre_in_fence, { "```", "<pre>", "code", "```" }), "a raw t
 -- separate_tables: a table header row right after a non-blank line gets a
 -- blank line before it (same GFM meaning), so render-markdown's top border
 -- overwrites a real line instead of drawing a virtual one.
-local function separate(lines)
-    return comment_text.separate_tables(lines)
-end
+local separate = comment_text.separate_tables
 local intro_table = { "Intro text", "| a | b |", "| - | - |", "| 1 | 2 |" }
 assert(
     vim.deep_equal(separate(intro_table), { "Intro text", "", "| a | b |", "| - | - |", "| 1 | 2 |" }),
@@ -110,7 +108,7 @@ assert(
     vim.deep_equal(separate(second_table), { "| a |", "| - |", "", "text", "", "b | c", ":--- | ---:" }),
     "a later table after a paragraph is separated too: " .. vim.inspect(separate(second_table))
 )
-assert(vim.deep_equal(separate({ "# Title", "| a |", "| - |" }), { "# Title", "", "| a |", "| - |" }), "a table after a heading")
+assert(vim.deep_equal(separate({ "# Title", "| a |", "| - |" }), { "# Title", "", "| a |", "| - |" }), "a table right after a heading gets a blank line before it")
 for _, unchanged in ipairs({
     { "Intro", "", "| a | b |", "| - | - |" },
     { "| a | b |", "| - | - |", "| c | d |", "| - | - |" },
@@ -135,9 +133,7 @@ assert(#separate_input == 3, "the input list is not mutated")
 
 -- reflow_markdown_lines: long paragraph and list item lines become soft line
 -- breaks that fit the width; everything else is kept as it is.
-local function reflow(lines, width)
-    return comment_text.reflow_markdown_lines(lines, width)
-end
+local reflow = comment_text.reflow_markdown_lines
 local twelve_words = "one two three four five six seven eight nine ten eleven twelve"
 assert(
     vim.deep_equal(reflow({ twelve_words }, 22), { "one two three four", "five six seven eight", "nine ten eleven twelve" }),
@@ -198,7 +194,10 @@ local reflowed_words = reflow({ twelve_words }, 20)
 local function assert_block_kept(block_lines, message)
     local input = vim.list_extend(vim.list_extend({}, block_lines), { twelve_words })
     local expected = vim.list_extend(vim.list_extend({}, block_lines), reflowed_words)
-    assert(vim.deep_equal(reflow(input, 20), expected), message .. ": " .. vim.inspect(reflow(input, 20)))
+    assert(
+        vim.deep_equal(reflow(input, 20), expected),
+        message .. " is kept whole and the next paragraph reflows: " .. vim.inspect(reflow(input, 20))
+    )
 end
 assert_block_kept({
     "| a | b |",
@@ -206,23 +205,23 @@ assert_block_kept({
     "| 1 | 2 |",
     "a long lazy table row without pipes that keeps going",
     "",
-}, "a table continues until a blank line")
-assert_block_kept({ "<pre>", "a long line inside pre that keeps going and going", "</pre>" }, "pre block")
-assert_block_kept({ "<textarea>", "a long line inside a textarea that keeps going", "</textarea>" }, "textarea block")
-assert_block_kept({ "<SCRIPT type=x>", "a long line inside a script that keeps going", "</script>" }, "script block")
-assert_block_kept({ "<style>", "a long line inside a style that keeps going and going", "</style>" }, "style block")
-assert_block_kept({ "<pre>one line</pre>" }, "a raw block can close on its own line")
-assert_block_kept({ "$$", "a long line inside display math that keeps going", "$$" }, "display math block")
+}, "a table and its lazy rows up to a blank line")
+assert_block_kept({ "<pre>", "a long line inside pre that keeps going and going", "</pre>" }, "lines inside a pre block")
+assert_block_kept({ "<textarea>", "a long line inside a textarea that keeps going", "</textarea>" }, "lines inside a textarea block")
+assert_block_kept({ "<SCRIPT type=x>", "a long line inside a script that keeps going", "</script>" }, "lines inside a script block")
+assert_block_kept({ "<style>", "a long line inside a style that keeps going and going", "</style>" }, "lines inside a style block")
+assert_block_kept({ "<pre>one line</pre>" }, "a raw block that closes on its own line")
+assert_block_kept({ "$$", "a long line inside display math that keeps going", "$$" }, "lines inside a display math block")
 assert(
     vim.deep_equal(reflow({ "<pre-x>", twelve_words }, 20), vim.list_extend({ "<pre-x>" }, reflowed_words)),
     "<pre-x> opens no kept block: " .. vim.inspect(reflow({ "<pre-x>", twelve_words }, 20))
 )
-assert_block_kept({ "<pre>", "</prefix>", "a long line inside pre after a prefix tag", "</PRE>" }, "</prefix> does not close pre")
+assert_block_kept({ "<pre>", "</prefix>", "a long line inside pre after a prefix tag", "</PRE>" }, "a pre block that </prefix> does not close")
 assert(
     vim.deep_equal(reflow({ "<pre>", "x", "</style>", twelve_words }, 20), vim.list_extend({ "<pre>", "x", "</style>" }, reflowed_words)),
     "a raw block ends at any raw closing tag: " .. vim.inspect(reflow({ "<pre>", "x", "</style>", twelve_words }, 20))
 )
-assert_block_kept({ "- item", "   <pre>", "a long line inside an indented pre that keeps going", "</pre>" }, "an indented pre block")
+assert_block_kept({ "- item", "   <pre>", "a long line inside an indented pre that keeps going", "</pre>" }, "lines inside an indented pre block")
 assert(
     vim.deep_equal(reflow({ "aaaa bbbb cccc C:\\ dddd eeee" }, 20), { "aaaa bbbb cccc C:\\ dddd", "eeee" }),
     "never breaks right after a backslash: " .. vim.inspect(reflow({ "aaaa bbbb cccc C:\\ dddd eeee" }, 20))
@@ -240,9 +239,9 @@ assert(
     vim.deep_equal(reflow({ cjk_line }, 20), { "日本語の文章 です", "ここに 長い 文章が", "あります とても 長い" }),
     "wide characters are measured in display cells: " .. vim.inspect(reflow({ cjk_line }, 20))
 )
-assert_block_kept({ "| a | b |", "```", "a long line inside a fence right after a table row", "```" }, "a fence right after a table")
-assert_block_kept({ "| a | b |", "<pre>", "", "a long line inside pre right after a table row", "</pre>" }, "a pre block right after a table")
-assert_block_kept({ "| a | b |", "$$", "", "a long line inside math right after a table row", "$$" }, "a math block right after a table")
+assert_block_kept({ "| a | b |", "```", "a long line inside a fence right after a table row", "```" }, "a fence right after a table row")
+assert_block_kept({ "| a | b |", "<pre>", "", "a long line inside pre right after a table row", "</pre>" }, "a pre block right after a table row")
+assert_block_kept({ "| a | b |", "$$", "", "a long line inside math right after a table row", "$$" }, "a math block right after a table row")
 local reflow_input = { twelve_words }
 reflow(reflow_input, 20)
 assert(#reflow_input == 1 and reflow_input[1] == twelve_words, "the input list is not mutated")

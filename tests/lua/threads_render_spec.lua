@@ -307,7 +307,7 @@ assert(
 
 -- create_local_tags_from_thread: bracket-free tags for Markdown card headers.
 assert(vim.deep_equal(render.create_local_tags_from_thread({ origin = "github" }), {}), "GitHub threads have no local tags")
-assert(vim.deep_equal(render.create_local_tags_from_thread(local_unsent), { "local · unsent" }), "unsent tag")
+assert(vim.deep_equal(render.create_local_tags_from_thread(local_unsent), { "local · unsent" }), "an unsent local thread is tagged `local · unsent`")
 assert(vim.deep_equal(render.create_local_tags_from_thread(local_sent), { "local · sent #2" }), "sent tag carries the round")
 assert(vim.deep_equal(render.create_local_tags_from_thread(local_promoted), { "local · answered", "promoted" }), "promoted is its own tag")
 assert(vim.deep_equal(render.create_local_tags_from_thread(local_nil_fields), { "local" }), "vim.NIL fields fall back to local")
