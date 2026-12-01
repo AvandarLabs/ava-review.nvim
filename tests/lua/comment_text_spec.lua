@@ -87,6 +87,8 @@ local dashed_tag = { "<pre-x>", "text" }
 assert(vim.deep_equal(comment_text.close_unterminated_blocks(dashed_tag), dashed_tag), "<pre-x> does not open a raw block")
 local prefix_closer = comment_text.close_unterminated_blocks({ "<PRE class=x>", "</prefix>", "text" })
 assert(vim.deep_equal(prefix_closer, { "<PRE class=x>", "</prefix>", "text", "</pre>" }), "</prefix> does not close <pre>: " .. vim.inspect(prefix_closer))
+local other_closer = { "<pre>", "x", "</style>", "text" }
+assert(vim.deep_equal(comment_text.close_unterminated_blocks(other_closer), other_closer), "any raw closing tag ends a raw block")
 local fence_in_pre = comment_text.close_unterminated_blocks({ "<textarea>", "```", "text" })
 assert(vim.deep_equal(fence_in_pre, { "<textarea>", "```", "text", "</textarea>" }), "a fence inside a raw block is text: " .. vim.inspect(fence_in_pre))
 local pre_in_fence = comment_text.close_unterminated_blocks({ "```", "<pre>", "code" })
@@ -117,6 +119,9 @@ for _, unchanged in ipairs({
     { "- item", "| a | b |", "| - | - |" },
     { "> quote", "| a | b |", "| - | - |" },
     { "text", "a | b | c", "- | -" },
+    { "text", "a | b", "- | -" },
+    { "text", "| a |", "    | - |" },
+    { "text", "| a |", " \t| - |" },
     { "text", "a | b", "c | d" },
     { "text", "a \\| b", "--- | ---" },
     { "<div>", "| a | b |", "| - | - |" },
@@ -213,6 +218,10 @@ assert(
     "<pre-x> opens no kept block: " .. vim.inspect(reflow({ "<pre-x>", twelve_words }, 20))
 )
 assert_block_kept({ "<pre>", "</prefix>", "a long line inside pre after a prefix tag", "</PRE>" }, "</prefix> does not close pre")
+assert(
+    vim.deep_equal(reflow({ "<pre>", "x", "</style>", twelve_words }, 20), vim.list_extend({ "<pre>", "x", "</style>" }, reflowed_words)),
+    "a raw block ends at any raw closing tag: " .. vim.inspect(reflow({ "<pre>", "x", "</style>", twelve_words }, 20))
+)
 assert_block_kept({ "- item", "   <pre>", "a long line inside an indented pre that keeps going", "</pre>" }, "an indented pre block")
 assert(
     vim.deep_equal(reflow({ "aaaa bbbb cccc C:\\ dddd eeee" }, 20), { "aaaa bbbb cccc C:\\ dddd", "eeee" }),

@@ -370,25 +370,35 @@ local function advance_fence_state(open_fence, line)
 end
 
 local RAW_HTML_TAGS = { pre = true, textarea = true, script = true, style = true }
+local RAW_HTML_CLOSERS = { "</pre>", "</textarea>", "</script>", "</style>" }
 
+-- Whether `line` closes `block` from byte `search_from` on: `$$` closes math,
+-- and any of the four raw closing tags (in any case) closes a raw HTML block,
+-- as in CommonMark.
 local function has_block_closer(block, line, search_from)
     if block.kind == "math" then
         return line:find("$$", search_from, true) ~= nil
     end
-    return line:lower():find(block.closer, search_from, true) ~= nil
+    local lowered = line:lower()
+    for _, closer in ipairs(RAW_HTML_CLOSERS) do
+        if lowered:find(closer, search_from, true) ~= nil then
+            return true
+        end
+    end
+    return false
 end
 
 -- Opens the raw `<pre>`, `<textarea>`, `<script>`, or `<style>` block (up to
 -- 3 spaces of indent, the tag name followed by whitespace, `>`, or the line's
 -- end, as in CommonMark) or `$$` math block `line` starts, with the byte index
 -- its closer search starts from (`closer_search_from`, past the opener so `$$`
--- cannot close itself). A raw block closes at `</name>`, in any case.
+-- cannot close itself).
 local function open_raw_block(line)
     local indent, tag, after_tag = line:match("^( *)<(%a+)(.?)")
     local name = tag and tag:lower()
     local is_tag_end = after_tag == "" or (after_tag ~= nil and after_tag:match("[%s>]") ~= nil)
     if name ~= nil and #indent <= 3 and is_tag_end and RAW_HTML_TAGS[name] then
-        return { kind = "html", tag = name, indent = indent, closer = "</" .. name .. ">" }, #indent + #name + 2
+        return { kind = "html", tag = name, indent = indent }, #indent + #name + 2
     end
     if line:match("^%$%$") then
         return { kind = "math" }, 3
@@ -455,8 +465,11 @@ local function split_table_cells(line)
     return vim.split(trimmed, "|", { plain = true })
 end
 
+-- A delimiter row has a pipe and only `-` cells (with optional `:`), and is
+-- not a list item (`- | -`) or indented code (4 or more columns, or a tab in
+-- its leading whitespace).
 local function is_delimiter_row(line)
-    if not line:find("|", 1, true) then
+    if not line:find("|", 1, true) or line:match("^%s*[-*+]%s") or line:match("^    ") or line:match("^ *\t") then
         return false
     end
     for _, cell in ipairs(split_table_cells(line)) do
@@ -502,7 +515,7 @@ end
 --- right after a non-blank line, so render-markdown draws the table's top
 --- border over a real buffer line instead of a virtual line. It only does so
 --- where GFM reads the same tables and paragraphs either way: tables inside
---- fenced code, after a list item, quote, or indented line (where the header
+--- fenced code or raw `<pre>`-style blocks, after a list item, quote, or indented line (where the header
 --- row could be a lazy continuation), after any line starting with `<` in the
 --- same run (an HTML block runs until a blank line), and rows inside a table
 --- are left alone.
