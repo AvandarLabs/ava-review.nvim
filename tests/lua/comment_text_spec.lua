@@ -161,41 +161,6 @@ end
 local reflow_input = { twelve_words }
 reflow(reflow_input, 20)
 assert(#reflow_input == 1 and reflow_input[1] == twelve_words, "the input list is not mutated")
-local layout = threads.create_message_layout()
-threads.append_formatted_message(layout, { threadId = "T" }, {
-    id = "M1",
-    author = "alice",
-    created = "2026-11-20T00:00:00Z",
-    updated = "2026-11-20T00:00:00Z",
-    body = '<a href="https://react.doctor">React Doctor</a> found issues.',
-}, { box = true, width = 48, indent = 0 })
-threads.append_formatted_message(layout, { threadId = "T" }, {
-    id = "M2",
-    author = "bob",
-    created = "2026-11-20T01:00:00Z",
-    updated = "2026-11-20T01:00:00Z",
-    body = "Agreed.",
-}, { box = true, width = 48, indent = 4 })
-
-local boxed = table.concat(layout.lines, "\n")
-assert(boxed:find("[React Doctor](https://react.doctor)", 1, true) ~= nil, boxed)
-assert(boxed:find("<a ", 1, true) == nil, boxed)
-assert(boxed:find("_", 1, true) ~= nil and boxed:find("|", 1, true) ~= nil, boxed)
-local saw_reply = false
-for _, line in ipairs(layout.lines) do
-    assert(vim.fn.strdisplaywidth(line) <= 48, line .. " width " .. vim.fn.strdisplaywidth(line))
-    if line:find("@alice", 1, true) then
-        assert(line:sub(1, 1) == "|", "root comment box is not indented: " .. line)
-    end
-    if line:find("@bob", 1, true) then
-        assert(line:sub(1, 4) == "    ", "reply box is indented: " .. line)
-        saw_reply = true
-    end
-end
-assert(saw_reply, boxed)
-assert(layout.message_ranges[1].last >= layout.message_ranges[1].first + 2, vim.inspect(layout.message_ranges[1]))
-assert(layout.message_ranges[2].first > layout.message_ranges[1].last, vim.inspect(layout.message_ranges))
-
 local plain = threads.create_message_layout()
 threads.append_formatted_message(plain, { threadId = "T" }, {
     id = "M",

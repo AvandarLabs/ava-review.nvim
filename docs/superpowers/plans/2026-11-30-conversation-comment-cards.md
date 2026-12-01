@@ -2205,11 +2205,11 @@ This is a removal of now-unused code, so no new failing test is written (a test 
 - Removes: `comment_text.build_box_lines`, the `box`, `width`, `indent`, and `local_badge` options of `append_formatted_message`.
 - Changes: `threads.append_formatted_message(layout, thread, message)` (no `opts`).
 
-- [ ] **Step 1: Delete the box test**
+- [x] **Step 1: Delete the box test**
 
 In `tests/lua/comment_text_spec.lua`, delete the block that starts with `local layout = threads.create_message_layout()` and ends with `assert(layout.message_ranges[2].first > layout.message_ranges[1].last, vim.inspect(layout.message_ranges))` (the two boxed `append_formatted_message` calls with `box = true` and every assertion on `boxed`, `saw_reply`, and `layout.message_ranges`). Keep the `plain` block that follows it.
 
-- [ ] **Step 2: Delete the box code**
+- [x] **Step 2: Delete the box code**
 
 In `lua/jpr/render/comment_text.lua`:
 
@@ -2265,12 +2265,12 @@ function M.append_formatted_message(layout, thread, message)
 end
 ```
 
-- [ ] **Step 3: Verify nothing references the box path**
+- [x] **Step 3: Verify nothing references the box path**
 
 Run: `grep -rn -e build_box_lines -e append_boxed_message -e message_segments -e "box = true" -e "opts.box" -e append_segment_rows -e pad_display lua tests`
 Expected: no output.
 
-- [ ] **Step 4: Run the specs and `just check`**
+- [x] **Step 4: Run the specs and `just check`**
 
 Run: `XDG_STATE_HOME="$(mktemp -d)" nvim --headless -u NONE -i NONE -l tests/lua/comment_text_spec.lua`
 Expected: PASS, prints `comment_text_spec: ok`.
@@ -2278,7 +2278,7 @@ Expected: PASS, prints `comment_text_spec: ok`.
 Run: `just check`
 Expected: PASS.
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add lua/jpr/render/comment_text.lua lua/jpr/render/threads/popup_layout.lua lua/jpr/render/threads/init.lua tests/lua/comment_text_spec.lua

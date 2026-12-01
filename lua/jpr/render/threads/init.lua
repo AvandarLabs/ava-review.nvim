@@ -114,9 +114,9 @@ end
 
 M.create_message_layout = popup_layout.create_message_layout
 
---- Appends one formatted `message` from `thread` into `layout`.
-function M.append_formatted_message(layout, thread, message, opts)
-    return popup_layout.append_formatted_message(M, layout, thread, message, opts)
+--- Appends one formatted `message` from `thread` into `layout` as plain popup lines.
+function M.append_formatted_message(layout, thread, message)
+    return popup_layout.append_formatted_message(M, layout, thread, message)
 end
 
 --- Appends `message` from `thread` to `layout` as one conversation comment card.
