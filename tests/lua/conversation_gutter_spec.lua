@@ -129,6 +129,21 @@ end
 vim.api.nvim_set_current_win(win)
 vim.api.nvim_win_close(other_win, true)
 
+-- Otherwise the text width prefers a window in the current tab page over one in another tab.
+local first_tab_win = win
+vim.cmd("tabnew")
+local scratch_win = vim.api.nvim_get_current_win()
+vim.cmd("split")
+local second_tab_win = vim.api.nvim_get_current_win()
+vim.api.nvim_win_set_buf(second_tab_win, buf)
+vim.api.nvim_set_current_win(scratch_win)
+assert(vim.api.nvim_win_get_buf(scratch_win) ~= buf, "the current window does not show the buffer")
+assert(vim.api.nvim_win_get_width(second_tab_win) ~= vim.api.nvim_win_get_width(first_tab_win), "the two tabs' windows differ in width")
+local expected_tab_width = vim.api.nvim_win_get_width(second_tab_win) - 5
+assert(gutter.measure_text_width(buf) == expected_tab_width, "current tab text width: " .. tostring(gutter.measure_text_width(buf)))
+vim.cmd("tabclose")
+vim.api.nvim_set_current_win(win)
+
 -- Painted conversations in a 40-column window: cards, indented replies, and edges.
 local layout_mod = require("jpr.views.conversation.layout")
 local window_width = 40

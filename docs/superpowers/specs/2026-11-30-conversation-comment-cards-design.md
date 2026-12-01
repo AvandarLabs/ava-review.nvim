@@ -299,7 +299,8 @@ screen row.
   `BufWipeout`), `render()` (the `statuscolumn` entry point, which reads
   `g:statusline_winid`, `v:lnum`, and `v:virtnum` and returns a blank gutter
   when the window is gone), and `measure_text_width(buf)` (the window width
-  minus the gutter, for reflow).
+  minus the gutter, for reflow, measured from the current window when it shows
+  the buffer, then a window in the current tab page, then any window).
 
 ### 6. Reply reflow
 
