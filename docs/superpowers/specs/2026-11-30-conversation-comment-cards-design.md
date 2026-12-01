@@ -211,7 +211,7 @@ sees a blank line between cards.
 
 ### 2. Header line
 
-`card_header.create_card_header(message, opts)` returns `{ text, spans }`:
+`card_header.create_card_header_from_message(message, opts)` returns `{ text, spans }`:
 
 - `↳ ` (reply only, `JprCommentReplyRail`), then `@login` (`JprAuthor`), then
   ` · created` plus ` (edited)` when `updated ~= created` (`JprMuted`).
@@ -372,7 +372,7 @@ Defined in `lua/jpr/highlights/init.lua`:
 | `JprCommentReplyGutter` | derived | `JprCommentReplyRail` foreground on `JprCommentReplyCard` background |
 
 A `statuscolumn` item takes exactly one highlight group and cannot stack two,
-so the gutter groups are derived (`create_card_gutter_highlight`, foreground
+so the gutter groups are derived (`create_gutter_highlight_from_rail_and_card`, foreground
 and `ctermfg` from the rail, background and `ctermbg` from the card) and
 recomputed by `define_highlights`, which already runs on every `ColorScheme`.
 Users override the four source groups. When a colorscheme gives `NormalFloat`
@@ -391,7 +391,7 @@ does not change.
 
 | File | Status | Responsibility |
 | --- | --- | --- |
-| `lua/jpr/render/comment_text.lua` | modified | `close_unterminated_blocks`, `reflow_markdown_lines`; loses `build_box_lines` and its helpers |
+| `lua/jpr/render/comment_text/` | modified (split from `comment_text.lua`) | `close_unterminated_blocks` (`block_state.lua`), `separate_tables` (`tables.lua`), `reflow_markdown_lines` (`reflow.lua`); loses `build_box_lines` and its helpers |
 | `lua/jpr/render/threads/card_header.lua` | new | pure header text and highlight spans |
 | `lua/jpr/render/threads/card_gutter.lua` | new | pure gutter text, reply indent chunks, widths, card group names |
 | `lua/jpr/render/threads/card_layout.lua` | new | pure card lines, card parts, extmark specs, reply reflow, and range |

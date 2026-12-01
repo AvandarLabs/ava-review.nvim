@@ -18,15 +18,6 @@ local KEPT_LINE_PATTERNS = {
 
 local TASK_PREFIX_PATTERNS = { "^[-*+]%s+%[[ xX]%]%s", "^%d+[.)]%s+%[[ xX]%]%s" }
 
-local function is_reflowable_line(line)
-    for _, pattern in ipairs(KEPT_LINE_PATTERNS) do
-        if line:match(pattern) then
-            return false
-        end
-    end
-    return true
-end
-
 local function open_kept_block(line)
     local opened, closer_search_from = block_state.open_raw_block(line)
     if opened ~= nil and block_state.has_block_closer(opened, line, closer_search_from) then
@@ -50,7 +41,7 @@ local function advance_table_block(block, line)
 end
 
 -- Advances the kept block (a table until a blank line, a raw `<pre>`,
--- `<textarea>`, `<script>`, or `<style>` block until its closing tag, or `$$`
+-- `<textarea>`, `<script>`, or `<style>` block until a raw closing tag, or `$$`
 -- math until the closing `$$`) past `line`, and says whether `line` is in one.
 -- A raw block or math opener inside a table switches to that block.
 local function advance_kept_block(block, line)
@@ -92,8 +83,8 @@ local function list_words(line)
 end
 
 local function has_odd_backticks(text)
-    local _, count = text:gsub("`", "")
-    return count % 2 == 1
+    local _, num_backticks = text:gsub("`", "")
+    return num_backticks % 2 == 1
 end
 
 -- The index of the first word a line may break before: never before a line's
@@ -114,15 +105,16 @@ local function can_break_before(word, previous_word, is_in_code)
 end
 
 -- Splits `line` at spaces into pieces at most `width` cells wide where it
--- may break. The piece's width is kept as a running sum (each gap and word
--- measured from the column it starts at within the piece, so a tab counts as
--- it would when measuring the whole piece) rather than re-measuring the
--- growing piece for every word.
+-- may break.
 local function split_line(line, width)
     local pieces, piece_start, piece_width, previous_word, is_in_code = {}, 1, 0, nil, false
     local first_break_index = find_first_break_index(line)
     for index, word in ipairs(list_words(line)) do
         local gap_start = previous_word and previous_word.end_at + 1 or piece_start
+        -- The piece's width is a running sum rather than a re-measure of the
+        -- growing piece for every word: each gap and word is measured from the
+        -- column it starts at within the piece, so a tab counts as it would
+        -- when measuring the whole piece.
         local candidate_width = piece_width + vim.fn.strdisplaywidth(line:sub(gap_start, word.end_at), piece_width)
         local is_too_wide = candidate_width > width
         if index >= first_break_index and is_too_wide and can_break_before(word, previous_word, is_in_code) then
@@ -155,7 +147,7 @@ function M.reflow_markdown_lines(lines, width)
     for _, line in ipairs(lines or {}) do
         local is_kept_line
         state, is_kept_line = advance_reflow_state(state, line)
-        if is_too_narrow or is_kept_line or vim.fn.strdisplaywidth(line) <= width or not is_reflowable_line(line) then
+        if is_too_narrow or is_kept_line or vim.fn.strdisplaywidth(line) <= width or block_state.matches_any(line, KEPT_LINE_PATTERNS) then
             reflowed[#reflowed + 1] = line
         else
             vim.list_extend(reflowed, split_line(line, width))

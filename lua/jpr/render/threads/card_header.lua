@@ -8,7 +8,9 @@ local M = {}
 --- The marker that starts a reply card's header line.
 M.REPLY_MARKER = "↳ "
 
-local SYNC_TAGS = {
+--- The label and highlight group for each unpublished sync state, the one
+--- source for card tags and popup and inline `[label]` badges.
+M.SYNC_TAGS = {
     draft = { text = "draft", group = "JprThreadDraft" },
     queued = { text = "queued", group = "JprThreadDraft" },
     pending = { text = "sending", group = "JprThreadDraft" },
@@ -37,20 +39,25 @@ local function append_tag(header, tag_text, group)
     append_span(header, tag_text, group)
 end
 
+--- Whether `message` was edited after it was created.
+function M.is_edited_message(message)
+    return message.updated ~= nil and message.updated ~= message.created
+end
+
 --- Creates `{ text, spans }` for `message`'s card header, where each span is
 --- `{ col_start, col_end, group }` in 0-based bytes. `opts.is_reply` adds the
 --- reply marker and `opts.local_tags` (a local thread's root card) appends
 --- tags such as `local · unsent` and `promoted`.
-function M.create_card_header(message, opts)
+function M.create_card_header_from_message(message, opts)
     local options = opts or {}
     local header = { text = "", spans = {} }
     if options.is_reply then
         append_span(header, M.REPLY_MARKER, "JprCommentReplyRail")
     end
     append_span(header, "@" .. M.login_to_display_text(message.author), "JprAuthor")
-    local is_edited = message.updated ~= nil and message.updated ~= message.created
-    append_span(header, " · " .. one_line(message.created or "") .. (is_edited and " (edited)" or ""), "JprMuted")
-    local sync_tag = SYNC_TAGS[message.sync]
+    local edited_mark = M.is_edited_message(message) and " (edited)" or ""
+    append_span(header, " · " .. one_line(message.created or "") .. edited_mark, "JprMuted")
+    local sync_tag = M.SYNC_TAGS[message.sync]
     if sync_tag then
         append_tag(header, sync_tag.text, sync_tag.group)
     end

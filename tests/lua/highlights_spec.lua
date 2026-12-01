@@ -121,7 +121,7 @@ assert(vim.api.nvim_get_hl(0, { name = "JprCommentRail", link = true }).link == 
 assert(vim.api.nvim_get_hl(0, { name = "JprCommentReplyRail", link = true }).link == "DiagnosticOk", "reply rail links to DiagnosticOk")
 assert(
     vim.deep_equal(
-        highlights.create_card_gutter_highlight(
+        highlights.create_gutter_highlight_from_rail_and_card(
             { fg = 0x8caaee, ctermfg = 111, bold = true },
             { bg = 0x232634, ctermbg = 235, fg = 0xffffff }
         ),

@@ -32,7 +32,9 @@ local function is_delimiter_row(line)
 end
 
 -- Whether a GFM table starts at `lines[index]`: a header row with a pipe and a
--- delimiter row after it with the same number of cells.
+-- delimiter row after it with the same number of cells. A header row that is
+-- a heading, list item, quote, HTML line, or indented line never starts a
+-- table.
 local function starts_table(lines, index)
     local header, delimiter = lines[index], lines[index + 1]
     if delimiter == nil or not header:find("|", 1, true) or not is_delimiter_row(delimiter) then
@@ -65,11 +67,12 @@ end
 --- Returns a copy of `lines` with a blank line before every table that starts
 --- right after a non-blank line, so render-markdown draws the table's top
 --- border over a real buffer line instead of a virtual line. It only does so
---- where GFM reads the same tables and paragraphs either way: tables inside
---- fenced code or raw `<pre>`-style blocks, after a list item, quote, or indented line (where the header
---- row could be a lazy continuation), after any line starting with `<` in the
---- same run (an HTML block runs until a blank line), and rows inside a table
---- are left alone.
+--- where GFM reads the same tables and paragraphs either way. Tables inside
+--- fenced code or raw `<pre>`-style blocks are left alone. So is a table after
+--- a list item, quote, or indented line, where the header row could be a lazy
+--- continuation. So is a table after any line starting with `<` in the same
+--- run, since an HTML block runs until a blank line. Rows inside a table are
+--- never separated.
 function M.separate_tables(lines)
     local separated, close_state, run = {}, {}, create_paragraph_run()
     local source = lines or {}

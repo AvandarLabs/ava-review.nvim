@@ -1,16 +1,10 @@
 -- Pure gutter signs, EOL thread preview chunks, reaction pills, and expanded
 -- inline virtual lines for review threads.
+local card_header = require("jpr.render.threads.card_header")
 local comment_text = require("jpr.render.comment_text")
 local one_line = require("jpr.render.panel").one_line
 
 local M = {}
-
-local SYNC_BADGE = {
-    draft = "[draft]",
-    queued = "[queued]",
-    pending = "[sending]",
-    failed = "[failed]",
-}
 
 --- Picks the highest-priority sign character and highlight group for `threads`
 --- on the same line: failed > draft > open local > open published > resolved.
@@ -88,7 +82,8 @@ function M.create_expanded_virt_lines_from_threads(threads_mod, threads, is_abov
         local local_tag = local_badge ~= "" and (" " .. local_badge) or ""
         local resolved_tag = thread.state == "resolved" and " [resolved]" or ""
         for index, message in ipairs(thread.messages or {}) do
-            local badge = SYNC_BADGE[message.sync] and (" " .. SYNC_BADGE[message.sync]) or ""
+            local sync_tag = card_header.SYNC_TAGS[message.sync]
+            local badge = sync_tag and (" [" .. sync_tag.text .. "]") or ""
             local prefix = index == 1 and header_tag or "  ↳ "
             local header = ("  │ %s@%s%s%s%s"):format(
                 prefix,

@@ -1,16 +1,10 @@
 -- Pure plain message layouts for thread popups, plus the shared message
 -- layout buffer and the message ranges both popups and conversation cards use.
+local card_header = require("jpr.render.threads.card_header")
 local comment_text = require("jpr.render.comment_text")
 local one_line = require("jpr.render.panel").one_line
 
 local M = {}
-
-local SYNC_BADGE = {
-    draft = "[draft]",
-    queued = "[queued]",
-    pending = "[sending]",
-    failed = "[failed]",
-}
 
 --- Creates an empty `{ lines, highlights, message_ranges, extmarks,
 --- card_lines, add }` layout buffer.
@@ -30,9 +24,14 @@ function M.create_message_layout()
     return layout
 end
 
+local function build_sync_badge_from_message(message)
+    local sync_tag = card_header.SYNC_TAGS[message.sync]
+    return sync_tag and (" [" .. sync_tag.text .. "]") or ""
+end
+
 local function build_author_line(message)
-    local badge = SYNC_BADGE[message.sync] and (" " .. SYNC_BADGE[message.sync]) or ""
-    local edited_tag = (message.updated and message.updated ~= message.created) and " (edited)" or ""
+    local badge = build_sync_badge_from_message(message)
+    local edited_tag = card_header.is_edited_message(message) and " (edited)" or ""
     return ("@%s · %s%s%s"):format(one_line(message.author or ""), one_line(message.created or ""), edited_tag, badge)
 end
 

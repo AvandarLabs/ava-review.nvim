@@ -351,7 +351,7 @@ end
 --- Creates the spec for a card gutter group: `rail_highlight`'s foreground on
 --- `card_highlight`'s background. A 'statuscolumn' item takes exactly one
 --- highlight group, so the rail cannot be stacked over the card there.
-function M.create_card_gutter_highlight(rail_highlight, card_highlight)
+function M.create_gutter_highlight_from_rail_and_card(rail_highlight, card_highlight)
     return {
         fg = rail_highlight.fg,
         ctermfg = rail_highlight.ctermfg,
@@ -364,7 +364,7 @@ local function apply_card_gutter_highlights()
     for group_name, sources in pairs(CARD_GUTTER_SOURCES) do
         local rail_highlight = vim.api.nvim_get_hl(0, { name = sources.rail, link = false })
         local card_highlight = vim.api.nvim_get_hl(0, { name = sources.card, link = false })
-        vim.api.nvim_set_hl(0, group_name, M.create_card_gutter_highlight(rail_highlight, card_highlight))
+        vim.api.nvim_set_hl(0, group_name, M.create_gutter_highlight_from_rail_and_card(rail_highlight, card_highlight))
     end
 end
 

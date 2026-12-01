@@ -43,7 +43,8 @@ local function add_card_line(layout, card, text, part, note_chunk)
 end
 
 local function append_header(layout, card, message)
-    local header = card_header.create_card_header(message, { is_reply = card.is_reply, local_tags = card.local_tags })
+    local header_options = { is_reply = card.is_reply, local_tags = card.local_tags }
+    local header = card_header.create_card_header_from_message(message, header_options)
     local line_number = add_card_line(layout, card, header.text, "top")
     for _, span in ipairs(header.spans) do
         layout.highlights[#layout.highlights + 1] = {
@@ -65,7 +66,7 @@ local function append_notes(layout, card, message)
     end
 end
 
-local function create_body_lines(card, message)
+local function create_body_lines_from_message(card, message)
     local body = comment_text.render_body(message.body)
     if body == "" then
         return {}
@@ -84,7 +85,7 @@ local function create_body_lines(card, message)
 end
 
 local function append_body(layout, card, message)
-    local body_lines = create_body_lines(card, message)
+    local body_lines = create_body_lines_from_message(card, message)
     if #body_lines == 0 then
         return
     end

@@ -126,8 +126,9 @@ end
 --- Builds the lines, highlights, card chrome, and message ranges for
 --- `session`'s PR conversation. `widths.rule_width` is how many cells each
 --- card's rules run before the window clips them, and `widths.text_width`
---- (the window width minus the gutter, nil when hidden) is what reply text is
---- reflowed to; the layout records it as `text_width`.
+--- (the window width minus the gutter, nil when hidden) is the width reply
+--- cards fit in: reply text reflows to it minus the reply indent. The layout
+--- records it as `text_width`.
 function M.create_layout_from_threads(session, threads, widths)
     local card_widths = widths or {}
     local pr_threads = filter_pr_threads(threads)
@@ -187,19 +188,14 @@ local function find_cursor_anchor(layout, line_number)
     if line_number == #layout.lines then
         return { kind = "footer" }
     end
-    local preceding_range = nil
-    for _, entry in ipairs(layout.message_ranges or {}) do
-        if line_number >= entry.first and line_number <= entry.last then
-            return { kind = "message", message_id = entry.message_id, offset = line_number - entry.first }
-        end
-        if entry.last < line_number then
-            preceding_range = entry
-        end
-    end
-    if preceding_range == nil then
+    local message_range = render.find_message_at_line(layout, line_number)
+    if message_range == nil or line_number < message_range.first then
         return nil
     end
-    return { kind = "after", message_id = preceding_range.message_id, offset = line_number - preceding_range.last }
+    if line_number <= message_range.last then
+        return { kind = "message", message_id = message_range.message_id, offset = line_number - message_range.first }
+    end
+    return { kind = "after", message_id = message_range.message_id, offset = line_number - message_range.last }
 end
 
 local function clamp_line(layout, line_number)
@@ -213,10 +209,11 @@ local function find_anchored_line(layout, anchor, fallback_line)
     if anchor.kind == "footer" then
         return #layout.lines
     end
-    for _, entry in ipairs(layout.message_ranges or {}) do
-        if entry.message_id == anchor.message_id then
-            local line_number = anchor.kind == "message" and math.min(entry.first + anchor.offset, entry.last)
-                or entry.last + anchor.offset
+    for _, message_range in ipairs(layout.message_ranges or {}) do
+        if message_range.message_id == anchor.message_id then
+            local line_number = anchor.kind == "message"
+                    and math.min(message_range.first + anchor.offset, message_range.last)
+                or message_range.last + anchor.offset
             return clamp_line(layout, line_number)
         end
     end

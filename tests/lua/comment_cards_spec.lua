@@ -18,7 +18,7 @@ local function strip_groups(gutter_text)
 end
 
 -- Header: author, time, and edit mark as Markdown-safe text with spans.
-local root_header = card_header.create_card_header({
+local root_header = card_header.create_card_header_from_message({
     author = "alice",
     created = "2026-11-20T00:00:00Z",
     updated = "2026-11-20T00:00:00Z",
@@ -27,7 +27,7 @@ assert(root_header.text == "@alice · 2026-11-20T00:00:00Z", root_header.text)
 assert(find_span_text(root_header, "JprAuthor") == "@alice", vim.inspect(root_header.spans))
 assert(find_span_text(root_header, "JprMuted") == " · 2026-11-20T00:00:00Z", vim.inspect(root_header.spans))
 
-local edited_reply = card_header.create_card_header({
+local edited_reply = card_header.create_card_header_from_message({
     author = "bob",
     created = "2026-11-20T01:00:00Z",
     updated = "2026-11-20T02:00:00Z",
@@ -38,15 +38,15 @@ assert(find_span_text(edited_reply, "JprCommentReplyRail") == "↳ ", vim.inspec
 assert(find_span_text(edited_reply, "JprThreadFailed") == "failed", vim.inspect(edited_reply.spans))
 
 for sync_state, tag in pairs({ draft = "draft", queued = "queued", pending = "sending" }) do
-    local header = card_header.create_card_header({ author = "a", created = "c", updated = "c", sync = sync_state })
+    local header = card_header.create_card_header_from_message({ author = "a", created = "c", updated = "c", sync = sync_state })
     assert(header.text == "@a · c · " .. tag, header.text)
     assert(find_span_text(header, "JprThreadDraft") == tag, vim.inspect(header.spans))
 end
-local published = card_header.create_card_header({ author = "a", created = "c", updated = "c", sync = "published" })
+local published = card_header.create_card_header_from_message({ author = "a", created = "c", updated = "c", sync = "published" })
 assert(published.text == "@a · c", "published messages carry no sync tag: " .. published.text)
 
 -- Local tags and bot logins: no square brackets ever reach the Markdown buffer.
-local local_header = card_header.create_card_header(
+local local_header = card_header.create_card_header_from_message(
     { author = "claude", created = "c", updated = "c" },
     { local_tags = { "local · unsent", "promoted" } }
 )
@@ -55,7 +55,7 @@ local local_spans = vim.tbl_filter(function(span)
     return span.group == "JprThreadLocal"
 end, local_header.spans)
 assert(#local_spans == 2, vim.inspect(local_header.spans))
-local bot_header = card_header.create_card_header({ author = "vercel[bot]", created = "c", updated = "c" })
+local bot_header = card_header.create_card_header_from_message({ author = "vercel[bot]", created = "c", updated = "c" })
 assert(bot_header.text == "@vercel (bot) · c", bot_header.text)
 assert(bot_header.text:find("[", 1, true) == nil, bot_header.text)
 assert(card_header.login_to_display_text("a\nb") == "a b", "logins stay on one line")
