@@ -119,6 +119,8 @@ for _, unchanged in ipairs({
     { "text", "a | b | c", "- | -" },
     { "text", "a | b", "c | d" },
     { "text", "a \\| b", "--- | ---" },
+    { "<div>", "| a | b |", "| - | - |" },
+    { "text", "<details>", "| a |", "| - |" },
 }) do
     assert(vim.deep_equal(separate(unchanged), unchanged), "kept as is: " .. vim.inspect(separate(unchanged)))
 end

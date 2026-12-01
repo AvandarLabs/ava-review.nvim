@@ -434,9 +434,11 @@ function M.close_unterminated_blocks(lines)
     return closed
 end
 
--- Lines that put the paragraph run they are in inside a list item or a block
--- quote, where a following table row could be a lazy continuation line.
-local CONTAINER_LINE_PATTERNS = { "^%s", "^>", "^[-*+]%s", "^[-*+]$", "^%d+[.)]%s", "^%d+[.)]$" }
+-- Lines that put the run they are in inside a list item or a block quote,
+-- where a following table row could be a lazy continuation line, or inside an
+-- HTML block (a line starting with `<`: `<div>` and the like run until a blank
+-- line, so a following table row is raw HTML).
+local CONTAINER_LINE_PATTERNS = { "^%s", "^>", "^<", "^[-*+]%s", "^[-*+]$", "^%d+[.)]%s", "^%d+[.)]$" }
 
 local function matches_any(line, patterns)
     for _, pattern in ipairs(patterns) do
@@ -472,7 +474,7 @@ local function starts_table(lines, index)
     if delimiter == nil or not header:find("|", 1, true) or not is_delimiter_row(delimiter) then
         return false
     end
-    if matches_any(header, CONTAINER_LINE_PATTERNS) or header:match("^[#<]") then
+    if matches_any(header, CONTAINER_LINE_PATTERNS) or header:match("^#") then
         return false
     end
     return #split_table_cells(header) == #split_table_cells(delimiter)
@@ -497,11 +499,13 @@ local function advance_paragraph_run(run, lines, index)
 end
 
 --- Returns a copy of `lines` with a blank line before every table that starts
---- right after a non-blank line, outside fenced code and raw HTML blocks. GFM
---- reads the same tables and paragraphs either way, and render-markdown then
---- draws the table's top border over a real buffer line instead of a virtual
---- line. Tables after a list item or quote line (where the header row could be
---- a lazy continuation) and rows inside a table are left alone.
+--- right after a non-blank line, so render-markdown draws the table's top
+--- border over a real buffer line instead of a virtual line. It only does so
+--- where GFM reads the same tables and paragraphs either way: tables inside
+--- fenced code, after a list item, quote, or indented line (where the header
+--- row could be a lazy continuation), after any line starting with `<` in the
+--- same run (an HTML block runs until a blank line), and rows inside a table
+--- are left alone.
 function M.separate_tables(lines)
     local separated, close_state, run = {}, {}, create_paragraph_run()
     local source = lines or {}
