@@ -2,9 +2,9 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** Render each PR conversation comment in the Diff summary + Conversation buffer as a card (replies as indented cards) while the buffer text stays pure Markdown, so render-markdown draws the tables, links, bold, and code inside comments.
+**Goal:** Render each PR conversation comment in the Diff summary + Conversation buffer as a card, with replies as indented cards (text included), while the buffer text stays Markdown, so render-markdown draws the tables, links, bold, and code inside comments.
 
-**Architecture:** Pure builders in `lua/jpr/render/threads/` turn each message into plain Markdown lines (a header line, blank spacer lines, the body) plus extmark specs (card background, top and bottom rules, inline notes and reactions) and a per-line card map. `lua/jpr/views/conversation/` paints those extmarks and draws every card's left rail through a window-local `statuscolumn` evaluated per screen row, so soft-wrapped rows of indented replies keep their rail. The ASCII box (`build_box_lines`) is removed.
+**Architecture:** Pure builders in `lua/jpr/render/threads/` turn each message into Markdown lines (a header line, blank spacer lines, the body) plus extmark specs (card background, top and bottom rules, inline notes, reactions, and the reply indent) and a per-line card map. `lua/jpr/views/conversation/` paints those extmarks and draws every card's left rail through a window-local `statuscolumn` evaluated per screen row. Reply text is shifted two cells by inline padding, and long reply paragraph and list item lines are reflowed into soft line breaks at the window width (relaid out on `WinResized`), because Neovim cannot indent the soft-wrapped rows of one line without leading buffer whitespace. The ASCII box (`build_box_lines`) is removed.
 
 **Tech Stack:** Lua (Neovim 0.12 API: extmarks, `statuscolumn`, `nvim_eval_statusline`, `screenstring`), headless Neovim Lua specs (`./scripts/test-lua.sh`), `just check`.
 
@@ -14,8 +14,8 @@
 
 ## Global Constraints
 
-- Buffer text stays pure Markdown: no `|` rails, `____` rules, hard wraps, or `[...]` badges in conversation buffer lines (decision A1).
-- Replies are indented cards with a `↳` marker and a different rail color (decision A2).
+- Buffer text stays Markdown with the original meaning: no `|` rails, `____` rules, leading spaces, character-level wraps, or `[...]` badges in conversation buffer lines (decisions A1 and C1). Reply reflow only turns spaces into soft line breaks.
+- Replies are indented cards, text included, with a `↳` marker and a different rail color (decisions A2 and C1).
 - `layout.message_ranges` covers every card line, header included.
 - Layout builders stay pure (no buffers, windows, or `vim.api` calls); painting stays in `lua/jpr/views/conversation/`.
 - Window options are set with `scope = "local"` only, never with `vim.wo[win].x = ...` or `vim.o`.
@@ -26,31 +26,32 @@
 
 ## Review Focus
 
-1. **Wrapped rows keep the rail at the card's indent:** a soft-wrapped reply row starts with `  │  `, not a column 0 `showbreak` (pinned in Task 7 by a `screenstring` read).
-2. **Markdown never merges across cards:** every card ends in blank buffer lines, and a body or PR description with an unclosed code fence is closed (pinned in Tasks 1, 5, and 7).
-3. **No bracket badges in buffer text:** `vercel[bot]` shows as `vercel (bot)`, sync and local tags are `· failed`, `· local · unsent`, `· promoted` (pinned in Tasks 4, 5, and 7).
-4. **Options stay local to the conversation buffer:** a file or diff opened later in the shared main window keeps an empty `statuscolumn`, its own `number` and `signcolumn`, and no `linebreak` (pinned in Tasks 6 and 7).
-5. **Cursor actions resolve the right message** from header, note, body, reaction, and bottom-edge lines (pinned in Tasks 5 and 7).
-6. **Derived gutter groups follow the source groups** on every `define_highlights`, which runs on `ColorScheme` (pinned in Task 3).
+1. **Reply text is indented on every row it can be:** reflowed reply rows all start `  │    `, and an unbreakable reply line's wrapped rows start `  │  ` (the documented limitation), pinned in Task 8 by `screenstring` reads.
+2. **Reflow keeps the Markdown's meaning:** it never breaks before a block-start word, inside a code span, or right after a list marker, and keeps tables, code, headings, quotes, HTML, definitions, and indented lines whole (Task 5).
+3. **Markdown never merges across cards:** every card ends in blank buffer lines, and an unclosed code fence is closed (Tasks 1, 6, and 8).
+4. **No bracket badges in buffer text:** `vercel[bot]` shows as `vercel (bot)`, tags are `· failed`, `· local · unsent`, `· promoted` (Tasks 4, 6, and 8).
+5. **Options stay local to the conversation buffer** in the shared main window (Tasks 7 and 8).
+6. **Relayout keeps actions on the right message:** after a resize, the cursor stays on its message and `e`, `d`, `+`, `X`, `r`, `p`, `s` resolve correctly (Tasks 6 and 8).
+7. **Derived gutter groups follow the source groups** on every `define_highlights`, which runs on `ColorScheme` (Task 3).
 
 ## File Map
 
 | File | Change | Responsibility |
 | --- | --- | --- |
-| `lua/jpr/render/comment_text.lua` | modify | add `close_unterminated_fence` (Task 1); remove the box builder (Task 8) |
-| `lua/jpr/render/threads/init.lua` | modify | `create_local_tags_from_thread` (Task 2), `append_card_message` (Task 5), drop `opts` from `append_formatted_message` (Task 8) |
+| `lua/jpr/render/comment_text.lua` | modify | `close_unterminated_fence` (Task 1), `reflow_markdown_lines` (Task 5); remove the box builder (Task 9) |
+| `lua/jpr/render/threads/init.lua` | modify | `create_local_tags_from_thread` (Task 2), `append_card_message` (Task 6), drop `opts` from `append_formatted_message` (Task 9) |
 | `lua/jpr/highlights/init.lua` | modify | card groups and derived gutter groups (Task 3) |
 | `lua/jpr/render/threads/card_header.lua` | create | pure header text and spans (Task 4) |
-| `lua/jpr/render/threads/card_gutter.lua` | create | pure gutter text, widths, card group names (Task 4) |
-| `lua/jpr/render/threads/card_layout.lua` | create | pure card lines, parts, extmark specs, range (Task 5) |
-| `lua/jpr/render/threads/popup_layout.lua` | modify | layout gains `extmarks` and `card_lines`, shared `add_message_range` (Task 5); boxed path removed (Task 8) |
-| `lua/jpr/views/conversation/gutter.lua` | create | gutter registry, `statuscolumn` entry, window options (Task 6) |
-| `lua/jpr/views/conversation/layout.lua` | modify | threads as cards, PR body fences, paint extmarks, attach gutter (Task 7) |
-| `lua/jpr/views/conversation/init.lua` | modify | apply options, detach on wipe, pass `vim.o.columns` (Task 7) |
-| `tests/lua/support/helpers.lua` | modify | `collect_virt_text` (Task 7) |
-| `tests/lua/comment_cards_spec.lua` | create | pure card specs (Tasks 4 and 5) |
-| `tests/lua/conversation_gutter_spec.lua` | create | gutter and screen specs (Tasks 6 and 7) |
-| `docs/architecture.md`, `docs/decisions.md`, `README.md` | modify | documentation (Task 9) |
+| `lua/jpr/render/threads/card_gutter.lua` | create | pure gutter text, reply indent chunks, widths, card group names (Task 4) |
+| `lua/jpr/render/threads/card_layout.lua` | create | pure card lines, parts, extmark specs, reply reflow, range (Task 6) |
+| `lua/jpr/render/threads/popup_layout.lua` | modify | layout gains `extmarks` and `card_lines`, shared `add_message_range` (Task 6); boxed path removed (Task 9) |
+| `lua/jpr/views/conversation/gutter.lua` | create | gutter registry, `statuscolumn` entry, text width, window options (Task 7) |
+| `lua/jpr/views/conversation/layout.lua` | modify | threads as cards with widths, PR body fences, paint extmarks, attach gutter, anchor cursors (Task 8) |
+| `lua/jpr/views/conversation/init.lua` | modify | apply options, cache threads, relayout on `WinResized`, detach on wipe (Task 8) |
+| `tests/lua/support/helpers.lua` | modify | `collect_virt_text` (Task 8) |
+| `tests/lua/comment_cards_spec.lua` | create | pure card specs (Tasks 4 and 6) |
+| `tests/lua/conversation_gutter_spec.lua` | create | gutter and screen specs (Tasks 7 and 8) |
+| `docs/architecture.md`, `docs/decisions.md`, `README.md` | modify | documentation (Task 10) |
 
 ---
 
@@ -64,6 +65,7 @@ help-me-pick: implement L1 (hours=0.5 cause=known material=familiar stakes=none 
 
 **Interfaces:**
 - Produces: `comment_text.close_unterminated_fence(lines: string[]) -> string[]` (a new list; the input is never mutated).
+- Produces (file-local, reused by Task 5): `read_fence(line)`, `can_open_fence(fence)`, `is_closing_fence(fence, open_fence)`, and `advance_fence_state(open_fence, line) -> open_fence, is_code_line`.
 
 - [ ] **Step 1: Write the failing test**
 
@@ -118,6 +120,20 @@ local function is_closing_fence(fence, open_fence)
     return fence.char == open_fence.char and fence.length >= open_fence.length and vim.trim(fence.rest) == ""
 end
 
+local function advance_fence_state(open_fence, line)
+    local fence = read_fence(line)
+    if open_fence == nil then
+        if fence and can_open_fence(fence) then
+            return fence, true
+        end
+        return nil, false
+    end
+    if fence and is_closing_fence(fence, open_fence) then
+        return nil, true
+    end
+    return open_fence, true
+end
+
 --- Returns a copy of `lines` with a closing fence appended when the last fenced
 --- code block (up to 3 spaces of indent, then 3 or more backticks or tildes)
 --- never closes, so one comment's code block cannot swallow the Markdown that
@@ -125,12 +141,7 @@ end
 function M.close_unterminated_fence(lines)
     local open_fence = nil
     for _, line in ipairs(lines or {}) do
-        local fence = read_fence(line)
-        if fence and open_fence == nil and can_open_fence(fence) then
-            open_fence = fence
-        elseif fence and open_fence ~= nil and is_closing_fence(fence, open_fence) then
-            open_fence = nil
-        end
+        open_fence = advance_fence_state(open_fence, line)
     end
     local closed = vim.list_extend({}, lines or {})
     if open_fence ~= nil then
@@ -385,7 +396,8 @@ help-me-pick: implement L1 (hours=0.75 cause=known material=familiar stakes=none
 
 **Interfaces:**
 - Produces: `card_header.create_card_header(message, opts?) -> { text, spans = { { col_start, col_end, group } } }` with `opts.is_reply` and `opts.local_tags`; `card_header.login_to_display_text(author) -> string`; `card_header.REPLY_MARKER = "↳ "`.
-- Produces: `card_gutter.build_gutter_text(card_line?, opts?) -> string` (a `statuscolumn` format string) with `card_line = { part = "top"|"inner"|"bottom", is_reply }`, `opts.virtnum`, `opts.is_cursor_line`; `card_gutter.pick_card_groups(is_reply) -> { card, gutter, rail }`; `card_gutter.GUTTER_WIDTH = 5`; `card_gutter.REPLY_INDENT = 2`.
+- Produces: `card_gutter.build_gutter_text(card_line?, opts?) -> string` (a `statuscolumn` format string, always `GUTTER_WIDTH` cells) with `card_line = { part = "top"|"inner"|"bottom", is_reply }`, `opts.virtnum`, `opts.is_cursor_line`.
+- Produces: `card_gutter.create_reply_indent_chunk(part) -> { text, group }` (the last `REPLY_INDENT` cells of a reply card's prefix); `card_gutter.pick_card_groups(is_reply) -> { card, gutter, rail }`; `card_gutter.GUTTER_WIDTH = 5`; `card_gutter.REPLY_INDENT = 2`.
 
 - [ ] **Step 1: Write the failing test**
 
@@ -454,7 +466,8 @@ assert(bot_header.text == "@vercel (bot) · c", bot_header.text)
 assert(bot_header.text:find("[", 1, true) == nil, bot_header.text)
 assert(card_header.login_to_display_text("a\nb") == "a b", "logins stay on one line")
 
--- Gutter: one five-cell 'statuscolumn' string per screen row.
+-- Gutter: one five-cell 'statuscolumn' string per screen row. A reply's
+-- prefix is the root shape shifted right by REPLY_INDENT cells.
 local root_top = { part = "top", is_reply = false }
 local root_inner = { part = "inner", is_reply = false }
 local root_bottom = { part = "bottom", is_reply = false }
@@ -466,16 +479,18 @@ local gutter_cases = {
     { root_top, { virtnum = 0 }, "╭─── " },
     { root_inner, { virtnum = 0 }, "│    " },
     { root_bottom, { virtnum = 0 }, "╰────" },
-    { reply_top, { virtnum = 0 }, "  ╭─ " },
+    { reply_top, { virtnum = 0 }, "  ╭──" },
     { reply_inner, { virtnum = 0 }, "  │  " },
     { reply_bottom, { virtnum = 0 }, "  ╰──" },
     { root_top, { virtnum = 1 }, "│    " },
+    { reply_top, { virtnum = 1 }, "  │  " },
     { reply_inner, { virtnum = 2 }, "  │  " },
     { root_inner, { virtnum = -1 }, "│    " },
     { root_bottom, { virtnum = 1 }, "     " },
     { reply_bottom, { virtnum = -1 }, "     " },
     { root_inner, { virtnum = 0, is_cursor_line = true }, "┃    " },
     { root_top, { virtnum = 0, is_cursor_line = true }, "┎─── " },
+    { reply_top, { virtnum = 0, is_cursor_line = true }, "  ┎──" },
     { reply_inner, { virtnum = 1, is_cursor_line = true }, "  ┃  " },
     { root_bottom, { virtnum = 0, is_cursor_line = true }, "╰────" },
 }
@@ -490,6 +505,11 @@ assert(card_gutter.build_gutter_text(reply_inner, { virtnum = 0 }):find("%#JprCo
 assert(card_gutter.build_gutter_text(reply_bottom, { virtnum = 0 }):find("%#JprCommentReplyRail#", 1, true), "bottom edge has no card background")
 assert(card_gutter.build_gutter_text(reply_inner, { virtnum = 0 }):find("%#Normal#  ", 1, true) == 1, "reply indent stays outside the card")
 assert(vim.deep_equal(card_gutter.pick_card_groups(true), { card = "JprCommentReplyCard", gutter = "JprCommentReplyGutter", rail = "JprCommentReplyRail" }), "reply groups")
+
+-- Reply indent chunks: the last two prefix cells, drawn inline on first rows.
+assert(vim.deep_equal(card_gutter.create_reply_indent_chunk("top"), { "─ ", "JprCommentReplyGutter" }), "header continues the top edge")
+assert(vim.deep_equal(card_gutter.create_reply_indent_chunk("inner"), { "  ", "JprCommentReplyCard" }), "inner lines get card padding")
+assert(vim.deep_equal(card_gutter.create_reply_indent_chunk("bottom"), { "──", "JprCommentReplyRail" }), "bottom edge continues")
 
 print("comment_cards_spec: ok")
 ```
@@ -572,19 +592,24 @@ return M
 Create `lua/jpr/render/threads/card_gutter.lua`:
 
 ```lua
--- Pure 'statuscolumn' text for PR conversation comment cards. The gutter
--- draws each card's rounded left edge on every screen row, so soft-wrapped
--- rows of a root or reply card keep their rail at the card's own indent.
+-- Pure 'statuscolumn' text for PR conversation comment cards. The gutter draws
+-- each card's rounded left edge on every screen row, so soft-wrapped rows keep
+-- their rail. A reply card is the root card's shape shifted right by
+-- REPLY_INDENT cells: the gutter draws its first GUTTER_WIDTH cells and an
+-- inline chunk at column 0 draws the rest on each line's first screen row.
 local M = {}
 
 --- Width in cells of the conversation gutter; buffer text starts right after it.
 M.GUTTER_WIDTH = 5
 
---- How many cells a reply card's rail sits right of a root card's rail.
+--- How many cells a reply card (rail and text) sits right of a root card.
 M.REPLY_INDENT = 2
 
 local ROOT_GROUPS = { card = "JprCommentCard", gutter = "JprCommentGutter", rail = "JprCommentRail" }
 local REPLY_GROUPS = { card = "JprCommentReplyCard", gutter = "JprCommentReplyGutter", rail = "JprCommentReplyRail" }
+local ROOT_PREFIXES = { top = "╭─── ", inner = "│    ", bottom = "╰────" }
+local HEAVY_PREFIXES = { top = "┎─── ", inner = "┃    " }
+local REPLY_CHUNK_GROUPS = { top = REPLY_GROUPS.gutter, inner = REPLY_GROUPS.card, bottom = REPLY_GROUPS.rail }
 
 --- Picks the `{ card, gutter, rail }` highlight groups for a root or reply card.
 function M.pick_card_groups(is_reply)
@@ -593,16 +618,6 @@ end
 
 local function build_item(group, text)
     return "%#" .. group .. "#" .. text
-end
-
-local function build_edge_text(part, inner_width, is_heavy)
-    if part == "top" then
-        return (is_heavy and "┎" or "╭") .. string.rep("─", inner_width - 2) .. " "
-    end
-    if part == "bottom" then
-        return "╰" .. string.rep("─", inner_width - 1)
-    end
-    return (is_heavy and "┃" or "│") .. string.rep(" ", inner_width - 1)
 end
 
 local function pick_row_part(part, virtnum)
@@ -623,12 +638,22 @@ function M.build_gutter_text(card_line, opts)
     if part == nil then
         return build_item("Normal", string.rep(" ", M.GUTTER_WIDTH))
     end
-    local indent = card_line.is_reply and M.REPLY_INDENT or 0
     local groups = M.pick_card_groups(card_line.is_reply)
-    local is_heavy = options.is_cursor_line == true and virtnum >= 0 and part ~= "bottom"
-    local pad = indent > 0 and build_item("Normal", string.rep(" ", indent)) or ""
+    local is_heavy = options.is_cursor_line == true and virtnum >= 0
+    local prefix = (is_heavy and HEAVY_PREFIXES[part]) or ROOT_PREFIXES[part]
     local edge_group = part == "bottom" and groups.rail or groups.gutter
-    return pad .. build_item(edge_group, build_edge_text(part, M.GUTTER_WIDTH - indent, is_heavy))
+    if not card_line.is_reply then
+        return build_item(edge_group, prefix)
+    end
+    local shown_prefix = vim.fn.strcharpart(prefix, 0, M.GUTTER_WIDTH - M.REPLY_INDENT)
+    return build_item("Normal", string.rep(" ", M.REPLY_INDENT)) .. build_item(edge_group, shown_prefix)
+end
+
+--- Creates the inline `{ text, group }` chunk that draws the last REPLY_INDENT
+--- cells of a reply card's prefix for `part` on a line's first screen row.
+function M.create_reply_indent_chunk(part)
+    local text = vim.fn.strcharpart(ROOT_PREFIXES[part], M.GUTTER_WIDTH - M.REPLY_INDENT)
+    return { text, REPLY_CHUNK_GROUPS[part] }
 end
 
 return M
@@ -651,9 +676,190 @@ git commit -m "feat(render): add pure comment card header and gutter text"
 
 ---
 
-### Task 5: Pure card layout
+### Task 5: Reflow long Markdown lines into soft line breaks
 
 help-me-pick: implement L2 (hours=1 cause=known material=familiar stakes=low verified=yes)
+
+**Files:**
+- Modify: `lua/jpr/render/comment_text.lua` (add after `M.close_unterminated_fence`)
+- Test: `tests/lua/comment_text_spec.lua`
+
+**Interfaces:**
+- Consumes: the file-local `advance_fence_state` from Task 1.
+- Produces: `comment_text.reflow_markdown_lines(lines: string[], width: integer?) -> string[]` (a new list; widths under 20 or nil return a copy).
+
+- [ ] **Step 1: Write the failing test**
+
+In `tests/lua/comment_text_spec.lua`, insert this block directly above the line `local layout = threads.create_message_layout()`:
+
+````lua
+-- reflow_markdown_lines: long paragraph and list item lines become soft line
+-- breaks that fit the width; everything else is kept as it is.
+local function reflow(lines, width)
+    return comment_text.reflow_markdown_lines(lines, width)
+end
+local twelve_words = "one two three four five six seven eight nine ten eleven twelve"
+assert(
+    vim.deep_equal(reflow({ twelve_words }, 22), { "one two three four", "five six seven eight", "nine ten eleven twelve" }),
+    vim.inspect(reflow({ twelve_words }, 22))
+)
+assert(
+    vim.deep_equal(reflow({ "- alpha beta gamma delta epsilon zeta eta theta" }, 20), { "- alpha beta gamma", "delta epsilon zeta", "eta theta" }),
+    "list items continue as lazy continuation lines"
+)
+assert(
+    vim.deep_equal(reflow({ "- supercalifragilisticexpialidocious word" }, 20), { "- supercalifragilisticexpialidocious", "word" }),
+    "a list marker never ends a line alone"
+)
+assert(
+    vim.deep_equal(reflow({ "aaaa bbbb cccc dddd - eeee # ffff > gggg 1. hhhh" }, 20), { "aaaa bbbb cccc dddd -", "eeee # ffff > gggg 1.", "hhhh" }),
+    "never breaks before a word that could start a block"
+)
+assert(
+    vim.deep_equal(reflow({ "run `cmd with many words inside` please now" }, 20), { "run `cmd with many words inside`", "please now" }),
+    "never breaks inside an inline code span"
+)
+assert(
+    vim.deep_equal(reflow({ "alpha beta gamma delta epsilon zeta  " }, 20), { "alpha beta gamma", "delta epsilon zeta  " }),
+    "a trailing hard line break stays on the last piece"
+)
+assert(
+    vim.deep_equal(reflow({ "alpha  beta gamma delta epsilon zeta" }, 20), { "alpha  beta gamma", "delta epsilon zeta" }),
+    "spacing inside a piece is kept"
+)
+local kept_lines = {
+    "| a long table row | with many cells | that is wide |",
+    "# a long heading line that keeps going and going",
+    "> a long quote line that keeps going and going",
+    "    an indented code line that keeps going and going",
+    "<details> an html line that keeps going and going",
+    "[vc]: #a-long-reference-definition that keeps going",
+    "```",
+    "code inside a fence that keeps going and going on",
+    "```",
+    "short line",
+}
+assert(vim.deep_equal(reflow(kept_lines, 20), kept_lines), vim.inspect(reflow(kept_lines, 20)))
+assert(vim.deep_equal(reflow({ twelve_words }, 10), { twelve_words }), "widths under 20 do not reflow")
+assert(vim.deep_equal(reflow({ twelve_words }, nil), { twelve_words }), "no width, no reflow")
+local long_url = "see https://example.com/a/very/long/path/that/never/fits/anywhere ok"
+assert(
+    vim.deep_equal(reflow({ long_url }, 20), { "see https://example.com/a/very/long/path/that/never/fits/anywhere", "ok" }),
+    "a word longer than the width stays whole"
+)
+local reflow_input = { twelve_words }
+reflow(reflow_input, 20)
+assert(#reflow_input == 1 and reflow_input[1] == twelve_words, "the input list is not mutated")
+````
+
+- [ ] **Step 2: Run the test to verify it fails**
+
+Run: `XDG_STATE_HOME="$(mktemp -d)" nvim --headless -u NONE -i NONE -l tests/lua/comment_text_spec.lua`
+Expected: FAIL with `attempt to call field 'reflow_markdown_lines' (a nil value)`.
+
+- [ ] **Step 3: Write the minimal implementation**
+
+In `lua/jpr/render/comment_text.lua`, insert directly after the `M.close_unterminated_fence` function:
+
+```lua
+local MIN_REFLOW_WIDTH = 20
+
+local KEPT_LINE_PATTERNS = {
+    "^%s",
+    "^#",
+    "^>",
+    "^<",
+    "^%$%$",
+    "^%[[^%]]*%]:",
+    "^[-*_=][-*_=%s]*$",
+}
+
+local function is_reflowable_line(line)
+    if line:find("|", 1, true) then
+        return false
+    end
+    for _, pattern in ipairs(KEPT_LINE_PATTERNS) do
+        if line:match(pattern) then
+            return false
+        end
+    end
+    return true
+end
+
+local function can_start_continuation(word)
+    return word:match("^[%w\128-\255%(\"'!]") ~= nil and word:match("^%d+[.)]$") == nil
+end
+
+local function list_words(line)
+    local words = {}
+    for start_at, text, after_at in line:gmatch("()(%S+)()") do
+        words[#words + 1] = { start_at = start_at, end_at = after_at - 1, text = text }
+    end
+    return words
+end
+
+local function has_odd_backticks(text)
+    local _, count = text:gsub("`", "")
+    return count % 2 == 1
+end
+
+local function split_line(line, width)
+    local pieces, piece_start, previous_end, is_in_code = {}, 1, 0, false
+    for index, word in ipairs(list_words(line)) do
+        local is_too_wide = vim.fn.strdisplaywidth(line:sub(piece_start, word.end_at)) > width
+        if index > 2 and is_too_wide and not is_in_code and can_start_continuation(word.text) then
+            pieces[#pieces + 1] = line:sub(piece_start, previous_end)
+            piece_start = word.start_at
+        end
+        is_in_code = is_in_code ~= has_odd_backticks(word.text)
+        previous_end = word.end_at
+    end
+    pieces[#pieces + 1] = line:sub(piece_start)
+    return pieces
+end
+
+--- Returns a copy of `lines` where each paragraph or list item line wider than
+--- `width` display cells is split at spaces into soft line breaks, so the
+--- Markdown means the same. Fenced code, tables, headings, quotes, HTML, math,
+--- link definitions, thematic breaks, and indented lines are kept whole, and a
+--- line never breaks before a word that could start a block, inside an inline
+--- code span, or before its second word. Widths under 20 (or nil) do nothing.
+function M.reflow_markdown_lines(lines, width)
+    local reflowed, open_fence = {}, nil
+    local is_too_narrow = type(width) ~= "number" or width < MIN_REFLOW_WIDTH
+    for _, line in ipairs(lines or {}) do
+        local is_code_line
+        open_fence, is_code_line = advance_fence_state(open_fence, line)
+        if is_too_narrow or is_code_line or vim.fn.strdisplaywidth(line) <= width or not is_reflowable_line(line) then
+            reflowed[#reflowed + 1] = line
+        else
+            vim.list_extend(reflowed, split_line(line, width))
+        end
+    end
+    return reflowed
+end
+```
+
+- [ ] **Step 4: Run the test to verify it passes**
+
+Run: `XDG_STATE_HOME="$(mktemp -d)" nvim --headless -u NONE -i NONE -l tests/lua/comment_text_spec.lua`
+Expected: PASS, prints `comment_text_spec: ok`.
+
+- [ ] **Step 5: Run `just check` and commit**
+
+Run: `just check`
+Expected: PASS.
+
+```bash
+git add lua/jpr/render/comment_text.lua tests/lua/comment_text_spec.lua
+git commit -m "feat(render): reflow long Markdown lines into soft line breaks"
+```
+
+---
+
+### Task 6: Pure card layout
+
+help-me-pick: implement L2 (hours=1.25 cause=known material=familiar stakes=low verified=yes)
 
 **Files:**
 - Create: `lua/jpr/render/threads/card_layout.lua`
@@ -662,17 +868,17 @@ help-me-pick: implement L2 (hours=1 cause=known material=familiar stakes=low ver
 - Test: `tests/lua/comment_cards_spec.lua`
 
 **Interfaces:**
-- Consumes: `card_header.create_card_header`, `card_gutter.pick_card_groups`, `comment_text.render_body`, `comment_text.close_unterminated_fence`, `threads.build_reactions_line`.
+- Consumes: `card_header.create_card_header`, `card_gutter.pick_card_groups`, `card_gutter.create_reply_indent_chunk`, `card_gutter.REPLY_INDENT`, `comment_text.render_body`, `comment_text.close_unterminated_fence`, `comment_text.reflow_markdown_lines`, `threads.build_reactions_line`.
 - Produces: `create_message_layout()` returns `{ lines, highlights, message_ranges, extmarks = {}, card_lines = {}, add }`.
 - Produces: `popup_layout.add_message_range(layout, thread, message, first_line)` (range `first_line .. #layout.lines`).
-- Produces: `threads.append_card_message(layout, thread, message, opts?)` with `opts.is_reply`, `opts.local_tags`, `opts.rule_width`; fills `layout.lines`, `layout.highlights`, `layout.extmarks` (`{ line = 0-based, col = 0, opts }`), `layout.card_lines` (`[line_number] = { part, is_reply }`), and one `layout.message_ranges` entry.
+- Produces: `threads.append_card_message(layout, thread, message, opts?)` with `opts.is_reply`, `opts.local_tags`, `opts.rule_width`, `opts.text_width` (window width minus the gutter; reply bodies are reflowed to `text_width - REPLY_INDENT`); fills `layout.lines`, `layout.highlights`, `layout.extmarks` (`{ line = 0-based, col = 0, opts }`), `layout.card_lines` (`[line_number] = { part, is_reply }`), and one `layout.message_ranges` entry.
 
 - [ ] **Step 1: Write the failing test**
 
 In `tests/lua/comment_cards_spec.lua`, insert directly above the final `print("comment_cards_spec: ok")`:
 
 ````lua
--- Card layout: plain Markdown lines, card parts, chrome specs, and ranges.
+-- Card layout: Markdown lines, card parts, chrome specs, and ranges.
 local threads = require("jpr.render.threads")
 
 local function find_specs(layout, line_number)
@@ -690,10 +896,10 @@ local function find_line_hl_group(layout, line_number)
     return nil
 end
 
-local function find_virt_text(layout, line_number, position)
+local function find_virt_chunks(layout, line_number, position)
     for _, spec in ipairs(find_specs(layout, line_number)) do
         if spec.opts.virt_text_pos == position then
-            return spec.opts.virt_text[1][1], spec.opts.virt_text[1][2]
+            return spec.opts.virt_text, spec.opts.priority
         end
     end
     return nil, nil
@@ -708,6 +914,7 @@ local function has_highlight(layout, line_number, group)
     return false
 end
 
+local recover_note = "concurrent edit on GitHub won; press e to recover your offline text"
 local card_thread = { id = "T1", origin = "github", anchor = { kind = "pr", side = "RIGHT" } }
 local root_message = {
     id = "M1",
@@ -767,24 +974,25 @@ for line_number, part in ipairs(expected_parts) do
     assert(find_line_hl_group(layout, line_number) == expected_group, line_number .. ": card background")
 end
 
-local top_rule, top_rule_group = find_virt_text(layout, 1, "eol")
-assert(top_rule == string.rep("─", 30) and top_rule_group == "JprCommentGutter", vim.inspect(find_specs(layout, 1)))
-local reply_rule, reply_rule_group = find_virt_text(layout, 11, "eol")
-assert(reply_rule == string.rep("─", 30) and reply_rule_group == "JprCommentReplyGutter", vim.inspect(find_specs(layout, 11)))
-local bottom_rule, bottom_group = find_virt_text(layout, 10, "overlay")
-assert(bottom_rule == string.rep("─", 30) and bottom_group == "JprCommentRail", vim.inspect(find_specs(layout, 10)))
-local _, reply_bottom_group = find_virt_text(layout, 17, "overlay")
-assert(reply_bottom_group == "JprCommentReplyRail", vim.inspect(find_specs(layout, 17)))
-
-local reaction_text, reaction_group = find_virt_text(layout, 9, "inline")
-assert(reaction_text == "👍 2*" and reaction_group == "JprReactionActive", vim.inspect(find_specs(layout, 9)))
-local error_text, error_group = find_virt_text(layout, 12, "inline")
-assert(error_text == "error: rate limited" and error_group == "JprError", vim.inspect(find_specs(layout, 12)))
-local recover_text, recover_group = find_virt_text(layout, 13, "inline")
+local rule = string.rep("─", 30)
+assert(vim.deep_equal(find_virt_chunks(layout, 1, "eol"), { { rule, "JprCommentGutter" } }), vim.inspect(find_specs(layout, 1)))
+assert(vim.deep_equal(find_virt_chunks(layout, 11, "eol"), { { rule, "JprCommentReplyGutter" } }), vim.inspect(find_specs(layout, 11)))
+assert(vim.deep_equal(find_virt_chunks(layout, 10, "overlay"), { { rule, "JprCommentRail" } }), vim.inspect(find_specs(layout, 10)))
+assert(vim.deep_equal(find_virt_chunks(layout, 17, "overlay"), { { rule, "JprCommentReplyRail" } }), vim.inspect(find_specs(layout, 17)))
+assert(find_virt_chunks(layout, 1, "inline") == nil and find_virt_chunks(layout, 3, "inline") == nil, "root lines get no indent chunk")
+assert(vim.deep_equal(find_virt_chunks(layout, 9, "inline"), { { "👍 2*", "JprReactionActive" } }), vim.inspect(find_specs(layout, 9)))
+local reply_header_chunks, inline_priority = find_virt_chunks(layout, 11, "inline")
+assert(vim.deep_equal(reply_header_chunks, { { "─ ", "JprCommentReplyGutter" } }) and inline_priority == 0, vim.inspect(find_specs(layout, 11)))
 assert(
-    recover_text == "concurrent edit on GitHub won; press e to recover your offline text" and recover_group == "JprThreadDraft",
+    vim.deep_equal(find_virt_chunks(layout, 12, "inline"), { { "  ", "JprCommentReplyCard" }, { "error: rate limited", "JprError" } }),
+    vim.inspect(find_specs(layout, 12))
+)
+assert(
+    vim.deep_equal(find_virt_chunks(layout, 13, "inline"), { { "  ", "JprCommentReplyCard" }, { recover_note, "JprThreadDraft" } }),
     vim.inspect(find_specs(layout, 13))
 )
+assert(vim.deep_equal(find_virt_chunks(layout, 15, "inline"), { { "  ", "JprCommentReplyCard" } }), "reply body lines are indented")
+assert(vim.deep_equal(find_virt_chunks(layout, 17, "inline"), { { "──", "JprCommentReplyRail" } }), "the reply bottom edge continues")
 assert(has_highlight(layout, 1, "JprAuthor") and has_highlight(layout, 11, "JprThreadFailed"), vim.inspect(layout.highlights))
 
 assert(layout.message_ranges[1].first == 1 and layout.message_ranges[1].last == 10, vim.inspect(layout.message_ranges[1]))
@@ -803,6 +1011,21 @@ assert(vim.deep_equal(empty_layout.lines, { "@a · c", "", "" }), vim.inspect(em
 local fenced_layout = threads.create_message_layout()
 threads.append_card_message(fenced_layout, card_thread, { id = "M4", author = "a", created = "c", updated = "c", body = "```lua\nlocal x = 1" }, { rule_width = 8 })
 assert(vim.deep_equal(fenced_layout.lines, { "@a · c", "", "```lua", "local x = 1", "```", "", "" }), vim.inspect(fenced_layout.lines))
+
+-- Reply bodies are reflowed to the text width minus the reply indent; root bodies are not.
+local long_body = "one two three four five six seven eight nine ten eleven twelve"
+local reflow_layout = threads.create_message_layout()
+threads.append_card_message(reflow_layout, card_thread, { id = "M5", author = "b", created = "c", updated = "c", body = long_body }, { rule_width = 8, text_width = 24 })
+threads.append_card_message(
+    reflow_layout,
+    card_thread,
+    { id = "M6", author = "c", created = "c", updated = "c", body = long_body },
+    { is_reply = true, rule_width = 8, text_width = 24 }
+)
+assert(vim.deep_equal(reflow_layout.lines, {
+    "@b · c", "", long_body, "", "",
+    "↳ @c · c", "", "one two three four", "five six seven eight", "nine ten eleven twelve", "", "",
+}), vim.inspect(reflow_layout.lines))
 
 -- Local tags reach the header with the JprThreadLocal highlight.
 local local_layout = threads.create_message_layout()
@@ -866,9 +1089,9 @@ Create `lua/jpr/render/threads/card_layout.lua`:
 
 ```lua
 -- Pure comment card layout for the PR conversation buffer. Buffer lines stay
--- plain Markdown (a header line, blank spacer lines, and the comment body)
--- while the card chrome is described as extmark specs and per-line card parts
--- that the conversation view paints and its gutter draws.
+-- Markdown (a header line, blank spacer lines, and the comment body, reflowed
+-- for replies) while the card chrome is described as extmark specs and
+-- per-line card parts that the conversation view paints and its gutter draws.
 local card_gutter = require("jpr.render.threads.card_gutter")
 local card_header = require("jpr.render.threads.card_header")
 local comment_text = require("jpr.render.comment_text")
@@ -878,25 +1101,35 @@ local popup_layout = require("jpr.render.threads.popup_layout")
 local M = {}
 
 local CARD_PRIORITY = 10
+local INLINE_PRIORITY = 0
 local RECOVER_NOTE = "concurrent edit on GitHub won; press e to recover your offline text"
 
 local function add_extmark(layout, line_number, opts)
     layout.extmarks[#layout.extmarks + 1] = { line = line_number - 1, col = 0, opts = opts }
 end
 
-local function add_card_line(layout, card, text, part)
+local function add_inline_chunks(layout, card, line_number, part, note_chunk)
+    local chunks = {}
+    if card.is_reply then
+        chunks[#chunks + 1] = card_gutter.create_reply_indent_chunk(part)
+    end
+    if note_chunk then
+        chunks[#chunks + 1] = note_chunk
+    end
+    if #chunks > 0 then
+        add_extmark(layout, line_number, { virt_text = chunks, virt_text_pos = "inline", priority = INLINE_PRIORITY })
+    end
+end
+
+local function add_card_line(layout, card, text, part, note_chunk)
     layout.add(text)
     local line_number = #layout.lines
     layout.card_lines[line_number] = { part = part, is_reply = card.is_reply }
     if part ~= "bottom" then
         add_extmark(layout, line_number, { line_hl_group = card.groups.card, priority = CARD_PRIORITY })
     end
+    add_inline_chunks(layout, card, line_number, part, note_chunk)
     return line_number
-end
-
-local function add_note_line(layout, card, note_text, group)
-    local line_number = add_card_line(layout, card, "", "inner")
-    add_extmark(layout, line_number, { virt_text = { { note_text, group } }, virt_text_pos = "inline" })
 end
 
 local function append_header(layout, card, message)
@@ -915,20 +1148,32 @@ end
 
 local function append_notes(layout, card, message)
     if message.syncError then
-        add_note_line(layout, card, "error: " .. one_line(message.syncError), "JprError")
+        add_card_line(layout, card, "", "inner", { "error: " .. one_line(message.syncError), "JprError" })
     end
     if message.recoverableBody then
-        add_note_line(layout, card, RECOVER_NOTE, "JprThreadDraft")
+        add_card_line(layout, card, "", "inner", { RECOVER_NOTE, "JprThreadDraft" })
     end
 end
 
-local function append_body(layout, card, message)
+local function create_body_lines(card, message)
     local body = comment_text.render_body(message.body)
     if body == "" then
+        return {}
+    end
+    local body_lines = comment_text.close_unterminated_fence(vim.split(body, "\n", { plain = true }))
+    if card.is_reply and card.text_width then
+        return comment_text.reflow_markdown_lines(body_lines, card.text_width - card_gutter.REPLY_INDENT)
+    end
+    return body_lines
+end
+
+local function append_body(layout, card, message)
+    local body_lines = create_body_lines(card, message)
+    if #body_lines == 0 then
         return
     end
     add_card_line(layout, card, "", "inner")
-    for _, body_line in ipairs(comment_text.close_unterminated_fence(vim.split(body, "\n", { plain = true }))) do
+    for _, body_line in ipairs(body_lines) do
         add_card_line(layout, card, body_line, "inner")
     end
 end
@@ -937,7 +1182,7 @@ local function append_closing_lines(threads_mod, layout, card, message)
     add_card_line(layout, card, "", "inner")
     local reaction_text = threads_mod.build_reactions_line(message.reactions)
     if reaction_text ~= "" then
-        add_note_line(layout, card, reaction_text, "JprReactionActive")
+        add_card_line(layout, card, "", "inner", { reaction_text, "JprReactionActive" })
     end
     local bottom_line = add_card_line(layout, card, "", "bottom")
     add_extmark(layout, bottom_line, { virt_text = { { card.rule, card.groups.rail } }, virt_text_pos = "overlay" })
@@ -945,15 +1190,17 @@ end
 
 --- Appends `message` from `thread` to `layout` as one comment card and records
 --- its message range from the header line through the bottom edge.
---- `opts.is_reply` makes it an indented reply card, `opts.local_tags` adds
---- header tags, and `opts.rule_width` is how many cells the top and bottom
---- rules run before the window clips them.
+--- `opts.is_reply` makes it a reply card (indented, body reflowed to
+--- `opts.text_width` minus the reply indent), `opts.local_tags` adds header
+--- tags, and `opts.rule_width` is how many cells the top and bottom rules run
+--- before the window clips them.
 function M.append_card(threads_mod, layout, thread, message, opts)
     local options = opts or {}
     local is_reply = options.is_reply == true
     local card = {
         is_reply = is_reply,
         local_tags = options.local_tags,
+        text_width = tonumber(options.text_width),
         groups = card_gutter.pick_card_groups(is_reply),
         rule = string.rep("─", math.max(1, math.floor(tonumber(options.rule_width) or 80))),
     }
@@ -1010,7 +1257,7 @@ git commit -m "feat(render): build conversation comment cards as Markdown lines 
 
 ---
 
-### Task 6: Conversation gutter runtime and window options
+### Task 7: Conversation gutter runtime and window options
 
 help-me-pick: implement L2 (hours=1 cause=known material=familiar stakes=low verified=yes)
 
@@ -1019,8 +1266,8 @@ help-me-pick: implement L2 (hours=1 cause=known material=familiar stakes=low ver
 - Test: `tests/lua/conversation_gutter_spec.lua` (create)
 
 **Interfaces:**
-- Consumes: `card_gutter.build_gutter_text`.
-- Produces: `gutter.STATUSCOLUMN` (the `statuscolumn` expression), `gutter.attach(buf, card_lines)`, `gutter.detach(buf)`, `gutter.render() -> string` (reads `g:statusline_winid`, `v:lnum`, `v:virtnum`), `gutter.apply_window_options(win)`.
+- Consumes: `card_gutter.build_gutter_text`, `card_gutter.GUTTER_WIDTH`.
+- Produces: `gutter.STATUSCOLUMN` (the `statuscolumn` expression), `gutter.attach(buf, card_lines)`, `gutter.detach(buf)`, `gutter.render() -> string` (reads `g:statusline_winid`, `v:lnum`, `v:virtnum`), `gutter.measure_text_width(buf) -> integer?`, `gutter.apply_window_options(win)`.
 
 - [ ] **Step 1: Write the failing test**
 
@@ -1056,6 +1303,7 @@ end
 
 vim.cmd("vsplit")
 local win = vim.api.nvim_get_current_win()
+vim.api.nvim_win_set_width(win, 40)
 local buf = vim.api.nvim_create_buf(false, true)
 vim.api.nvim_buf_set_lines(buf, 0, -1, false, {
     "Conversation (2 comments)", "@alice · c", "", "root body", "", "", "↳ @bob · c", "", "reply body", "", "",
@@ -1083,13 +1331,17 @@ assert(not vim.wo[win].number and not vim.wo[win].relativenumber, "no line numbe
 assert(vim.wo[win].signcolumn == "no" and vim.wo[win].foldcolumn == "0", "the gutter is exactly five cells")
 assert(not vim.wo[win].scrollbind and not vim.wo[win].cursorbind, "not bound to a diff split")
 
+-- The text width is the window width minus the gutter, nil without a window.
+assert(gutter.measure_text_width(buf) == 35, tostring(gutter.measure_text_width(buf)))
+assert(gutter.measure_text_width(vim.api.nvim_create_buf(false, true)) == nil, "a hidden buffer has no text width")
+
 -- One gutter string per buffer line, five cells wide.
 local expected_rows = {
     [1] = "     ",
     [2] = "╭─── ",
     [4] = "│    ",
     [6] = "╰────",
-    [7] = "  ╭─ ",
+    [7] = "  ╭──",
     [9] = "  │  ",
     [11] = "  ╰──",
 }
@@ -1108,7 +1360,7 @@ assert(evaluate_gutter(win, 4).str == "│    ", "no marker without cursorline")
 vim.api.nvim_set_option_value("cursorline", true, { win = win, scope = "local" })
 assert(evaluate_gutter(win, 4).str == "┃    ", evaluate_gutter(win, 4).str)
 vim.api.nvim_win_set_cursor(win, { 7, 0 })
-assert(evaluate_gutter(win, 7).str == "  ┎─ ", evaluate_gutter(win, 7).str)
+assert(evaluate_gutter(win, 7).str == "  ┎──", evaluate_gutter(win, 7).str)
 assert(evaluate_gutter(win, 4).str == "│    ", "the marker follows the cursor")
 vim.api.nvim_set_option_value("cursorline", false, { win = win, scope = "local" })
 
@@ -1142,8 +1394,9 @@ Create `lua/jpr/views/conversation/gutter.lua`:
 ```lua
 -- The PR conversation buffer's card gutter: a window-local 'statuscolumn'
 -- that draws each comment card's rail from the painted layout's card lines,
--- plus the window options the card view needs, local to the conversation
--- buffer so files and diffs shown later in the same window keep their own.
+-- the text width reply reflow uses, and the window options the card view
+-- needs, local to the conversation buffer so files and diffs shown later in
+-- the same window keep their own.
 local card_gutter = require("jpr.render.threads.card_gutter")
 
 local M = {}
@@ -1196,6 +1449,16 @@ function M.render()
     })
 end
 
+--- The text width (window width minus the gutter) of a window showing `buf`,
+--- or nil when no window shows it.
+function M.measure_text_width(buf)
+    local win = vim.fn.win_findbuf(buf)[1]
+    if win == nil then
+        return nil
+    end
+    return vim.api.nvim_win_get_width(win) - card_gutter.GUTTER_WIDTH
+end
+
 --- Sets the card view's options on `win` with `scope = "local"`, which Neovim
 --- keeps per buffer in a window, so call it after the conversation buffer is
 --- shown in `win`.
@@ -1225,9 +1488,9 @@ git commit -m "feat(conversation): add the comment card statuscolumn gutter"
 
 ---
 
-### Task 7: Draw the conversation as cards
+### Task 8: Draw the conversation as cards
 
-help-me-pick: implement L2 (hours=1.5 cause=known material=familiar stakes=low verified=yes)
+help-me-pick: implement L2 (hours=2 cause=known material=familiar stakes=low verified=yes)
 
 **Files:**
 - Modify: `lua/jpr/views/conversation/layout.lua`
@@ -1238,8 +1501,10 @@ help-me-pick: implement L2 (hours=1.5 cause=known material=familiar stakes=low v
 - Modify: `tests/lua/conversation_view_spec/actions.lua`
 
 **Interfaces:**
-- Consumes: `threads.append_card_message`, `threads.create_local_tags_from_thread`, `comment_text.close_unterminated_fence`, `gutter.attach`, `gutter.detach`, `gutter.apply_window_options`.
-- Produces: `layout_mod.create_layout_from_threads(session, threads, rule_width)` (the third argument was the box width); `layout_mod.paint_buffer(buf, layout)` also paints `layout.extmarks` and attaches `layout.card_lines` to the gutter.
+- Consumes: `threads.append_card_message`, `threads.create_local_tags_from_thread`, `comment_text.close_unterminated_fence`, `gutter.attach`, `gutter.detach`, `gutter.apply_window_options`, `gutter.measure_text_width`.
+- Produces: `layout_mod.create_layout_from_threads(session, threads, widths)` with `widths = { rule_width, text_width }` (the third argument was the box width); the layout records `layout.text_width`.
+- Produces: `layout_mod.paint_buffer(buf, layout, previous_layout?)` also paints `layout.extmarks`, attaches `layout.card_lines` to the gutter, and keeps each window's cursor on its message from `previous_layout`.
+- Produces: the conversation state caches `state.threads` and redraws from it on `WinResized` when the measured text width changed.
 - Produces: `helpers.collect_virt_text(buf) -> string` (every extmark's virtual text, one mark per line).
 
 - [ ] **Step 1: Write the failing tests**
@@ -1266,61 +1531,46 @@ end
 2. In `tests/lua/conversation_gutter_spec.lua`, insert directly above the final `print("conversation_gutter_spec: ok")`:
 
 ```lua
--- A painted conversation in a 40-column window: cards, wrapped rails, and edges.
+-- Painted conversations in a 40-column window: cards, indented replies, and edges.
 local layout_mod = require("jpr.views.conversation.layout")
+local window_width = 40
 local session_stub = {
     mode = "pr",
     number = 7,
     view = { pr = { number = 7, title = "Cards", body = "" }, files = {}, viewedCount = 0 },
 }
-local card_threads = {
-    {
-        id = "T_ROOT",
-        origin = "github",
-        anchor = { kind = "pr", side = "RIGHT" },
-        state = "open",
-        messages = {
-            {
-                id = "M_ROOT",
-                author = "alice",
-                created = "2026-11-20T00:00:00Z",
-                updated = "2026-11-20T00:00:00Z",
-                body = "Root body words that keep going until they wrap onto another screen row.",
-                reactions = {},
-            },
-            {
-                id = "M_REPLY",
-                author = "bob",
-                created = "2026-11-20T01:00:00Z",
-                updated = "2026-11-20T01:00:00Z",
-                body = "Reply body words that keep going until they wrap onto another screen row.",
-                reactions = {},
-            },
-        },
-    },
-}
-local window_width = 40
-local card_buf = vim.api.nvim_create_buf(false, true)
-vim.api.nvim_win_set_buf(win, card_buf)
-vim.api.nvim_win_set_width(win, window_width)
-gutter.apply_window_options(win)
-local card_layout = layout_mod.create_layout_from_threads(session_stub, card_threads, 200)
-layout_mod.paint_buffer(card_buf, card_layout)
-vim.fn.winrestview({ lnum = card_layout.conversation_start_line, topline = card_layout.conversation_start_line })
-vim.cmd("redraw")
 
-local top_row, left_col = unpack(vim.fn.win_screenpos(win))
-local screen_rows = {}
-for row = 1, vim.api.nvim_win_get_height(win) do
-    local cells = {}
-    for column = left_col, left_col + window_width - 1 do
-        cells[#cells + 1] = vim.fn.screenstring(top_row + row - 1, column)
-    end
-    screen_rows[row] = table.concat(cells)
+local function create_message(id, author, body)
+    return { id = id, author = author, created = "2026-11-20T00:00:00Z", updated = "2026-11-20T00:00:00Z", body = body, reactions = {} }
 end
-local screen_text = table.concat(screen_rows, "\n")
-local function find_screen_row(prefix)
-    for index, row_text in ipairs(screen_rows) do
+
+local function paint_and_read_rows(messages)
+    local card_buf = vim.api.nvim_create_buf(false, true)
+    vim.api.nvim_win_set_buf(win, card_buf)
+    vim.api.nvim_win_set_width(win, window_width)
+    gutter.apply_window_options(win)
+    local thread = { id = "T", origin = "github", anchor = { kind = "pr", side = "RIGHT" }, state = "open", messages = messages }
+    local card_layout = layout_mod.create_layout_from_threads(session_stub, { thread }, {
+        rule_width = 200,
+        text_width = gutter.measure_text_width(card_buf),
+    })
+    layout_mod.paint_buffer(card_buf, card_layout)
+    vim.fn.winrestview({ lnum = card_layout.conversation_start_line, topline = card_layout.conversation_start_line })
+    vim.cmd("redraw")
+    local top_row, left_col = unpack(vim.fn.win_screenpos(win))
+    local rows = {}
+    for row = 1, vim.api.nvim_win_get_height(win) do
+        local cells = {}
+        for column = left_col, left_col + window_width - 1 do
+            cells[#cells + 1] = vim.fn.screenstring(top_row + row - 1, column)
+        end
+        rows[row] = table.concat(cells)
+    end
+    return rows
+end
+
+local function find_screen_row(rows, prefix)
+    for index, row_text in ipairs(rows) do
         if vim.startswith(row_text, prefix) then
             return index
         end
@@ -1328,19 +1578,38 @@ local function find_screen_row(prefix)
     return nil
 end
 
-local root_header_row = find_screen_row("╭─── @alice · 2026-11-20T00:00:00Z")
-assert(root_header_row and vim.endswith(screen_rows[root_header_row], "─"), "root header with its top rule:\n" .. screen_text)
-assert(find_screen_row("  ╭─ ↳ @bob · 2026-11-20T01:00:00Z"), "indented reply header:\n" .. screen_text)
-local root_body_row = find_screen_row("│    Root body")
+local rows = paint_and_read_rows({
+    create_message("M_ROOT", "alice", "Root body words that keep going until they wrap onto another screen row."),
+    create_message("M_REPLY", "bob", "Reply body words that keep going until they wrap onto another screen row."),
+})
+local screen_text = table.concat(rows, "\n")
+local root_header_row = find_screen_row(rows, "╭─── @alice · 2026-11-20T00:00:00Z")
+assert(root_header_row and vim.endswith(rows[root_header_row], "─"), "root header with its top rule:\n" .. screen_text)
+local root_body_row = find_screen_row(rows, "│    Root body")
 assert(root_body_row, "root body beside its rail:\n" .. screen_text)
-local root_wrapped = screen_rows[root_body_row + 1]
-assert(vim.startswith(root_wrapped, "│    ") and not root_wrapped:find("Root", 1, true), "wrapped root row keeps its rail:\n" .. screen_text)
-local reply_body_row = find_screen_row("  │  Reply body")
-assert(reply_body_row, "reply body beside its indented rail:\n" .. screen_text)
-assert(vim.startswith(screen_rows[reply_body_row + 1], "  │  "), "wrapped reply row keeps the rail at the reply indent:\n" .. screen_text)
-assert(find_screen_row("╰" .. string.rep("─", window_width - 1)), "root bottom edge reaches the window edge:\n" .. screen_text)
-assert(find_screen_row("  ╰" .. string.rep("─", window_width - 3)), "reply bottom edge starts at the reply indent:\n" .. screen_text)
+assert(rows[root_body_row + 1]:match("^│    %S") and not rows[root_body_row + 1]:find("Root", 1, true), "wrapped root row keeps its rail:\n" .. screen_text)
+assert(find_screen_row(rows, "  ╭─── ↳ @bob · 2026-11-20T00:00:00Z"), "reply header shifted right by the reply indent:\n" .. screen_text)
+local reply_body_row = find_screen_row(rows, "  │    Reply body")
+assert(reply_body_row, "reply text indented beside its rail:\n" .. screen_text)
+assert(
+    rows[reply_body_row + 1]:match("^  │    %S") and rows[reply_body_row + 2]:match("^  │    %S"),
+    "every reflowed reply row is indented:\n" .. screen_text
+)
+assert(find_screen_row(rows, "╰" .. string.rep("─", window_width - 1)), "root bottom edge reaches the window edge:\n" .. screen_text)
+assert(find_screen_row(rows, "  ╰" .. string.rep("─", window_width - 3)), "reply bottom edge starts at the reply indent:\n" .. screen_text)
 assert(not screen_text:find("|", 1, true) and not screen_text:find("____", 1, true), "no ASCII box characters:\n" .. screen_text)
+
+-- Known limitation: a reply line that cannot be reflowed (one long token)
+-- soft-wraps, and its wrapped row starts at the root text column.
+local long_token = "https://example.com/" .. string.rep("segment/", 6)
+rows = paint_and_read_rows({
+    create_message("M_ROOT2", "alice", "Root."),
+    create_message("M_REPLY2", "carol", "see " .. long_token .. " ok"),
+})
+screen_text = table.concat(rows, "\n")
+local token_row = find_screen_row(rows, "  │    see https://example.com/")
+assert(token_row, "unbreakable reply line starts indented:\n" .. screen_text)
+assert(rows[token_row + 1]:match("^  │  %S"), "its wrapped row starts at the root text column:\n" .. screen_text)
 ```
 
 3. In `tests/lua/conversation_view_spec/render_and_compose.lua`, replace this block:
@@ -1385,7 +1654,43 @@ session.conversation_current()
 assert(vim.wo[main_window.find(review)].statuscolumn == conversation_gutter.STATUSCOLUMN, "reopening the conversation restores its gutter")
 ```
 
-5. In `tests/lua/conversation_view_spec/actions.lua`, replace:
+5. In `tests/lua/conversation_view_spec/actions.lua`, give `T_PR_1` a long reply. Replace:
+
+```lua
+                reactions = {
+                    { content = "THUMBS_UP", count = 2, viewerHasReacted = true },
+                },
+            },
+        },
+    },
+    {
+        id = "T_PR_2",
+```
+
+with:
+
+```lua
+                reactions = {
+                    { content = "THUMBS_UP", count = 2, viewerHasReacted = true },
+                },
+            },
+            {
+                id = "M_PR_REPLY",
+                author = "bob",
+                body = "Agreed, and one more thought that runs long on purpose so the conversation has to reflow this reply into several shorter lines at any normal window width, and again when the window narrows.",
+                created = "2026-11-20T00:30:00Z",
+                updated = "2026-11-20T00:30:00Z",
+                sync = "published",
+                viewerDidAuthor = false,
+                reactions = {},
+            },
+        },
+    },
+    {
+        id = "T_PR_2",
+```
+
+6. In the same file, replace:
 
 ```lua
 local rendered_lines = vim.api.nvim_buf_get_lines(conversation_buf, 0, -1, false)
@@ -1412,7 +1717,47 @@ assert(rendered_text:find("@claude · 2026-11-20T02:00:00Z · local · unsent", 
 assert(rendered_text:find("[local", 1, true) == nil and rendered_text:find("[failed]", 1, true) == nil, "no bracket badges: " .. rendered_text)
 ```
 
-6. In the same file, replace `local badge_line = helpers.find_line_number(rendered_lines, "[local · unsent]")` with `local badge_line = helpers.find_line_number(rendered_lines, "· local · unsent")`, and replace `return text:find("[promoted]", 1, true) ~= nil` with `return text:find("· promoted", 1, true) ~= nil`.
+7. In the same file, replace `local badge_line = helpers.find_line_number(rendered_lines, "[local · unsent]")` with `local badge_line = helpers.find_line_number(rendered_lines, "· local · unsent")`, and replace `return text:find("[promoted]", 1, true) ~= nil` with `return text:find("· promoted", 1, true) ~= nil`.
+
+8. In the same file, insert directly above the line `-- Stale threads request_id guard.`:
+
+```lua
+-- Reply text is reflowed to the window width, a resize reflows it again, and
+-- the cursor stays on its message across the relayout.
+local function find_reply_range()
+    for _, entry in ipairs(review.conversation.layout.message_ranges) do
+        if entry.message_id == "M_PR_REPLY" then
+            return entry
+        end
+    end
+    return nil
+end
+local narrow_width = review.conversation.layout.text_width
+assert(narrow_width == vim.api.nvim_win_get_width(conversation_win) - 5, "the layout records the window text width: " .. tostring(narrow_width))
+local narrow_range = find_reply_range()
+for _, line in ipairs(vim.api.nvim_buf_get_lines(conversation_buf, narrow_range.first, narrow_range.last, false)) do
+    assert(not line:match("^%s"), "reply body lines carry no leading spaces: [" .. line .. "]")
+    assert(vim.fn.strdisplaywidth(line) <= narrow_width - 2, "reply body lines fit beside the reply indent: " .. line)
+end
+local own_line = helpers.find_line_number(vim.api.nvim_buf_get_lines(conversation_buf, 0, -1, false), "Offline follow-up")
+vim.api.nvim_win_set_cursor(conversation_win, { own_line, 0 })
+vim.api.nvim_win_set_width(conversation_win, narrow_width + 5 + 10)
+local wide_width = vim.api.nvim_win_get_width(conversation_win) - 5
+assert(wide_width > narrow_width, "the conversation window widened")
+vim.api.nvim_exec_autocmds("WinResized", {})
+assert(review.conversation.layout.text_width == wide_width, "WinResized reflows at the new width")
+local wide_range = find_reply_range()
+assert(wide_range.last - wide_range.first < narrow_range.last - narrow_range.first, "a wider window gives the reply fewer lines")
+local cursor_line = vim.api.nvim_win_get_cursor(conversation_win)[1]
+assert(
+    vim.api.nvim_buf_get_lines(conversation_buf, cursor_line - 1, cursor_line, false)[1] == "Offline follow-up",
+    "the cursor stays on its message across the relayout"
+)
+vim.api.nvim_win_set_width(conversation_win, narrow_width + 5)
+vim.api.nvim_exec_autocmds("WinResized", {})
+assert(review.conversation.layout.text_width == narrow_width, "narrowing reflows back")
+
+```
 
 - [ ] **Step 2: Run the tests to verify they fail**
 
@@ -1430,8 +1775,8 @@ In `lua/jpr/views/conversation/layout.lua`:
 
 ```lua
 -- Pure layout builder and buffer painter for the unified Diff summary and PR
--- conversation buffer. Comments are cards: plain Markdown lines, extmark
--- chrome, and a per-line card map that the conversation gutter draws.
+-- conversation buffer. Comments are cards: Markdown lines, extmark chrome,
+-- and a per-line card map that the conversation gutter draws.
 local comment_text = require("jpr.render.comment_text")
 local gutter = require("jpr.views.conversation.gutter")
 local render = require("jpr.render.threads")
@@ -1440,13 +1785,14 @@ local render = require("jpr.render.threads")
 2. Delete the whole `highlight_local_badge` function and replace the whole `append_thread` function with:
 
 ```lua
-local function append_thread(layout, thread, rule_width)
+local function append_thread(layout, thread, widths)
     local local_tags = render.create_local_tags_from_thread(thread)
     for index, message in ipairs(thread.messages or {}) do
         render.append_card_message(layout, thread, message, {
             is_reply = index > 1,
             local_tags = index == 1 and local_tags or nil,
-            rule_width = rule_width,
+            rule_width = widths.rule_width,
+            text_width = widths.text_width,
         })
     end
     layout.add("")
@@ -1469,16 +1815,31 @@ local function append_pr_body_lines(layout, body)
 end
 ```
 
-4. In `M.create_layout_from_threads`, replace the doc comment and signature with:
+4. In `M.create_layout_from_threads`, replace its doc comment and first three lines:
+
+```lua
+--- Builds the lines, highlights, and message ranges for `session`'s PR conversation.
+function M.create_layout_from_threads(session, threads, width)
+    local pr_threads = filter_pr_threads(threads)
+    local layout = render.create_message_layout()
+```
+
+with:
 
 ```lua
 --- Builds the lines, highlights, card chrome, and message ranges for
---- `session`'s PR conversation. `rule_width` is how many cells each card's top
---- and bottom rules run before the window clips them.
-function M.create_layout_from_threads(session, threads, rule_width)
+--- `session`'s PR conversation. `widths.rule_width` is how many cells each
+--- card's rules run before the window clips them, and `widths.text_width`
+--- (the window width minus the gutter, nil when hidden) is what reply text is
+--- reflowed to; the layout records it as `text_width`.
+function M.create_layout_from_threads(session, threads, widths)
+    local card_widths = widths or {}
+    local pr_threads = filter_pr_threads(threads)
+    local layout = render.create_message_layout()
+    layout.text_width = card_widths.text_width
 ```
 
-and inside it replace `append_thread(layout, thread, width)` with `append_thread(layout, thread, rule_width)`.
+and inside it replace `append_thread(layout, thread, width)` with `append_thread(layout, thread, card_widths)`.
 
 5. Replace the whole `M.paint_buffer` function (doc comment included) with:
 
@@ -1496,13 +1857,33 @@ local function apply_extmarks(buf, layout)
     end
 end
 
+local function find_cursor_anchor(layout, line_number)
+    for _, entry in ipairs((layout and layout.message_ranges) or {}) do
+        if line_number >= entry.first and line_number <= entry.last then
+            return { message_id = entry.message_id, offset = line_number - entry.first }
+        end
+    end
+    return nil
+end
+
+local function find_anchored_line(layout, anchor, fallback_line)
+    for _, entry in ipairs(anchor and layout.message_ranges or {}) do
+        if entry.message_id == anchor.message_id then
+            return math.min(entry.first + anchor.offset, entry.last)
+        end
+    end
+    return math.max(1, math.min(fallback_line, #layout.lines))
+end
+
 --- Paints `layout` (lines, highlights, and card extmarks) into `buf`, hands its
---- card lines to the conversation gutter, and restores window cursors clamped
---- to the new line count.
-function M.paint_buffer(buf, layout)
-    local cursors = {}
+--- card lines to the conversation gutter, and keeps each window's cursor on the
+--- message it was on in `previous_layout` (same offset, clamped), or on the same
+--- line number, clamped, when the cursor was outside every message.
+function M.paint_buffer(buf, layout, previous_layout)
+    local saved_cursors = {}
     for _, win in ipairs(vim.fn.win_findbuf(buf)) do
-        cursors[win] = vim.api.nvim_win_get_cursor(win)
+        local cursor = vim.api.nvim_win_get_cursor(win)
+        saved_cursors[win] = { cursor = cursor, anchor = find_cursor_anchor(previous_layout, cursor[1]) }
     end
     vim.bo[buf].modifiable = true
     vim.api.nvim_buf_set_lines(buf, 0, -1, false, layout.lines)
@@ -1510,9 +1891,9 @@ function M.paint_buffer(buf, layout)
     vim.api.nvim_buf_clear_namespace(buf, namespace, 0, -1)
     apply_extmarks(buf, layout)
     gutter.attach(buf, layout.card_lines or {})
-    for win, cursor in pairs(cursors) do
-        local clamped_line = math.max(1, math.min(cursor[1], #layout.lines))
-        pcall(vim.api.nvim_win_set_cursor, win, { clamped_line, cursor[2] })
+    for win, saved in pairs(saved_cursors) do
+        local line_number = find_anchored_line(layout, saved.anchor, saved.cursor[1])
+        pcall(vim.api.nvim_win_set_cursor, win, { line_number, saved.cursor[2] })
     end
 end
 ```
@@ -1525,18 +1906,84 @@ In `lua/jpr/views/conversation/init.lua`:
 local gutter = require("jpr.views.conversation.gutter")
 ```
 
-2. In `get_or_create_state`, replace the `BufWipeout` callback body with:
+2. Directly above `local function get_or_create_state(session)`, add:
 
 ```lua
+local function draw_threads(session, state, threads)
+    local previous_layout = state.layout
+    local layout = layout_mod.create_layout_from_threads(session, threads, {
+        rule_width = vim.o.columns,
+        text_width = gutter.measure_text_width(state.buf),
+    })
+    state.threads = threads
+    state.layout = layout
+    layout_mod.paint_buffer(state.buf, layout, previous_layout)
+end
+
+--- Redraws the cached threads when the conversation window's text width no
+--- longer matches the painted layout (a resize, or a cached read-only view).
+local function redraw_for_width(session, state)
+    if session.closing or session.conversation ~= state or state.threads == nil then
+        return
+    end
+    if not vim.api.nvim_buf_is_valid(state.buf) then
+        return
+    end
+    local text_width = gutter.measure_text_width(state.buf)
+    if text_width == nil or (state.layout ~= nil and state.layout.text_width == text_width) then
+        return
+    end
+    draw_threads(session, state, state.threads)
+end
+
+local function watch_window_width(session, state)
+    local group = vim.api.nvim_create_augroup("jpr-conversation-width-" .. state.buf, { clear = true })
+    vim.api.nvim_create_autocmd("WinResized", {
+        group = group,
         callback = function()
-            gutter.detach(buf)
+            redraw_for_width(session, state)
+        end,
+    })
+    return group
+end
+```
+
+3. In `get_or_create_state`, replace:
+
+```lua
+    local state = { buf = buf, request_id = 0 }
+    session.conversation = state
+    vim.api.nvim_create_autocmd("BufWipeout", {
+        buffer = buf,
+        once = true,
+        callback = function()
             if session.conversation == state then
                 session.conversation = nil
             end
         end,
+    })
 ```
 
-3. In `fetch_and_draw`, replace:
+with:
+
+```lua
+    local state = { buf = buf, request_id = 0 }
+    session.conversation = state
+    local width_group = watch_window_width(session, state)
+    vim.api.nvim_create_autocmd("BufWipeout", {
+        buffer = buf,
+        once = true,
+        callback = function()
+            gutter.detach(buf)
+            pcall(vim.api.nvim_del_augroup_by_id, width_group)
+            if session.conversation == state then
+                session.conversation = nil
+            end
+        end,
+    })
+```
+
+4. In `fetch_and_draw`, replace:
 
 ```lua
         local width = 80
@@ -1547,15 +1994,27 @@ local gutter = require("jpr.views.conversation.gutter")
             end
         end
         local layout = layout_mod.create_layout_from_threads(session, (result and result.threads) or {}, width)
+        state.layout = layout
+        layout_mod.paint_buffer(buf, layout)
+        if state.pending_target then
+            local target = state.pending_target
+            state.pending_target = nil
+            scroll_to_target(buf, layout, target)
+        end
 ```
 
 with:
 
 ```lua
-        local layout = layout_mod.create_layout_from_threads(session, (result and result.threads) or {}, vim.o.columns)
+        draw_threads(session, state, (result and result.threads) or {})
+        if state.pending_target then
+            local target = state.pending_target
+            state.pending_target = nil
+            scroll_to_target(buf, state.layout, target)
+        end
 ```
 
-4. In `M.show`, replace:
+5. In `M.show`, replace:
 
 ```lua
     vim.api.nvim_set_option_value("wrap", true, { win = main_win, scope = "local" })
@@ -1567,6 +2026,23 @@ with:
 
 ```lua
     gutter.apply_window_options(main_win)
+```
+
+and replace:
+
+```lua
+    else
+        state.pending_target = nil
+    end
+```
+
+with:
+
+```lua
+    else
+        state.pending_target = nil
+        redraw_for_width(session, state)
+    end
 ```
 
 - [ ] **Step 4: Run the tests to verify they pass**
@@ -1587,12 +2063,12 @@ Expected: PASS.
 
 ```bash
 git add lua/jpr/views/conversation/layout.lua lua/jpr/views/conversation/init.lua tests/lua/support/helpers.lua tests/lua/conversation_gutter_spec.lua tests/lua/conversation_view_spec/render_and_compose.lua tests/lua/conversation_view_spec/actions.lua
-git commit -m "feat(conversation): draw PR comments as extmark cards over plain Markdown"
+git commit -m "feat(conversation): draw PR comments as extmark cards with indented, reflowed replies"
 ```
 
 ---
 
-### Task 8: Remove the ASCII box path
+### Task 9: Remove the ASCII box path
 
 help-me-pick: implement L1 (hours=0.25 cause=known material=familiar stakes=none verified=yes)
 
@@ -1620,8 +2096,9 @@ In `lua/jpr/render/comment_text.lua`:
 
 ```lua
 -- Pure rendering of GitHub comment bodies: HTML and Markdown images become
--- readable text, and a body's unclosed code fence can be closed so it never
--- swallows the Markdown that follows it.
+-- readable text, a body's unclosed code fence can be closed so it never
+-- swallows the Markdown after it, and long lines can be reflowed into soft
+-- line breaks.
 ```
 
 2. Delete the `pad_display` and `append_segment_rows` local functions and the whole `M.build_box_lines` function with its doc comment.
@@ -1689,7 +2166,7 @@ git commit -m "refactor(render): remove ASCII comment boxes"
 
 ---
 
-### Task 9: Documentation
+### Task 10: Documentation
 
 help-me-pick: implement L1 (hours=0.5 cause=known material=familiar stakes=none verified=yes)
 
@@ -1709,19 +2186,19 @@ while locking OKLab hue. It also defines the conversation card groups (`JprComme
 2. In the `jpr.render.comment_text` row, replace `` `build_box_lines` draws those rows inside an ASCII box (`_`, `|`) |`` with:
 
 ```markdown
-`close_unterminated_fence` closes a body's last unclosed code fence so one comment (or the PR description) cannot swallow the Markdown after it |
+`close_unterminated_fence` closes a body's last unclosed code fence so one comment (or the PR description) cannot swallow the Markdown after it, and `reflow_markdown_lines` splits long paragraph and list item lines at spaces into soft line breaks (never before a block-start word, inside a code span, or after a lone list marker; tables, code, headings, quotes, HTML, and indented lines stay whole) |
 ```
 
 3. In the `jpr.render.threads` row, replace ``reaction pills, and floating popup message layouts. Comment bodies go through `jpr.render.comment_text`. `append_formatted_message` can box a message and indent a reply |`` with:
 
 ```markdown
-reaction pills, floating popup message layouts, bracket-free local tags (`create_local_tags_from_thread`), and conversation comment cards (`card_layout.lua`, `card_header.lua`, `card_gutter.lua`): Markdown-safe header lines (`@login · time (edited) · tags`, a `name[bot]` login shown as `name (bot)`, `↳ ` on replies), bodies left as Markdown, notes and reactions as inline virtual text on blank card lines, per-line card parts, extmark specs for the card background and rules, and the pure `statuscolumn` rail text. Comment bodies go through `jpr.render.comment_text` |
+reaction pills, floating popup message layouts, bracket-free local tags (`create_local_tags_from_thread`), and conversation comment cards (`card_layout.lua`, `card_header.lua`, `card_gutter.lua`): Markdown-safe header lines (`@login · time (edited) · tags`, a `name[bot]` login shown as `name (bot)`, `↳ ` on replies), bodies left as Markdown (reply bodies reflowed to the window text width), notes and reactions as inline virtual text on blank card lines, per-line card parts, extmark specs for the card background, rules, and reply indent, and the pure `statuscolumn` rail text. Comment bodies go through `jpr.render.comment_text` |
 ```
 
 4. In the `jpr.views.conversation` row, replace `inside ASCII boxes, with replies indented under the root comment.` with:
 
 ```markdown
-as cards, with replies as indented cards under the root comment. Buffer text stays pure Markdown for the reviewer's Markdown renderer; card backgrounds and rules are extmarks, and `jpr.views.conversation.gutter` draws each card's rail through a `statuscolumn` evaluated per screen row, so soft-wrapped rows keep the rail at the card's indent. The card window options (`wrap`, `linebreak`, `breakindent`, `showbreak=NONE`, no numbers, signs, or folds, the `statuscolumn`) are set with `scope = "local"`, which Neovim keeps per buffer in a window, so files and diffs shown later in the main window keep their own.
+as cards, with replies as indented cards (text included) under the root comment. Buffer text stays Markdown for the reviewer's Markdown renderer; card backgrounds and rules are extmarks, and `jpr.views.conversation.gutter` draws each card's rail through a `statuscolumn` evaluated per screen row. Reply text is shifted by inline padding on each line's first screen row, and long reply paragraph and list item lines are reflowed to the window width, because Neovim cannot indent the soft-wrapped rows of one line without leading buffer whitespace; the view caches the threads it drew and reflows them on `WinResized`, keeping the cursor on its message. The card window options (`wrap`, `linebreak`, `breakindent`, `showbreak=NONE`, no numbers, signs, or folds, the `statuscolumn`) are set with `scope = "local"`, which Neovim keeps per buffer in a window, so files and diffs shown later in the main window keep their own.
 ```
 
 5. In the Lua spec list, replace the line:
@@ -1757,42 +2234,51 @@ Append at the end of the file:
 
 ```markdown
 
-## Conversation comments are extmark cards with a `statuscolumn` rail
+## Conversation comments are extmark cards with a `statuscolumn` rail and reflowed replies
 
 **Decision.** The Diff summary + Conversation buffer keeps comment bodies as
-unmodified Markdown lines. Each message is a card: a real header line
+Markdown lines. Each message is a card: a real header line
 (`@login · time (edited) · tags`, `↳ ` on replies) plus blank spacer, note,
 reaction, and bottom-edge lines. Card backgrounds and the top and bottom rules
 are extmarks, notes (`syncError`, the recoverable-body hint) and reactions are
 inline virtual text on blank lines, and the left rail is a window-local
-`statuscolumn` that reads a per-line card map. Replies are cards indented two
-cells with their own rail color. The ASCII box (`build_box_lines`) is gone.
+`statuscolumn` that reads a per-line card map. A reply card, text included, is
+the root card shifted two cells right: the gutter draws the reply rail, inline
+padding at column 0 shifts each reply line's first screen row, and long reply
+paragraph and list item lines are reflowed into soft line breaks at the window
+width (again on `WinResized`). The ASCII box (`build_box_lines`) is gone.
 
 **Why.** The box was buffer text in a Markdown buffer: `|` rows parsed as
 tables, `____` as thematic breaks, and hard wrapping split lines, so tables and
-links inside comments broke. Extmarks are invisible to the parser. An inline
-virtual-text rail was validated first, but soft-wrapped rows of an indented
-reply showed `showbreak` at column 0, because `breakindent` ignores inline
-virtual text and `showbreak` is one value per window. A `statuscolumn` is
-evaluated per screen row (`v:virtnum`), so wrapped rows keep the rail at the
-card's indent, and with nothing inline in the text area render-markdown's
-table borders stay aligned. Header tags are bracket-free buffer text because
-end-of-line virtual text is clipped at the window edge and Markdown conceals
-`[...]` (a bot's `name[bot]` shows as `name (bot)`).
+links inside comments broke. Extmarks are invisible to the parser. A
+`statuscolumn` is evaluated per screen row (`v:virtnum`), so wrapped rows keep
+the rail at the card's indent, and render-markdown's table borders stay
+aligned. Neovim 0.12 has no per-line indent for soft-wrapped rows other than
+leading buffer whitespace (which would turn indented text into code blocks):
+`breakindent` ignores inline virtual text, `virt_text_repeat_linebreak` does
+not repeat inline text, and `showbreak` and `breakindentopt` are per window.
+Reflowing replies is the only way to keep reply prose fully indented. Header
+tags are bracket-free buffer text because end-of-line virtual text is clipped
+at the window edge and Markdown conceals `[...]` (a bot's `name[bot]` shows as
+`name (bot)`).
 
-**Consequences.** Root and reply text start at the same column because the
-gutter has one width per window; the reply card's rail, background, and rules
-carry the indent. The card options are set with `scope = "local"`, which
-Neovim keeps per buffer in a window, so files and diffs shown later in the main
-window keep their own. A background-only `CursorLine` is drawn beneath the card
-background, so while `cursorline` is set the gutter draws the cursor line's
-rail heavy (`┃`, `┎`). A `statuscolumn` item takes one highlight group, so
-`JprCommentGutter` and `JprCommentReplyGutter` are derived from the rail and
+**Consequences.** Reply lines that cannot be reflowed (wide table rows, code,
+headings, quotes, HTML, a token longer than the width) still soft-wrap, and
+their wrapped rows start two cells left, at the root text column. Reflow
+measures raw text, so a reply line with a long concealed link can end short of
+the window edge, and yanking a reply copies the reflowed lines. Repaints keep
+the cursor on its message. The card options are set with `scope = "local"`,
+which Neovim keeps per buffer in a window, so files and diffs shown later in
+the main window keep their own. A background-only `CursorLine` is drawn beneath
+the card background, so while `cursorline` is set the gutter draws the cursor
+line's rail heavy (`┃`, `┎`). A `statuscolumn` item takes one highlight group,
+so `JprCommentGutter` and `JprCommentReplyGutter` are derived from the rail and
 card groups on every `define_highlights`. A body's (or the PR description's)
 unclosed code fence is closed so it cannot swallow later cards.
 
-**Revisit when.** A second frontend draws the conversation, or Neovim lets
-`breakindent` count inline virtual text.
+**Revisit when.** Neovim gains a per-line continuation indent (for example
+`breakindent` counting inline virtual text), which would let replies drop the
+reflow, or a second frontend draws the conversation.
 ```
 
 - [ ] **Step 3: Document the card groups in `README.md`**
@@ -1813,7 +2299,7 @@ groups.
 
 - [ ] **Step 4: Verify no em dashes and run `just check`**
 
-Run: `grep -n "$(printf '\342\200\224')" docs/architecture.md docs/decisions.md README.md docs/superpowers/specs/2026-11-30-conversation-comment-cards-design.md docs/superpowers/plans/2026-11-30-conversation-comment-cards.md lua/jpr/render/threads/card_*.lua lua/jpr/views/conversation/*.lua`
+Run: `grep -n "$(printf '\342\200\224')" docs/architecture.md docs/decisions.md README.md docs/superpowers/specs/2026-11-30-conversation-comment-cards-design.md docs/superpowers/plans/2026-11-30-conversation-comment-cards.md lua/jpr/render/comment_text.lua lua/jpr/render/threads/card_*.lua lua/jpr/views/conversation/*.lua`
 Expected: no output.
 
 Run: `just check`
@@ -1823,7 +2309,7 @@ Expected: PASS.
 
 ```bash
 git add docs/architecture.md docs/decisions.md README.md
-git commit -m "docs: document conversation comment cards and their gutter"
+git commit -m "docs: document conversation comment cards, reply reflow, and the card gutter"
 ```
 
 ---
@@ -1832,10 +2318,10 @@ git commit -m "docs: document conversation comment cards and their gutter"
 
 help-me-pick: bug-hunting-and-code-review L3 (hours=1 cause=unknown material=familiar stakes=low verified=yes)
 
-After Task 9 passes `just check`, run the repository's mandatory completion sequence on `feat/conversation-comment-cards`:
+After Task 10 passes `just check`, run the repository's mandatory completion sequence on `feat/conversation-comment-cards`:
 
-1. **Visual check in the reviewer's Neovim** (render-markdown loaded): open a PR whose conversation has a bot comment with a table, a reply, and a long line, and compare with the target rendering in the spec. Confirm: table borders inside the card, links and bold rendered, wrapped reply rows keep `  │  `, no `[...]` badges, rules reach the window edge, the heavy rail follows the cursor with `cursorline` on, and opening a file from the sidebar afterwards shows its own numbers and signs.
-2. **Branch review focus** (from the original base): the six Review Focus items above, plus `statuscolumn` errors (any Lua error in `gutter.render()` repeats on every redraw), extmark specs with `strict = false` on short lines, and `vim.NIL` fields in messages (`syncError`, `updated`, `author`).
+1. **Visual check in the reviewer's Neovim** (render-markdown loaded): open a PR whose conversation has a bot comment with a table, a reply with a long paragraph, a list, and a table, and compare with the final rendering in the spec. Confirm: table borders inside both cards, links and bold rendered, every reflowed reply row starts at the reply indent, no `[...]` badges, rules reach the window edge, resizing the window reflows replies and keeps the cursor on its message, the heavy rail follows the cursor with `cursorline` on, and opening a file from the sidebar afterwards shows its own numbers and signs.
+2. **Branch review focus** (from the original base): the seven Review Focus items above, plus `statuscolumn` errors (any Lua error in `gutter.render()` repeats on every redraw), extmark specs with `strict = false` on short lines, `vim.NIL` fields in messages (`syncError`, `updated`, `author`), and reflow edge cases (multi-backtick code spans, CJK text without spaces, emoji widths).
 3. `/avandar-code-review` across the branch, fix every finding, run `just check`, and commit the review changes.
 4. Full `/diff-review` (Initial mode, never walkthrough-only), then copy `.difit/<stem>-walkthrough.md` to `docs/code-walkthroughs/<YYYY-MM-DD>_conversation-comment-cards.md` (the date the review runs) and commit it.
 5. Report with the phase status checklist from `CLAUDE.md`, and ask for full-branch human review only once every item before it is checked.
