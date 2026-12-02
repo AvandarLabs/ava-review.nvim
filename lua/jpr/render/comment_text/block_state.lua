@@ -1,5 +1,5 @@
 -- Pure line-by-line state for fenced code and raw HTML or `$$` math blocks,
--- shared by block closing, table separation, and reflow, plus the closer that
+-- shared by block closing and link definition stripping, plus the closer that
 -- keeps one comment's unclosed block from swallowing the Markdown after it.
 
 local M = {}
@@ -36,9 +36,9 @@ local function is_closing_fence(fence, open_fence)
     return fence.char == open_fence.char and fence.length >= open_fence.length and vim.trim(fence.rest) == ""
 end
 
---- Advances the open fence `open_fence` (nil outside code) past `line`, and
---- says whether `line` is part of fenced code (an opener, code, or closer).
-function M.advance_fence_state(open_fence, line)
+-- Advances the open fence `open_fence` (nil outside code) past `line`, and
+-- says whether `line` is part of fenced code (an opener, code, or closer).
+local function advance_fence_state(open_fence, line)
     local fence = read_fence(line)
     if open_fence == nil then
         if fence and can_open_fence(fence) then
@@ -92,7 +92,7 @@ function M.advance_close_state(state, line)
     if state.raw ~= nil then
         return M.has_block_closer(state.raw, line, 1) and {} or state
     end
-    local open_fence, is_code_line = M.advance_fence_state(state.fence, line)
+    local open_fence, is_code_line = advance_fence_state(state.fence, line)
     if is_code_line then
         return { fence = open_fence }
     end
