@@ -222,8 +222,9 @@ end
 --- `[x]: y` line right after paragraph text (a definition cannot interrupt a
 --- paragraph), lines in `$$` math or an HTML comment, a bare destination with
 --- unbalanced parentheses, a label ending in an escaped `]` or holding
---- non-ASCII characters, and a definition followed by a title or an indented
---- line are all kept. The full rules and limits are in `docs/decisions.md`.
+--- non-ASCII characters, a definition followed by a title or an indented
+--- line, and an indented definition followed by any text are all kept. The
+--- full rules and limits are in `docs/decisions.md`.
 function M.strip_unused_link_definitions(lines)
     local definition_keys, text = classify_lines(lines or {})
     local used_keys = collect_used_keys(text)
