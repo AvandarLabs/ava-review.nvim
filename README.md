@@ -231,9 +231,12 @@ show through. The gutter groups `JprCommentGutter` and `JprCommentReplyGutter`
 (rail foreground on card background) and the card line groups
 `JprCommentCardLine` and `JprCommentReplyCardLine` (card background only) are
 derived from them and recomputed on every `ColorScheme`, so they are not
-user-overridable. Reply cards nest by their rail, two cells right of the root
-rail, while reply text starts at the same column as root text. The card rail
-uses box-drawing characters and assumes `ambiwidth=single`.
+user-overridable. Card text keeps `Normal`'s foreground on the card
+background, so with a colorscheme whose float background contrasts poorly with
+`Normal`'s text, override `JprCommentCard`. Reply cards nest by their rail, two
+cells right of the root rail, while reply text starts at the same column as
+root text. The card rail uses box-drawing characters and assumes
+`ambiwidth=single`.
 
 ## Statusline
 

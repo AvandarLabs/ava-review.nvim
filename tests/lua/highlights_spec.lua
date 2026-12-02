@@ -3,6 +3,7 @@ package.path = root .. "/lua/?.lua;" .. root .. "/lua/?/init.lua;" .. package.pa
 
 local jpr = require("jpr")
 local highlights = require("jpr.highlights")
+local card_highlights = require("jpr.highlights.cards")
 
 local function rgb_to_luminance(rgb)
     local red = math.floor(rgb / 0x10000) % 256
@@ -121,7 +122,7 @@ assert(vim.api.nvim_get_hl(0, { name = "JprCommentRail", link = true }).link == 
 assert(vim.api.nvim_get_hl(0, { name = "JprCommentReplyRail", link = true }).link == "DiagnosticOk", "reply rail links to DiagnosticOk")
 assert(
     vim.deep_equal(
-        highlights.create_gutter_highlight_from_rail_and_card(
+        card_highlights.create_gutter_highlight_from_rail_and_card(
             { fg = 0x8caaee, ctermfg = 111, bold = true },
             { bg = 0x232634, ctermbg = 235, fg = 0xffffff }
         ),
@@ -150,7 +151,7 @@ assert(refreshed_gutter.fg == 0xe78284 and refreshed_gutter.ctermfg == 210, "Col
 -- header's author, date, and Markdown colors.
 assert(
     vim.deep_equal(
-        highlights.create_card_line_highlight_from_card({ fg = 0xabb2bf, ctermfg = 145, bg = 0x2c323c, ctermbg = 236, bold = true }),
+        card_highlights.create_card_line_highlight_from_card({ fg = 0xabb2bf, ctermfg = 145, bg = 0x2c323c, ctermbg = 236, bold = true }),
         { bg = 0x2c323c, ctermbg = 236 }
     ),
     "a card line group takes only the card background"

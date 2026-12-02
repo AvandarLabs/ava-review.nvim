@@ -1,7 +1,8 @@
 -- Cursor anchoring and rule width tests for the PR conversation view: the
 -- cursor keeps its place when a refresh changes how many lines the cards above
--- it have, and a terminal resize redraws the card rules at the new width,
--- also when the buffer is shown again after a resize while hidden.
+-- it have, and a terminal that grows past the rules redraws them at the new
+-- width (also when the buffer is shown again after growing while hidden),
+-- while a shrink keeps them, since the window clips them anyway.
 return function(context)
     local helpers = context.helpers
     local review = context.review
@@ -114,12 +115,17 @@ return function(context)
     vim.api.nvim_exec_autocmds("WinResized", {})
     assert(review.conversation.layout == painted_layout, "a window resize does not relayout the cards")
 
-    -- The rules run the terminal width, so a terminal resize redraws them.
+    -- The rules run the terminal width, so a terminal that grows redraws them,
+    -- and one that shrinks keeps them: the window clips the longer rules.
     assert(review.conversation.layout.rule_width == vim.o.columns, "the layout records the rule width")
     local narrow_columns = vim.o.columns
     vim.o.columns = narrow_columns + 20
     vim.api.nvim_exec_autocmds("VimResized", {})
     assert(review.conversation.layout.rule_width == narrow_columns + 20, "VimResized redraws the rules at the new width")
+    local wide_layout = review.conversation.layout
+    vim.o.columns = narrow_columns
+    vim.api.nvim_exec_autocmds("VimResized", {})
+    assert(review.conversation.layout == wide_layout, "a terminal shrink does not redraw the rules")
 
     -- M.refresh does NOT fetch or redraw when conversation buffer is hidden.
     view_mode.set("unified")
@@ -128,20 +134,27 @@ return function(context)
     conversation.refresh(review)
     assert(read_threads_calls() == calls_while_hidden, "refresh does nothing while conversation is hidden")
 
-    -- Re-showing the buffer outside show() (`:b`, `<C-^>`, `<C-o>`) after a
-    -- terminal resize while hidden redraws the rules at the new width. Threads
-    -- responses are held so a stray threadsChanged refresh cannot redraw instead.
-    vim.o.columns = narrow_columns
+    -- A terminal that grows while the buffer is hidden redraws nothing until
+    -- the buffer is shown again outside show() (`:b`, `<C-^>`, `<C-o>`), which
+    -- redraws the rules at the new width. Threads responses are held so a
+    -- stray threadsChanged refresh cannot redraw instead.
+    vim.o.columns = narrow_columns + 40
+    vim.api.nvim_exec_autocmds("VimResized", {})
+    assert(
+        review.conversation.layout.rule_width == narrow_columns + 20,
+        "VimResized leaves a hidden buffer's rules alone: " .. tostring(review.conversation.layout.rule_width)
+    )
     local first_held_index = #pending_threads_callbacks + 1
     set_hold_threads(true)
     vim.api.nvim_win_call(conversation_win, function()
         vim.cmd("buffer " .. conversation_buf)
     end)
     assert(vim.wait(3000, function()
-        return review.conversation.layout.rule_width == narrow_columns
+        return review.conversation.layout.rule_width == narrow_columns + 40
     end), "BufWinEnter redraws the rules at the new width: " .. tostring(review.conversation.layout.rule_width))
     set_hold_threads(false)
     for held_index = first_held_index, #pending_threads_callbacks do
         pending_threads_callbacks[held_index](nil, { threads = vim.deepcopy(pr_threads_fixture) })
     end
+    vim.o.columns = narrow_columns
 end

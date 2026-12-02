@@ -1260,15 +1260,17 @@ window edge and Markdown conceals `[...]` (a bot's `name[bot]` shows as
 `name (bot)`).
 
 **Consequences.** Repaints (a `threadsChanged` refresh, or a redraw of the
-rules after the terminal width changed) keep the cursor on its message; outside
-every message it keeps its offset after the nearest preceding message, or stays
-on the footer, so it never drifts into another card. The top and bottom rules
-run `columns` cells and the window clips them, so the view redraws its cached
-threads on `VimResized` (and on `BufWinEnter` after a terminal resize while the
-buffer was hidden) when `columns` changed. The card options are set with
-`scope = "local"`, which Neovim keeps per
-buffer in a window, so files and diffs shown later in the main window keep
-their own. A background-only `CursorLine` is drawn beneath the card background,
+rules after the terminal grew) keep the cursor on its message; outside every
+message it keeps its offset after the nearest preceding message, or stays on
+the footer, so it never drifts into another card. The top and bottom rules run
+`columns` cells and the window clips them, so the view redraws its cached
+threads on `VimResized` (and on `BufWinEnter` after the terminal grew while the
+buffer was hidden) only when `columns` grew past the painted rule width; a
+shrink redraws nothing. Card text keeps `Normal`'s foreground on the card
+background, so a colorscheme whose float background contrasts poorly with it
+may need `JprCommentCard` overridden. The card options are set with
+`scope = "local"`, which Neovim keeps per buffer in a window, so files and
+diffs shown later in the main window keep their own. A background-only `CursorLine` is drawn beneath the card background,
 so while `cursorline` is set the gutter draws the cursor line's rail heavy
 (`┃`, `┎`). A `statuscolumn` item takes one highlight group, so
 `JprCommentGutter` and `JprCommentReplyGutter` are derived from the rail and

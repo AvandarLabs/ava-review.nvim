@@ -11,7 +11,7 @@
 > their rail rather than their text). The reply indent chunks, reply reflow,
 > reply table separation, text width measuring, and the `WinResized` relayout
 > described in Spike 3 and Design Details 3 to 7 are gone; the view now
-> redraws only when `columns` changes, for the rule width.
+> redraws only when `columns` grows past the rule width.
 > Card lines are painted with derived background-only groups
 > (`JprCommentCardLine`, `JprCommentReplyCardLine`) instead of
 > `JprCommentCard` and `JprCommentReplyCard`, whose `NormalFloat` foreground
@@ -357,8 +357,9 @@ Card layout applies it only to reply bodies, with
 ### 7. Resize relayout and cursor anchoring
 
 > Superseded in part: the relayout now runs on `VimResized` (and
-> `BufWinEnter`) only when `columns` changed, to redraw the rules. Cursor
-> anchoring stays, for refreshes that change the cards above the cursor.
+> `BufWinEnter`) only when `columns` grew past the rule width, to redraw the
+> rules. Cursor anchoring stays, for refreshes that change the cards above
+> the cursor.
 
 Reflow depends on the window width, so the conversation keeps the threads it
 last drew (`state.threads`), records `layout.text_width`, and on `WinResized`

@@ -25,9 +25,10 @@ local function draw_threads(session, state, threads)
     layout_mod.paint_buffer(state.buf, layout, previous_layout)
 end
 
---- Redraws the cached threads when the terminal width ('columns') no longer
---- matches the painted layout's rule width, so the card rules still reach the
---- window edge after the terminal grows.
+--- Redraws the cached threads when the terminal width ('columns') grew past
+--- the painted layout's rule width, so the card rules still reach the window
+--- edge after the terminal grows. A shrink redraws nothing: the window clips
+--- the longer rules.
 local function redraw_for_rule_width(session, state)
     if session.closing or session.conversation ~= state or state.threads == nil then
         return
@@ -35,7 +36,7 @@ local function redraw_for_rule_width(session, state)
     if not vim.api.nvim_buf_is_valid(state.buf) or #vim.fn.win_findbuf(state.buf) == 0 then
         return
     end
-    if state.layout ~= nil and state.layout.rule_width == vim.o.columns then
+    if state.layout ~= nil and (tonumber(state.layout.rule_width) or 0) >= vim.o.columns then
         return
     end
     draw_threads(session, state, state.threads)

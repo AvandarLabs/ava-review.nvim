@@ -345,9 +345,6 @@ local function apply_diff_highlights()
     refresh_contrast_highlights()
 end
 
-M.create_gutter_highlight_from_rail_and_card = cards.create_gutter_highlight_from_rail_and_card
-M.create_card_line_highlight_from_card = cards.create_card_line_highlight_from_card
-
 --- Defines jpr's semantic highlight links, soft background-only diff tints, and
 --- refreshes any derived contrast foreground groups whenever the colorscheme changes.
 function M.define_highlights()
