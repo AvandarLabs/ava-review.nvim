@@ -50,6 +50,36 @@ local rendered_fence = render_body(fenced)
 assert(rendered_fence:find('<img src="x" alt="nope">', 1, true) ~= nil, rendered_fence)
 assert(render_body("use `<img alt=\"x\">` here") == "use `<img alt=\"x\">` here", render_body("use `<img alt=\"x\">` here"))
 
+-- Link reference definitions no link in the body uses are hidden (GitHub never
+-- shows them); referenced ones stay so render-markdown can resolve the link.
+local vercel_def = "[vc]: #FkEctZ2B8oAOoLAA7XWEDfavqi4kEPmNp0fwCfaG3/M=:eyJpc01vbm9yZXBvIjp0cnVlLCJ0eXBlIjoiZ2l0aHViIn0="
+local vercel = render_body(vercel_def .. "\n**The latest updates on your projects**. Learn more.")
+assert(vercel == "**The latest updates on your projects**. Learn more.", vercel)
+local supabase = render_body("[supa]:frbelerytsmadmmdwgcl\n\nUpdates to Preview Branch")
+assert(supabase == "Updates to Preview Branch", supabase)
+local around = render_body("before\n\n[vc]: #abc:def\n\nafter")
+assert(around == "before\n\nafter", around)
+for _, kept_body in ipairs({
+    "see [docs][d]\n\n[d]: https://x",
+    "see [docs][]\n\n[docs]: https://x",
+    "see [docs]\n\n[docs]: https://x",
+    "see [the  Docs][D]\n\n[the docs]: https://x 'Title'",
+    "see [docs][d]\n\n  [d]: <https://x>",
+    "```\n\n[d]: https://x\n```",
+    "~~~md\n\n[d]: https://x\n~~~",
+    "a paragraph line\n[d]: https://x",
+    "[d]: https://x \"unclosed title",
+    "text\n\n    [d]: https://x",
+}) do
+    assert(render_body(kept_body) == kept_body, "kept: " .. render_body(kept_body))
+end
+local mixed = render_body("[vc]: #abc\n[d]: https://x\n[e]: https://y\n\nsee [docs][d]")
+assert(mixed == "[d]: https://x\n\nsee [docs][d]", mixed)
+local link_definitions = comment_text.strip_unused_link_definitions({ "[a]: x", "", "text" })
+assert(vim.deep_equal(link_definitions, { "", "text" }), vim.inspect(link_definitions))
+local in_pre = { "<pre>", "", "[d]: https://x", "</pre>" }
+assert(vim.deep_equal(comment_text.strip_unused_link_definitions(in_pre), in_pre), "a raw pre block is not a definition")
+
 -- close_unterminated_blocks: a body's open code fence or raw HTML block is
 -- closed so it cannot swallow the Markdown of the next card.
 local unclosed = comment_text.close_unterminated_blocks({ "see", "```lua", "local x = 1" })

@@ -1306,7 +1306,16 @@ closed, and an unclosed raw `<pre>`, `<textarea>`, `<script>`, or `<style>`
 block (opener indented up to three spaces, as in CommonMark) gets its closing
 tag. Either closer keeps the opener's indent, so a block inside a list item
 ends inside that item: an unindented `</pre>` would end the item instead and
-start a new HTML block, so neither block can swallow later cards.
+start a new HTML block, so neither block can swallow later cards. Link
+reference definitions that no link in the same comment body uses (bots append
+them: Vercel's `[vc]: #...` base64 blob wraps into several rows, Supabase adds
+`[supa]:...`) are dropped when the body is rendered, since GitHub never shows a
+definition and the Markdown buffer would draw it as raw text. A referenced
+definition stays because render-markdown needs it to resolve the link. Only
+single-line definitions are recognized, labels match case-insensitively with
+whitespace collapsed, and a definition inside fenced code or a raw HTML block,
+or right after paragraph text (which it cannot interrupt), is left alone. The
+PR description is not rendered through `render_body`, so its definitions stay.
 
 **Revisit when.** Neovim gains a per-line continuation indent (for example
 `breakindent` counting inline virtual text), which would let replies drop the
