@@ -144,9 +144,12 @@ end
 
 --- Returns a copy of `lines` without the single-line link reference
 --- definitions that no `[text][label]`, `[label][]`, or `[label]` link in the
---- same lines uses. Lines in fenced code or raw HTML blocks, and a `[x]: y`
---- line right after paragraph text (a definition cannot interrupt a
---- paragraph), are never definitions.
+--- same lines uses. Every uncertain case keeps the line: lines in fenced code
+--- (including a fence opened on a list item line) or raw HTML blocks, a
+--- `[x]: y` line right after paragraph text (a definition cannot interrupt a
+--- paragraph), a bare destination with unbalanced parentheses, and a
+--- definition followed by a line that starts a title are all kept. The full
+--- rules and limits are in `docs/decisions.md`.
 function M.strip_unused_link_definitions(lines)
     local definition_keys, text = classify_lines(lines or {})
     local used_keys = collect_used_keys(text)

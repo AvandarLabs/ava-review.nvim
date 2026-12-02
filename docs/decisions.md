@@ -1320,8 +1320,8 @@ balance, or followed by a line that starts a title is left alone. Every
 uncertain case keeps the text. Known limits: a definition spread over several
 lines is never removed, and any `[...]` in the body (inline link text, inline
 code) counts as a use, so both keep text. `$$` math blocks are not tracked, so
-a definition-shaped line after a blank line inside one would be removed. The PR description is not rendered through `render_body`, so its
-definitions stay.
+a definition-shaped line after a blank line inside one would be removed. The
+PR description is not rendered through `render_body`, so its definitions stay.
 
 **Revisit when.** Neovim gains a per-line continuation indent (for example
 `breakindent` counting inline virtual text), which would let replies drop the
