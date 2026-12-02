@@ -190,15 +190,16 @@ local function classify_line(scan, line, next_line)
     return key
 end
 
---- Classifies every line (see `classify_line`) and collects the text lines,
---- where the links that use definitions live.
+--- Classifies every line (see `classify_line`) and collects every line that is
+--- not a strippable definition: links on code, math, comment, or kept
+--- definition lines count as uses too, so uncertain cases keep the text.
 local function classify_lines(lines)
     local definition_keys, text_lines = {}, {}
     local scan = { block = {}, is_in_comment = false, may_start_definition = true }
     for index, line in ipairs(lines) do
         -- A key is strippable, `false` is never stripped, nil is plain text.
         definition_keys[index] = classify_line(scan, line, lines[index + 1])
-        if definition_keys[index] == nil then
+        if type(definition_keys[index]) ~= "string" then
             text_lines[#text_lines + 1] = line
         end
     end

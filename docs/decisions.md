@@ -1322,8 +1322,9 @@ bare destination whose parentheses do not balance, one whose label ends in an
 escaped `]` or holds non-ASCII characters (`string.lower` folds ASCII only),
 or one followed by a title or an indented line. Known limits, both of which
 keep text: a definition spread over several lines is never removed, and any
-`[...]` in the body (inline link text, inline code) counts as a use. The PR
-description is not rendered through `render_body`, so its definitions stay.
+`[...]` in the body outside a removable definition (inline link text, code,
+math, or comments) counts as a use. The PR description is not rendered
+through `render_body`, so its definitions stay.
 
 **Revisit when.** Neovim gains a per-line continuation indent (for example
 `breakindent` counting inline virtual text), which would let replies drop the

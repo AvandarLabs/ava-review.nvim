@@ -112,6 +112,16 @@ assert(vim.deep_equal(even_backslashes, { "", "text" }), vim.inspect(even_backsl
 assert_definitions_kept({ "[d]: x", "  indented" }, "a definition followed by an indented line")
 assert_definitions_kept({ "[café]: x" }, "a label with non-ASCII bytes")
 assert_definitions_kept({ "$$", "", "[d]: x", "$$" }, "a display math block")
+for _, using_text in ipairs({
+    "use `<!--` and see [docs][d]",
+    "see [docs][d] <!-- note",
+    "<!--\nhidden\n--> see [docs][d]",
+    "$$ price\nsee [docs][d]",
+    "$$\nx\n$$ see [docs][d]",
+}) do
+    local using_lines = vim.split("[d]: https://x\n\n" .. using_text, "\n", { plain = true })
+    assert_definitions_kept(using_lines, "a link on a comment or math line still uses its definition")
+end
 local after_math = comment_text.strip_unused_link_definitions({ "$$", "x", "$$", "", "[vc]: #abc" })
 assert(vim.deep_equal(after_math, { "$$", "x", "$$", "" }), vim.inspect(after_math))
 
