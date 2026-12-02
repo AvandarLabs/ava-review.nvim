@@ -145,4 +145,35 @@ vim.api.nvim_exec_autocmds("ColorScheme", {})
 local refreshed_gutter = vim.api.nvim_get_hl(0, { name = "JprCommentGutter", link = false })
 assert(refreshed_gutter.fg == 0xe78284 and refreshed_gutter.ctermfg == 210, "ColorScheme refreshes the gutter: " .. vim.inspect(refreshed_gutter))
 
+-- Card line groups: a line_hl_group paints its foreground over every character
+-- of the line, so card lines use derived background-only groups that keep the
+-- header's author, date, and Markdown colors.
+assert(
+    vim.deep_equal(
+        highlights.create_card_line_highlight_from_card({ fg = 0xabb2bf, ctermfg = 145, bg = 0x2c323c, ctermbg = 236, bold = true }),
+        { bg = 0x2c323c, ctermbg = 236 }
+    ),
+    "a card line group takes only the card background"
+)
+vim.api.nvim_set_hl(0, "JprCommentCard", { fg = 0xabb2bf, ctermfg = 145, bg = 0x2c323c, ctermbg = 236 })
+vim.api.nvim_set_hl(0, "JprCommentReplyCard", { link = "JprCommentCard" })
+jpr.define_highlights()
+local root_card_line = vim.api.nvim_get_hl(0, { name = "JprCommentCardLine", link = false })
+assert(
+    root_card_line.fg == nil and root_card_line.ctermfg == nil and root_card_line.bg == 0x2c323c and root_card_line.ctermbg == 236,
+    "the root card line group has the card background and no foreground: " .. vim.inspect(root_card_line)
+)
+local reply_card_line = vim.api.nvim_get_hl(0, { name = "JprCommentReplyCardLine", link = false })
+assert(
+    reply_card_line.fg == nil and reply_card_line.bg == 0x2c323c,
+    "the reply card line group follows the linked card without its foreground: " .. vim.inspect(reply_card_line)
+)
+vim.api.nvim_set_hl(0, "JprCommentReplyCard", { fg = 0xffffff, bg = 0x31353f })
+vim.api.nvim_exec_autocmds("ColorScheme", {})
+local refreshed_reply_line = vim.api.nvim_get_hl(0, { name = "JprCommentReplyCardLine", link = false })
+assert(
+    refreshed_reply_line.fg == nil and refreshed_reply_line.bg == 0x31353f,
+    "ColorScheme refreshes the card line groups: " .. vim.inspect(refreshed_reply_line)
+)
+
 print("highlights_spec: ok")

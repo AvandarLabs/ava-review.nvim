@@ -11,13 +11,14 @@ M.GUTTER_WIDTH = 5
 --- How many cells a reply card (rail and text) sits right of a root card.
 M.REPLY_INDENT = 2
 
-local ROOT_GROUPS = { card = "JprCommentCard", gutter = "JprCommentGutter", rail = "JprCommentRail" }
-local REPLY_GROUPS = { card = "JprCommentReplyCard", gutter = "JprCommentReplyGutter", rail = "JprCommentReplyRail" }
+local ROOT_GROUPS = { line = "JprCommentCardLine", gutter = "JprCommentGutter", rail = "JprCommentRail" }
+local REPLY_GROUPS = { line = "JprCommentReplyCardLine", gutter = "JprCommentReplyGutter", rail = "JprCommentReplyRail" }
 local ROOT_PREFIXES = { top = "╭─── ", inner = "│    ", bottom = "╰────" }
 local HEAVY_PREFIXES = { top = "┎─── ", inner = "┃    " }
-local REPLY_CHUNK_GROUPS = { top = REPLY_GROUPS.gutter, inner = REPLY_GROUPS.card, bottom = REPLY_GROUPS.rail }
+local REPLY_CHUNK_GROUPS = { top = REPLY_GROUPS.gutter, inner = REPLY_GROUPS.line, bottom = REPLY_GROUPS.rail }
 
---- Picks the `{ card, gutter, rail }` highlight groups for a root or reply card.
+--- Picks the `{ line, gutter, rail }` highlight groups for a root or reply
+--- card: `line` is the background-only group its lines are painted with.
 function M.pick_card_groups(is_reply)
     return is_reply and REPLY_GROUPS or ROOT_GROUPS
 end

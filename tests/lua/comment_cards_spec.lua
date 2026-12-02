@@ -100,7 +100,7 @@ assert(card_gutter.build_gutter_text(reply_inner, { virtnum = 0 }):find("%#Norma
 
 -- Reply indent chunks: the last two prefix cells, drawn inline on first rows.
 assert(vim.deep_equal(card_gutter.create_reply_indent_chunk("top"), { "─ ", "JprCommentReplyGutter" }), "header continues the top edge")
-assert(vim.deep_equal(card_gutter.create_reply_indent_chunk("inner"), { "  ", "JprCommentReplyCard" }), "inner lines get card padding")
+assert(vim.deep_equal(card_gutter.create_reply_indent_chunk("inner"), { "  ", "JprCommentReplyCardLine" }), "inner lines get card padding")
 assert(vim.deep_equal(card_gutter.create_reply_indent_chunk("bottom"), { "──", "JprCommentReplyRail" }), "bottom edge continues")
 
 -- Card layout: Markdown lines, card parts, chrome specs, and ranges.
@@ -194,7 +194,7 @@ for line_number, part in ipairs(expected_parts) do
     assert(card_line.is_reply == (line_number >= 11), line_number .. ": reply flag " .. vim.inspect(card_line))
     local expected_group = nil
     if part ~= "bottom" then
-        expected_group = line_number >= 11 and "JprCommentReplyCard" or "JprCommentCard"
+        expected_group = line_number >= 11 and "JprCommentReplyCardLine" or "JprCommentCardLine"
     end
     assert(find_line_hl_group(layout, line_number) == expected_group, line_number .. ": card background")
 end
@@ -209,16 +209,17 @@ assert(vim.deep_equal(find_virt_chunks(layout, 9, "inline"), { { "👍 2*", "Jpr
 local reply_header_chunks, inline_priority = find_virt_chunks(layout, 11, "inline")
 assert(vim.deep_equal(reply_header_chunks, { { "─ ", "JprCommentReplyGutter" } }) and inline_priority == 0, vim.inspect(find_specs(layout, 11)))
 assert(
-    vim.deep_equal(find_virt_chunks(layout, 12, "inline"), { { "  ", "JprCommentReplyCard" }, { "error: rate limited", "JprError" } }),
+    vim.deep_equal(find_virt_chunks(layout, 12, "inline"), { { "  ", "JprCommentReplyCardLine" }, { "error: rate limited", "JprError" } }),
     vim.inspect(find_specs(layout, 12))
 )
 assert(
-    vim.deep_equal(find_virt_chunks(layout, 13, "inline"), { { "  ", "JprCommentReplyCard" }, { recover_note, "JprThreadDraft" } }),
+    vim.deep_equal(find_virt_chunks(layout, 13, "inline"), { { "  ", "JprCommentReplyCardLine" }, { recover_note, "JprThreadDraft" } }),
     vim.inspect(find_specs(layout, 13))
 )
-assert(vim.deep_equal(find_virt_chunks(layout, 15, "inline"), { { "  ", "JprCommentReplyCard" } }), "reply body lines are indented")
+assert(vim.deep_equal(find_virt_chunks(layout, 15, "inline"), { { "  ", "JprCommentReplyCardLine" } }), "reply body lines are indented")
 assert(vim.deep_equal(find_virt_chunks(layout, 17, "inline"), { { "──", "JprCommentReplyRail" } }), "the reply bottom edge continues")
 assert(has_highlight(layout, 1, "JprAuthor") and has_highlight(layout, 11, "JprThreadFailed"), vim.inspect(layout.highlights))
+assert(has_highlight(layout, 1, "JprMuted") and has_highlight(layout, 11, "JprAuthor"), "header spans keep their groups: " .. vim.inspect(layout.highlights))
 for _, spec in ipairs(layout.extmarks) do
     assert(spec.col == 0, "every card extmark starts at column 0: " .. vim.inspect(spec))
     if spec.opts.line_hl_group then

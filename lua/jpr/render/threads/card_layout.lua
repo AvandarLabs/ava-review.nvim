@@ -36,7 +36,7 @@ local function add_card_line(layout, card, text, part, note_chunk)
     local line_number = #layout.lines
     layout.card_lines[line_number] = { part = part, is_reply = card.is_reply }
     if part ~= "bottom" then
-        add_extmark(layout, line_number, { line_hl_group = card.groups.card, priority = CARD_PRIORITY })
+        add_extmark(layout, line_number, { line_hl_group = card.groups.line, priority = CARD_PRIORITY })
     end
     add_inline_chunks(layout, card, line_number, part, note_chunk)
     return line_number

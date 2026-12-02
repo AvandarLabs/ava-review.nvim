@@ -218,6 +218,27 @@ assert(find_screen_row(rows, "╰" .. string.rep("─", window_width - 1)), "roo
 assert(find_screen_row(rows, "  ╰" .. string.rep("─", window_width - 3)), "reply bottom edge starts at the reply indent:\n" .. screen_text)
 assert(not screen_text:find("|", 1, true) and not screen_text:find("____", 1, true), "no ASCII box characters:\n" .. screen_text)
 
+-- Painted card lines use the background-only line groups, never the source
+-- card group, whose foreground would cover the header's author and date.
+vim.api.nvim_set_hl(0, "JprCommentCard", { fg = 0xffffff, bg = 0x2c323c })
+require("jpr.highlights").define_highlights()
+local painted_groups = {}
+local card_extmarks = vim.api.nvim_buf_get_extmarks(vim.api.nvim_win_get_buf(win), -1, 0, -1, { details = true })
+for _, extmark in ipairs(card_extmarks) do
+    local details = extmark[4]
+    if details.line_hl_group then
+        painted_groups[details.line_hl_group] = true
+    end
+end
+assert(
+    vim.deep_equal(painted_groups, { JprCommentCardLine = true, JprCommentReplyCardLine = true }),
+    "card lines are painted with the line groups: " .. vim.inspect(painted_groups)
+)
+for group_name in pairs(painted_groups) do
+    local painted = vim.api.nvim_get_hl(0, { name = group_name, link = false })
+    assert(painted.fg == nil and painted.bg == 0x2c323c, group_name .. " has the card background and no foreground: " .. vim.inspect(painted))
+end
+
 -- Known limitation: a reply line that cannot be reflowed (one long token)
 -- soft-wraps, and its wrapped row starts at the root text column.
 local long_token = "https://example.com/" .. string.rep("segment/", 6)
