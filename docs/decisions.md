@@ -1312,16 +1312,18 @@ them: Vercel's `[vc]: #...` base64 blob wraps into several rows, Supabase adds
 `[supa]:...`) are dropped when the body is rendered, since GitHub never shows a
 definition and the Markdown buffer would draw it as raw text. A referenced
 definition stays because render-markdown needs it to resolve the link. Only
-single-line definitions are recognized, labels match case-insensitively with
-whitespace collapsed, and a definition inside fenced code (including a fence
-opened on a list item line) or a raw HTML block, right after paragraph text
-(which it cannot interrupt), with a bare destination whose parentheses do not
-balance, or followed by a line that starts a title is left alone. Every
-uncertain case keeps the text. Known limits: a definition spread over several
-lines is never removed, and any `[...]` in the body (inline link text, inline
-code) counts as a use, so both keep text. `$$` math blocks are not tracked, so
-a definition-shaped line after a blank line inside one would be removed. The
-PR description is not rendered through `render_body`, so its definitions stay.
+single-line definitions are recognized and labels match case-insensitively
+with whitespace collapsed. Every uncertain case keeps the text: a line inside
+fenced code (including a fence opened on a list item line), a raw HTML block, a
+`$$` math block, or an HTML comment (from `<!--` to `-->`, across lines, as
+`render_body` strips them) is never removed, and neither is a definition right
+after paragraph text (which it cannot interrupt), one holding `-->`, one with a
+bare destination whose parentheses do not balance, one whose label ends in an
+escaped `]` or holds non-ASCII characters (`string.lower` folds ASCII only),
+or one followed by a title or an indented line. Known limits, both of which
+keep text: a definition spread over several lines is never removed, and any
+`[...]` in the body (inline link text, inline code) counts as a use. The PR
+description is not rendered through `render_body`, so its definitions stay.
 
 **Revisit when.** Neovim gains a per-line continuation indent (for example
 `breakindent` counting inline virtual text), which would let replies drop the
