@@ -1270,8 +1270,8 @@ shrink redraws nothing. Card text keeps `Normal`'s foreground on the card
 background, so a colorscheme whose float background contrasts poorly with it
 may need `JprCommentCard` overridden. The card options are set with
 `scope = "local"`, which Neovim keeps per buffer in a window, so files and
-diffs shown later in the main window keep their own. A background-only `CursorLine` is drawn beneath the card background,
-so while `cursorline` is set the gutter draws the cursor line's rail heavy
+diffs shown later in the main window keep their own. A background-only
+`CursorLine` is drawn beneath the card background, so while `cursorline` is set the gutter draws the cursor line's rail heavy
 (`┃`, `┎`). A `statuscolumn` item takes one highlight group, so
 `JprCommentGutter` and `JprCommentReplyGutter` are derived from the rail and
 card groups on every `define_highlights` (which runs on `ColorScheme`), as are
