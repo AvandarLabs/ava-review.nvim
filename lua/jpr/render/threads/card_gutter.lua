@@ -1,21 +1,21 @@
 -- Pure 'statuscolumn' text for PR conversation comment cards. The gutter draws
--- each card's rounded left edge on every screen row, so soft-wrapped rows keep
--- their rail. A reply card is the root card's shape shifted right by
--- REPLY_INDENT cells: the gutter draws its first GUTTER_WIDTH cells and an
--- inline chunk at column 0 draws the rest on each line's first screen row.
+-- each card's rounded left edge on every screen row, so soft-wrapped rows and
+-- virtual lines keep their rail. A reply card nests by drawing its rail
+-- REPLY_RAIL_OFFSET cells right inside the same five cells, so reply text
+-- starts at the same column as root text on every screen row.
 local M = {}
 
 --- Width in cells of the conversation gutter; buffer text starts right after it.
 M.GUTTER_WIDTH = 5
 
---- How many cells a reply card (rail and text) sits right of a root card.
-M.REPLY_INDENT = 2
+local REPLY_RAIL_OFFSET = 2
 
 local ROOT_GROUPS = { line = "JprCommentCardLine", gutter = "JprCommentGutter", rail = "JprCommentRail" }
 local REPLY_GROUPS = { line = "JprCommentReplyCardLine", gutter = "JprCommentReplyGutter", rail = "JprCommentReplyRail" }
 local ROOT_PREFIXES = { top = "╭─── ", inner = "│    ", bottom = "╰────" }
-local HEAVY_PREFIXES = { top = "┎─── ", inner = "┃    " }
-local REPLY_CHUNK_GROUPS = { top = REPLY_GROUPS.gutter, inner = REPLY_GROUPS.line, bottom = REPLY_GROUPS.rail }
+local ROOT_HEAVY_PREFIXES = { top = "┎─── ", inner = "┃    " }
+local REPLY_PREFIXES = { top = "╭─ ", inner = "│  ", bottom = "╰──" }
+local REPLY_HEAVY_PREFIXES = { top = "┎─ ", inner = "┃  " }
 
 --- Picks the `{ line, gutter, rail }` highlight groups for a root or reply
 --- card: `line` is the background-only group its lines are painted with.
@@ -34,6 +34,12 @@ local function pick_row_part(part, virtnum)
     return part ~= "bottom" and "inner" or nil
 end
 
+local function pick_prefix(part, is_reply, is_heavy)
+    local heavy_prefixes = is_reply and REPLY_HEAVY_PREFIXES or ROOT_HEAVY_PREFIXES
+    local prefixes = is_reply and REPLY_PREFIXES or ROOT_PREFIXES
+    return (is_heavy and heavy_prefixes[part]) or prefixes[part]
+end
+
 --- Builds the 'statuscolumn' format string for one screen row. `card_line` is
 --- `{ part = "top"|"inner"|"bottom", is_reply }`, or nil outside a card.
 --- `opts.virtnum` is `v:virtnum` (positive on wrapped rows, negative on virtual
@@ -47,20 +53,12 @@ function M.build_gutter_text(card_line, opts)
     end
     local groups = M.pick_card_groups(card_line.is_reply)
     local is_heavy = options.is_cursor_line == true and virtnum >= 0
-    local prefix = (is_heavy and HEAVY_PREFIXES[part]) or ROOT_PREFIXES[part]
+    local prefix = pick_prefix(part, card_line.is_reply, is_heavy)
     local edge_group = part == "bottom" and groups.rail or groups.gutter
     if not card_line.is_reply then
         return build_item(edge_group, prefix)
     end
-    local shown_prefix = vim.fn.strcharpart(prefix, 0, M.GUTTER_WIDTH - M.REPLY_INDENT)
-    return build_item("Normal", string.rep(" ", M.REPLY_INDENT)) .. build_item(edge_group, shown_prefix)
-end
-
---- Creates the inline `{ text, group }` chunk that draws the last REPLY_INDENT
---- cells of a reply card's prefix for `part` on a line's first screen row.
-function M.create_reply_indent_chunk(part)
-    local text = vim.fn.strcharpart(ROOT_PREFIXES[part], M.GUTTER_WIDTH - M.REPLY_INDENT)
-    return { text, REPLY_CHUNK_GROUPS[part] }
+    return build_item("Normal", string.rep(" ", REPLY_RAIL_OFFSET)) .. build_item(edge_group, prefix)
 end
 
 return M

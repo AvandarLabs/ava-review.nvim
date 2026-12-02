@@ -19,39 +19,36 @@ end
 
 local function draw_threads(session, state, threads)
     local previous_layout = state.layout
-    local layout = layout_mod.create_layout_from_threads(session, threads, {
-        rule_width = vim.o.columns,
-        text_width = gutter.measure_text_width(state.buf),
-    })
+    local layout = layout_mod.create_layout_from_threads(session, threads, { rule_width = vim.o.columns })
     state.threads = threads
     state.layout = layout
     layout_mod.paint_buffer(state.buf, layout, previous_layout)
 end
 
---- Redraws the cached threads when the conversation window's text width no
---- longer matches the painted layout (a resize, or a cached read-only view).
-local function redraw_for_width(session, state)
+--- Redraws the cached threads when the terminal width ('columns') no longer
+--- matches the painted layout's rule width, so the card rules still reach the
+--- window edge after the terminal grows.
+local function redraw_for_rule_width(session, state)
     if session.closing or session.conversation ~= state or state.threads == nil then
         return
     end
-    if not vim.api.nvim_buf_is_valid(state.buf) then
+    if not vim.api.nvim_buf_is_valid(state.buf) or #vim.fn.win_findbuf(state.buf) == 0 then
         return
     end
-    local text_width = gutter.measure_text_width(state.buf)
-    if text_width == nil or (state.layout ~= nil and state.layout.text_width == text_width) then
+    if state.layout ~= nil and state.layout.rule_width == vim.o.columns then
         return
     end
     draw_threads(session, state, state.threads)
 end
 
--- Reflows on a resize, and when the buffer is shown again outside `show()`
--- (`:b`, `<C-^>`, `<C-o>`) after a resize or a fetch while it was hidden.
-local function watch_window_width(session, state)
+-- Redraws the rules on a terminal resize, and when the buffer is shown again
+-- outside `show()` (`:b`, `<C-^>`, `<C-o>`) after a resize while it was hidden.
+local function watch_terminal_width(session, state)
     local group = vim.api.nvim_create_augroup("jpr-conversation-width-" .. state.buf, { clear = true })
-    vim.api.nvim_create_autocmd("WinResized", {
+    vim.api.nvim_create_autocmd("VimResized", {
         group = group,
         callback = function()
-            redraw_for_width(session, state)
+            redraw_for_rule_width(session, state)
         end,
     })
     vim.api.nvim_create_autocmd("BufWinEnter", {
@@ -59,7 +56,7 @@ local function watch_window_width(session, state)
         buffer = state.buf,
         callback = function()
             vim.schedule(function()
-                redraw_for_width(session, state)
+                redraw_for_rule_width(session, state)
             end)
         end,
     })
@@ -81,7 +78,7 @@ local function get_or_create_state(session)
     vim.bo[buf].modifiable = false
     local state = { buf = buf, request_id = 0 }
     session.conversation = state
-    local width_group = watch_window_width(session, state)
+    local width_group = watch_terminal_width(session, state)
     vim.api.nvim_create_autocmd("BufWipeout", {
         buffer = buf,
         once = true,
@@ -162,7 +159,7 @@ function M.show(session, opts)
         fetch_and_draw(session, state)
     else
         state.pending_target = nil
-        redraw_for_width(session, state)
+        redraw_for_rule_width(session, state)
     end
 end
 

@@ -54,7 +54,7 @@ local pr_threads_fixture = {
             {
                 id = "M_PR_REPLY",
                 author = "bob",
-                body = "Agreed, and one more thought that runs long on purpose so the conversation has to reflow this reply into several shorter lines at any normal window width, and again when the window narrows.",
+                body = "Agreed, and one more thought that runs long on purpose so the reply soft-wraps at any normal window width.",
                 created = "2026-11-20T00:30:00Z",
                 updated = "2026-11-20T00:30:00Z",
                 sync = "published",
@@ -346,8 +346,8 @@ assert(not table.concat(vim.api.nvim_buf_get_lines(conversation_buf, 0, -1, fals
     "stale request_id response is dropped")
 pending_threads_callbacks[2](nil, { threads = pr_threads_fixture })
 
--- Reply reflow, cursor anchoring, and BufWinEnter reflow in dedicated module.
-dofile(root .. "/tests/lua/conversation_view_spec/reflow_and_cursor.lua")({
+-- Cursor anchoring across refreshes and rule width redraws in dedicated module.
+dofile(root .. "/tests/lua/conversation_view_spec/cursor_and_rules.lua")({
     helpers = helpers,
     review = review,
     conversation_buf = conversation_buf,

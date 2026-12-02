@@ -39,7 +39,6 @@ local function append_thread(layout, thread, widths)
             is_reply = index > 1,
             local_tags = index == 1 and local_tags or nil,
             rule_width = widths.rule_width,
-            text_width = widths.text_width,
         })
     end
     layout.add("")
@@ -125,15 +124,13 @@ end
 
 --- Builds the lines, highlights, card chrome, and message ranges for
 --- `session`'s PR conversation. `widths.rule_width` is how many cells each
---- card's rules run before the window clips them, and `widths.text_width`
---- (the window width minus the gutter, nil when hidden) is the width reply
---- cards fit in: reply text reflows to it minus the reply indent. The layout
---- records it as `text_width`.
+--- card's rules run before the window clips them; the layout records it as
+--- `rule_width`.
 function M.create_layout_from_threads(session, threads, widths)
     local card_widths = widths or {}
     local pr_threads = filter_pr_threads(threads)
     local layout = render.create_message_layout()
-    layout.text_width = card_widths.text_width
+    layout.rule_width = card_widths.rule_width
     local is_local = session.mode == "local" and not (session.view and session.view.pr)
     append_diff_summary(layout, session, is_local)
     layout.conversation_start_line = #layout.lines + 1
