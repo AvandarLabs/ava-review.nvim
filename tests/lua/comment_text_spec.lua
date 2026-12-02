@@ -50,6 +50,84 @@ local rendered_fence = render_body(fenced)
 assert(rendered_fence:find('<img src="x" alt="nope">', 1, true) ~= nil, rendered_fence)
 assert(render_body("use `<img alt=\"x\">` here") == "use `<img alt=\"x\">` here", render_body("use `<img alt=\"x\">` here"))
 
+-- Link reference definitions no link in the body uses are hidden (GitHub never
+-- shows them); referenced ones stay so render-markdown can resolve the link.
+local vercel_def = "[vc]: #FkEctZ2B8oAOoLAA7XWEDfavqi4kEPmNp0fwCfaG3/M=:eyJpc01vbm9yZXBvIjp0cnVlLCJ0eXBlIjoiZ2l0aHViIn0="
+local vercel = render_body(vercel_def .. "\n**The latest updates on your projects**. Learn more.")
+assert(vercel == "**The latest updates on your projects**. Learn more.", vercel)
+local supabase = render_body("[supa]:frbelerytsmadmmdwgcl\n\nUpdates to Preview Branch")
+assert(supabase == "Updates to Preview Branch", supabase)
+local around = render_body("before\n\n[vc]: #abc:def\n\nafter")
+assert(around == "before\n\nafter", around)
+for _, kept_body in ipairs({
+    "see [docs][d]\n\n[d]: https://x",
+    "see [docs][]\n\n[docs]: https://x",
+    "see [docs]\n\n[docs]: https://x",
+    "see [the  Docs][D]\n\n[the docs]: https://x 'Title'",
+    "see [docs][d]\n\n  [d]: <https://x>",
+    "```\n\n[d]: https://x\n```",
+    "~~~md\n\n[d]: https://x\n~~~",
+    "a paragraph line\n[d]: https://x",
+    "[d]: https://x \"unclosed title",
+    "text\n\n    [d]: https://x",
+}) do
+    assert(render_body(kept_body) == kept_body, "kept: " .. render_body(kept_body))
+end
+local mixed = render_body("[vc]: #abc\n[d]: https://x\n[e]: https://y\n\nsee [docs][d]")
+assert(mixed == "[d]: https://x\n\nsee [docs][d]", mixed)
+local remaining_lines = comment_text.strip_unused_link_definitions({ "[a]: x", "", "text" })
+assert(vim.deep_equal(remaining_lines, { "", "text" }), vim.inspect(remaining_lines))
+local supabase_paragraph = render_body("[supa]:frbelerytsmadmmdwgcl\nUpdates to Preview Branch")
+assert(supabase_paragraph == "Updates to Preview Branch", supabase_paragraph)
+local function assert_definitions_kept(lines, reason)
+    local stripped = comment_text.strip_unused_link_definitions(lines)
+    assert(vim.deep_equal(stripped, lines), reason .. ": " .. vim.inspect(stripped))
+end
+for _, tag in ipairs({ "pre", "script", "style", "textarea" }) do
+    assert_definitions_kept({ "<" .. tag .. ">", "", "[d]: https://x", "</" .. tag .. ">" }, "a raw " .. tag .. " block")
+end
+assert_definitions_kept({ "- ```", "", "  [d]: x", "  ```" }, "a fence opened on a list item line")
+assert_definitions_kept({ "1. ~~~md", "", "   [d]: x", "   ~~~" }, "a fence opened on an ordered list item line")
+assert_definitions_kept({ "[d]: foo(bar" }, "a bare destination with an unbalanced parenthesis")
+assert_definitions_kept({ "[d]: https://x", '"title"' }, "a definition whose title is on the next line")
+assert_definitions_kept({ "[d]: https://x", "'multi", "line title'" }, "a definition whose title starts on the next line")
+local balanced_destination = comment_text.strip_unused_link_definitions({ "[d]: foo(bar)", "", "text" })
+assert(vim.deep_equal(balanced_destination, { "", "text" }), vim.inspect(balanced_destination))
+local after_heading = comment_text.strip_unused_link_definitions({ "# Title", "[vc]: #abc", "text" })
+assert(vim.deep_equal(after_heading, { "# Title", "text" }), vim.inspect(after_heading))
+local after_comment = comment_text.strip_unused_link_definitions({ "<!-- bot:summary -->", "[vc]: #abc", "text" })
+assert(vim.deep_equal(after_comment, { "<!-- bot:summary -->", "text" }), vim.inspect(after_comment))
+local three_spaces = render_body("   [vc]: #abc\n\ntext")
+assert(three_spaces == "text", three_spaces)
+local after_list_fence = comment_text.strip_unused_link_definitions({ "- ```", "  code", "  ```", "", "[vc]: #abc" })
+assert(vim.deep_equal(after_list_fence, { "- ```", "  code", "  ```", "" }), vim.inspect(after_list_fence))
+local open_comment = render_body("<!--\n\n[d]: x-->\nvisible text")
+assert(open_comment == "visible text", open_comment)
+assert_definitions_kept({ "<!-- bot", "", "[vc]: #abc", "-->" }, "a multi-line HTML comment")
+assert_definitions_kept({ "[d]: x-->" }, "a definition line holding a comment closer")
+assert_definitions_kept({ "text", "    <!-- c -->", "[d]: x" }, "an indented comment line continues the paragraph")
+assert_definitions_kept({ "[foo\\]: bar" }, "a label ending in an escaped bracket")
+local even_backslashes = comment_text.strip_unused_link_definitions({ "[foo\\\\]: bar", "", "text" })
+assert(vim.deep_equal(even_backslashes, { "", "text" }), vim.inspect(even_backslashes))
+assert_definitions_kept({ "[d]: x", "  indented" }, "a definition followed by an indented line")
+assert_definitions_kept({ "- item", "", "  [vc]: #x", "continued" }, "an indented definition followed by a lazy continuation")
+local indented_before_blank = comment_text.strip_unused_link_definitions({ "- item", "", "  [vc]: #x", "" })
+assert(vim.deep_equal(indented_before_blank, { "- item", "", "" }), vim.inspect(indented_before_blank))
+assert_definitions_kept({ "[café]: x" }, "a label with non-ASCII bytes")
+assert_definitions_kept({ "$$", "", "[d]: x", "$$" }, "a display math block")
+for _, using_text in ipairs({
+    "use `<!--` and see [docs][d]",
+    "see [docs][d] <!-- note",
+    "<!--\nhidden\n--> see [docs][d]",
+    "$$ price\nsee [docs][d]",
+    "$$\nx\n$$ see [docs][d]",
+}) do
+    local using_lines = vim.split("[d]: https://x\n\n" .. using_text, "\n", { plain = true })
+    assert_definitions_kept(using_lines, "a link on a comment or math line still uses its definition")
+end
+local after_math = comment_text.strip_unused_link_definitions({ "$$", "x", "$$", "", "[vc]: #abc" })
+assert(vim.deep_equal(after_math, { "$$", "x", "$$", "" }), vim.inspect(after_math))
+
 -- close_unterminated_blocks: a body's open code fence or raw HTML block is
 -- closed so it cannot swallow the Markdown of the next card.
 local unclosed = comment_text.close_unterminated_blocks({ "see", "```lua", "local x = 1" })

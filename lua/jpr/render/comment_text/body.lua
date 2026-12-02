@@ -3,6 +3,8 @@
 -- the HTML shapes seen on review comments are flattened. Fenced and inline
 -- code is protected so it is never rewritten.
 
+local link_definitions = require("jpr.render.comment_text.link_definitions")
+
 local M = {}
 
 local NAMED_ENTITIES = { amp = "&", lt = "<", gt = ">", quot = '"', apos = "'", nbsp = " " }
@@ -326,9 +328,12 @@ local function convert_markup(text)
     end))
 end
 
---- Turns `body` into plain text with Markdown links and italic image labels.
+--- Turns `body` into plain text with Markdown links and italic image labels,
+--- without the link reference definitions no link in it uses.
 function M.render_body(body)
-    local source = tostring(body or ""):gsub("\r\n", "\n"):gsub("\r", "\n")
+    local normalized = tostring(body or ""):gsub("\r\n", "\n"):gsub("\r", "\n")
+    local source_lines = vim.split(normalized, "\n", { plain = true })
+    local source = table.concat(link_definitions.strip_unused_link_definitions(source_lines), "\n")
     local protected, slots = protect_regions(source)
     local converted = M.decode_entities(convert_markup(protected))
     converted = converted:gsub("[ \t]+\n", "\n"):gsub("\n\n\n+", "\n\n")

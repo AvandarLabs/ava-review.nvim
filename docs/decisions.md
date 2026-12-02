@@ -1306,7 +1306,27 @@ closed, and an unclosed raw `<pre>`, `<textarea>`, `<script>`, or `<style>`
 block (opener indented up to three spaces, as in CommonMark) gets its closing
 tag. Either closer keeps the opener's indent, so a block inside a list item
 ends inside that item: an unindented `</pre>` would end the item instead and
-start a new HTML block, so neither block can swallow later cards.
+start a new HTML block, so neither block can swallow later cards. Link
+reference definitions that no link in the same comment body uses (bots append
+them: Vercel's `[vc]: #...` base64 blob wraps into several rows, Supabase adds
+`[supa]:...`) are dropped when the body is rendered, since GitHub never shows a
+definition and the Markdown buffer would draw it as raw text. A referenced
+definition stays because render-markdown needs it to resolve the link. Only
+single-line definitions are recognized and labels match case-insensitively
+with whitespace collapsed. Every uncertain case keeps the text: a line inside
+fenced code (including a fence opened on a list item line), a raw HTML block, a
+`$$` math block, or an HTML comment (from `<!--` to `-->`, across lines, as
+`render_body` strips them) is never removed, and neither is a definition right
+after paragraph text (which it cannot interrupt), one holding `-->`, one with a
+bare destination whose parentheses do not balance, one whose label ends in an
+escaped `]` or holds non-ASCII characters (`string.lower` folds ASCII only),
+or one followed by a title or an indented line, or an indented one followed by
+any text (a lazy list continuation). Known limits, all of which keep text: a
+definition spread over several lines is never removed, any `[...]` in the body
+outside a removable definition (inline link text, code, math, or comments)
+counts as a use, and a `<!--` inside inline code is read as an opened comment,
+which keeps the definitions after it. The PR description is not rendered
+through `render_body`, so its definitions stay.
 
 **Revisit when.** Neovim gains a per-line continuation indent (for example
 `breakindent` counting inline virtual text), which would let replies drop the
