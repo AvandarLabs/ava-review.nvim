@@ -77,8 +77,28 @@ local mixed = render_body("[vc]: #abc\n[d]: https://x\n[e]: https://y\n\nsee [do
 assert(mixed == "[d]: https://x\n\nsee [docs][d]", mixed)
 local link_definitions = comment_text.strip_unused_link_definitions({ "[a]: x", "", "text" })
 assert(vim.deep_equal(link_definitions, { "", "text" }), vim.inspect(link_definitions))
-local in_pre = { "<pre>", "", "[d]: https://x", "</pre>" }
-assert(vim.deep_equal(comment_text.strip_unused_link_definitions(in_pre), in_pre), "a raw pre block is not a definition")
+local function assert_definitions_kept(lines, reason)
+    local stripped = comment_text.strip_unused_link_definitions(lines)
+    assert(vim.deep_equal(stripped, lines), reason .. ": " .. vim.inspect(stripped))
+end
+for _, tag in ipairs({ "pre", "script", "style", "textarea" }) do
+    assert_definitions_kept({ "<" .. tag .. ">", "", "[d]: https://x", "</" .. tag .. ">" }, "a raw " .. tag .. " block")
+end
+assert_definitions_kept({ "- ```", "", "  [d]: x", "  ```" }, "a fence opened on a list item line")
+assert_definitions_kept({ "1. ~~~md", "", "   [d]: x", "   ~~~" }, "a fence opened on an ordered list item line")
+assert_definitions_kept({ "[d]: foo(bar" }, "a bare destination with an unbalanced parenthesis")
+assert_definitions_kept({ "[d]: https://x", '"title"' }, "a definition whose title is on the next line")
+assert_definitions_kept({ "[d]: https://x", "'multi", "line title'" }, "a definition whose title starts on the next line")
+local balanced_destination = comment_text.strip_unused_link_definitions({ "[d]: foo(bar)", "", "text" })
+assert(vim.deep_equal(balanced_destination, { "", "text" }), vim.inspect(balanced_destination))
+local after_heading = comment_text.strip_unused_link_definitions({ "# Title", "[vc]: #abc", "text" })
+assert(vim.deep_equal(after_heading, { "# Title", "text" }), vim.inspect(after_heading))
+local after_comment = comment_text.strip_unused_link_definitions({ "<!-- bot:summary -->", "[vc]: #abc", "text" })
+assert(vim.deep_equal(after_comment, { "<!-- bot:summary -->", "text" }), vim.inspect(after_comment))
+local three_spaces = render_body("   [vc]: #abc\n\ntext")
+assert(three_spaces == "text", three_spaces)
+local after_list_fence = comment_text.strip_unused_link_definitions({ "- ```", "  code", "  ```", "", "[vc]: #abc" })
+assert(vim.deep_equal(after_list_fence, { "- ```", "  code", "  ```", "" }), vim.inspect(after_list_fence))
 
 -- close_unterminated_blocks: a body's open code fence or raw HTML block is
 -- closed so it cannot swallow the Markdown of the next card.

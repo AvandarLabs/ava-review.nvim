@@ -7,7 +7,10 @@ local block_state = require("jpr.render.comment_text.block_state")
 
 local M = {}
 
+-- A whole single-line title: double-quoted, single-quoted, or parenthesized.
 local TITLE_PATTERNS = { '^"[^"]*"$', "^'[^']*'$", "^%([^()]*%)$" }
+-- A list item marker (`-`, `*`, `+`, `1.`, `1)`) followed by a code fence.
+local LIST_FENCE_PATTERNS = { "^ *[-*+] +()[`~][`~][`~]", "^ *%d+[.)] +()[`~][`~][`~]" }
 
 --- Builds the matching key for a link label: case-insensitive, with internal
 --- whitespace collapsed and the ends trimmed, as in CommonMark.
@@ -15,12 +18,42 @@ local function build_label_key(label)
     return vim.trim((label:gsub("%s+", " "))):lower()
 end
 
-local function is_valid_rest(rest)
-    if vim.trim(rest) == "" then
+--- Whether a bare destination's unescaped parentheses balance, as CommonMark
+--- requires (`foo(bar` is paragraph text, `foo(bar)` a destination).
+local function has_balanced_parentheses(destination)
+    local depth, index = 0, 1
+    while index <= #destination do
+        local character = destination:sub(index, index)
+        if character == "\\" then
+            index = index + 1
+        elseif character == "(" then
+            depth = depth + 1
+        elseif character == ")" then
+            depth = depth - 1
+            if depth < 0 then
+                return false
+            end
+        end
+        index = index + 1
+    end
+    return depth == 0
+end
+
+local function is_valid_text_after_destination(text_after_destination)
+    if vim.trim(text_after_destination) == "" then
         return true
     end
-    local separator = rest:match("^%s+")
-    return separator ~= nil and block_state.matches_any(vim.trim(rest), TITLE_PATTERNS)
+    local separator = text_after_destination:match("^%s+")
+    return separator ~= nil and block_state.matches_any(vim.trim(text_after_destination), TITLE_PATTERNS)
+end
+
+local function read_destination(destination_text)
+    local bracketed = destination_text:match("^<[^<>]+>")
+    if bracketed ~= nil then
+        return bracketed
+    end
+    local bare = destination_text:match("^[^%s<]+")
+    return bare ~= nil and has_balanced_parentheses(bare) and bare or nil
 end
 
 --- Returns the label key of the single-line definition on `line` (up to 3
@@ -32,8 +65,8 @@ local function read_definition_key(line)
         return nil
     end
     local destination_text = after_colon:gsub("^%s+", "")
-    local destination = destination_text:match("^<[^<>]+>") or destination_text:match("^[^%s<]+")
-    if destination == nil or not is_valid_rest(destination_text:sub(#destination + 1)) then
+    local destination = read_destination(destination_text)
+    if destination == nil or not is_valid_text_after_destination(destination_text:sub(#destination + 1)) then
         return nil
     end
     return build_label_key(label)
@@ -49,28 +82,53 @@ local function can_precede_definition(line)
         or line:match("^%s*<!%-%-.*%-%->%s*$") ~= nil
 end
 
+--- Whether `next_line` starts a title, so the definition before it may own a
+--- title on the next line and is kept rather than half removed.
+local function starts_title(next_line)
+    return next_line ~= nil and vim.trim(next_line):match("^[\"'(]") ~= nil
+end
+
+--- Returns `line` as the block state should read it: outside a block, a fence
+--- opened on a list item line (`- ```` or `1. ~~~`) loses its list marker so
+--- the fence is seen and its contents are never taken for definitions.
+local function build_block_view(state, line)
+    if state.fence ~= nil or state.raw ~= nil then
+        return line
+    end
+    for _, pattern in ipairs(LIST_FENCE_PATTERNS) do
+        local fence_start = line:match(pattern)
+        if fence_start ~= nil then
+            return line:sub(fence_start)
+        end
+    end
+    return line
+end
+
 local function is_block_line(state_before, state_after)
     return state_before.fence ~= nil or state_before.raw ~= nil or state_after.fence ~= nil or state_after.raw ~= nil
 end
 
---- Classifies each line as a definition (its label key), a code or raw block
---- line (`false`), or other text (nil), and collects the text that links live in.
+--- Classifies each line as a strippable definition (its label key), a line
+--- that is never stripped (`false`: code, raw block, or a definition whose
+--- title may follow), or other text (nil), and collects the text links live in.
 local function classify_lines(lines)
     local definition_keys, text_lines = {}, {}
     local state, may_start_definition = {}, true
     for index, line in ipairs(lines) do
-        local state_after = block_state.advance_close_state(state, line)
+        local state_after = block_state.advance_close_state(state, build_block_view(state, line))
         local key = nil
-        if is_block_line(state, state_after) then
+        if not is_block_line(state, state_after) then
+            key = may_start_definition and read_definition_key(line) or nil
+        end
+        if is_block_line(state, state_after) or (key ~= nil and starts_title(lines[index + 1])) then
             definition_keys[index] = false
         else
-            key = may_start_definition and read_definition_key(line) or nil
             definition_keys[index] = key
-            if key == nil then
-                text_lines[#text_lines + 1] = line
-            end
         end
-        may_start_definition = definition_keys[index] == false or key ~= nil or can_precede_definition(line)
+        if definition_keys[index] == nil then
+            text_lines[#text_lines + 1] = line
+        end
+        may_start_definition = key ~= nil or definition_keys[index] == false or can_precede_definition(line)
         state = state_after
     end
     return definition_keys, table.concat(text_lines, "\n")
