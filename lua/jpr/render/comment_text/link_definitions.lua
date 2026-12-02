@@ -90,15 +90,16 @@ local function can_precede_definition(line)
         or line:match("^ ? ? ?<!%-%-.*%-%->%s*$") ~= nil
 end
 
---- Whether `next_line` may belong to the definition before it, or change
---- meaning without it: a title starting on the next line, or an indented line
---- that could become indented code or a lazy continuation. Such a definition
---- is kept rather than half removed.
-local function may_continue_definition(next_line)
+--- Whether `next_line` may belong to the definition `line`, or change
+--- meaning without it: a title starting on the next line, an indented line
+--- that could become indented code or a lazy continuation, or any text after
+--- an indented definition (inside a list item, removing it could turn that
+--- text into a lazy continuation). Such a definition is kept.
+local function may_continue_definition(line, next_line)
     if next_line == nil or vim.trim(next_line) == "" then
         return false
     end
-    return next_line:match("^%s") ~= nil or vim.trim(next_line):match("^[\"'(]") ~= nil
+    return line:match("^%s") ~= nil or next_line:match("^%s") ~= nil or vim.trim(next_line):match("^[\"'(]") ~= nil
 end
 
 --- Advances whether an HTML comment is open past `line`, the way
@@ -184,7 +185,7 @@ local function classify_line(scan, line, next_line)
     end
     local key = scan.may_start_definition and read_definition_key(line) or nil
     scan.may_start_definition = key ~= nil or can_precede_definition(line)
-    if key ~= nil and may_continue_definition(next_line) then
+    if key ~= nil and may_continue_definition(line, next_line) then
         return false
     end
     return key

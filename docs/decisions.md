@@ -1320,10 +1320,12 @@ fenced code (including a fence opened on a list item line), a raw HTML block, a
 after paragraph text (which it cannot interrupt), one holding `-->`, one with a
 bare destination whose parentheses do not balance, one whose label ends in an
 escaped `]` or holds non-ASCII characters (`string.lower` folds ASCII only),
-or one followed by a title or an indented line. Known limits, both of which
-keep text: a definition spread over several lines is never removed, and any
-`[...]` in the body outside a removable definition (inline link text, code,
-math, or comments) counts as a use. The PR description is not rendered
+or one followed by a title or an indented line, or an indented one followed by
+any text (a lazy list continuation). Known limits, all of which keep text: a
+definition spread over several lines is never removed, any `[...]` in the body
+outside a removable definition (inline link text, code, math, or comments)
+counts as a use, and a `<!--` inside inline code is read as an opened comment,
+which keeps the definitions after it. The PR description is not rendered
 through `render_body`, so its definitions stay.
 
 **Revisit when.** Neovim gains a per-line continuation indent (for example

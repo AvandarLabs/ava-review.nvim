@@ -110,6 +110,9 @@ assert_definitions_kept({ "[foo\\]: bar" }, "a label ending in an escaped bracke
 local even_backslashes = comment_text.strip_unused_link_definitions({ "[foo\\\\]: bar", "", "text" })
 assert(vim.deep_equal(even_backslashes, { "", "text" }), vim.inspect(even_backslashes))
 assert_definitions_kept({ "[d]: x", "  indented" }, "a definition followed by an indented line")
+assert_definitions_kept({ "- item", "", "  [vc]: #x", "continued" }, "an indented definition followed by a lazy continuation")
+local indented_before_blank = comment_text.strip_unused_link_definitions({ "- item", "", "  [vc]: #x", "" })
+assert(vim.deep_equal(indented_before_blank, { "- item", "", "" }), vim.inspect(indented_before_blank))
 assert_definitions_kept({ "[café]: x" }, "a label with non-ASCII bytes")
 assert_definitions_kept({ "$$", "", "[d]: x", "$$" }, "a display math block")
 for _, using_text in ipairs({
