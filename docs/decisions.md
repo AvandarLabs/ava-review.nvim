@@ -1236,7 +1236,7 @@ remains.
 
 **Revisit when.** Reviewers want the lens remembered per pull request.
 
-## Conversation comments are extmark cards with a `statuscolumn` rail and reflowed replies
+## Conversation comments are extmark cards with a `statuscolumn` rail
 
 **Decision.** The Diff summary + Conversation buffer keeps comment bodies as
 Markdown lines. Each message is a card: a real header line
@@ -1244,61 +1244,39 @@ Markdown lines. Each message is a card: a real header line
 reaction, and bottom-edge lines. Card backgrounds and the top and bottom rules
 are extmarks, notes (`syncError`, the recoverable-body hint) and reactions are
 inline virtual text on blank lines, and the left rail is a window-local
-`statuscolumn` that reads a per-line card map. A reply card, text included, is
-the root card shifted two cells right: the gutter draws the reply rail, inline
-padding at column 0 shifts each reply line's first screen row, and long reply
-paragraph and list item lines are reflowed into soft line breaks at the text
-width of the window showing the buffer (the current window when it shows it,
-then a non-floating window in the current tab page, then any window),
-again on `WinResized` and whenever the buffer is shown again outside the view's
-`show()` (`BufWinEnter`: `:b`, `<C-^>`, `<C-o>`), since a resize or a fetch
-while it was hidden leaves the painted width stale. The ASCII box
-(`build_box_lines`) is gone.
+`statuscolumn` that reads a per-line card map. A reply card nests by its rail,
+not its text (see "Reply cards nest by their rail, and card lines are painted
+background-only", which superseded the first design's indented and reflowed
+reply text). The ASCII box (`build_box_lines`) is gone.
 
 **Why.** The box was buffer text in a Markdown buffer: `|` rows parsed as
 tables, `____` as thematic breaks, and hard wrapping split lines, so tables and
 links inside comments broke. Extmarks are invisible to the parser. A
 `statuscolumn` is evaluated per screen row (`v:virtnum`), so wrapped rows keep
 the rail at the card's indent, and render-markdown's table borders stay
-aligned. Neovim 0.12 has no per-line indent for soft-wrapped rows other than
-leading buffer whitespace (which would turn indented text into code blocks):
-`breakindent` ignores inline virtual text, `virt_text_repeat_linebreak` does
-not repeat inline text, and `showbreak` and `breakindentopt` are per window.
-Reflowing replies is the only way to keep reply prose fully indented. Reflow
-only turns spaces into soft line breaks and keeps the Markdown's meaning: it
-never breaks before a word that could start a block, inside an inline code
-span, right after a word ending in `\`, or right after a list marker or task
-checkbox, and it keeps tables (through their pipe-less continuation rows),
-fenced code, raw `<pre>`, `<textarea>`, `<script>`, and `<style>` blocks, `$$`
-math blocks, headings, quotes, HTML, link definitions, thematic breaks, and
-indented lines whole. A fence, raw block, or `$$` opener right after a table
-row (no blank line between) ends the table and starts that block. Header tags
+aligned. Header tags
 are bracket-free buffer text because end-of-line virtual text is clipped at the
 window edge and Markdown conceals `[...]` (a bot's `name[bot]` shows as
 `name (bot)`).
 
-**Consequences.** Reply lines that cannot be reflowed (wide table rows, code,
-headings, quotes, HTML, a token longer than the width) still soft-wrap, and
-their wrapped rows start two cells left, at the root text column. Reflow
-measures raw text, so a reply line with a long concealed link can end short of
-the window edge, and yanking a reply copies the reflowed lines. Repaints keep
-the cursor on its message; outside every message it keeps its offset after the
-nearest preceding message, or stays on the footer, so it never drifts into
-another card. render-markdown's virtual lines inside reply cards are not
-shifted by the reply's inline padding: rows wider than the window that it
-conceals and redraws (such as rows with long links) and wrapped-cell tables
-sized to the full width draw two cells left and may wrap their right border. A
-table's top border is also a virtual line when the table follows a non-blank
-line, so reply bodies get a blank line before each such table (GFM reads the
-same tables and paragraphs either way) and the border overwrites that real
-line. The card options are set with `scope = "local"`, which Neovim keeps per
-buffer in a window, so files and diffs shown later in the main window keep
-their own. A background-only `CursorLine` is drawn beneath the card background,
-so while `cursorline` is set the gutter draws the cursor line's rail heavy
+**Consequences.** Repaints (a `threadsChanged` refresh, or a redraw of the
+rules after the terminal grew) keep the cursor on its message; outside every
+message it keeps its offset after the nearest preceding message, or stays on
+the footer, so it never drifts into another card. The top and bottom rules run
+`columns` cells and the window clips them, so the view redraws its cached
+threads on `VimResized` (and on `BufWinEnter` after the terminal grew while the
+buffer was hidden) only when `columns` grew past the painted rule width; a
+shrink redraws nothing. Card text keeps `Normal`'s foreground on the card
+background, so a colorscheme whose float background contrasts poorly with it
+may need `JprCommentCard` overridden. The card options are set with
+`scope = "local"`, which Neovim keeps per buffer in a window, so files and
+diffs shown later in the main window keep their own. A background-only
+`CursorLine` is drawn beneath the card background, so while `cursorline` is set the gutter draws the cursor line's rail heavy
 (`┃`, `┎`). A `statuscolumn` item takes one highlight group, so
 `JprCommentGutter` and `JprCommentReplyGutter` are derived from the rail and
-card groups on every `define_highlights` (which runs on `ColorScheme`). They
-are not user-overridable: users restyle cards through the four source groups
+card groups on every `define_highlights` (which runs on `ColorScheme`), as are
+the background-only card line groups. They are not user-overridable: users
+restyle cards through the four source groups
 `JprCommentCard`, `JprCommentReplyCard`, `JprCommentRail`, and
 `JprCommentReplyRail`. The rail's box-drawing characters assume
 `ambiwidth=single`. A body's (or the PR description's) unclosed code fence is
@@ -1328,6 +1306,48 @@ counts as a use, and a `<!--` inside inline code is read as an opened comment,
 which keeps the definitions after it. The PR description is not rendered
 through `render_body`, so its definitions stay.
 
+**Revisit when.** A second frontend draws the conversation.
+
+## Reply cards nest by their rail, and card lines are painted background-only
+
+**Decision.** Reply text starts at the same column as root text. A reply card
+shows its nesting only in the five-cell gutter: its rail, top corner, and
+bottom edge sit two cells right (`  ╭─ ` before the `↳ @login` header,
+`  │  ` beside body lines and every wrapped row or virtual line, `  ╰──`
+continued by the bottom rule), in the reply rail color. Reply bodies are
+rendered exactly like root bodies: no inline padding, no reflow, and no blank
+line added before tables. Card lines are painted with derived background-only
+groups (`JprCommentCardLine`, `JprCommentReplyCardLine`) that copy only the
+background of the source groups `JprCommentCard` and `JprCommentReplyCard`.
+
+**Why.** The first design shifted reply text two cells with inline
+`virt_text` padding at column 0 and reflowed long reply lines so they would not
+wrap. Neovim does not repeat inline padding on soft-wrapped rows, and
+render-markdown's virtual lines (rows wider than the window that it conceals
+and redraws, and wrapped-cell tables) ignore it, so wide tables, long quotes,
+and long URLs in replies broke two cells left of the rest of the reply. Reflow
+could not fix those cases (it keeps tables, quotes, and single long tokens
+whole) and cost a lot: a Markdown-aware line splitter, table separation,
+window width measuring, and a relayout on every resize. Neovim 0.12 has no
+per-line continuation indent besides leading buffer whitespace, which would
+change the Markdown, so the only alignment that holds on every row is the one
+the `statuscolumn` already draws, hence the choice to nest replies by their
+rail rather than their text. For colors, a `line_hl_group` applies its
+foreground over every character of the line, so a card group
+linked to `NormalFloat` (which sets a foreground) flattened the header's
+`JprAuthor` and `JprMuted` spans and Markdown foreground colors into the plain
+body color. Painting lines with a background-only copy keeps every span's
+foreground while the source groups stay the one place users restyle cards.
+
+**Consequences.** The nesting is only two cells of gutter, so it is quieter
+than the shifted text was; the reply rail color and the `↳` marker carry the
+rest. Reply text, tables, quotes, and render-markdown's virtual lines line up
+with root text on every row, and reply lines stay as their author wrote them
+(yanking a reply copies its real lines). Card text no longer depends on the
+window width, so a window resize repaints nothing. The derived card line
+groups are recomputed on every `define_highlights` and `ColorScheme`, like the
+gutter groups, and are not user-overridable.
+
 **Revisit when.** Neovim gains a per-line continuation indent (for example
-`breakindent` counting inline virtual text), which would let replies drop the
-reflow, or a second frontend draws the conversation.
+`breakindent` counting inline virtual text) and the reply text indent is
+wanted again.

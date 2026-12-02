@@ -3,6 +3,16 @@ package.path = root .. "/lua/?.lua;" .. root .. "/lua/?/init.lua;" .. package.pa
 
 require("jpr.highlights").define_highlights()
 local gutter = require("jpr.views.conversation.gutter")
+local card_gutter = require("jpr.render.threads.card_gutter")
+
+local function find_line_number(lines, text)
+    for line_number, line in ipairs(lines) do
+        if line == text then
+            return line_number
+        end
+    end
+    return nil
+end
 
 -- Global window values a file buffer gets; the card options must not leak into them.
 vim.o.number = true
@@ -55,17 +65,13 @@ assert(not vim.wo[win].number and not vim.wo[win].relativenumber, "no line numbe
 assert(vim.wo[win].signcolumn == "no" and vim.wo[win].foldcolumn == "0", "the gutter is exactly five cells")
 assert(not vim.wo[win].scrollbind and not vim.wo[win].cursorbind, "not bound to a diff split")
 
--- The text width is the window width minus the gutter, nil without a window.
-assert(gutter.measure_text_width(buf) == 35, tostring(gutter.measure_text_width(buf)))
-assert(gutter.measure_text_width(vim.api.nvim_create_buf(false, true)) == nil, "a hidden buffer has no text width")
-
 -- One gutter string per buffer line, five cells wide.
 local expected_rows = {
     [1] = "     ",
     [2] = "╭─── ",
     [4] = "│    ",
     [6] = "╰────",
-    [7] = "  ╭──",
+    [7] = "  ╭─ ",
     [9] = "  │  ",
     [11] = "  ╰──",
 }
@@ -84,7 +90,7 @@ assert(evaluate_gutter(win, 4).str == "│    ", "no marker without cursorline")
 vim.api.nvim_set_option_value("cursorline", true, { win = win, scope = "local" })
 assert(evaluate_gutter(win, 4).str == "┃    ", evaluate_gutter(win, 4).str)
 vim.api.nvim_win_set_cursor(win, { 7, 0 })
-assert(evaluate_gutter(win, 7).str == "  ┎──", evaluate_gutter(win, 7).str)
+assert(evaluate_gutter(win, 7).str == "  ┎─ ", evaluate_gutter(win, 7).str)
 assert(evaluate_gutter(win, 4).str == "│    ", "the marker follows the cursor")
 vim.api.nvim_set_option_value("cursorline", false, { win = win, scope = "local" })
 
@@ -115,41 +121,7 @@ assert(vim.wo[win].showbreak == "" and not vim.wo[win].linebreak, ":edit keeps i
 vim.cmd.buffer(buf)
 assert(vim.wo[win].statuscolumn == gutter.STATUSCOLUMN, "the card gutter returns after :buffer")
 
--- The text width prefers the current window when it shows the buffer.
-vim.api.nvim_set_current_win(win)
-vim.cmd("vsplit")
-local other_win = vim.api.nvim_get_current_win()
-vim.api.nvim_win_set_width(other_win, 20)
-assert(vim.api.nvim_win_get_width(other_win) ~= vim.api.nvim_win_get_width(win), "the two windows differ in width")
-for _, current_win in ipairs({ other_win, win, other_win }) do
-    vim.api.nvim_set_current_win(current_win)
-    local expected_width = vim.api.nvim_win_get_width(current_win) - 5
-    assert(gutter.measure_text_width(buf) == expected_width, "current window text width: " .. tostring(gutter.measure_text_width(buf)))
-end
-vim.api.nvim_set_current_win(win)
-vim.api.nvim_win_close(other_win, true)
-
--- Otherwise the text width prefers a window in the current tab page over one in another tab.
-local first_tab_win = win
-vim.cmd("tabnew")
-local scratch_win = vim.api.nvim_get_current_win()
-assert(gutter.measure_text_width(buf) == 35, "no window in this tab, so the other tab's: " .. tostring(gutter.measure_text_width(buf)))
--- A floating window in the current tab showing the buffer is not measured.
-local float_win = vim.api.nvim_open_win(buf, false, { relative = "editor", row = 1, col = 1, width = 30, height = 5 })
-assert(gutter.measure_text_width(buf) == 35, "floats are skipped: " .. tostring(gutter.measure_text_width(buf)))
-vim.api.nvim_win_close(float_win, true)
-vim.cmd("split")
-local second_tab_win = vim.api.nvim_get_current_win()
-vim.api.nvim_win_set_buf(second_tab_win, buf)
-vim.api.nvim_set_current_win(scratch_win)
-assert(vim.api.nvim_win_get_buf(scratch_win) ~= buf, "the current window does not show the buffer")
-assert(vim.api.nvim_win_get_width(second_tab_win) ~= vim.api.nvim_win_get_width(first_tab_win), "the two tabs' windows differ in width")
-local expected_tab_width = vim.api.nvim_win_get_width(second_tab_win) - 5
-assert(gutter.measure_text_width(buf) == expected_tab_width, "current tab text width: " .. tostring(gutter.measure_text_width(buf)))
-vim.cmd("tabclose")
-vim.api.nvim_set_current_win(win)
-
--- Painted conversations in a 40-column window: cards, indented replies, and edges.
+-- Painted conversations in a 40-column window: cards, nested reply cards, and edges.
 local layout_mod = require("jpr.views.conversation.layout")
 local window_width = 40
 local session_stub = {
@@ -168,10 +140,7 @@ local function paint_and_read_rows(messages)
     vim.api.nvim_win_set_width(win, window_width)
     gutter.apply_window_options(win)
     local thread = { id = "T", origin = "github", anchor = { kind = "pr", side = "RIGHT" }, state = "open", messages = messages }
-    local card_layout = layout_mod.create_layout_from_threads(session_stub, { thread }, {
-        rule_width = 200,
-        text_width = gutter.measure_text_width(card_buf),
-    })
+    local card_layout = layout_mod.create_layout_from_threads(session_stub, { thread }, { rule_width = 200 })
     layout_mod.paint_buffer(card_buf, card_layout)
     vim.fn.winrestview({ lnum = card_layout.conversation_start_line, topline = card_layout.conversation_start_line })
     vim.cmd("redraw")
@@ -207,27 +176,65 @@ assert(root_header_row and vim.endswith(rows[root_header_row], "─"), "root hea
 local root_body_row = find_screen_row(rows, "│    Root body")
 assert(root_body_row, "root body beside its rail:\n" .. screen_text)
 assert(rows[root_body_row + 1]:match("^│    %S") and not rows[root_body_row + 1]:find("Root", 1, true), "wrapped root row keeps its rail:\n" .. screen_text)
-assert(find_screen_row(rows, "  ╭─── ↳ @bob · 2026-11-20T00:00:00Z"), "reply header shifted right by the reply indent:\n" .. screen_text)
-local reply_body_row = find_screen_row(rows, "  │    Reply body")
-assert(reply_body_row, "reply text indented beside its rail:\n" .. screen_text)
+assert(find_screen_row(rows, "  ╭─ ↳ @bob · 2026-11-20T00:00:00Z"), "reply header beside its nested top corner:\n" .. screen_text)
+local reply_body_row = find_screen_row(rows, "  │  Reply body")
+assert(reply_body_row, "reply text starts at the root text column, beside its nested rail:\n" .. screen_text)
 assert(
-    rows[reply_body_row + 1]:match("^  │    %S") and rows[reply_body_row + 2]:match("^  │    %S"),
-    "every reflowed reply row is indented:\n" .. screen_text
+    vim.fn.strcharpart(rows[root_body_row], card_gutter.GUTTER_WIDTH, 4) == "Root"
+        and vim.fn.strcharpart(rows[reply_body_row], card_gutter.GUTTER_WIDTH, 5) == "Reply",
+    "root and reply text start at the same column:\n" .. screen_text
+)
+assert(
+    rows[reply_body_row + 1]:match("^  │  %S") and not rows[reply_body_row + 1]:find("Reply", 1, true),
+    "a soft-wrapped reply row keeps the nested rail and the text column:\n" .. screen_text
 )
 assert(find_screen_row(rows, "╰" .. string.rep("─", window_width - 1)), "root bottom edge reaches the window edge:\n" .. screen_text)
-assert(find_screen_row(rows, "  ╰" .. string.rep("─", window_width - 3)), "reply bottom edge starts at the reply indent:\n" .. screen_text)
-assert(not screen_text:find("|", 1, true) and not screen_text:find("____", 1, true), "no ASCII box characters:\n" .. screen_text)
+assert(find_screen_row(rows, "  ╰" .. string.rep("─", window_width - 3)), "reply bottom edge starts under the nested rail:\n" .. screen_text)
+assert(not screen_text:find("____", 1, true), "no ASCII box rules:\n" .. screen_text)
 
--- Known limitation: a reply line that cannot be reflowed (one long token)
--- soft-wraps, and its wrapped row starts at the root text column.
+-- Painted card lines use the background-only line groups, never the source
+-- card group, whose foreground would cover the header's author and date.
+vim.api.nvim_set_hl(0, "JprCommentCard", { fg = 0xffffff, bg = 0x2c323c })
+require("jpr.highlights").define_highlights()
+local painted_groups = {}
+local card_extmarks = vim.api.nvim_buf_get_extmarks(vim.api.nvim_win_get_buf(win), -1, 0, -1, { details = true })
+for _, extmark in ipairs(card_extmarks) do
+    local details = extmark[4]
+    if details.line_hl_group then
+        painted_groups[details.line_hl_group] = true
+    end
+end
+assert(
+    vim.deep_equal(painted_groups, { JprCommentCardLine = true, JprCommentReplyCardLine = true }),
+    "card lines are painted with the line groups: " .. vim.inspect(painted_groups)
+)
+for group_name in pairs(painted_groups) do
+    local painted = vim.api.nvim_get_hl(0, { name = group_name, link = false })
+    assert(painted.fg == nil and painted.bg == 0x2c323c, group_name .. " has the card background and no foreground: " .. vim.inspect(painted))
+end
+
+-- Reply bodies stay as written: no reflow and no blank line before a table, and
+-- every wrapped row of a long token, quote, or table row keeps its alignment.
 local long_token = "https://example.com/" .. string.rep("segment/", 6)
+local long_quote = "> A long quote that wraps and stays aligned on every screen row."
+local reply_body = "see " .. long_token .. " ok\n" .. long_quote .. "\n| Check | State |\n| - | - |\n| CI | green |"
 rows = paint_and_read_rows({
     create_message("M_ROOT2", "alice", "Root."),
-    create_message("M_REPLY2", "carol", "see " .. long_token .. " ok"),
+    create_message("M_REPLY2", "carol", reply_body),
 })
 screen_text = table.concat(rows, "\n")
-local token_row = find_screen_row(rows, "  │    see https://example.com/")
-assert(token_row, "unbreakable reply line starts indented:\n" .. screen_text)
-assert(rows[token_row + 1]:match("^  │  %S"), "its wrapped row starts at the root text column:\n" .. screen_text)
+local buffer_lines = vim.api.nvim_buf_get_lines(vim.api.nvim_win_get_buf(win), 0, -1, false)
+local body_line_number = find_line_number(buffer_lines, "see " .. long_token .. " ok")
+assert(body_line_number, "the reply's long line is not reflowed:\n" .. table.concat(buffer_lines, "\n"))
+assert(
+    buffer_lines[body_line_number + 1] == long_quote and buffer_lines[body_line_number + 2] == "| Check | State |",
+    "no blank line is added before a reply table:\n" .. table.concat(buffer_lines, "\n")
+)
+local token_row = find_screen_row(rows, "  │  see https://example.com/")
+assert(token_row, "the long reply line starts at the text column:\n" .. screen_text)
+assert(rows[token_row + 1]:match("^  │  %S"), "its wrapped row keeps the text column:\n" .. screen_text)
+local quote_row = find_screen_row(rows, "  │  > A long quote")
+assert(quote_row and rows[quote_row + 1]:match("^  │  %S"), "a wrapped quote keeps the text column:\n" .. screen_text)
+assert(find_screen_row(rows, "  │  | Check | State |"), "a reply table starts at the text column:\n" .. screen_text)
 
 print("conversation_gutter_spec: ok")

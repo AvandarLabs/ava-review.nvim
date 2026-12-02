@@ -4,6 +4,21 @@
 **Branch:** `feat/conversation-comment-cards`
 **Size:** Medium change (Lua only, no engine or protocol change)
 
+> **Superseded in part (2026-12-02, branch `fix/reply-cards-and-header-color`).**
+> Replies no longer indent their text: reply text starts at the root text
+> column and a reply card nests only through its rail, corners, and bottom
+> edge drawn two cells right in the gutter (the choice to nest replies by
+> their rail rather than their text). The reply indent chunks, reply reflow,
+> reply table separation, text width measuring, and the `WinResized` relayout
+> described in Spike 3 and Design Details 3 to 7 are gone; the view now
+> redraws only when `columns` grows past the rule width.
+> Card lines are painted with derived background-only groups
+> (`JprCommentCardLine`, `JprCommentReplyCardLine`) instead of
+> `JprCommentCard` and `JprCommentReplyCard`, whose `NormalFloat` foreground
+> flattened the header colors. See `docs/decisions.md` ("Reply cards nest by
+> their rail, and card lines are painted background-only") for the current
+> design.
+
 ## Intent and Why
 
 The unified Diff summary + Conversation buffer (`jpr://conversation/<key>`,
@@ -253,7 +268,9 @@ The pure layout records chrome in two new layout fields that
 
 - `layout.extmarks`: `{ line (0-based), col, opts }` specs for
   `nvim_buf_set_extmark`:
-  - `line_hl_group` (`JprCommentCard` or `JprCommentReplyCard`, priority 10)
+  - `line_hl_group` (`JprCommentCard` or `JprCommentReplyCard`, priority 10;
+    superseded by the background-only `JprCommentCardLine` and
+    `JprCommentReplyCardLine`)
     on every `top` and `inner` line;
   - on the header, an `eol` rule (`─` repeated `rule_width` times) in the
     gutter group, drawn after Neovim's one-cell end-of-line gap;
@@ -268,6 +285,10 @@ The pure layout records chrome in two new layout fields that
 rules at the window edge.
 
 ### 5. The gutter and the reply indent
+
+> Superseded: the reply prefix is now `  ╭─ `, `  │  `, and `  ╰──` in the
+> gutter alone, with no inline chunk, and reply text sits at the root text
+> column.
 
 `card_gutter` holds the root card's five-cell prefix for each part. A reply
 card's prefix is the same shape shifted right by `REPLY_INDENT = 2`, seven
@@ -305,6 +326,9 @@ screen row.
 
 ### 6. Reply reflow
 
+> Superseded: reply bodies are no longer reflowed, and `reflow_markdown_lines`
+> and `separate_tables` were removed.
+
 `comment_text.reflow_markdown_lines(lines, width)` (pure) splits long lines at
 spaces so each piece fits `width` display cells. Every split becomes a soft
 line break, so the Markdown means the same:
@@ -331,6 +355,11 @@ Card layout applies it only to reply bodies, with
 `measure_text_width` at draw time (no reflow when the buffer has no window).
 
 ### 7. Resize relayout and cursor anchoring
+
+> Superseded in part: the relayout now runs on `VimResized` (and
+> `BufWinEnter`) only when `columns` grew past the rule width, to redraw the
+> rules. Cursor anchoring stays, for refreshes that change the cards above
+> the cursor.
 
 Reflow depends on the window width, so the conversation keeps the threads it
 last drew (`state.threads`), records `layout.text_width`, and on `WinResized`

@@ -1,7 +1,8 @@
--- Reply reflow and cursor anchoring tests for the PR conversation view: a
--- resize reflows reply text, the cursor keeps its place across relayouts and
--- appended cards, and re-showing the buffer after a resize while hidden
--- reflows at the new width.
+-- Cursor anchoring and rule width tests for the PR conversation view: the
+-- cursor keeps its place when a refresh changes how many lines the cards above
+-- it have, and a terminal that grows past the rules redraws them at the new
+-- width (also when the buffer is shown again after growing while hidden),
+-- while a shrink keeps them, since the window clips them anyway.
 return function(context)
     local helpers = context.helpers
     local review = context.review
@@ -15,7 +16,6 @@ return function(context)
     local view_mode = require("jpr.view_mode")
     local render_threads = require("jpr.render.threads")
     local conversation = require("jpr.views.conversation")
-    local card_gutter = require("jpr.render.threads.card_gutter")
 
     local function find_message_range(message_id)
         for _, message_range in ipairs(review.conversation.layout.message_ranges) do
@@ -25,63 +25,61 @@ return function(context)
         end
         return nil
     end
-    local function resize_text_width(text_width)
-        vim.api.nvim_win_set_width(conversation_win, text_width + card_gutter.GUTTER_WIDTH)
-        vim.api.nvim_exec_autocmds("WinResized", {})
-    end
     local function read_cursor_line()
         return vim.api.nvim_win_get_cursor(conversation_win)[1]
     end
-    local function assert_reply_fits(text_width)
-        local reply_range = find_message_range("M_PR_REPLY")
-        for _, line in ipairs(vim.api.nvim_buf_get_lines(conversation_buf, reply_range.first, reply_range.last, false)) do
-            assert(not line:match("^%s"), "reply body lines carry no leading spaces: [" .. line .. "]")
-            assert(
-                vim.fn.strdisplaywidth(line) <= text_width - card_gutter.REPLY_INDENT,
-                "reply body lines fit beside the reply indent: " .. line
-            )
+    local function find_fixture_message(message_id)
+        for _, thread in ipairs(pr_threads_fixture) do
+            for _, message in ipairs(thread.messages) do
+                if message.id == message_id then
+                    return message
+                end
+            end
         end
+        return nil
+    end
+    -- Refreshes with `message_id`'s body set to `body` and waits until the
+    -- painted card holds exactly that body: the header, a spacer, the body
+    -- lines, a trailing blank, and the bottom edge (no notes or reactions).
+    local function refresh_with_body(message_id, body)
+        find_fixture_message(message_id).body = body
+        conversation.refresh(review)
+        local body_lines = vim.split(body, "\n", { plain = true })
+        assert(vim.wait(3000, function()
+            local message_range = find_message_range(message_id)
+            local painted = vim.api.nvim_buf_get_lines(conversation_buf, message_range.first + 1, message_range.last - 2, false)
+            return vim.deep_equal(painted, body_lines)
+        end), "the refreshed body is drawn: " .. message_id)
     end
 
-    -- Reply text is reflowed to the window width, a resize reflows it again,
-    -- and the cursor stays on its message across the relayout.
-    local narrow_width = review.conversation.layout.text_width
-    assert(
-        narrow_width == vim.api.nvim_win_get_width(conversation_win) - card_gutter.GUTTER_WIDTH,
-        "the layout records the window text width: " .. tostring(narrow_width)
-    )
-    local narrow_range = find_message_range("M_PR_REPLY")
-    assert_reply_fits(narrow_width)
+    -- A refresh that gives an earlier card more lines keeps the cursor on its
+    -- message, so actions still resolve to the message under it.
+    local reply_body = find_fixture_message("M_PR_REPLY").body
     local own_line = helpers.find_line_number(vim.api.nvim_buf_get_lines(conversation_buf, 0, -1, false), "Offline follow-up")
     vim.api.nvim_win_set_cursor(conversation_win, { own_line, 0 })
-    resize_text_width(narrow_width + 10)
-    local wide_width = vim.api.nvim_win_get_width(conversation_win) - card_gutter.GUTTER_WIDTH
-    assert(wide_width > narrow_width, "the conversation window widened")
-    assert(review.conversation.layout.text_width == wide_width, "WinResized reflows at the new width")
-    local wide_range = find_message_range("M_PR_REPLY")
-    assert(wide_range.last - wide_range.first < narrow_range.last - narrow_range.first, "a wider window gives the reply fewer lines")
+    refresh_with_body("M_PR_REPLY", reply_body .. "\n\nA second paragraph.\n\nA third paragraph.")
+    assert(read_cursor_line() > own_line, "the cursor moved down with its message")
     assert(
         vim.api.nvim_buf_get_lines(conversation_buf, read_cursor_line() - 1, read_cursor_line(), false)[1] == "Offline follow-up",
         "the cursor stays on its message across the relayout"
     )
     assert(
         render_threads.find_message_at_line(review.conversation.layout, read_cursor_line()).message_id == "M_PR_OWN",
-        "the message under the cursor is still its message after the resize"
+        "the message under the cursor is still its message after the refresh"
     )
 
     -- Outside every message the cursor keeps its place: the blank line after a
     -- card follows that card, and the footer stays on the footer.
-    vim.api.nvim_win_set_cursor(conversation_win, { wide_range.last + 1, 0 })
-    resize_text_width(narrow_width)
-    assert(review.conversation.layout.text_width == narrow_width, "narrowing reflows back")
+    vim.api.nvim_win_set_cursor(conversation_win, { find_message_range("M_PR_REPLY").last + 1, 0 })
+    refresh_with_body("M_PR_REPLY", reply_body)
     assert(
         read_cursor_line() == find_message_range("M_PR_REPLY").last + 1,
         "the cursor stays on the blank line after the reply: " .. read_cursor_line()
     )
-    resize_text_width(wide_width)
     vim.api.nvim_win_set_cursor(conversation_win, { vim.api.nvim_buf_line_count(conversation_buf), 0 })
-    resize_text_width(narrow_width)
+    refresh_with_body("M_PR_REPLY", reply_body .. "\n\nOne more paragraph.")
     assert(read_cursor_line() == vim.api.nvim_buf_line_count(conversation_buf), "the cursor stays on the footer: " .. read_cursor_line())
+    refresh_with_body("M_PR_REPLY", reply_body)
 
     -- The blank line under the last card follows that card when a new card is
     -- appended below it, rather than keeping its distance from the buffer end.
@@ -110,39 +108,53 @@ return function(context)
         return find_message_range("M_PR_NEW") == nil
     end), "the appended card is gone again")
 
+    -- Card text no longer depends on the window width, so a window resize
+    -- keeps the painted layout.
+    local painted_layout = review.conversation.layout
+    vim.api.nvim_win_set_width(conversation_win, vim.api.nvim_win_get_width(conversation_win) - 4)
+    vim.api.nvim_exec_autocmds("WinResized", {})
+    assert(review.conversation.layout == painted_layout, "a window resize does not relayout the cards")
+
+    -- The rules run the terminal width, so a terminal that grows redraws them,
+    -- and one that shrinks keeps them: the window clips the longer rules.
+    assert(review.conversation.layout.rule_width == vim.o.columns, "the layout records the rule width")
+    local narrow_columns = vim.o.columns
+    vim.o.columns = narrow_columns + 20
+    vim.api.nvim_exec_autocmds("VimResized", {})
+    assert(review.conversation.layout.rule_width == narrow_columns + 20, "VimResized redraws the rules at the new width")
+    local wide_layout = review.conversation.layout
+    vim.o.columns = narrow_columns
+    vim.api.nvim_exec_autocmds("VimResized", {})
+    assert(review.conversation.layout == wide_layout, "a terminal shrink does not redraw the rules")
+
     -- M.refresh does NOT fetch or redraw when conversation buffer is hidden.
-    local hidden_text_width = review.conversation.layout.text_width
-    local hidden_reply_range = find_message_range("M_PR_REPLY")
     view_mode.set("unified")
     main_window.edit(review, conversation_win, "README.md", 1)
     local calls_while_hidden = read_threads_calls()
     conversation.refresh(review)
     assert(read_threads_calls() == calls_while_hidden, "refresh does nothing while conversation is hidden")
 
-    -- Re-showing the buffer outside show() (`:b`, `<C-^>`, `<C-o>`) after a
-    -- resize while hidden reflows the cached threads at the window's current
-    -- width. Threads responses are held so a stray threadsChanged refresh cannot
-    -- do the reflow instead. The resize matches the one above that is known to
-    -- change the reply's line count.
-    vim.api.nvim_win_set_width(conversation_win, hidden_text_width + card_gutter.GUTTER_WIDTH + 10)
-    local reshown_width = vim.api.nvim_win_get_width(conversation_win) - card_gutter.GUTTER_WIDTH
-    assert(reshown_width ~= hidden_text_width, "the hidden conversation's window was resized")
+    -- A terminal that grows while the buffer is hidden redraws nothing until
+    -- the buffer is shown again outside show() (`:b`, `<C-^>`, `<C-o>`), which
+    -- redraws the rules at the new width. Threads responses are held so a
+    -- stray threadsChanged refresh cannot redraw instead.
+    vim.o.columns = narrow_columns + 40
+    vim.api.nvim_exec_autocmds("VimResized", {})
+    assert(
+        review.conversation.layout.rule_width == narrow_columns + 20,
+        "VimResized leaves a hidden buffer's rules alone: " .. tostring(review.conversation.layout.rule_width)
+    )
     local first_held_index = #pending_threads_callbacks + 1
     set_hold_threads(true)
     vim.api.nvim_win_call(conversation_win, function()
         vim.cmd("buffer " .. conversation_buf)
     end)
     assert(vim.wait(3000, function()
-        return review.conversation.layout.text_width == reshown_width
-    end), "BufWinEnter reflows at the new width: " .. tostring(review.conversation.layout.text_width))
-    local reshown_reply_range = find_message_range("M_PR_REPLY")
-    assert(
-        reshown_reply_range.last - reshown_reply_range.first ~= hidden_reply_range.last - hidden_reply_range.first,
-        "BufWinEnter changes the reply's line count"
-    )
-    assert_reply_fits(reshown_width)
+        return review.conversation.layout.rule_width == narrow_columns + 40
+    end), "BufWinEnter redraws the rules at the new width: " .. tostring(review.conversation.layout.rule_width))
     set_hold_threads(false)
     for held_index = first_held_index, #pending_threads_callbacks do
         pending_threads_callbacks[held_index](nil, { threads = vim.deepcopy(pr_threads_fixture) })
     end
+    vim.o.columns = narrow_columns
 end

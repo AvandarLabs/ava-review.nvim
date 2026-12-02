@@ -59,8 +59,9 @@ local bot_header = card_header.create_card_header_from_message({ author = "verce
 assert(bot_header.text == "@vercel (bot) · c", "a bot login shows as `name (bot)`, never in square brackets: " .. bot_header.text)
 assert(card_header.login_to_display_text("a\nb") == "a b", "logins stay on one line")
 
--- Gutter: one five-cell 'statuscolumn' string per screen row. A reply's
--- prefix is the root shape shifted right by REPLY_INDENT cells.
+-- Gutter: one five-cell 'statuscolumn' string per screen row. A reply card
+-- nests by drawing its rail two cells right; its text starts at the root text
+-- column.
 local root_top = { part = "top", is_reply = false }
 local root_inner = { part = "inner", is_reply = false }
 local root_bottom = { part = "bottom", is_reply = false }
@@ -72,19 +73,21 @@ local gutter_cases = {
     { root_top, { virtnum = 0 }, "╭─── " },
     { root_inner, { virtnum = 0 }, "│    " },
     { root_bottom, { virtnum = 0 }, "╰────" },
-    { reply_top, { virtnum = 0 }, "  ╭──" },
+    { reply_top, { virtnum = 0 }, "  ╭─ " },
     { reply_inner, { virtnum = 0 }, "  │  " },
     { reply_bottom, { virtnum = 0 }, "  ╰──" },
     { root_top, { virtnum = 1 }, "│    " },
     { reply_top, { virtnum = 1 }, "  │  " },
     { reply_inner, { virtnum = 2 }, "  │  " },
+    { reply_inner, { virtnum = -1 }, "  │  " },
     { root_inner, { virtnum = -1 }, "│    " },
     { root_bottom, { virtnum = 1 }, "     " },
     { reply_bottom, { virtnum = -1 }, "     " },
     { root_inner, { virtnum = 0, is_cursor_line = true }, "┃    " },
     { root_top, { virtnum = 0, is_cursor_line = true }, "┎─── " },
-    { reply_top, { virtnum = 0, is_cursor_line = true }, "  ┎──" },
+    { reply_top, { virtnum = 0, is_cursor_line = true }, "  ┎─ " },
     { reply_inner, { virtnum = 1, is_cursor_line = true }, "  ┃  " },
+    { reply_inner, { virtnum = -1, is_cursor_line = true }, "  │  " },
     { root_bottom, { virtnum = 0, is_cursor_line = true }, "╰────" },
 }
 for index, case in ipairs(gutter_cases) do
@@ -96,12 +99,8 @@ assert(card_gutter.build_gutter_text(nil) == "%#Normal#     ", "outside a card t
 assert(card_gutter.build_gutter_text(root_top, { virtnum = 0 }):find("%#JprCommentGutter#", 1, true), "root rail on the card background")
 assert(card_gutter.build_gutter_text(reply_inner, { virtnum = 0 }):find("%#JprCommentReplyGutter#", 1, true), "reply inner rows draw the rail on the reply card background")
 assert(card_gutter.build_gutter_text(reply_bottom, { virtnum = 0 }):find("%#JprCommentReplyRail#", 1, true), "bottom edge has no card background")
-assert(card_gutter.build_gutter_text(reply_inner, { virtnum = 0 }):find("%#Normal#  ", 1, true) == 1, "reply indent stays outside the card")
-
--- Reply indent chunks: the last two prefix cells, drawn inline on first rows.
-assert(vim.deep_equal(card_gutter.create_reply_indent_chunk("top"), { "─ ", "JprCommentReplyGutter" }), "header continues the top edge")
-assert(vim.deep_equal(card_gutter.create_reply_indent_chunk("inner"), { "  ", "JprCommentReplyCard" }), "inner lines get card padding")
-assert(vim.deep_equal(card_gutter.create_reply_indent_chunk("bottom"), { "──", "JprCommentReplyRail" }), "bottom edge continues")
+assert(card_gutter.build_gutter_text(reply_inner, { virtnum = 0 }):find("%#Normal#  ", 1, true) == 1, "the reply rail offset stays outside the card")
+assert(card_gutter.build_gutter_text(reply_top, { virtnum = 0 }):find("%#JprCommentReplyGutter#╭─ ", 1, true), "the reply top corner is on the card background")
 
 -- Card layout: Markdown lines, card parts, chrome specs, and ranges.
 local threads = require("jpr.render.threads")
@@ -194,7 +193,7 @@ for line_number, part in ipairs(expected_parts) do
     assert(card_line.is_reply == (line_number >= 11), line_number .. ": reply flag " .. vim.inspect(card_line))
     local expected_group = nil
     if part ~= "bottom" then
-        expected_group = line_number >= 11 and "JprCommentReplyCard" or "JprCommentCard"
+        expected_group = line_number >= 11 and "JprCommentReplyCardLine" or "JprCommentCardLine"
     end
     assert(find_line_hl_group(layout, line_number) == expected_group, line_number .. ": card background")
 end
@@ -204,21 +203,22 @@ assert(vim.deep_equal(find_virt_chunks(layout, 1, "eol"), { { rule, "JprCommentG
 assert(vim.deep_equal(find_virt_chunks(layout, 11, "eol"), { { rule, "JprCommentReplyGutter" } }), vim.inspect(find_specs(layout, 11)))
 assert(vim.deep_equal(find_virt_chunks(layout, 10, "overlay"), { { rule, "JprCommentRail" } }), vim.inspect(find_specs(layout, 10)))
 assert(vim.deep_equal(find_virt_chunks(layout, 17, "overlay"), { { rule, "JprCommentReplyRail" } }), vim.inspect(find_specs(layout, 17)))
-assert(find_virt_chunks(layout, 1, "inline") == nil and find_virt_chunks(layout, 3, "inline") == nil, "root lines get no indent chunk")
+assert(find_virt_chunks(layout, 1, "inline") == nil and find_virt_chunks(layout, 3, "inline") == nil, "root lines get no inline padding")
 assert(vim.deep_equal(find_virt_chunks(layout, 9, "inline"), { { "👍 2*", "JprReactionActive" } }), vim.inspect(find_specs(layout, 9)))
-local reply_header_chunks, inline_priority = find_virt_chunks(layout, 11, "inline")
-assert(vim.deep_equal(reply_header_chunks, { { "─ ", "JprCommentReplyGutter" } }) and inline_priority == 0, vim.inspect(find_specs(layout, 11)))
+for _, line_number in ipairs({ 11, 15, 17 }) do
+    assert(find_virt_chunks(layout, line_number, "inline") == nil, line_number .. ": reply lines get no inline padding: " .. vim.inspect(find_specs(layout, line_number)))
+end
+local reply_error_chunks, inline_priority = find_virt_chunks(layout, 12, "inline")
 assert(
-    vim.deep_equal(find_virt_chunks(layout, 12, "inline"), { { "  ", "JprCommentReplyCard" }, { "error: rate limited", "JprError" } }),
-    vim.inspect(find_specs(layout, 12))
+    vim.deep_equal(reply_error_chunks, { { "error: rate limited", "JprError" } }) and inline_priority == 0,
+    "a reply's sync error is inline text with no padding chunk: " .. vim.inspect(find_specs(layout, 12))
 )
 assert(
-    vim.deep_equal(find_virt_chunks(layout, 13, "inline"), { { "  ", "JprCommentReplyCard" }, { recover_note, "JprThreadDraft" } }),
+    vim.deep_equal(find_virt_chunks(layout, 13, "inline"), { { recover_note, "JprThreadDraft" } }),
     vim.inspect(find_specs(layout, 13))
 )
-assert(vim.deep_equal(find_virt_chunks(layout, 15, "inline"), { { "  ", "JprCommentReplyCard" } }), "reply body lines are indented")
-assert(vim.deep_equal(find_virt_chunks(layout, 17, "inline"), { { "──", "JprCommentReplyRail" } }), "the reply bottom edge continues")
 assert(has_highlight(layout, 1, "JprAuthor") and has_highlight(layout, 11, "JprThreadFailed"), vim.inspect(layout.highlights))
+assert(has_highlight(layout, 1, "JprMuted") and has_highlight(layout, 11, "JprAuthor"), "header spans keep their groups: " .. vim.inspect(layout.highlights))
 for _, spec in ipairs(layout.extmarks) do
     assert(spec.col == 0, "every card extmark starts at column 0: " .. vim.inspect(spec))
     if spec.opts.line_hl_group then
@@ -282,44 +282,22 @@ for line_number, line in ipairs(description_layout.lines) do
 end
 assert(style_line ~= nil and description_layout.lines[style_line + 1] == "</style>", vim.inspect(description_layout.lines))
 
--- Reply bodies are reflowed to the text width minus the reply indent; root bodies are not.
+-- Reply bodies are kept as written, like root bodies: long lines are not
+-- reflowed and tables get no added blank line.
 local long_body = "one two three four five six seven eight nine ten eleven twelve"
-local reflow_layout = threads.create_message_layout()
-threads.append_card_message(reflow_layout, card_thread, { id = "M5", author = "b", created = "c", updated = "c", body = long_body }, { rule_width = 8, text_width = 24 })
-threads.append_card_message(
-    reflow_layout,
-    card_thread,
-    { id = "M6", author = "c", created = "c", updated = "c", body = long_body },
-    { is_reply = true, rule_width = 8, text_width = 24 }
-)
-assert(vim.deep_equal(reflow_layout.lines, {
-    "@b · c", "", long_body, "", "",
-    "↳ @c · c", "", "one two three four", "five six seven eight", "nine ten eleven twelve", "", "",
-}), vim.inspect(reflow_layout.lines))
 local table_body = "Intro\n| a | b |\n| - | - |\n| 1 | 2 |"
-local table_layout = threads.create_message_layout()
-threads.append_card_message(table_layout, card_thread, { id = "M10", author = "b", created = "c", updated = "c", body = table_body }, { rule_width = 8 })
+local reply_layout = threads.create_message_layout()
+threads.append_card_message(reply_layout, card_thread, { id = "M5", author = "b", created = "c", updated = "c", body = long_body }, { rule_width = 8 })
 threads.append_card_message(
-    table_layout,
+    reply_layout,
     card_thread,
-    { id = "M11", author = "c", created = "c", updated = "c", body = table_body },
-    { is_reply = true, rule_width = 8, text_width = 40 }
-)
-assert(vim.deep_equal(table_layout.lines, {
-    "@b · c", "", "Intro", "| a | b |", "| - | - |", "| 1 | 2 |", "", "",
-    "↳ @c · c", "", "Intro", "", "| a | b |", "| - | - |", "| 1 | 2 |", "", "",
-}), "a reply table gets a real blank line above it for its top border: " .. vim.inspect(table_layout.lines))
-local unmeasured_layout = threads.create_message_layout()
-threads.append_card_message(
-    unmeasured_layout,
-    card_thread,
-    { id = "M9", author = "c", created = "c", updated = "c", body = long_body },
+    { id = "M6", author = "c", created = "c", updated = "c", body = long_body .. "\n\n" .. table_body },
     { is_reply = true, rule_width = 8 }
 )
-assert(
-    vim.deep_equal(unmeasured_layout.lines, { "↳ @c · c", "", long_body, "", "" }),
-    "a reply with no text width is not reflowed: " .. vim.inspect(unmeasured_layout.lines)
-)
+assert(vim.deep_equal(reply_layout.lines, {
+    "@b · c", "", long_body, "", "",
+    "↳ @c · c", "", long_body, "", "Intro", "| a | b |", "| - | - |", "| 1 | 2 |", "", "",
+}), vim.inspect(reply_layout.lines))
 
 -- Local tags reach the header with the JprThreadLocal highlight.
 local local_layout = threads.create_message_layout()
