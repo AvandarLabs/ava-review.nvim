@@ -1329,8 +1329,9 @@ whole) and cost a lot: a Markdown-aware line splitter, table separation,
 window width measuring, and a relayout on every resize. Neovim 0.12 has no
 per-line continuation indent besides leading buffer whitespace, which would
 change the Markdown, so the only alignment that holds on every row is the one
-the `statuscolumn` already draws (decision H1). For colors, a `line_hl_group`
-applies its foreground over every character of the line, so a card group
+the `statuscolumn` already draws, hence the choice to nest replies by their
+rail rather than their text. For colors, a `line_hl_group` applies its
+foreground over every character of the line, so a card group
 linked to `NormalFloat` (which sets a foreground) flattened the header's
 `JprAuthor` and `JprMuted` spans and Markdown foreground colors into the plain
 body color. Painting lines with a background-only copy keeps every span's

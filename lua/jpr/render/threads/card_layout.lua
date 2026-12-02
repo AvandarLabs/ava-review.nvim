@@ -18,7 +18,6 @@ local function add_extmark(layout, line_number, opts)
     layout.extmarks[#layout.extmarks + 1] = { line = line_number - 1, col = 0, opts = opts }
 end
 
-
 local function add_card_line(layout, card, text, part, note_chunk)
     layout.add(text)
     local line_number = #layout.lines

@@ -79,6 +79,7 @@ local gutter_cases = {
     { root_top, { virtnum = 1 }, "│    " },
     { reply_top, { virtnum = 1 }, "  │  " },
     { reply_inner, { virtnum = 2 }, "  │  " },
+    { reply_inner, { virtnum = -1 }, "  │  " },
     { root_inner, { virtnum = -1 }, "│    " },
     { root_bottom, { virtnum = 1 }, "     " },
     { reply_bottom, { virtnum = -1 }, "     " },
@@ -86,6 +87,7 @@ local gutter_cases = {
     { root_top, { virtnum = 0, is_cursor_line = true }, "┎─── " },
     { reply_top, { virtnum = 0, is_cursor_line = true }, "  ┎─ " },
     { reply_inner, { virtnum = 1, is_cursor_line = true }, "  ┃  " },
+    { reply_inner, { virtnum = -1, is_cursor_line = true }, "  │  " },
     { root_bottom, { virtnum = 0, is_cursor_line = true }, "╰────" },
 }
 for index, case in ipairs(gutter_cases) do

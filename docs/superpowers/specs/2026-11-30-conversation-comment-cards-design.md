@@ -7,10 +7,11 @@
 > **Superseded in part (2026-12-02, branch `fix/reply-cards-and-header-color`).**
 > Replies no longer indent their text: reply text starts at the root text
 > column and a reply card nests only through its rail, corners, and bottom
-> edge drawn two cells right in the gutter (decision H1). The reply indent
-> chunks, reply reflow, reply table separation, text width measuring, and the
-> `WinResized` relayout described in Spike 3 and Design Details 3 to 7 are
-> gone; the view now redraws only when `columns` changes, for the rule width.
+> edge drawn two cells right in the gutter (the choice to nest replies by
+> their rail rather than their text). The reply indent chunks, reply reflow,
+> reply table separation, text width measuring, and the `WinResized` relayout
+> described in Spike 3 and Design Details 3 to 7 are gone; the view now
+> redraws only when `columns` changes, for the rule width.
 > Card lines are painted with derived background-only groups
 > (`JprCommentCardLine`, `JprCommentReplyCardLine`) instead of
 > `JprCommentCard` and `JprCommentReplyCard`, whose `NormalFloat` foreground
