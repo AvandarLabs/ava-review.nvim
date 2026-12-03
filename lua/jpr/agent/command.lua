@@ -5,6 +5,20 @@ local M = {}
 --- Maximum prompt byte length passed directly as a cold-start Claude CLI arg.
 M.MAX_CLI_PROMPT_BYTES = 32768
 
+local CODEX_QUEUE_KEYMAP_ARGS = {
+    "-c",
+    'tui.keymap.composer.queue=["enter","tab"]',
+    "-c",
+    'tui.keymap.composer.submit=["ctrl-enter","ctrl-x ctrl-s"]',
+}
+
+local CODEX_COMPOSER_KEYMAP_KEYS = {
+    ["tui.keymap"] = true,
+    ["tui.keymap.composer"] = true,
+    ["tui.keymap.composer.queue"] = true,
+    ["tui.keymap.composer.submit"] = true,
+}
+
 local function split_shell_tokens(input)
     local tokens = {}
     local current = {}
@@ -139,6 +153,55 @@ local function append_configured_claude_flags(argv, config)
     return argv
 end
 
+local function extract_codex_config_key(expression)
+    if type(expression) ~= "string" then
+        return nil
+    end
+    local raw_key = expression:match("^([^=]+)=")
+    if not raw_key then
+        return nil
+    end
+    local trimmed_key = vim.trim(raw_key)
+    return trimmed_key ~= "" and trimmed_key or nil
+end
+
+local function argv_overrides_codex_composer_keymap(argv)
+    local index = 1
+    while index <= #argv do
+        local token = argv[index]
+        local expression = nil
+        if token == "-c" or token == "--config" then
+            expression = argv[index + 1]
+            index = index + 2
+        elseif token:sub(1, 3) == "-c=" then
+            expression = token:sub(4)
+            index = index + 1
+        elseif token:sub(1, 9) == "--config=" then
+            expression = token:sub(10)
+            index = index + 1
+        else
+            index = index + 1
+        end
+        local config_key = extract_codex_config_key(expression)
+        if config_key and CODEX_COMPOSER_KEYMAP_KEYS[config_key] then
+            return true
+        end
+    end
+    return false
+end
+
+--- Appends Codex composer keymap `-c` overrides when `agent_queue_messages` is
+--- enabled and `codex_cmd` does not already configure composer keymaps.
+local function append_configured_codex_flags(argv, config)
+    if config.agent_queue_messages == false then
+        return argv
+    end
+    if argv_overrides_codex_composer_keymap(argv) then
+        return argv
+    end
+    return append_list(argv, CODEX_QUEUE_KEYMAP_ARGS)
+end
+
 --- Creates the terminal argv for launching or resuming the configured agent CLI
 --- from `config`, `worktree`, `launch_plan`, and optional `initial_prompt`.
 function M.create_launch_argv_from_plan(config, worktree, launch_plan, home_directory, initial_prompt)
@@ -149,6 +212,7 @@ function M.create_launch_argv_from_plan(config, worktree, launch_plan, home_dire
     local is_resume = plan.isResume == true
     if kind == "codex" then
         local argv = M.parse_command_argv(active_config.codex_cmd, "codex")
+        append_configured_codex_flags(argv, active_config)
         if is_resume and has_session_id then
             return append_list(argv, { "resume", plan.sessionId })
         end

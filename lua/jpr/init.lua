@@ -30,6 +30,11 @@ M.defaults = {
     claude_effort = nil,
     -- Executable name, command string with flags, or argv list for Codex.
     codex_cmd = "codex",
+    -- Queue follow-up messages instead of steering by default: sends Ctrl+X Enter
+    -- (`chat:queueSubmit`) on warm Claude dispatches, and passes Codex `-c`
+    -- composer keymap overrides plus Tab submit (skipped if `codex_cmd` sets its
+    -- own composer keymap). Set to `false` for standard/steering Enter submits.
+    agent_queue_messages = true,
     -- Layout direction for the coding agent terminal: "vertical", "horizontal",
     -- "float", or "tab".
     agent_direction = "vertical",

@@ -2,7 +2,15 @@
 local root = vim.fs.dirname(vim.fs.dirname(vim.fs.dirname(vim.fn.fnamemodify(debug.getinfo(1, "S").source:sub(2), ":p"))))
 package.path = root .. "/lua/?.lua;" .. root .. "/lua/?/init.lua;" .. package.path
 
+local jpr = require("jpr")
 local command = require("jpr.agent.command")
+
+local EXPECTED_CODEX_QUEUE_ARGS = {
+    "-c",
+    'tui.keymap.composer.queue=["enter","tab"]',
+    "-c",
+    'tui.keymap.composer.submit=["ctrl-enter","ctrl-x ctrl-s"]',
+}
 
 local function test_parse_command_argv_splits_quoted_args_and_rejects_unterminated()
     assert(vim.deep_equal(command.parse_command_argv("cl", "claude"), { "cl" }), "plain executable string")
@@ -98,7 +106,18 @@ local function test_build_launch_argv_appends_session_flags_and_cold_start_promp
         home_dir,
         "hello"
     )
-    assert(vim.deep_equal(codex_with_prompt, { "codex", "resume", session_id }), "codex omits prompt")
+    assert(
+        vim.deep_equal(codex_with_prompt, {
+            "codex",
+            EXPECTED_CODEX_QUEUE_ARGS[1],
+            EXPECTED_CODEX_QUEUE_ARGS[2],
+            EXPECTED_CODEX_QUEUE_ARGS[3],
+            EXPECTED_CODEX_QUEUE_ARGS[4],
+            "resume",
+            session_id,
+        }),
+        "codex omits prompt and appends default queue keymap overrides before resume"
+    )
 
     for _, missing_id in ipairs({ vim.NIL, "" }) do
         local no_id_with_prompt = command.create_launch_argv_from_plan(
@@ -176,9 +195,154 @@ local function test_claude_launch_argv_forwards_model_and_effort_unless_overridd
         prompt
     )
     assert(
-        vim.deep_equal(codex, { "codex", "resume", session_id }),
+        vim.deep_equal(codex, {
+            "codex",
+            EXPECTED_CODEX_QUEUE_ARGS[1],
+            EXPECTED_CODEX_QUEUE_ARGS[2],
+            EXPECTED_CODEX_QUEUE_ARGS[3],
+            EXPECTED_CODEX_QUEUE_ARGS[4],
+            "resume",
+            session_id,
+        }),
         "codex ignores claude model and effort: " .. vim.inspect(codex)
     )
+end
+
+local function test_codex_launch_argv_applies_queue_overrides_unless_disabled_or_overridden()
+    local home_dir = vim.fn.tempname()
+    local worktree = "/tmp/my_repo.work/pr-7"
+    local session_id = "00000000-0000-4000-8000-000000000003"
+
+    assert(jpr.defaults.agent_queue_messages == true, "agent_queue_messages defaults to true")
+
+    local expected_fresh = {
+        "codex",
+        EXPECTED_CODEX_QUEUE_ARGS[1],
+        EXPECTED_CODEX_QUEUE_ARGS[2],
+        EXPECTED_CODEX_QUEUE_ARGS[3],
+        EXPECTED_CODEX_QUEUE_ARGS[4],
+    }
+    local omitted_flag = command.create_launch_argv_from_plan(
+        { codex_cmd = "codex" },
+        worktree,
+        { kind = "codex", sessionId = session_id, isResume = false },
+        home_dir
+    )
+    assert(vim.deep_equal(omitted_flag, expected_fresh), "omitted agent_queue_messages defaults to enabled")
+
+    local explicit_enabled = command.create_launch_argv_from_plan(
+        { codex_cmd = "codex", agent_queue_messages = true },
+        worktree,
+        { kind = "codex", sessionId = session_id, isResume = false },
+        home_dir
+    )
+    assert(vim.deep_equal(explicit_enabled, expected_fresh), "explicit true appends Codex queue overrides")
+
+    local resumed_with_flags = command.create_launch_argv_from_plan(
+        { codex_cmd = "codex --model o3" },
+        worktree,
+        { kind = "codex", sessionId = session_id, isResume = true },
+        home_dir
+    )
+    assert(
+        vim.deep_equal(resumed_with_flags, {
+            "codex",
+            "--model",
+            "o3",
+            EXPECTED_CODEX_QUEUE_ARGS[1],
+            EXPECTED_CODEX_QUEUE_ARGS[2],
+            EXPECTED_CODEX_QUEUE_ARGS[3],
+            EXPECTED_CODEX_QUEUE_ARGS[4],
+            "resume",
+            session_id,
+        }),
+        "queue overrides sit after codex_cmd flags and before resume: " .. vim.inspect(resumed_with_flags)
+    )
+
+    local disabled_fresh = command.create_launch_argv_from_plan(
+        { codex_cmd = "codex", agent_queue_messages = false },
+        worktree,
+        { kind = "codex", sessionId = session_id, isResume = false },
+        home_dir
+    )
+    assert(vim.deep_equal(disabled_fresh, { "codex" }), "false omits Codex overrides on fresh launch")
+
+    local disabled_resume = command.create_launch_argv_from_plan(
+        { codex_cmd = "codex", agent_queue_messages = false },
+        worktree,
+        { kind = "codex", sessionId = session_id, isResume = true },
+        home_dir
+    )
+    assert(vim.deep_equal(disabled_resume, { "codex", "resume", session_id }), "false omits Codex overrides on resume")
+
+    local explicit_override_cases = {
+        {
+            cmd = "codex -c tui.keymap.composer.queue=tab",
+            expected = { "codex", "-c", "tui.keymap.composer.queue=tab" },
+        },
+        {
+            cmd = "codex --config=tui.keymap.composer.submit=enter",
+            expected = { "codex", "--config=tui.keymap.composer.submit=enter" },
+        },
+        {
+            cmd = { "codex", "-c", 'tui.keymap.composer.queue = ["tab"]' },
+            expected = { "codex", "-c", 'tui.keymap.composer.queue = ["tab"]' },
+        },
+        {
+            cmd = { "codex", "--config", "tui.keymap.composer={}" },
+            expected = { "codex", "--config", "tui.keymap.composer={}" },
+        },
+        {
+            cmd = { "codex", "-c=tui.keymap={}" },
+            expected = { "codex", "-c=tui.keymap={}" },
+        },
+    }
+    for _, test_case in ipairs(explicit_override_cases) do
+        local actual = command.create_launch_argv_from_plan(
+            { codex_cmd = test_case.cmd, agent_queue_messages = true },
+            worktree,
+            { kind = "codex", sessionId = session_id, isResume = false },
+            home_dir
+        )
+        assert(
+            vim.deep_equal(actual, test_case.expected),
+            "explicit codex_cmd keymap override skips both defaults: " .. vim.inspect(actual)
+        )
+    end
+
+    local unrelated_config = command.create_launch_argv_from_plan(
+        { codex_cmd = 'codex -c model="o3"' },
+        worktree,
+        { kind = "codex", sessionId = session_id, isResume = false },
+        home_dir
+    )
+    assert(
+        vim.deep_equal(unrelated_config, {
+            "codex",
+            "-c",
+            "model=o3",
+            EXPECTED_CODEX_QUEUE_ARGS[1],
+            EXPECTED_CODEX_QUEUE_ARGS[2],
+            EXPECTED_CODEX_QUEUE_ARGS[3],
+            EXPECTED_CODEX_QUEUE_ARGS[4],
+        }),
+        "unrelated -c flag still appends default queue overrides: " .. vim.inspect(unrelated_config)
+    )
+
+    local claude_enabled = command.create_launch_argv_from_plan(
+        { claude_cmd = "cl", agent_queue_messages = true },
+        worktree,
+        { kind = "claude", sessionId = session_id, isResume = false },
+        home_dir
+    )
+    local claude_disabled = command.create_launch_argv_from_plan(
+        { claude_cmd = "cl", agent_queue_messages = false },
+        worktree,
+        { kind = "claude", sessionId = session_id, isResume = false },
+        home_dir
+    )
+    assert(vim.deep_equal(claude_enabled, { "cl", "--session-id", session_id }), "claude argv unchanged when true")
+    assert(vim.deep_equal(claude_disabled, { "cl", "--session-id", session_id }), "claude argv unchanged when false")
 end
 
 local function test_claude_vim_mode_detects_editor_mode_from_settings_json()
@@ -232,6 +396,7 @@ end
 test_parse_command_argv_splits_quoted_args_and_rejects_unterminated()
 test_build_launch_argv_appends_session_flags_and_cold_start_prompt()
 test_claude_launch_argv_forwards_model_and_effort_unless_overridden()
+test_codex_launch_argv_applies_queue_overrides_unless_disabled_or_overridden()
 test_claude_vim_mode_detects_editor_mode_from_settings_json()
 test_extract_prompt_preview_items_truncates_and_caps_preview_list()
 
