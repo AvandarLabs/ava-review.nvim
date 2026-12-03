@@ -1351,3 +1351,51 @@ gutter groups, and are not user-overridable.
 **Revisit when.** Neovim gains a per-line continuation indent (for example
 `breakindent` counting inline virtual text) and the reply text indent is
 wanted again.
+
+## Four-tier Neovim shortcut convention
+
+**Decision.** Neovim keybindings in `jpr-nvim` follow a binding four-tier
+convention codified in `AGENTS.md`: (1) editable review buffers and review-wide
+session defaults (`M.defaults.keys` in `lua/jpr/init.lua`, wired via
+`lua/jpr/keymaps.lua` to `<Plug>(jpr-*)` mappings in `plugin/jpr.lua`) use
+`g`-prefixed shortcuts (`gc`, `gC`, `gf`, `gp`, `gF`, `gv`, `gt`, `gS`, `gs`,
+`gP`; never `gg`), with standard Vim bracket-jump pairs (`]x` / `[x`, currently
+`]t` / `[t`) as the only non-`g` editor navigation exception; (2) `<leader>`
+defaults are reserved strictly for top-level panel/modal openers explicitly
+requested by the user (Command Palette and Agent Panel: currently
+`palette = "<leader>J"` and `toggle_agent = "ga"`, with `JPR-4` migrating them
+to `<leader>a` and `<leader>A`); (3) read-only non-editing surfaces
+(`modifiable = false`: sidebar panel, diff stream, PR conversation, thread
+popup, cheatsheet, confirm/auth modals, submit preview, wizard menus) allow
+bare single-character shortcuts (`v`, `o`, `u`, `r`, `a`, `c`, `e`, `d`, `R`,
+`p`, `s`, `+`, `X`, `?`, `q`, `1`/`2`/`3`, `j`/`k`/`h`/`l`) alongside Vim
+fold/bracket jumps and review-wide `g`-prefixed keys; and (4) actions inside
+modals and editable text-input boxes use `<C-*>` chords (`<C-s>`, `<C-g>`,
+`<C-g>s`, `<C-j>`, `<C-k>`, `<C-u>`, plus standard `<CR>`, `<Tab>`, `<S-Tab>`,
+`<C-w>*`, Normal-mode `q`/`<Esc>`, and `<C-x><C-o>`).
+
+**Why.** Editable review buffers are real worktree files where users rely on
+their own Neovim bindings, so single-key actions would collide with editing
+commands and ad-hoc `<leader>` defaults would silently shadow personal leader
+maps. Grouping editor actions under `g` (short for GitHub) keeps the surface
+predictable and remappable while reserving `<leader>` strictly for the highest
+frequency modal/panel entry points. Read-only plugin surfaces own input
+completely, so bare keys maximize exploration speed without risking edits, and
+`<C-*>` chords work seamlessly inside Insert-mode modals and prompts.
+
+**Consequences.** A full audit of every keymap module (`plugin/jpr.lua`,
+`lua/jpr/init.lua`, `lua/jpr/keymaps.lua`, sidebar, stream, conversation,
+popup, cheatsheet, confirm, auth modal, submit modal, reply history, compose
+editor, palette, wizard steppers, panel input, agent terminal, and
+`crates/cli-tui/src/runner/keys.rs`) confirmed zero non-conforming editor
+defaults outside `JPR-4`'s planned `<leader>a`/`<leader>A` migration. The
+compose float's existing `<M-s>` one-shot alternate-destination submit is
+preserved as a grandfathered companion to `<C-s>`, while new modal/text-input
+actions must use `<C-*>`. `tests/lua/shortcut_conventions_spec.lua` enforces
+Tier 1, Tier 2, duplicate-default checks, and `<Plug>(jpr-*)` parity on every
+`just check` while leaving user `setup({ keys = ... })` overrides unrestricted.
+
+**Revisit when.** A third top-level panel or modal opener is explicitly
+requested for a `<leader>` default by the user (which requires updating both
+`AGENTS.md` and `APPROVED_LEADER_KEYS` in
+`tests/lua/shortcut_conventions_spec.lua`).

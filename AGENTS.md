@@ -66,6 +66,52 @@
   candidate, or a new schema command. Document aliases in the README and
   `docs/` only.
 
+## Keybinding / Shortcut Conventions
+
+**This four-tier convention is binding for every new or modified Neovim keybinding.**
+
+1. **Editor buffers (`g`-prefix by default):** Shortcuts active in editable
+   review buffers (changed files, split base buffers, non-changed worktree
+   files, and review-wide session shortcuts bound across review buffers) MUST
+   be `g`-prefixed (short for GitHub, e.g., `gc`, `gC`, `gf`, `gp`, `gF`, `gv`,
+   `gt`, `gS`, `gs`, `gP`; never `gg`) to avoid colliding with user Neovim
+   bindings. Standard Vim bracket-jump pairs (`]x` / `[x`, currently `]t` /
+   `[t`) are the only non-`g` editor navigation exception. Every editor or
+   session default MUST live in `M.defaults.keys` (`lua/jpr/init.lua`), route
+   through a `<Plug>(jpr-*)` mapping (`plugin/jpr.lua`), and remain remappable
+   or disableable (`false`) via `setup({ keys = ... })`.
+2. **Leader-key shortcuts (`<leader>`):** Reserved strictly for opening panels
+   or modals for only the most common interactions: the Command Palette and the
+   Agent Panel (currently `palette = "<leader>J"` and `toggle_agent = "ga"`,
+   with `JPR-4` migrating them to `<leader>a` and `<leader>A`). **Never assume
+   or invent new `<leader>` shortcuts:** adding or changing any `<leader>`
+   default MUST be explicitly requested by the user.
+3. **Non-editing menus, diff sidebar, stream, conversation, and popups (bare
+   single keys):** In read-only surfaces where editing is disabled
+   (`modifiable = false`, such as the PR sidebar panel, full diff stream, PR
+   conversation view, floating thread popup, cheatsheet, confirmation/auth
+   modals, submit preview modal, and wizard menus), bare single-character
+   shortcuts (like `v`, `o`, `u`, `r`, `a`, `c`, `e`, `d`, `R`, `p`, `s`, `?`,
+   `q`, `1`/`2`/`3`, plus `j`/`k`/`h`/`l`) are allowed for file, menu, and diff
+   exploration because the plugin owns input there. Standard Vim
+   navigation/fold keys (`]f`/`[f`, `]h`/`[h`, `zo`/`zc`/`za`) and review-wide
+   `g`-prefixed shortcuts may also be bound alongside them where helpful.
+4. **Modal and text-input actions (`<C-*>`):** Control-based shortcuts
+   (`<C-*>`, e.g., `<C-s>` save/submit, `<C-g>` flip comment destination,
+   `<C-g>s` insert suggestion fence, `<C-j>`/`<C-k>` move palette selection
+   while typing, `<C-u>` clear filter input) are reserved for actions performed
+   inside a modal or editable text-input box (toggling a mode, saving/sending a
+   comment, manipulating filter/input state). Standard modal confirm, back,
+   pane-switch, cancel, and completion controls (`<CR>`, `<Tab>`, `<S-Tab>`,
+   `<C-w>*`, Normal-mode `q`/`<Esc>`, and Vim `<C-x><C-o>` omnifunc) remain
+   standard. Note: `<M-s>` in the compose float (one-shot alternate-destination
+   submit) is a grandfathered legacy companion to `<C-s>`; all new modal and
+   text-input actions MUST use `<C-*>`.
+
+- Automated enforcement: `tests/lua/shortcut_conventions_spec.lua` checks
+  `M.defaults.keys` and `plugin/jpr.lua` against Tiers 1 and 2 on every
+  `just check` run (see [`docs/decisions.md`](docs/decisions.md#four-tier-neovim-shortcut-convention)).
+
 ## Documentation
 
 - Use `docs/` for architectural notes, design decisions, functionality
