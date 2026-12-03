@@ -110,14 +110,28 @@ local function setup_session()
     return review
 end
 
-local function attach_fake_vertical_agent(review)
+local function attach_fake_agent(review, direction)
     local buf = vim.api.nvim_create_buf(false, true)
     vim.bo[buf].bufhidden = "hide"
     local agent_window = require("jpr.agent.window")
-    local win = agent_window.open_for_direction(review, buf, "vertical", "claude", jpr.config)
+    local win = agent_window.open_for_direction(review, buf, direction, "claude", jpr.config)
     review.agent = { buf = buf, win = win, job = 999, exited = false, kind = "claude" }
     layout.reconcile(review, { force = true })
     return win, buf
+end
+
+local function attach_fake_vertical_agent(review)
+    return attach_fake_agent(review, "vertical")
+end
+
+local function close_fake_agent(review, agent_win, agent_buf)
+    if agent_win and vim.api.nvim_win_is_valid(agent_win) then
+        pcall(vim.api.nvim_win_close, agent_win, true)
+    end
+    if agent_buf and vim.api.nvim_buf_is_valid(agent_buf) then
+        pcall(vim.api.nvim_buf_delete, agent_buf, { force = true })
+    end
+    review.agent = nil
 end
 
 local function test_layout_transitions_resize_windows_and_toggle_panel_cleanly()
@@ -229,7 +243,166 @@ local function test_layout_transitions_resize_windows_and_toggle_panel_cleanly()
     jpr.setup({})
 end
 
+local function test_get_horizontal_height_scales_and_clamps_on_short_terminals()
+    local agent_window = require("jpr.agent.window")
+    assert(agent_window.get_horizontal_height(50) == 15, "50 lines -> minimum 15")
+    assert(agent_window.get_horizontal_height(80) == 24, "80 lines -> 30% = 24")
+    assert(agent_window.get_horizontal_height(18) == 12, "18 lines -> clamped to lines - 6 = 12")
+    assert(agent_window.get_horizontal_height(9) == 5, "very short terminal clamps to floor 5")
+end
+
+local function assert_reset_with_all_three_and_header_refit(review, agent_win)
+    local main_window = require("jpr.views.main_window")
+    local ed1 = main_window.find(review)
+    vim.api.nvim_set_current_win(ed1)
+    vim.cmd("vsplit")
+    local ed2 = vim.api.nvim_get_current_win()
+    layout.reconcile(review, { force = true })
+
+    review.view.pr.title = string.rep("VeryLongPullRequestTitle ", 4)
+    vim.api.nvim_win_set_width(review.panel.win, 70)
+    panel_view.render(review, review.view)
+    local wide_title = vim.api.nvim_buf_get_lines(review.panel.buf, 0, 1, false)[1]
+    assert(vim.fn.strdisplaywidth(wide_title) > 45, "wide panel renders longer header title")
+
+    vim.api.nvim_win_set_width(ed1, 15)
+    vim.api.nvim_win_set_width(agent_win, 80)
+    assert(layout.reset(review) == true, "layout.reset returns true")
+    assert(vim.api.nvim_win_get_width(review.panel.win) == 40, "all three: sidebar resets to 40")
+    assert(vim.api.nvim_win_get_width(agent_win) == 50, "all three: agent resets to 50")
+    assert(
+        math.abs(vim.api.nvim_win_get_width(ed1) - vim.api.nvim_win_get_width(ed2)) <= 1,
+        "all three: middle editor splits equalize"
+    )
+    assert(vim.api.nvim_get_option_value("winfixwidth", { win = review.panel.win, scope = "local" }) == true, "panel winfixwidth stays true")
+    assert(vim.api.nvim_get_option_value("winfixwidth", { win = agent_win, scope = "local" }) == true, "agent winfixwidth stays true")
+    local reset_title = vim.api.nvim_buf_get_lines(review.panel.buf, 0, 1, false)[1]
+    assert(vim.fn.strdisplaywidth(reset_title) <= 40, "panel header re-renders for restored width 40: " .. reset_title)
+    vim.api.nvim_win_close(ed2, true)
+end
+
+local function assert_reset_with_split_diff_and_float_focus(review, agent_win)
+    local main_window = require("jpr.views.main_window")
+    local ed_win = main_window.find(review)
+    local base_buf = vim.api.nvim_create_buf(false, true)
+    vim.bo[base_buf].bufhidden = "wipe"
+    local base_win = vim.api.nvim_open_win(base_buf, false, { split = "left", win = ed_win })
+    vim.w[base_win].jpr_side = true
+
+    vim.api.nvim_win_set_width(review.panel.win, 65)
+    vim.api.nvim_win_set_width(base_win, 15)
+    assert(layout.reset(review) == true, "split diff reset succeeds")
+    assert(vim.api.nvim_win_get_width(review.panel.win) == 40, "split diff: sidebar resets to 40")
+    assert(vim.api.nvim_win_get_width(agent_win) == 50, "split diff: agent resets to 50")
+    assert(
+        math.abs(vim.api.nvim_win_get_width(base_win) - vim.api.nvim_win_get_width(ed_win)) <= 1,
+        "split diff: base and head windows equalize"
+    )
+
+    local float_buf = vim.api.nvim_create_buf(false, true)
+    vim.bo[float_buf].bufhidden = "wipe"
+    local float_win = vim.api.nvim_open_win(float_buf, true, { relative = "editor", row = 2, col = 4, width = 30, height = 5 })
+    vim.api.nvim_win_set_width(review.panel.win, 65)
+    assert(layout.reset(review) == true, "reset succeeds while floating window is focused")
+    assert(vim.api.nvim_win_is_valid(float_win), "floating window remains open")
+    assert(vim.api.nvim_win_get_width(review.panel.win) == 40, "float focus: sidebar resets to 40")
+    vim.api.nvim_win_close(float_win, true)
+    vim.api.nvim_win_close(base_win, true)
+end
+
+local function assert_reset_across_partial_vertical_topologies(review, agent_win, agent_buf)
+    local main_window = require("jpr.views.main_window")
+
+    -- Sidebar + Vertical Agent (no Editor): agent expands to full editor width.
+    vim.api.nvim_win_close(main_window.find(review), true)
+    vim.api.nvim_win_set_width(review.panel.win, 100)
+    assert(layout.reset(review) == true, "panel+agent reset succeeds")
+    assert(vim.api.nvim_win_get_width(review.panel.win) == 40, "panel+agent: sidebar resets to 40")
+    assert(vim.api.nvim_win_get_width(agent_win) >= 135, "panel+agent: agent expands to full editor width")
+    assert(vim.api.nvim_get_option_value("winfixwidth", { win = agent_win, scope = "local" }) == false, "panel+agent: agent unfixed")
+
+    -- Editor(s) + Vertical Agent (no Sidebar): agent resets to 50, editors equalize.
+    local ed1 = main_window.find(review)
+    session.panel_current()
+    assert(not panel_view.is_open(review), "sidebar closed for editor+agent check")
+    vim.api.nvim_set_current_win(ed1)
+    vim.cmd("vsplit")
+    local ed2 = vim.api.nvim_get_current_win()
+    vim.api.nvim_win_set_width(agent_win, 90)
+    vim.api.nvim_win_set_width(ed1, 20)
+    assert(layout.reset(review) == true, "editor+agent reset succeeds")
+    assert(vim.api.nvim_win_get_width(agent_win) == 50, "editor+agent: agent resets to 50")
+    assert(vim.api.nvim_get_option_value("winfixwidth", { win = agent_win, scope = "local" }) == true, "editor+agent: agent fixed")
+    assert(math.abs(vim.api.nvim_win_get_width(ed1) - vim.api.nvim_win_get_width(ed2)) <= 1, "editor+agent: editors equalize")
+
+    -- Sidebar + Editor(s) (no Agent): sidebar resets to 40, editors equalize.
+    close_fake_agent(review, agent_win, agent_buf)
+    session.panel_current()
+    assert(panel_view.is_open(review), "sidebar reopened for panel+editor check")
+    vim.api.nvim_win_set_width(review.panel.win, 80)
+    vim.api.nvim_win_set_width(ed1, 20)
+    assert(layout.reset(review) == true, "panel+editor reset succeeds")
+    assert(vim.api.nvim_win_get_width(review.panel.win) == 40, "panel+editor: sidebar resets to 40")
+    assert(math.abs(vim.api.nvim_win_get_width(ed1) - vim.api.nvim_win_get_width(ed2)) <= 1, "panel+editor: editors equalize")
+
+    -- Editor(s) only (no Sidebar, no Agent): editors equalize.
+    session.panel_current()
+    vim.api.nvim_win_set_width(ed1, 20)
+    assert(layout.reset(review) == true, "editors-only reset succeeds")
+    assert(math.abs(vim.api.nvim_win_get_width(ed1) - vim.api.nvim_win_get_width(ed2)) <= 1, "editors-only: editors equalize")
+    session.panel_current()
+    vim.api.nvim_win_close(ed2, true)
+end
+
+local function assert_reset_with_horizontal_agent(review)
+    local main_window = require("jpr.views.main_window")
+    vim.o.lines = 50
+    local ed1 = main_window.find(review)
+    vim.api.nvim_set_current_win(ed1)
+    vim.cmd("vsplit")
+    local ed2 = vim.api.nvim_get_current_win()
+    local h_win, h_buf = attach_fake_agent(review, "horizontal")
+    assert(vim.w[h_win].jpr_agent_horizontal == true, "horizontal agent tagged with jpr_agent_horizontal")
+
+    vim.api.nvim_win_set_height(h_win, 30)
+    vim.api.nvim_win_set_width(review.panel.win, 70)
+    vim.api.nvim_win_set_width(ed1, 20)
+    assert(layout.reset(review) == true, "horizontal agent reset succeeds")
+    assert(vim.api.nvim_win_get_width(review.panel.win) == 40, "horizontal agent: sidebar resets to 40")
+    assert(vim.api.nvim_win_get_height(h_win) == 15, "horizontal agent: height resets to 15")
+    assert(vim.api.nvim_get_option_value("winfixheight", { win = h_win, scope = "local" }) == true, "horizontal agent: winfixheight true when paired")
+    assert(math.abs(vim.api.nvim_win_get_width(ed1) - vim.api.nvim_win_get_width(ed2)) <= 1, "horizontal agent: editors equalize")
+
+    -- Sole horizontal agent window unfixes height.
+    vim.api.nvim_win_close(review.panel.win, true)
+    vim.api.nvim_win_close(ed1, true)
+    vim.api.nvim_win_close(ed2, true)
+    assert(layout.reset(review) == true, "sole horizontal agent reset succeeds")
+    assert(vim.api.nvim_get_option_value("winfixheight", { win = h_win, scope = "local" }) == false, "sole horizontal agent unfixes height")
+    review.agent = nil
+    if vim.api.nvim_buf_is_valid(h_buf) then
+        pcall(vim.api.nvim_buf_delete, h_buf, { force = true })
+    end
+end
+
+local function test_layout_reset_restores_side_widths_and_equalizes_middle_splits_across_topologies()
+    assert(layout.reset(nil) == false, "layout.reset(nil) returns false")
+    local review = setup_session()
+    local agent_win, agent_buf = attach_fake_vertical_agent(review)
+
+    assert_reset_with_all_three_and_header_refit(review, agent_win)
+    assert_reset_with_split_diff_and_float_focus(review, agent_win)
+    assert_reset_across_partial_vertical_topologies(review, agent_win, agent_buf)
+    assert_reset_with_horizontal_agent(review)
+    assert(review.layout_reconciling == false, "layout_reconciling cleared after resets")
+
+    session.close_current()
+    jpr.setup({})
+end
+
 test_compute_layout_widths_respects_panel_main_and_agent_bounds()
+test_get_horizontal_height_scales_and_clamps_on_short_terminals()
 test_layout_transitions_resize_windows_and_toggle_panel_cleanly()
+test_layout_reset_restores_side_widths_and_equalizes_middle_splits_across_topologies()
 
 print("layout_and_panel_toggle_spec: ok")
