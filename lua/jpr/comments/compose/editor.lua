@@ -87,14 +87,41 @@ function M.build_location_from_anchor(anchor)
     return ("%s:%d"):format(file, end_line or start_line or 1)
 end
 
---- Builds the compose float title for `anchor` and destination `origin`.
+--- Formats a compose destination `origin` (`"local"` or `"github"`) into
+--- its short mode badge (`"[local]"` or `"[github]"`).
+--- Used by the compose title builders so every compose float shares one
+--- badge format.
+function M.build_badge_from_origin(origin)
+    return origin == "local" and "[local]" or "[github]"
+end
+
+--- Formats the compose float border title for `anchor` and destination
+--- `origin` as `"[<mode>] <location>"`.
+--- Called by `open_new` and `flip_destination` when opening or toggling a
+--- new comment window.
 function M.build_title_from_anchor(anchor, origin)
-    local location = M.build_location_from_anchor(anchor)
-    if origin == "local" then
-        return "[Local → agent] " .. location
-    end
-    local badge = (anchor and anchor.kind == "pr") and "[GitHub comment]" or "[GitHub draft]"
-    return badge .. " " .. location
+    return M.build_badge_from_origin(origin) .. " " .. M.build_location_from_anchor(anchor)
+end
+
+--- Formats the reply compose float border title for `origin` as
+--- `"[local] Reply"` or `"[github] Reply"`.
+--- Called by `open_reply`.
+function M.build_reply_title_from_origin(origin)
+    return M.build_badge_from_origin(origin) .. " Reply"
+end
+
+--- Formats the edit compose float border title for `origin` as
+--- `"[local] Edit"` or `"[github] Edit"`.
+--- Called by `open_edit`.
+function M.build_edit_title_from_origin(origin)
+    return M.build_badge_from_origin(origin) .. " Edit"
+end
+
+--- Formats the promote compose float border title for `anchor` as
+--- `"[github] Promote · <location>"`.
+--- Called by `open_promote` when promoting a local thread to GitHub.
+function M.build_promote_title_from_anchor(anchor)
+    return M.build_badge_from_origin("github") .. " Promote · " .. M.build_location_from_anchor(anchor)
 end
 
 local function build_footer(allow_destination_toggle, is_local_only, is_unlinked_local, has_history)

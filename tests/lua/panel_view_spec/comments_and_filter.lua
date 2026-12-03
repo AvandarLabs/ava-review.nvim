@@ -33,7 +33,7 @@ local function press_panel(lhs, line)
 end
 
 local function submit_comment(body)
-    local compose_win = helpers.find_floating_win("GitHub")
+    local compose_win = helpers.find_floating_win("[github]")
     assert(compose_win ~= nil, "compose window opened")
     vim.api.nvim_set_current_win(compose_win)
     vim.api.nvim_buf_set_lines(vim.api.nvim_win_get_buf(compose_win), 0, -1, false, { body })
@@ -73,7 +73,7 @@ jpr.error = function(message)
 end
 press_panel("gc", 10)
 assert(#comment_errors == 1, "gc on a directory reports an error: " .. vim.inspect(comment_errors))
-assert(helpers.find_floating_win("GitHub") == nil, "gc on a directory opens no compose window")
+assert(helpers.find_floating_win("[github]") == nil, "gc on a directory opens no compose window")
 jpr.error = report_error
 
 press_panel("gp", 10)
