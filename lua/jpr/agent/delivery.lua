@@ -33,7 +33,7 @@ function M.profile_to_submit_bytes(profile)
     return "\r"
 end
 
-local function resolve_agent_kind(active_config, profile, kind)
+local function get_agent_kind_from_config(active_config, profile, kind)
     if type(kind) == "string" and kind ~= "" then
         return kind
     end
@@ -43,17 +43,14 @@ local function resolve_agent_kind(active_config, profile, kind)
     return active_config.agent
 end
 
---- Resolves the trailing submit byte sequence from `config`, `profile`, and
+--- Returns the trailing submit byte sequence for `config`, `profile`, and
 --- agent `kind`, honoring `config.agent_queue_messages` (default `true`).
-function M.resolve_submit_bytes(config, profile, kind)
+function M.get_submit_bytes_from_config(config, profile, kind)
     local active_config = type(config) == "table" and config or jpr().config
     if active_config.agent_queue_messages == false then
         return "\r"
     end
-    if type(profile) == "table" and profile.submitKey == "tab" then
-        return "\t"
-    end
-    local effective_kind = resolve_agent_kind(active_config, profile, kind)
+    local effective_kind = get_agent_kind_from_config(active_config, profile, kind)
     if effective_kind == "claude" then
         return CLAUDE_QUEUE_SUBMIT_BYTES
     end
@@ -155,7 +152,7 @@ end
 
 local function write_submit_and_finish(session, agent_state, dispatch, on_submitted)
     local active_config = jpr().config
-    local submit_bytes = M.resolve_submit_bytes(active_config, dispatch.profile, agent_state.kind)
+    local submit_bytes = M.get_submit_bytes_from_config(active_config, dispatch.profile, agent_state.kind)
     if #submit_bytes <= 1 then
         if not send_terminal_bytes(agent_state, submit_bytes, "could not submit prompt in the agent terminal") then
             return finish_dispatch(agent_state)

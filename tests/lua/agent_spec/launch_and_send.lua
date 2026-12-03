@@ -74,8 +74,8 @@ local function test_launch_argv_slug_and_paste_helpers_build_expected_payloads()
     assert(agent.profile_to_submit_bytes({ submitKey = "tab" }) == "\t", "tab submit byte")
     assert(agent.profile_to_submit_bytes({ submitKey = "enter" }) == "\r", "enter submit byte")
     assert(agent.profile_to_submit_bytes(nil) == "\r", "default submit byte")
-    assert(agent.resolve_submit_bytes({ agent_queue_messages = true }, { submitKey = "enter" }, "claude") == "\24\r", "claude queue submit chord")
-    assert(agent.resolve_submit_bytes({ agent_queue_messages = false }, { submitKey = "tab" }, "codex") == "\r", "codex opt-out enter submit")
+    assert(agent.get_submit_bytes_from_config({ agent_queue_messages = true }, { submitKey = "enter" }, "claude") == "\24\r", "claude queue submit chord")
+    assert(agent.get_submit_bytes_from_config({ agent_queue_messages = false }, { submitKey = "tab" }, "codex") == "\r", "codex opt-out enter submit")
     assert(vim.deep_equal(agent.parse_command_argv("cl --model opus", "claude"), { "cl", "--model", "opus" }), "re-exports parse_command_argv")
     assert(agent.is_claude_vim_mode_enabled(home_directory, "") == false, "re-exports is_claude_vim_mode_enabled")
 end
@@ -181,7 +181,7 @@ local function test_agent_toggle_keeps_job_alive_and_delivers_warm_send_and_prep
     session.agent_current()
     assert(review.agent.win == nil, "toggle hides window")
 
-    -- Warm single-thread send confirms, reveals split without stealing focus, and delivers via PTY bracketed paste + CR.
+    -- Warm single-thread send confirms, reveals split without stealing focus, and delivers via PTY bracketed paste + queued Ctrl+X Enter.
     local origin_win = review.panel.win
     vim.api.nvim_set_current_win(origin_win)
     agent.send(review, "loc-1")

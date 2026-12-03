@@ -173,8 +173,8 @@ local function argv_overrides_codex_composer_keymap(argv)
         if token == "-c" or token == "--config" then
             expression = argv[index + 1]
             index = index + 2
-        elseif token:sub(1, 3) == "-c=" then
-            expression = token:sub(4)
+        elseif token:sub(1, 2) == "-c" and #token > 2 then
+            expression = token:sub(3, 3) == "=" and token:sub(4) or token:sub(3)
             index = index + 1
         elseif token:sub(1, 9) == "--config=" then
             expression = token:sub(10)

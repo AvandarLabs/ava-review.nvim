@@ -17,7 +17,7 @@ M.is_claude_vim_mode_enabled = command.is_claude_vim_mode_enabled
 M.extract_prompt_preview_items = command.extract_prompt_preview_items
 M.build_bracketed_paste_from_prompt = delivery.build_bracketed_paste_from_prompt
 M.profile_to_submit_bytes = delivery.profile_to_submit_bytes
-M.resolve_submit_bytes = delivery.resolve_submit_bytes
+M.get_submit_bytes_from_config = delivery.get_submit_bytes_from_config
 M.is_open = terminal.is_open
 M.has_live_agent = terminal.has_live_agent
 

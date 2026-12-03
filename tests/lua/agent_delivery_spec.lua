@@ -20,17 +20,17 @@ local function test_paste_submit_sequence_wraps_bracketed_paste_and_detects_visu
     assert(delivery.profile_to_submit_bytes({ submitKey = "enter" }) == "\r", "enter submit byte")
     assert(delivery.profile_to_submit_bytes(nil) == "\r", "default enter submit byte")
 
-    assert(delivery.resolve_submit_bytes({}, { submitKey = "enter" }, "claude") == "\24\r", "claude defaults to Ctrl+X Enter")
-    assert(delivery.resolve_submit_bytes({ agent_queue_messages = true }, { submitKey = "enter" }, "claude") == "\24\r", "claude true uses Ctrl+X Enter")
-    assert(delivery.resolve_submit_bytes({ agent_queue_messages = false }, { submitKey = "enter" }, "claude") == "\r", "claude false uses Enter")
-    assert(delivery.resolve_submit_bytes({}, { submitKey = "tab" }, "codex") == "\t", "codex defaults to Tab")
-    assert(delivery.resolve_submit_bytes({ agent_queue_messages = true }, { submitKey = "enter" }, "codex") == "\t", "codex true uses Tab")
-    assert(delivery.resolve_submit_bytes({ agent_queue_messages = false }, { submitKey = "tab" }, "codex") == "\r", "codex false uses Enter")
-    assert(delivery.resolve_submit_bytes({ agent_queue_messages = true }, { submitKey = "tab" }, "other") == "\t", "unknown kind falls back to profile")
-    assert(delivery.resolve_submit_bytes({ agent_queue_messages = true }, { submitKey = "tab" }, "claude") == "\t", "explicit tab profile wins while queueing is enabled")
+    assert(delivery.get_submit_bytes_from_config({}, { submitKey = "enter" }, "claude") == "\24\r", "claude defaults to Ctrl+X Enter")
+    assert(delivery.get_submit_bytes_from_config({ agent_queue_messages = true }, { submitKey = "enter" }, "claude") == "\24\r", "claude true uses Ctrl+X Enter")
+    assert(delivery.get_submit_bytes_from_config({ agent_queue_messages = false }, { submitKey = "enter" }, "claude") == "\r", "claude false uses Enter")
+    assert(delivery.get_submit_bytes_from_config({}, { submitKey = "tab" }, "codex") == "\t", "codex defaults to Tab")
+    assert(delivery.get_submit_bytes_from_config({ agent_queue_messages = true }, { submitKey = "enter" }, "codex") == "\t", "codex true uses Tab")
+    assert(delivery.get_submit_bytes_from_config({ agent_queue_messages = false }, { submitKey = "tab" }, "codex") == "\r", "codex false uses Enter")
+    assert(delivery.get_submit_bytes_from_config({ agent_queue_messages = true }, { submitKey = "tab" }, "other") == "\t", "unknown kind falls back to profile")
+    assert(delivery.get_submit_bytes_from_config({ agent_queue_messages = true }, { submitKey = "tab" }, "claude") == "\24\r", "live claude terminal overrides mismatched tab profile")
     assert(delivery.get_chord_delay_ms({}) == 50, "default chord delay is 50ms")
     assert(delivery.get_chord_delay_ms({ agent_chord_delay_ms = 10 }) == 10, "chord delay override wins")
-    assert(agent.resolve_submit_bytes == delivery.resolve_submit_bytes, "jpr.agent re-exports resolve_submit_bytes")
+    assert(agent.get_submit_bytes_from_config({}, { submitKey = "enter" }, "claude") == "\24\r", "jpr.agent exposes get_submit_bytes_from_config")
 
     assert(delivery.get_submit_delay_ms({}, { submitDelayMs = 200 }, "claude") == 350, "claude enforces >= 350ms settle")
     assert(delivery.get_submit_delay_ms({}, { submitDelayMs = 200 }, "codex") == 200, "codex keeps 200ms")
@@ -191,42 +191,37 @@ local function test_pty_dispatch_waits_for_readiness_or_flushes_on_fallback_time
     assert(#writes == 3 and writes[2].bytes == "\24" and writes[3].bytes == "\r", "fallback flushed paste and Ctrl+X Enter")
     vim.api.nvim_buf_delete(fallback_state.buf, { force = true })
 
-    -- 5. agent_queue_messages toggle controls Claude CR vs Ctrl+X Enter and Codex Tab vs CR.
-    writes, submitted = {}, {}
-    jpr.setup({ agent_submit_delay_ms = 20, agent_ready_settle_ms = 10, agent_chord_delay_ms = 10, agent_queue_messages = false })
-    local claude_steer_session, claude_steer_state = create_fake_agent_state({ "> " }, true, "claude")
-    delivery.enqueue_pty_dispatch(claude_steer_session, claude_steer_state, dispatch, function(done_dispatch)
-        submitted[#submitted + 1] = done_dispatch
-    end)
-    assert(vim.wait(1000, function() return #submitted == 1 end), "claude steering dispatch submits")
-    assert(#writes == 2 and writes[2].bytes == "\r", "claude with agent_queue_messages = false sends plain CR")
-    vim.api.nvim_buf_delete(claude_steer_state.buf, { force = true })
+    vim.fn.chansend = original_chansend
+    command.is_claude_vim_mode_enabled = original_vim_mode
+end
 
-    writes, submitted = {}, {}
-    local codex_dispatch = {
-        round = 1,
-        kind = "send",
-        threadIds = { "loc-1" },
-        prompt = "Hello codex",
-        profile = { submitKey = "tab", submitDelayMs = 20 },
+local function test_queue_toggle_switches_warm_claude_and_codex_submit_bytes()
+    local writes, submitted = {}, {}
+    local original_chansend = vim.fn.chansend
+    local original_vim_mode = command.is_claude_vim_mode_enabled
+    vim.fn.chansend = function(job, bytes)
+        writes[#writes + 1] = { job = job, bytes = bytes }
+        return #bytes
+    end
+    command.is_claude_vim_mode_enabled = function() return false end
+
+    local cases = {
+        { kind = "claude", queue = false, submit_key = "enter", expected_submit = "\r" },
+        { kind = "codex", queue = false, submit_key = "tab", expected_submit = "\r" },
+        { kind = "codex", queue = true, submit_key = "tab", expected_submit = "\t" },
     }
-    local codex_steer_session, codex_steer_state = create_fake_agent_state({ "> " }, true, "codex")
-    delivery.enqueue_pty_dispatch(codex_steer_session, codex_steer_state, codex_dispatch, function(done_dispatch)
-        submitted[#submitted + 1] = done_dispatch
-    end)
-    assert(vim.wait(1000, function() return #submitted == 1 end), "codex steering dispatch submits")
-    assert(#writes == 2 and writes[2].bytes == "\r", "codex with agent_queue_messages = false sends plain CR")
-    vim.api.nvim_buf_delete(codex_steer_state.buf, { force = true })
-
-    writes, submitted = {}, {}
-    jpr.setup({ agent_submit_delay_ms = 20, agent_ready_settle_ms = 10, agent_chord_delay_ms = 10, agent_queue_messages = true })
-    local codex_queue_session, codex_queue_state = create_fake_agent_state({ "> " }, true, "codex")
-    delivery.enqueue_pty_dispatch(codex_queue_session, codex_queue_state, codex_dispatch, function(done_dispatch)
-        submitted[#submitted + 1] = done_dispatch
-    end)
-    assert(vim.wait(1000, function() return #submitted == 1 end), "codex queued dispatch submits")
-    assert(#writes == 2 and writes[2].bytes == "\t", "codex with agent_queue_messages = true sends Tab")
-    vim.api.nvim_buf_delete(codex_queue_state.buf, { force = true })
+    for _, test_case in ipairs(cases) do
+        writes, submitted = {}, {}
+        jpr.setup({ agent_submit_delay_ms = 20, agent_chord_delay_ms = 10, agent_queue_messages = test_case.queue })
+        local session, agent_state = create_fake_agent_state({ "> " }, true, test_case.kind)
+        local dispatch = { round = 1, kind = "send", threadIds = { "loc-1" }, prompt = "Hello", profile = { submitKey = test_case.submit_key, submitDelayMs = 20 } }
+        delivery.enqueue_pty_dispatch(session, agent_state, dispatch, function(done_dispatch)
+            submitted[#submitted + 1] = done_dispatch
+        end)
+        assert(vim.wait(1000, function() return #submitted == 1 end), test_case.kind .. " dispatch submits")
+        assert(#writes == 2 and writes[2].bytes == test_case.expected_submit, test_case.kind .. " writes expected submit byte")
+        vim.api.nvim_buf_delete(agent_state.buf, { force = true })
+    end
 
     vim.fn.chansend = original_chansend
     command.is_claude_vim_mode_enabled = original_vim_mode
@@ -294,20 +289,68 @@ local function test_vim_mode_switches_to_insert_before_paste_and_aborts_on_exit(
     assert(exit_state.is_delivering == false, "exited agent releases is_delivering")
     vim.api.nvim_buf_delete(exit_state.buf, { force = true })
 
-    -- 4. Exit guard mid-chord skips trailing CR, skips callback, and releases is_delivering.
-    writes, submitted = {}, {}
-    jpr.setup({ agent_submit_delay_ms = 15, agent_chord_delay_ms = 80 })
-    local chord_exit_session, chord_exit_state = create_fake_agent_state({ "-- NORMAL --" }, true)
-    delivery.enqueue_pty_dispatch(chord_exit_session, chord_exit_state, dispatch, function(done_dispatch)
-        submitted[#submitted + 1] = done_dispatch
+    vim.fn.chansend = original_chansend
+    command.is_claude_vim_mode_enabled = original_vim_mode
+end
+
+local function test_mid_chord_exit_and_close_skip_trailing_cr()
+    local original_chansend = vim.fn.chansend
+    local original_vim_mode = command.is_claude_vim_mode_enabled
+    command.is_claude_vim_mode_enabled = function() return false end
+
+    local dispatch = { round = 1, kind = "send", threadIds = { "loc-1" }, prompt = "First", profile = { submitKey = "enter", submitDelayMs = 15 } }
+    for _, abort_kind in ipairs({ "exited", "closing" }) do
+        local writes, submitted = {}, {}
+        jpr.setup({ agent_submit_delay_ms = 15, agent_chord_delay_ms = 30 })
+        local session, agent_state = create_fake_agent_state({ "> " }, true, "claude")
+        vim.fn.chansend = function(job, bytes)
+            writes[#writes + 1] = { job = job, bytes = bytes }
+            if bytes == "\24" then
+                if abort_kind == "exited" then agent_state.exited = true else session.closing = true end
+            end
+            return #bytes
+        end
+        delivery.enqueue_pty_dispatch(session, agent_state, dispatch, function(done_dispatch)
+            submitted[#submitted + 1] = done_dispatch
+        end)
+        assert(vim.wait(500, function() return #writes == 2 and agent_state.is_delivering == false end), abort_kind .. " releases lock")
+        vim.wait(50, function() return false end)
+        assert(#writes == 2 and writes[2].bytes == "\24" and #submitted == 0, abort_kind .. " skips trailing CR and callback")
+        vim.api.nvim_buf_delete(agent_state.buf, { force = true })
+    end
+
+    vim.fn.chansend = original_chansend
+    command.is_claude_vim_mode_enabled = original_vim_mode
+end
+
+local function test_mid_chord_arrival_preserves_fifo_serialization()
+    local original_chansend = vim.fn.chansend
+    local original_vim_mode = command.is_claude_vim_mode_enabled
+    command.is_claude_vim_mode_enabled = function() return false end
+
+    local writes, submitted = {}, {}
+    jpr.setup({ agent_submit_delay_ms = 15, agent_chord_delay_ms = 25 })
+    local session, agent_state = create_fake_agent_state({ "> " }, true, "claude")
+    local first_dispatch = { round = 1, kind = "send", threadIds = { "loc-1" }, prompt = "First", profile = { submitKey = "enter", submitDelayMs = 15 } }
+    local second_dispatch = { round = 2, kind = "send", threadIds = { "loc-2" }, prompt = "Second", profile = { submitKey = "enter", submitDelayMs = 15 } }
+    local enqueued_second = false
+    vim.fn.chansend = function(job, bytes)
+        writes[#writes + 1] = { job = job, bytes = bytes }
+        if bytes == "\24" and not enqueued_second then
+            enqueued_second = true
+            delivery.enqueue_pty_dispatch(session, agent_state, second_dispatch, function(done_dispatch)
+                submitted[#submitted + 1] = done_dispatch.prompt
+            end)
+        end
+        return #bytes
+    end
+    delivery.enqueue_pty_dispatch(session, agent_state, first_dispatch, function(done_dispatch)
+        submitted[#submitted + 1] = done_dispatch.prompt
     end)
-    assert(vim.wait(500, function() return #writes == 2 end), "paste and Ctrl+X written before mid-chord exit")
-    assert(writes[2].bytes == "\24", "second write before exit is Ctrl+X")
-    chord_exit_state.exited = true
-    vim.wait(140, function() return false end)
-    assert(#writes == 2 and #submitted == 0, "mid-chord exit skips trailing CR and on_submitted")
-    assert(chord_exit_state.is_delivering == false, "mid-chord exit releases is_delivering")
-    vim.api.nvim_buf_delete(chord_exit_state.buf, { force = true })
+    assert(vim.wait(1000, function() return #submitted == 2 end), "both dispatches complete after mid-chord arrival")
+    assert(vim.deep_equal(submitted, { "First", "Second" }), "mid-chord arrival preserves FIFO order")
+    assert(#writes == 6 and writes[3].bytes == "\r" and writes[4].bytes == "\27[200~Second\27[201~", "second paste waits until first CR finishes")
+    vim.api.nvim_buf_delete(agent_state.buf, { force = true })
 
     vim.fn.chansend = original_chansend
     command.is_claude_vim_mode_enabled = original_vim_mode
@@ -315,6 +358,9 @@ end
 
 test_paste_submit_sequence_wraps_bracketed_paste_and_detects_visual_mode()
 test_pty_dispatch_waits_for_readiness_or_flushes_on_fallback_timer()
+test_queue_toggle_switches_warm_claude_and_codex_submit_bytes()
 test_vim_mode_switches_to_insert_before_paste_and_aborts_on_exit()
+test_mid_chord_exit_and_close_skip_trailing_cr()
+test_mid_chord_arrival_preserves_fifo_serialization()
 
 print("agent_delivery_spec: ok")

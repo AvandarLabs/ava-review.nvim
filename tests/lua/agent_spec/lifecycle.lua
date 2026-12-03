@@ -7,13 +7,15 @@ return function(context)
 
 local function test_agent_sends_tab_submit_skips_confirm_on_exit_and_replaces_dead_buffer(context)
     local review = context.review
+    local original_kind = review.agent.kind
     local confirm_before = #helpers.read_requests(context.engine_log, "confirmSend")
+    review.agent.kind = "codex"
     agent.deliver_dispatch(review, {
         round = 4,
         kind = "send",
         threadIds = { "loc-1" },
         prompt = "Tab dispatch",
-        profile = { submitKey = "tab", submitDelayMs = 20 },
+        profile = { kind = "codex", submitKey = "tab", submitDelayMs = 20 },
     })
     assert(vim.wait(3000, function()
         return #helpers.read_requests(context.engine_log, "confirmSend") == confirm_before + 1
@@ -21,6 +23,7 @@ local function test_agent_sends_tab_submit_skips_confirm_on_exit_and_replaces_de
     assert(vim.wait(3000, function()
         return read_bytes(context.capture_file):find("\27[200~Tab dispatch\27[201~\t", 1, true) ~= nil
     end), "tab submit byte captured")
+    review.agent.kind = original_kind
 
     confirm_before = #helpers.read_requests(context.engine_log, "confirmSend")
     jpr.config.agent_submit_delay_ms = 150
