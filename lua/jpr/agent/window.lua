@@ -89,7 +89,8 @@ local function open_tab_window(buf)
     return win
 end
 
-local function open_split_window(session, buf, direction, config)
+local function open_split_window(session, buf, direction, config, size_opts)
+    local sizes = type(size_opts) == "table" and size_opts or {}
     if not session.tab or not vim.api.nvim_tabpage_is_valid(session.tab) then
         return nil
     end
@@ -97,7 +98,9 @@ local function open_split_window(session, buf, direction, config)
         pcall(vim.api.nvim_set_current_tabpage, session.tab)
     end
     if direction == "horizontal" then
-        local height = math.max(15, math.floor(vim.o.lines * 0.3))
+        local custom_height = type(sizes.height) == "number" and sizes.height > 0 and math.floor(sizes.height) or nil
+        local height = custom_height and math.min(custom_height, math.max(5, vim.o.lines - 5))
+            or math.max(15, math.floor(vim.o.lines * 0.3))
         local ok = pcall(vim.cmd, ("botright %dsplit"):format(height))
         if not ok then
             return nil
@@ -110,21 +113,24 @@ local function open_split_window(session, buf, direction, config)
     if not target_win or not vim.api.nvim_win_is_valid(target_win) then
         return nil
     end
-    local width = M.get_vertical_width(config)
+    local custom_width = type(sizes.width) == "number" and sizes.width > 0 and math.floor(sizes.width) or nil
+    local width = custom_width and math.min(custom_width, math.max(20, vim.o.columns - 10))
+        or M.get_vertical_width(config)
     local ok, win = pcall(vim.api.nvim_open_win, buf, true, { split = "right", win = target_win, width = width })
     return (ok and win and vim.api.nvim_win_is_valid(win)) and win or nil
 end
 
 --- Opens and styles a window displaying `buf` for `direction` (`"vertical"`,
---- `"horizontal"`, `"float"`, or `"tab"`).
-function M.open_for_direction(session, buf, direction, kind, config)
+--- `"horizontal"`, `"float"`, or `"tab"`), honoring optional `size_opts`
+--- (`{ width?, height? }`).
+function M.open_for_direction(session, buf, direction, kind, config, size_opts)
     local win
     if direction == "float" then
         win = open_float_window(buf, kind, config)
     elseif direction == "tab" then
         win = open_tab_window(buf)
     else
-        win = open_split_window(session, buf, direction, config)
+        win = open_split_window(session, buf, direction, config, size_opts)
     end
     if win then
         style_agent_window(win, direction)

@@ -134,11 +134,18 @@ local function redraw_all_session_views(session_mod, mode)
 end
 
 local function find_agent_session(session_mod)
+    local current_buf = vim.api.nvim_get_current_buf()
+    if vim.bo[current_buf].buftype == "terminal" then
+        for _, candidate in pairs(session_mod.by_tab or {}) do
+            if candidate.agent and candidate.agent.buf == current_buf then
+                return candidate
+            end
+        end
+    end
     local current_session = session_mod.current()
     if current_session then
         return current_session
     end
-    local current_buf = vim.api.nvim_get_current_buf()
     for _, candidate in pairs(session_mod.by_tab or {}) do
         if candidate.agent and candidate.agent.buf == current_buf then
             return candidate

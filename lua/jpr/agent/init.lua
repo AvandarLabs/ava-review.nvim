@@ -1,6 +1,7 @@
 -- Interactive coding-agent terminal coordinator: cold-start CLI delivery,
 -- readiness-gated warm PTY paste, focus preservation, and confirmed `:Jpr send`.
 local command = require("jpr.agent.command")
+local core_mod = require("jpr.session.core")
 local delivery = require("jpr.agent.delivery")
 local terminal = require("jpr.agent.terminal")
 local confirm = require("jpr.views.confirm")
@@ -37,9 +38,35 @@ local function normalize_open_opts(opts_or_kind)
             agent_kind = opts_or_kind.agent_kind,
             focus = opts_or_kind.focus ~= false,
             initial_prompt = opts_or_kind.initial_prompt,
+            fresh = opts_or_kind.fresh == true,
+            direction = opts_or_kind.direction,
+            width = opts_or_kind.width,
+            height = opts_or_kind.height,
         }
     end
     return { focus = true }
+end
+
+local function clear_pending_clone_widths(session)
+    local layout = package.loaded["jpr.views.layout"]
+    if layout and layout.clear_pending_clone_widths then
+        layout.clear_pending_clone_widths(session)
+    end
+end
+
+local function should_request_fresh_session(session, opts)
+    if opts.fresh == true or session.is_cloned == true then
+        return true
+    end
+    local core = core_mod.get_core(session)
+    if core == nil then
+        return false
+    end
+    if core.primary_agent_tab ~= nil and core.primary_agent_tab ~= session.tab then
+        return true
+    end
+    core.primary_agent_tab = session.tab
+    return false
 end
 
 local function close_send_confirm(session)
@@ -70,6 +97,9 @@ local function spawn_agent_terminal(session, launch_plan, opts)
     local agent_state = terminal.spawn(session, argv, env, {
         kind = kind,
         focus = opts.focus,
+        direction = opts.direction,
+        width = opts.width,
+        height = opts.height,
         on_stdout = delivery.on_stdout,
         on_toggle_hide = function()
             M.toggle(session)
@@ -80,6 +110,8 @@ local function spawn_agent_terminal(session, launch_plan, opts)
             agent_state.cli_initial_prompt = opts.initial_prompt
         end
         delivery.start_ready_fallback_timer(session, agent_state, config.agent_ready_timeout_ms)
+    else
+        clear_pending_clone_widths(session)
     end
     return agent_state
 end
@@ -142,12 +174,17 @@ function M.ensure_open(session, on_ready, opts_or_kind)
         or jpr().config.agent
     opts.agent_kind = selected_agent
     session.agent_pending_callbacks = pending
-    require("jpr.session").request(session, "prepareAgentLaunch", { agent = selected_agent }, function(launch_plan)
+    local request_params = { agent = selected_agent }
+    if should_request_fresh_session(session, opts) then
+        request_params.fresh = true
+    end
+    require("jpr.session").request(session, "prepareAgentLaunch", request_params, function(launch_plan)
         finish_pending_launch(session, pending, launch_plan, opts)
     end, function()
         if session.agent_pending_callbacks == pending then
             session.agent_pending_callbacks = nil
         end
+        clear_pending_clone_widths(session)
     end)
 end
 
@@ -166,10 +203,11 @@ end
 --- process when hiding. When optional `agent_kind` (`"claude"` or `"codex"`) is
 --- provided, launches or focuses the panel explicitly.
 function M.toggle(session, agent_kind)
+    clear_pending_clone_widths(session)
     if type(agent_kind) == "string" and agent_kind ~= "" then
         return toggle_explicit_agent_kind(session, agent_kind)
     end
-    local open_win = terminal.find_agent_window(session and session.agent)
+    local open_win = terminal.find_agent_window(session and session.agent, session and session.tab)
     if open_win then
         local win_tab = vim.api.nvim_win_get_tabpage(open_win)
         local current_tab = vim.api.nvim_get_current_tabpage()
