@@ -195,9 +195,10 @@ Inside the comment and review windows:
   comment, `R` resolve/unresolve thread, `p` promote local thread to GitHub,
   `s` send local thread to agent, `+` toggle reaction, `X` retry failed
   message, `q` or `<Esc>` close.
-- **Compose float**: `<C-s>` (normal/insert) save/submit to the active target
-  (`github` or `local`), `<C-g>` (normal/insert) flip target between GitHub and
-  local (remembered per session), `<M-s>` (normal/insert) submit once to the
+- **Compose float**: titled with a `[github]` or `[local]` mode badge; `<C-s>`
+  (normal/insert) save/submit to the active target (`github` or `local`),
+  `<C-g>` (normal/insert) flip target between `[github]` and `[local]`
+  (remembered per session), `<M-s>` (normal/insert) submit once to the
   alternate target, `<C-g>s` (insert) insert a `suggestion` fence pre-filled
   from the anchored lines, `<C-x><C-o>` (or `nvim-cmp` source `jpr_mentions`)
   for `@mention` completion, `q` or `<Esc>` (normal) cancel.
