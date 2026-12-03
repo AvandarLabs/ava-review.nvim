@@ -1,5 +1,6 @@
 -- Crash logging, single auto-restart, read-only fallback, and display-text
 -- sanitization for unexpected review engine exits.
+local core_mod = require("jpr.session.core")
 local panel = require("jpr.views.panel")
 
 local M = {}
@@ -60,14 +61,17 @@ function M.append_crash_log(pr_number, exit_code, stderr, branch)
     return log_path
 end
 
---- Switches `session` into read-only mode after a second crash or failed
---- restart handshake, keeping its tab and buffers open with `[read-only]`.
+--- Switches `session` (and all sibling tabs on its shared core) into read-only
+--- mode after a second crash or failed restart handshake, keeping tabs and
+--- buffers open with `[read-only]`.
 function M.transition_to_read_only(session, exit_code, log_path, extra_detail)
     session.client = nil
     session.is_read_only = true
     session.view = type(session.view) == "table" and session.view or {}
     session.view.isReadOnly = true
-    panel.render(session, session.view)
+    for _, tab_session in ipairs(core_mod.list_tabs(session)) do
+        panel.render(tab_session, tab_session.view)
+    end
     local clean_detail = M.build_clean_text_from_raw(extra_detail)
     local suffix = clean_detail ~= "" and (": " .. clean_detail) or ""
     jpr().error(
@@ -83,7 +87,9 @@ end
 --- Handles an unexpected exit of `session`'s engine: forgets startup failures,
 --- restarts once mid-review, and transitions to read-only on a second crash.
 function M.handle_unexpected_exit(session, exit_code, stderr, callbacks)
-    if session.closing or session.is_read_only or vim.v.exiting ~= vim.NIL or vim.v.dying > 0 then
+    local core = core_mod.get_core(session)
+    local is_closing = (core ~= nil and core.closing) or (core == nil and session.closing)
+    if is_closing or session.is_read_only or vim.v.exiting ~= vim.NIL or vim.v.dying > 0 then
         return
     end
     if callbacks.is_registered and not callbacks.is_registered(session) then
@@ -91,7 +97,11 @@ function M.handle_unexpected_exit(session, exit_code, stderr, callbacks)
     end
     local label = M.build_session_label(session)
     if not session.ready then
-        callbacks.forget(session)
+        if callbacks.forget_all then
+            callbacks.forget_all(session)
+        else
+            callbacks.forget(session)
+        end
         local clean_stderr = M.build_clean_text_from_raw(stderr)
         local detail = clean_stderr ~= "" and (": " .. clean_stderr) or ""
         return jpr().error(("the review engine for %s stopped (exit %s)%s"):format(label, tostring(exit_code), detail))

@@ -99,9 +99,15 @@ function M.is_open(session)
 end
 
 --- Opens the panel on the left of `session`'s tab (or focuses it if already open).
-function M.open(session)
+--- Optional `opts` accepts `{ width?: integer, focus?: boolean, skip_reconcile?: boolean }`.
+function M.open(session, opts)
+    local options = type(opts) == "table" and opts or {}
+    local should_focus = options.focus ~= false
+    local origin_win = vim.api.nvim_get_current_win()
     if M.is_open(session) then
-        vim.api.nvim_set_current_win(session.panel.win)
+        if should_focus then
+            vim.api.nvim_set_current_win(session.panel.win)
+        end
         require("jpr.views.layout").reconcile(session, { force = true })
         return
     end
@@ -123,18 +129,26 @@ function M.open(session)
     vim.cmd("topleft vsplit")
     local win = vim.api.nvim_get_current_win()
     vim.api.nvim_win_set_buf(win, buf)
-    vim.api.nvim_win_set_width(win, require("jpr").config.panel_width)
+    local target_width = type(options.width) == "number" and options.width > 0 and options.width
+        or require("jpr").config.panel_width
+    vim.api.nvim_win_set_width(win, target_width)
     style_window(win)
     session.panel_collapsed_dirs = collapsed_dirs
     session.panel = { buf = buf, win = win, paths = {}, rows = {}, selectable_lines = {}, collapsed_dirs = collapsed_dirs }
     keymaps.bind_all(M, session, buf)
     M.render(session, session.view or {})
-    require("jpr.views.layout").reconcile(session, { force = true })
+    if not should_focus and vim.api.nvim_win_is_valid(origin_win) then
+        pcall(vim.api.nvim_set_current_win, origin_win)
+    end
+    if options.skip_reconcile ~= true then
+        require("jpr.views.layout").reconcile(session, { force = true })
+    end
 end
 
 --- Toggles `session`'s diff sidebar panel, preserving collapsed directories and
 --- refusing to close the last window in the tab.
 function M.toggle(session)
+    require("jpr.views.layout").clear_pending_clone_widths(session)
     if M.is_open(session) then
         if count_non_floating_windows(session.tab) <= 1 then
             require("jpr").error("cannot close the last window in the tab")
@@ -236,22 +250,64 @@ function M.get_row_under_cursor(session)
     return { line = cursor_line, row = row }
 end
 
---- Opens the diff summary, conversation, or file on the cursor line in the main window beside the panel.
-function M.open_file_under_cursor(session)
-    local panel = session.panel
-    local cursor_line = vim.api.nvim_win_get_cursor(panel.win)[1]
-    if cursor_line == panel.summary_line then
+local function open_conversation_target(session, target, target_mode)
+    if target_mode == "tab" then
+        return require("jpr.session.clone").open_in_new_tab(session, { kind = target })
+    end
+    if target_mode == "vsplit" or target_mode == "split" then
+        local direction = target_mode == "vsplit" and "vertical" or "horizontal"
+        local split_win = require("jpr.views.main_window").open_split(session, direction)
+        return require("jpr.views.conversation").show(session, { target = target, win = split_win })
+    end
+    if target == "summary" then
         return require("jpr.session").summary_current()
     end
+    return require("jpr.session").conversation_current()
+end
+
+local function open_file_target(session, path, target_mode)
+    local main_window = require("jpr.views.main_window")
+    local full_path, validation_error = main_window.validate_worktree_path(session, path)
+    if not full_path then
+        return require("jpr").error(validation_error)
+    end
+    if target_mode == "tab" then
+        return require("jpr.session.clone").open_in_new_tab(session, { kind = "file", path = path })
+    end
+    if target_mode == "vsplit" or target_mode == "split" then
+        local direction = target_mode == "vsplit" and "vertical" or "horizontal"
+        local split_win = main_window.open_split(session, direction)
+        return main_window.edit(session, split_win, path)
+    end
+    return main_window.edit(session, main_window.find(session), path)
+end
+
+--- Opens the diff summary, conversation, or file on the cursor line according
+--- to `target_mode` (`"current"`, `"tab"`, `"vsplit"`, or `"split"`). Directory
+--- and non-selectable rows are no-ops.
+function M.open_under_cursor(session, target_mode)
+    local panel = session.panel
+    if not panel or not vim.api.nvim_win_is_valid(panel.win) then
+        return
+    end
+    local mode = target_mode or "current"
+    local cursor_line = vim.api.nvim_win_get_cursor(panel.win)[1]
+    if cursor_line == panel.summary_line then
+        return open_conversation_target(session, "summary", mode)
+    end
     if cursor_line == panel.conversation_line then
-        return require("jpr.session").conversation_current()
+        return open_conversation_target(session, "conversation", mode)
     end
     local path = panel.paths[cursor_line]
     if not path then
         return
     end
-    local main_window = require("jpr.views.main_window")
-    main_window.edit(session, main_window.find(session), path)
+    return open_file_target(session, path, mode)
+end
+
+--- Opens the diff summary, conversation, or file on the cursor line in the main window beside the panel.
+function M.open_file_under_cursor(session)
+    return M.open_under_cursor(session, "current")
 end
 
 M.advance_after_viewed = navigation.advance_after_viewed

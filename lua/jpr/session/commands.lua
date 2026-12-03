@@ -1,5 +1,6 @@
 -- User-facing `:Jpr` session actions (`sync`, `push`, `close`, `toggle`,
 -- `stream`, `agent`, `send`, `prepass`) attached onto `jpr.session`.
+local core_mod = require("jpr.session.core")
 local crash = require("jpr.session.crash")
 local progress = require("jpr.session.progress")
 
@@ -17,9 +18,19 @@ local function run_with_current(session_mod, action)
     return action(session)
 end
 
+local function build_sync_auth_key(session)
+    local core = core_mod.get_core(session)
+    if core ~= nil then
+        return "sync:core-" .. tostring(core.id)
+    end
+    return "sync:" .. tostring(session.tab)
+end
+
 local function handle_sync_error(session_mod, session, progress_handle, sync_error)
-    if session.loading then
-        require("jpr.views.loading").close(session)
+    for _, tab_session in ipairs(core_mod.list_tabs(session)) do
+        if tab_session.loading then
+            require("jpr.views.loading").close(tab_session)
+        end
     end
     local auth = require("jpr.auth")
     if auth.is_rpc_auth_error(sync_error) then
@@ -27,11 +38,12 @@ local function handle_sync_error(session_mod, session, progress_handle, sync_err
             progress_handle:cancel()
         end
         return auth.prompt_and_resume({
-            key = "sync:" .. tostring(session.tab),
+            key = build_sync_auth_key(session),
             is_background = false,
             on_authenticated = function()
-                if not session.closing and session.client then
-                    session_mod.sync(session)
+                local live = core_mod.find_preferred_tab(session)
+                if live and not live.closing and live.client then
+                    session_mod.sync(live)
                 end
             end,
         })
@@ -122,11 +134,18 @@ local function redraw_all_session_views(session_mod, mode)
 end
 
 local function find_agent_session(session_mod)
+    local current_buf = vim.api.nvim_get_current_buf()
+    if vim.bo[current_buf].buftype == "terminal" then
+        for _, candidate in pairs(session_mod.by_tab or {}) do
+            if candidate.agent and candidate.agent.buf == current_buf then
+                return candidate
+            end
+        end
+    end
     local current_session = session_mod.current()
     if current_session then
         return current_session
     end
-    local current_buf = vim.api.nvim_get_current_buf()
     for _, candidate in pairs(session_mod.by_tab or {}) do
         if candidate.agent and candidate.agent.buf == current_buf then
             return candidate
@@ -161,6 +180,17 @@ local function attach_agent_commands(session_mod)
     end
 end
 
+local function find_editor_win_for_viewed(session, origin_win)
+    if session.diff and session.diff.splits then
+        for editor_win, split_info in pairs(session.diff.splits) do
+            if split_info.base_win == origin_win then
+                return editor_win
+            end
+        end
+    end
+    return origin_win
+end
+
 local function toggle_viewed_in_session(session_mod, session)
     local buf = vim.api.nvim_get_current_buf()
     if session.panel and buf == session.panel.buf then
@@ -183,10 +213,14 @@ local function toggle_viewed_in_session(session_mod, session)
             viewed = file.viewed
         end
     end
+    local target_win = find_editor_win_for_viewed(session, vim.api.nvim_get_current_win())
     local target_viewed = viewed ~= "VIEWED"
     session_mod.request(session, "setViewed", { path = path, viewed = target_viewed }, function(updated_view)
         if target_viewed then
-            require("jpr.views.panel").advance_after_viewed(session, updated_view, { path }, { focus_next = true })
+            require("jpr.views.panel").advance_after_viewed(session, updated_view, { path }, {
+                focus_next = true,
+                target_win = target_win,
+            })
         end
     end)
 end
@@ -227,6 +261,11 @@ local function attach_view_commands(session_mod, forget)
     session_mod.panel_current = function()
         return run_with_current(session_mod, function(session)
             require("jpr.views.panel").toggle(session)
+        end)
+    end
+    session_mod.panel_open_current = function(target_mode)
+        return run_with_current(session_mod, function(session)
+            require("jpr.views.panel").open_under_cursor(session, target_mode)
         end)
     end
     session_mod.reset_layout_current = function()

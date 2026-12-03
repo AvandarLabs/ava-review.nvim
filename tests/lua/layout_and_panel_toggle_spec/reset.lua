@@ -227,7 +227,9 @@ return function(context)
     end
 
     local function assert_ctrl_w_equals_equalizes_non_review_tab()
-        vim.cmd("tabnew")
+        require("jpr.session.clone").with_internal_tabnew(function()
+            vim.cmd("tabnew")
+        end)
         vim.cmd("vsplit")
         local non_review_wins = vim.api.nvim_tabpage_list_wins(0)
         vim.api.nvim_win_set_width(non_review_wins[1], 20)

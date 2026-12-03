@@ -39,15 +39,7 @@ impl ReviewSession {
         }
         let mut updated_saved = self.saved.clone();
         updated_saved.local.next_local_id += 1;
-        let seed = match &self.target {
-            SessionTarget::Pr { number } => *number,
-            SessionTarget::Local(context) => seed_from_local_context(context),
-        };
-        let session_id = build_uuid_v4_from_seed(
-            seed,
-            self.ports.clock.now(),
-            updated_saved.local.next_local_id,
-        );
+        let session_id = self.allocate_agent_session_id(updated_saved.local.next_local_id);
         updated_saved.session.agent_session_id = Some(session_id.clone());
         updated_saved.session.agent_kind = Some(kind);
         self.ports.store.save(&updated_saved)?;
@@ -59,6 +51,32 @@ impl ReviewSession {
             socket: self.saved.session.socket.clone(),
             profile: AgentProfile::from_kind(kind),
         })
+    }
+
+    /// Allocates a brand-new RFC 4122 v4 agent session UUID for `kind` with
+    /// `is_resume = false` without overwriting the persisted primary
+    /// `agent_session_id` or `agent_kind` in `session.json`.
+    pub fn prepare_agent_launch_fresh(&mut self, kind: AgentKind) -> Result<AgentLaunchPlan> {
+        let mut updated_saved = self.saved.clone();
+        updated_saved.local.next_local_id += 1;
+        let session_id = self.allocate_agent_session_id(updated_saved.local.next_local_id);
+        self.ports.store.save(&updated_saved)?;
+        self.saved = updated_saved;
+        Ok(AgentLaunchPlan {
+            kind,
+            session_id,
+            is_resume: false,
+            socket: self.saved.session.socket.clone(),
+            profile: AgentProfile::from_kind(kind),
+        })
+    }
+
+    fn allocate_agent_session_id(&self, next_local_id: u64) -> String {
+        let seed = match &self.target {
+            SessionTarget::Pr { number } => *number,
+            SessionTarget::Local(context) => seed_from_local_context(context),
+        };
+        build_uuid_v4_from_seed(seed, self.ports.clock.now(), next_local_id)
     }
 
     /// Prepares a prompt and dispatch metadata for unsent local threads (or

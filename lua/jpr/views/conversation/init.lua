@@ -133,10 +133,17 @@ local function has_cached_buffer(session)
     return existing ~= nil and existing.buf ~= nil and vim.api.nvim_buf_is_valid(existing.buf)
 end
 
+local function is_showing_stream_main(session, win)
+    local stream_buf = session.stream and session.stream.buffers and session.stream.buffers.main
+    return stream_buf ~= nil and vim.api.nvim_win_is_valid(win) and vim.api.nvim_win_get_buf(win) == stream_buf
+end
+
 --- Opens or focuses the unified Diff summary + PR conversation buffer
---- (`jpr://conversation/<buf_key>`) in `session`'s main window beside the panel.
+--- (`jpr://conversation/<buf_key>`) in `session`'s main window (or `opts.win`).
 --- `opts.target` selects the initial scroll position: `"summary"` opens at
 --- line 1 and `"conversation"` (default) opens at the Conversation heading.
+--- Optional `opts.initial_threads`, `opts.restore_view`, and `opts.focus`
+--- support flicker-free tab cloning.
 function M.show(session, opts)
     if not session or session.closing then
         return
@@ -144,16 +151,30 @@ function M.show(session, opts)
     if session.is_read_only and not has_cached_buffer(session) then
         return require("jpr.session").report_read_only(session)
     end
-    local target = (type(opts) == "table" and opts.target == "summary") and "summary" or "conversation"
+    local options = type(opts) == "table" and opts or {}
+    local target = options.target == "summary" and "summary" or "conversation"
     local state = get_or_create_state(session)
-    state.pending_target = target
-    local main_win = main_window.find(session)
-    diff_view.clear(session, main_win)
-    stream_view.close_left_window(session)
-    vim.api.nvim_win_set_buf(main_win, state.buf)
-    gutter.apply_window_options(main_win)
-    vim.api.nvim_set_current_win(main_win)
-    if state.layout then
+    local has_restore_view = type(options.restore_view) == "table"
+    state.pending_target = has_restore_view and nil or target
+    local target_win = (options.win and vim.api.nvim_win_is_valid(options.win)) and options.win
+        or main_window.find(session)
+    diff_view.clear(session, target_win)
+    if is_showing_stream_main(session, target_win) then
+        stream_view.close_left_window(session)
+    end
+    if type(options.initial_threads) == "table" and not state.layout then
+        draw_threads(session, state, options.initial_threads)
+    end
+    vim.api.nvim_win_set_buf(target_win, state.buf)
+    gutter.apply_window_options(target_win)
+    if options.focus ~= false then
+        vim.api.nvim_set_current_win(target_win)
+    end
+    if has_restore_view then
+        pcall(vim.api.nvim_win_call, target_win, function()
+            vim.fn.winrestview(options.restore_view)
+        end)
+    elseif state.layout then
         scroll_to_target(state.buf, state.layout, target)
     end
     if not session.is_read_only then

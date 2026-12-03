@@ -54,11 +54,12 @@ agent_kind() {
     *) printf 'claude' ;;
   esac
 }
+fresh_agent_seq=1
 while IFS= read -r line; do
   if [ -n "$FAKE_ENGINE_LOG" ]; then printf '%s\n' "$line" >> "$FAKE_ENGINE_LOG"; fi
   id=$(printf '%s' "$line" | sed -n 's/.*"id":\([0-9]*\).*/\1/p')
   case "$line" in
-    *'"method":"initialize"'*) reply '{"protocolVersion":'"${FAKE_ENGINE_PROTOCOL:-13}"',"version":"'"${FAKE_ENGINE_VERSION-test}"'"}' ;;
+    *'"method":"initialize"'*) reply '{"protocolVersion":'"${FAKE_ENGINE_PROTOCOL:-14}"',"version":"'"${FAKE_ENGINE_VERSION-test}"'"}' ;;
     *'"method":"snapshot"'*) reply "$view_empty" ;;
     *'"method":"sync"'*) announce synced "$view_synced"; reply "$view_synced" ;;
     *'"method":"push"'*)
@@ -116,6 +117,10 @@ while IFS= read -r line; do
       reply '{"suggested":'"$suggested_edit"',"thread":'"$thread_code"',"view":'"$view_synced"'}' ;;
     *'"method":"submitPreview"'*) reply "$submit_preview" ;;
     *'"method":"submitReview"'*) announce threadsChanged "$view_synced"; reply "$view_synced" ;;
+    *'"method":"prepareAgentLaunch"'*'"fresh":true'*|*'"fresh":true'*'"method":"prepareAgentLaunch"'*)
+      fresh_agent_seq=$((fresh_agent_seq + 1))
+      fresh_hex=$(printf '%012x' "$fresh_agent_seq")
+      reply '{"kind":"'"$(agent_kind "$line")"'","sessionId":"00000000-0000-4000-8000-'"$fresh_hex"'","isResume":false,"socket":"/tmp/jpr-fake.sock","profile":'"$(agent_profile "$line")"'}' ;;
     *'"method":"prepareAgentLaunch"'*)
       reply '{"kind":"'"$(agent_kind "$line")"'","sessionId":"00000000-0000-4000-8000-000000000001","isResume":false,"socket":"/tmp/jpr-fake.sock","profile":'"$(agent_profile "$line")"'}' ;;
     *'"method":"prepareSend"'*)

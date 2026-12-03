@@ -279,6 +279,9 @@ function M.action(jpr, name)
         submit_review = session.submit_current,
         toggle_agent = session.agent_current,
         toggle_panel = session.panel_current,
+        panel_open_tab = function() session.panel_open_current("tab") end,
+        panel_open_vsplit = function() session.panel_open_current("vsplit") end,
+        panel_open_split = function() session.panel_open_current("split") end,
         reset_layout = session.reset_layout_current,
     }
     local handler = dispatch[name]

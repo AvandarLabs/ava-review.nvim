@@ -1,4 +1,4 @@
-# Engine protocol (version 13)
+# Engine protocol (version 14)
 
 `jpr-review serve` speaks JSON-RPC 2.0, one JSON message per line, UTF-8.
 Requests from the primary frontend arrive on stdin. Responses and notifications
@@ -51,7 +51,7 @@ with `:Lazy build jpr-nvim`.
 
 | Method | Params | Result |
 | --- | --- | --- |
-| `initialize` | `{ "protocolVersion": 13, "client": "..." }` (the server reads neither) | `{ "protocolVersion": 13, "version": "0.8.0" }` |
+| `initialize` | `{ "protocolVersion": 14, "client": "..." }` (the server reads neither) | `{ "protocolVersion": 14, "version": "0.8.0" }` |
 | `snapshot` | none | `SessionView` (carries `localContext` when unlinked, `pr` when linked) |
 | `sync` | none | `SessionView`; in PR mode, error `-32001` (`AUTH_REQUIRED`) when `gh` is unauthenticated or `-32000` when GitHub fails otherwise, after a `syncFailed` event (announces `headMoved` before `synced` when `pr.headSha` changes); in local mode, probes `gh pr view` and upgrades the live session in-place if an open PR exists (promoting locally `VIEWED` files to GitHub), returns `-32001` when `gh` is unauthenticated, or returns an informational `-32000` error without `syncFailed` when no open PR exists yet |
 | `push` | none | `PushResult`; pushes `HEAD` to `refs/heads/<headRef>` (stdio-only; refused over `JPR_SOCKET` with `-32600`); error `-32000` before the first sync, when local `HEAD` is behind or already at the remote head, when a cross-repository (`pr.isCrossRepository`) pull request lacks explicit fork tracking or targets the base repository, or when `git push` fails |
@@ -74,7 +74,7 @@ with `:Lazy build jpr-nvim`.
 | `submitReview` | `{ "event": ReviewEvent, "body": "..." \| null }` (`body` optional, defaults to `""`) | `SessionView`, after a `threadsChanged` event |
 | `agentReply` | `{ "threadId": "...", "body": "...", "author"?: "..." \| null }` (`author` optional, defaults to `"agent"`) | `{ "thread": Thread, "view": SessionView }`, after a `threadsChanged` event; refuses GitHub threads with `-32000` |
 | `promoteThread` | `{ "threadId": "...", "body": "..." }` | `{ "thread": Thread, "view": SessionView }`, after a `threadsChanged` event |
-| `prepareAgentLaunch` | `{ "agent"?: "claude" \| "codex" \| null }` (`agent` optional, defaults to `"claude"`) | `AgentLaunchPlan` |
+| `prepareAgentLaunch` | `{ "agent"?: "claude" \| "codex" \| null, "fresh"?: boolean \| null }` (`agent` defaults to `"claude"`, `fresh` defaults to `false`) | `AgentLaunchPlan` (`fresh: true` allocates a new RFC 4122 v4 `sessionId` with `isResume: false` without overwriting `session.json`'s persisted primary `agentSessionId` or `agentKind`) |
 | `prepareSend` | `{ "threadId"?: "..." \| null, "agent"?: "claude" \| "codex" \| null }` (both optional) | `AgentDispatch`; error `-32000` if no unsent local thread matches or before the first sync |
 | `confirmSend` | `{ "round": 1, "kind": "send" \| "prepass" \| "conflict", "threadIds": string[], "prompt": "..." }` | `{ "round": AgentRound, "view": SessionView }`, after `threadsChanged` (when `"send"` updates threads) and `agentRound` events (stdio-only; `"send"` requires non-empty `threadIds`, while `"prepass"` and `"conflict"` require `threadIds: []`) |
 | `preparePrepass` | `{ "agent"?: "claude" \| "codex" \| null }` (`agent` optional, defaults to `"claude"`) | `AgentDispatch`; error `-32000` before the first sync |

@@ -1,6 +1,7 @@
 -- Comment, comment-mode, thread navigation, suggestion, conversation, and
 -- review-submit commands attached onto `jpr.session`.
 local comment_mode = require("jpr.comments.mode")
+local core_mod = require("jpr.session.core")
 
 local M = {}
 
@@ -182,7 +183,9 @@ end
 local function expand_session_threads(session)
     session.threads_expanded = not session.threads_expanded
     require("jpr.views.threads").redraw_all(session)
-    require("jpr.views.stream").refresh(session, true)
+    for _, tab_session in ipairs(core_mod.list_tabs(session)) do
+        require("jpr.views.stream").refresh(tab_session, true)
+    end
 end
 
 local function jump_session_thread(session, step)
@@ -215,10 +218,16 @@ local function open_session_comment(session, opts)
 end
 
 local function refresh_comment_mode_ui(session)
-    if type(session) == "table" and session.panel ~= nil then
-        require("jpr.views.panel").render(session, session.view or {})
+    if type(session) == "table" then
+        for _, tab_session in ipairs(core_mod.list_tabs(session)) do
+            if tab_session.panel ~= nil then
+                require("jpr.views.panel").render(tab_session, tab_session.view or {})
+            end
+        end
     end
-    pcall(vim.cmd, "redrawstatus!")
+    if #vim.api.nvim_list_uis() > 0 then
+        pcall(vim.cmd, "redrawstatus!")
+    end
 end
 
 local function set_session_comment_mode(session_mod, session, target_mode)
@@ -240,8 +249,10 @@ local function set_session_comment_mode(session_mod, session, target_mode)
         return true
     end
     session.compose_destination = target_mode
-    if session.compose ~= nil then
-        require("jpr.comments.compose.editor").sync_destination(session, target_mode)
+    for _, tab_session in ipairs(core_mod.list_tabs(session)) do
+        if tab_session.compose ~= nil then
+            require("jpr.comments.compose.editor").sync_destination(tab_session, target_mode)
+        end
     end
     refresh_comment_mode_ui(session)
     jpr().success(("comment mode: %s"):format(comment_mode.build_badge_from_mode(target_mode)))

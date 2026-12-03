@@ -98,6 +98,10 @@
    exploration because the plugin owns input there. Standard Vim
    navigation/fold keys (`]f`/`[f`, `]h`/`[h`, `zo`/`zc`/`za`) and review-wide
    `g`-prefixed shortcuts may also be bound alongside them where helpful.
+   Explicitly approved configurable diff-sidebar-only open shortcuts
+   (`panel_open_tab = "<C-t>"`, `panel_open_vsplit = "<C-v>"`, and
+   `panel_open_split = "<C-x>"`, never bound in editable buffers) are tracked in
+   `APPROVED_PANEL_SHORTCUTS` and route through `<Plug>(jpr-panel-open-*)`.
 4. **Modal and text-input actions (`<C-*>`):** Control-based shortcuts
    (`<C-*>`, e.g., `<C-s>` save/submit, `<C-g>` flip comment destination,
    `<C-g>s` insert suggestion fence, `<C-j>`/`<C-k>` move palette selection

@@ -11,11 +11,36 @@ function M.is_side(session, win)
     return ok and type(config) == "table" and config.relative ~= nil and config.relative ~= ""
 end
 
---- The main window of `session`'s tab when one is already open, or nil when
---- the editor is closed. Sidebar and agent side windows do not count.
+--- Records `win` as the most recently focused editor window in `session.tab`
+--- when it is a valid, non-side, non-floating window belonging to `session.tab`.
+function M.track_last_editor_window(session, win)
+    if not session or not win or not vim.api.nvim_win_is_valid(win) then
+        return
+    end
+    if session.tab ~= nil and vim.api.nvim_win_get_tabpage(win) ~= session.tab then
+        return
+    end
+    if not M.is_side(session, win) then
+        session.last_editor_win = win
+    end
+end
+
+local function is_valid_editor_window(session, win)
+    return win ~= nil
+        and vim.api.nvim_win_is_valid(win)
+        and vim.api.nvim_win_get_tabpage(win) == session.tab
+        and not M.is_side(session, win)
+end
+
+--- The main window of `session`'s tab when one is already open, preferring the
+--- most recently focused editor window, or nil when the editor is closed.
+--- Sidebar and agent side windows do not count.
 function M.find_existing(session)
     if not session or not session.tab or not vim.api.nvim_tabpage_is_valid(session.tab) then
         return nil
+    end
+    if is_valid_editor_window(session, session.last_editor_win) then
+        return session.last_editor_win
     end
     for _, win in ipairs(vim.api.nvim_tabpage_list_wins(session.tab)) do
         if not M.is_side(session, win) then
@@ -37,7 +62,25 @@ function M.find(session)
     local placeholder = vim.api.nvim_create_buf(false, true)
     vim.bo[placeholder].bufhidden = "wipe"
     local win = vim.api.nvim_open_win(placeholder, false, { split = "right", win = anchor })
+    session.last_editor_win = win
     require("jpr.views.layout").reconcile(session, { force = true })
+    return win
+end
+
+--- Opens a new vertical (`"vertical"`, always `"right"`) or horizontal
+--- (`"horizontal"`, always `"below"`) split relative to the active editor
+--- window in `session.tab`, falling back to `M.find(session)` when no editor
+--- window is currently open.
+function M.open_split(session, direction)
+    local anchor = M.find_existing(session)
+    if not anchor then
+        return M.find(session)
+    end
+    local split_side = direction == "vertical" and "right" or "below"
+    local placeholder = vim.api.nvim_create_buf(false, true)
+    vim.bo[placeholder].bufhidden = "wipe"
+    local win = vim.api.nvim_open_win(placeholder, true, { split = split_side, win = anchor })
+    session.last_editor_win = win
     return win
 end
 
@@ -84,6 +127,19 @@ local function open_deleted_readonly_buffer(session, win, path)
     require("jpr.views.diff").apply(session, win)
 end
 
+--- Validates that `path` is a plain relative path inside `session.worktree`.
+--- Returns `full_path` on success, or `nil, error_message` on refusal.
+function M.validate_worktree_path(session, path)
+    if type(path) ~= "string" or path == "" then
+        return nil, "refusing to open empty file path"
+    end
+    local full_path = session.worktree .. "/" .. path
+    if require("jpr.views.diff").name_to_relative_path(session.worktree, full_path) ~= path then
+        return nil, ("refusing to open %s: not a plain file path inside the worktree"):format(path)
+    end
+    return full_path, nil
+end
+
 --- Opens `path` (from the pull request, so untrusted) in `win`, focused, at
 --- `line` when given. Only a plain path inside the worktree opens: one with
 --- `..`, `.`, `//`, a leading `/`, or a symlink (even a dangling or looping
@@ -93,15 +149,16 @@ end
 function M.edit(session, win, path, line)
     -- Anchored in the worktree, so a leading `+cmd`, `~` or `-` is not
     -- special, and escaped, so `%`, `#` and spaces are taken literally.
-    local full_path = session.worktree .. "/" .. path
-    if require("jpr.views.diff").name_to_relative_path(session.worktree, full_path) ~= path then
-        return require("jpr").error(("refusing to open %s: not a plain file path inside the worktree"):format(path))
+    local full_path, validation_error = M.validate_worktree_path(session, path)
+    if not full_path then
+        return require("jpr").error(validation_error)
     end
     if is_deleted_changed_file(session, path, full_path) then
         return open_deleted_readonly_buffer(session, win, path)
     end
     vim.api.nvim_set_current_win(win)
     vim.cmd.edit(vim.fn.fnameescape(full_path))
+    M.track_last_editor_window(session, win)
     require("jpr").bind_session_keys(vim.api.nvim_win_get_buf(win))
     if line then
         local last_line = vim.api.nvim_buf_line_count(0)

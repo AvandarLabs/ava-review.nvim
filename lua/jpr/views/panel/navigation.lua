@@ -169,7 +169,15 @@ function M.advance_after_viewed(session, updated_view, marked_paths, opts)
         return
     end
     local main_window = require("jpr.views.main_window")
-    local main_win = main_window.find_existing(session)
+    local explicit_win = type(opts) == "table" and opts.target_win or nil
+    local main_win = (
+        explicit_win
+        and vim.api.nvim_win_is_valid(explicit_win)
+        and vim.api.nvim_win_get_tabpage(explicit_win) == session.tab
+        and not main_window.is_side(session, explicit_win)
+    )
+            and explicit_win
+        or main_window.find_existing(session)
     if not main_win then
         return
     end

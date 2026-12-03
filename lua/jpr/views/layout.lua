@@ -188,15 +188,25 @@ local function apply_horizontal_agent_height(info)
     end
 end
 
-local function create_layout_plan_from_info(info)
+local function get_target_widths_from_session(session, config)
+    local pending = type(session) == "table" and session.pending_clone_widths or nil
+    local panel_width = (type(pending) == "table" and type(pending.panel) == "number") and pending.panel
+        or config.panel_width
+    local agent_width = (type(pending) == "table" and type(pending.agent) == "number") and pending.agent
+        or agent_window.get_vertical_width(config, vim.o.columns)
+    return panel_width, agent_width
+end
+
+local function create_layout_plan_from_info(info, session)
     local config = require("jpr").config
+    local panel_target, agent_target = get_target_widths_from_session(session, config)
     return M.compute_layout_widths({
         has_panel = info.panel_win ~= nil,
         has_editor = info.has_editor,
         has_agent = info.agent_win ~= nil,
         total_columns = vim.o.columns,
-        panel_width = config.panel_width,
-        agent_width = agent_window.get_vertical_width(config, vim.o.columns),
+        panel_width = panel_target,
+        agent_width = agent_target,
     })
 end
 
@@ -206,6 +216,14 @@ local function run_guarded_reconcile(session, callback)
     session.layout_reconciling = false
     if not is_ok then
         error(reconcile_error, 0)
+    end
+end
+
+--- Clears one-shot cloned width overrides on `session` so future topology
+--- changes return to configured default side widths.
+function M.clear_pending_clone_widths(session)
+    if type(session) == "table" then
+        session.pending_clone_widths = nil
     end
 end
 
@@ -225,10 +243,14 @@ function M.reconcile(session, opts)
         return false
     end
     session.layout_topology_key = info.topology_key
-    local plan = create_layout_plan_from_info(info)
+    local plan = create_layout_plan_from_info(info, session)
     run_guarded_reconcile(session, function()
         apply_layout_plan(info, plan)
     end)
+    local pending = session.pending_clone_widths
+    if type(pending) == "table" and (pending.awaiting_agent ~= true or info.agent_win ~= nil) then
+        session.pending_clone_widths = nil
+    end
     return true
 end
 
@@ -244,12 +266,13 @@ function M.reset(session)
     if not session.tab or not vim.api.nvim_tabpage_is_valid(session.tab) then
         return false
     end
+    M.clear_pending_clone_widths(session)
     local info = M.classify_tab_windows(session)
     local previous_panel_width = (info.panel_win and vim.api.nvim_win_is_valid(info.panel_win))
         and vim.api.nvim_win_get_width(info.panel_win)
         or nil
     session.layout_topology_key = info.topology_key
-    local plan = create_layout_plan_from_info(info)
+    local plan = create_layout_plan_from_info(info, nil)
     run_guarded_reconcile(session, function()
         apply_layout_plan(info, plan)
         apply_horizontal_agent_height(info)
@@ -273,6 +296,16 @@ function M.attach(session)
     end
     local group = vim.api.nvim_create_augroup(("jpr-layout-%d"):format(session.tab), { clear = true })
     session.layout_group = group
+    vim.api.nvim_create_autocmd("WinEnter", {
+        group = group,
+        callback = function()
+            if not session.closing and session.layout_group == group then
+                if vim.api.nvim_tabpage_is_valid(session.tab) and vim.api.nvim_get_current_tabpage() == session.tab then
+                    require("jpr.views.main_window").track_last_editor_window(session, vim.api.nvim_get_current_win())
+                end
+            end
+        end,
+    })
     vim.api.nvim_create_autocmd({ "WinNew", "WinClosed", "BufWinEnter", "VimResized" }, {
         group = group,
         callback = function()

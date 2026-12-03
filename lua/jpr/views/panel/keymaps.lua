@@ -167,6 +167,15 @@ local function bind_action_keymaps(panel_mod, session, buf)
     local jpr = require("jpr")
     jpr.bind_session_keys(buf)
     local keys = jpr.config.keys or {}
+    if type(keys.panel_open_tab) == "string" and keys.panel_open_tab ~= "" then
+        vim.keymap.set("n", keys.panel_open_tab, "<Plug>(jpr-panel-open-tab)", { buffer = buf, remap = true, silent = true, nowait = true, desc = "Open file, diff summary, or PR conversation in a new review tab" })
+    end
+    if type(keys.panel_open_vsplit) == "string" and keys.panel_open_vsplit ~= "" then
+        vim.keymap.set("n", keys.panel_open_vsplit, "<Plug>(jpr-panel-open-vsplit)", { buffer = buf, remap = true, silent = true, nowait = true, desc = "Open file, diff summary, or PR conversation in a vertical split" })
+    end
+    if type(keys.panel_open_split) == "string" and keys.panel_open_split ~= "" then
+        vim.keymap.set("n", keys.panel_open_split, "<Plug>(jpr-panel-open-split)", { buffer = buf, remap = true, silent = true, nowait = true, desc = "Open file, diff summary, or PR conversation in a horizontal split" })
+    end
     if type(keys.full_diff) == "string" and keys.full_diff ~= "" then
         vim.keymap.set("n", keys.full_diff, "<Plug>(jpr-full-diff)", { buffer = buf, remap = true, silent = true, nowait = true, desc = "Switch to the full branch diff view" })
     end

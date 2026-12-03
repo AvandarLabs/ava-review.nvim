@@ -22,6 +22,14 @@ local APPROVED_WINDOW_OVERRIDES = {
     reset_layout = "<C-w>=",
 }
 
+-- Explicitly approved read-only diff sidebar panel shortcuts (`modifiable = false`,
+-- never bound in editable review buffers) configurable via `setup({ keys = ... })`.
+local APPROVED_PANEL_SHORTCUTS = {
+    panel_open_tab = "<C-t>",
+    panel_open_vsplit = "<C-v>",
+    panel_open_split = "<C-x>",
+}
+
 local function create_sorted_key_names_from_table(key_table)
     local key_names = vim.tbl_keys(key_table or {})
     table.sort(key_names)
@@ -47,12 +55,26 @@ local function key_name_to_plug_mapping(key_name)
     return "<Plug>(jpr-" .. key_name:gsub("_", "-") .. ")"
 end
 
-local function validate_single_default_key(key_name, key_sequence, approved_leader_keys, approved_window_overrides)
+local function is_approved_exact_override(key_name, key_sequence, approved_window_overrides, approved_panel_shortcuts)
+    local approved_window = approved_window_overrides and approved_window_overrides[key_name] or nil
+    if approved_window ~= nil and key_sequence == approved_window then
+        return true
+    end
+    local approved_panel = approved_panel_shortcuts and approved_panel_shortcuts[key_name] or nil
+    return approved_panel ~= nil and key_sequence == approved_panel
+end
+
+local function validate_single_default_key(
+    key_name,
+    key_sequence,
+    approved_leader_keys,
+    approved_window_overrides,
+    approved_panel_shortcuts
+)
     if type(key_sequence) ~= "string" or key_sequence == "" then
         return ("default key %q must be a non-empty string"):format(key_name)
     end
-    local approved_window_key = approved_window_overrides and approved_window_overrides[key_name] or nil
-    if approved_window_key ~= nil and key_sequence == approved_window_key then
+    if is_approved_exact_override(key_name, key_sequence, approved_window_overrides, approved_panel_shortcuts) then
         return nil
     end
     if is_leader_prefix(key_sequence) then
@@ -76,7 +98,12 @@ local function validate_single_default_key(key_name, key_sequence, approved_lead
     return nil
 end
 
-local function collect_default_key_violations(defaults_keys, approved_leader_keys, approved_window_overrides)
+local function collect_default_key_violations(
+    defaults_keys,
+    approved_leader_keys,
+    approved_window_overrides,
+    approved_panel_shortcuts
+)
     local violations = {}
     local seen_sequence_owner = {}
     for _, key_name in ipairs(create_sorted_key_names_from_table(defaults_keys)) do
@@ -85,7 +112,8 @@ local function collect_default_key_violations(defaults_keys, approved_leader_key
             key_name,
             key_sequence,
             approved_leader_keys,
-            approved_window_overrides
+            approved_window_overrides,
+            approved_panel_shortcuts
         )
         if entry_violation then
             violations[#violations + 1] = entry_violation
@@ -140,7 +168,8 @@ local function test_real_default_keys_satisfy_shortcut_conventions()
     local key_violations = collect_default_key_violations(
         jpr.defaults.keys,
         APPROVED_LEADER_KEYS,
-        APPROVED_WINDOW_OVERRIDES
+        APPROVED_WINDOW_OVERRIDES,
+        APPROVED_PANEL_SHORTCUTS
     )
     assert(
         #key_violations == 0,
@@ -174,7 +203,8 @@ local function test_default_key_validator_rejects_disallowed_sequences()
     local violations = collect_default_key_violations(
         invalid_defaults,
         APPROVED_LEADER_KEYS,
-        APPROVED_WINDOW_OVERRIDES
+        APPROVED_WINDOW_OVERRIDES,
+        APPROVED_PANEL_SHORTCUTS
     )
     assert(has_violation_matching(violations, '"unapproved_leader"'), "rejects unapproved <leader> default")
     assert(has_violation_matching(violations, '"unapproved_localleader"'), "rejects <localleader> default")
@@ -187,20 +217,27 @@ local function test_default_key_validator_rejects_disallowed_sequences()
     assert(has_violation_matching(violations, 'duplicate default key "gc"'), "rejects duplicate defaults")
     assert(not has_violation_matching(violations, '"palette"'), "allows approved <leader> palette opener")
     assert(not has_violation_matching(violations, '"toggle_agent"'), "allows approved <leader> agent opener")
+end
 
-    local malformed_leader_violations = collect_default_key_violations({
+local function test_default_key_validator_rejects_malformed_approved_overrides()
+    local malformed_override_violations = collect_default_key_violations({
         palette = "<leader>",
         toggle_agent = "<localleader>A",
         reset_layout = "<C-w>o",
-    }, APPROVED_LEADER_KEYS, APPROVED_WINDOW_OVERRIDES)
-    assert(has_violation_matching(malformed_leader_violations, '"palette"'), "rejects bare <leader> without suffix key")
+        panel_open_tab = "<C-n>",
+    }, APPROVED_LEADER_KEYS, APPROVED_WINDOW_OVERRIDES, APPROVED_PANEL_SHORTCUTS)
+    assert(has_violation_matching(malformed_override_violations, '"palette"'), "rejects bare <leader> without suffix key")
     assert(
-        has_violation_matching(malformed_leader_violations, '"toggle_agent"'),
+        has_violation_matching(malformed_override_violations, '"toggle_agent"'),
         "rejects <localleader> on approved leader key"
     )
     assert(
-        has_violation_matching(malformed_leader_violations, '"reset_layout"'),
+        has_violation_matching(malformed_override_violations, '"reset_layout"'),
         "rejects unapproved window sequence on approved window override key"
+    )
+    assert(
+        has_violation_matching(malformed_override_violations, '"panel_open_tab"'),
+        "rejects unapproved sequence on approved panel shortcut key"
     )
 end
 
@@ -209,6 +246,9 @@ local function test_default_key_validator_accepts_conforming_defaults()
         palette = "<leader>a",
         toggle_agent = "<leader>A",
         reset_layout = "<C-w>=",
+        panel_open_tab = "<C-t>",
+        panel_open_vsplit = "<C-v>",
+        panel_open_split = "<C-x>",
         comment = "gc",
         comment_mode = "gm",
         next_thread = "]t",
@@ -217,7 +257,8 @@ local function test_default_key_validator_accepts_conforming_defaults()
     local violations = collect_default_key_violations(
         valid_defaults,
         APPROVED_LEADER_KEYS,
-        APPROVED_WINDOW_OVERRIDES
+        APPROVED_WINDOW_OVERRIDES,
+        APPROVED_PANEL_SHORTCUTS
     )
     assert(#violations == 0, "valid four-tier defaults pass: " .. table.concat(violations, "\n"))
 end
@@ -254,6 +295,7 @@ end
 test_real_default_keys_satisfy_shortcut_conventions()
 test_plugin_satisfies_plug_parity_for_real_default_keys()
 test_default_key_validator_rejects_disallowed_sequences()
+test_default_key_validator_rejects_malformed_approved_overrides()
 test_default_key_validator_accepts_conforming_defaults()
 test_plug_parity_validator_rejects_missing_plug_mapping()
 test_plug_parity_validator_rejects_mismatched_palette_binding()

@@ -191,8 +191,10 @@ local function assert_tab_aware_gm_and_key_overrides(review, worktree)
     assert(review.compose_destination == "local", "tab-aware gm toggles mode in unchanged worktree buffer")
 
     local review_tab = review.tab
-    vim.cmd("tabnew")
-    assert(session.current() == nil, "fresh tab has no active review session")
+    require("jpr.session.clone").with_internal_tabnew(function()
+        vim.cmd("tabnew")
+    end)
+    assert(session.current() == nil, "fresh non-review tab has no active review session")
     assert(unchanged_map.callback() == "gm", "tab-aware gm falls through to native gm outside review tabs")
     vim.cmd("tabclose")
     vim.api.nvim_set_current_tabpage(review_tab)

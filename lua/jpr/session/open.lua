@@ -164,14 +164,22 @@ local function register_pending_tab_close_autocmd()
     })
 end
 
+local function does_session_match_pr(existing, number, repo)
+    if existing.number ~= number then
+        return false
+    end
+    return not repo or (type(existing.repo) == "string" and existing.repo:lower() == repo:lower())
+end
+
 local function find_existing_tab(session_mod, number, repo)
+    local current_tab = vim.api.nvim_get_current_tabpage()
+    local current_session = session_mod.by_tab[current_tab]
+    if current_session and vim.api.nvim_tabpage_is_valid(current_tab) and does_session_match_pr(current_session, number, repo) then
+        return current_tab
+    end
     for tab, existing in pairs(session_mod.by_tab) do
-        if existing.number == number and vim.api.nvim_tabpage_is_valid(tab) then
-            local is_same_repo = not repo
-                or (type(existing.repo) == "string" and existing.repo:lower() == repo:lower())
-            if is_same_repo then
-                return tab
-            end
+        if vim.api.nvim_tabpage_is_valid(tab) and does_session_match_pr(existing, number, repo) then
+            return tab
         end
     end
     for _, pending in pairs(pending_by_key) do
@@ -298,7 +306,9 @@ open_pull_request = function(session_mod, number, repo)
     end
     jpr().define_highlights()
     register_pending_tab_close_autocmd()
-    vim.cmd("tabnew")
+    require("jpr.session.clone").with_internal_tabnew(function()
+        vim.cmd("tabnew")
+    end)
     local tab = vim.api.nvim_get_current_tabpage()
     local initial_buf = vim.api.nvim_get_current_buf()
     local pending_key = build_pending_key(number, repo)

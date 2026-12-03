@@ -223,3 +223,37 @@ fn zero_intervals_disable_background_ticker_and_serve_cleanly() {
     let text = String::from_utf8(output.lock().unwrap().clone()).unwrap();
     assert_eq!(text.lines().count(), 2);
 }
+
+#[test]
+fn prepare_agent_launch_fresh_returns_distinct_non_resume_id_and_rejects_non_bool() {
+    let input = build_request_with_params(1, "prepareAgentLaunch", r#"{"agent":"claude"}"#)
+        + &build_request_with_params(
+            2,
+            "prepareAgentLaunch",
+            r#"{"agent":"claude","fresh":true}"#,
+        )
+        + &build_request_with_params(
+            3,
+            "prepareAgentLaunch",
+            r#"{"agent":"claude","fresh":false}"#,
+        )
+        + &build_request_with_params(
+            4,
+            "prepareAgentLaunch",
+            r#"{"agent":"claude","fresh":"yes"}"#,
+        )
+        + &request(5, "shutdown");
+    let written = run_script(&input, &forge());
+
+    let primary = &response(&written, 1)["result"];
+    let fresh = &response(&written, 2)["result"];
+    let resumed = &response(&written, 3)["result"];
+    let invalid = &response(&written, 4)["error"];
+
+    assert_eq!(primary["isResume"], false);
+    assert_eq!(fresh["isResume"], false);
+    assert_ne!(fresh["sessionId"], primary["sessionId"]);
+    assert_eq!(resumed["isResume"], true);
+    assert_eq!(resumed["sessionId"], primary["sessionId"]);
+    assert_eq!(invalid["code"], -32602);
+}

@@ -114,10 +114,10 @@ local function attach_win_closed_guard(agent_state, win)
 end
 
 --- Finds the most relevant visible window for `agent_state`: current window if
---- it shows `agent_state.buf`, then another window in the current tab, then
---- `agent_state.win` showing the buffer, then any other window showing it,
+--- it shows `agent_state.buf`, then a window in `target_tab` (or current tab),
+--- then `agent_state.win` showing the buffer, then any other window showing it,
 --- falling back to a still-valid `agent_state.win` handle.
-function M.find_agent_window(agent_state)
+function M.find_agent_window(agent_state, target_tab)
     if not agent_state then
         return nil
     end
@@ -127,7 +127,9 @@ function M.find_agent_window(agent_state)
         if vim.api.nvim_win_is_valid(current_win) and vim.api.nvim_win_get_buf(current_win) == buf then
             return current_win
         end
-        for _, candidate in ipairs(vim.api.nvim_tabpage_list_wins(vim.api.nvim_get_current_tabpage())) do
+        local preferred_tab = (target_tab and vim.api.nvim_tabpage_is_valid(target_tab)) and target_tab
+            or vim.api.nvim_get_current_tabpage()
+        for _, candidate in ipairs(vim.api.nvim_tabpage_list_wins(preferred_tab)) do
             if vim.api.nvim_win_is_valid(candidate) and vim.api.nvim_win_get_buf(candidate) == buf then
                 return candidate
             end
@@ -149,7 +151,7 @@ end
 
 --- Whether `session`'s interactive agent terminal window is currently visible.
 function M.is_open(session)
-    return session ~= nil and M.find_agent_window(session.agent) ~= nil
+    return session ~= nil and M.find_agent_window(session.agent, session.tab) ~= nil
 end
 
 --- Whether `session` has a live interactive agent process (visible or hidden).
@@ -256,9 +258,10 @@ end
 function M.spawn(session, argv, env, opts)
     local options = type(opts) == "table" and opts or {}
     local config = jpr().config
-    local direction = config.agent_direction or "vertical"
+    local direction = options.direction or config.agent_direction or "vertical"
     local should_focus = options.focus == true
     local origin_win = vim.api.nvim_get_current_win()
+    local size_opts = { width = options.width, height = options.height }
 
     M.ensure_toggleterm_hooks(config)
     local buf = vim.api.nvim_create_buf(false, true)
@@ -267,7 +270,7 @@ function M.spawn(session, argv, env, opts)
     local is_background_float = direction == "float" and not should_focus
     local win = nil
     if not is_background_float then
-        win = agent_window.open_for_direction(session, buf, direction, options.kind, config)
+        win = agent_window.open_for_direction(session, buf, direction, options.kind, config, size_opts)
         if not win then
             cleanup_failed_spawn(nil, buf)
             jpr().error("could not open agent terminal window")
@@ -297,11 +300,12 @@ end
 function M.show(session, agent_state, opts)
     local options = type(opts) == "table" and opts or {}
     local config = jpr().config
-    local direction = config.agent_direction or "vertical"
+    local direction = options.direction or config.agent_direction or "vertical"
     local should_focus = options.focus == true
     local origin_win = vim.api.nvim_get_current_win()
+    local size_opts = { width = options.width, height = options.height }
 
-    local existing_win = M.find_agent_window(agent_state)
+    local existing_win = M.find_agent_window(agent_state, session and session.tab)
     if existing_win then
         if vim.api.nvim_win_get_buf(existing_win) ~= agent_state.buf then
             pcall(vim.api.nvim_win_set_buf, existing_win, agent_state.buf)
@@ -315,7 +319,7 @@ function M.show(session, agent_state, opts)
     end
 
     vim.bo[agent_state.buf].bufhidden = "hide"
-    local win = agent_window.open_for_direction(session, agent_state.buf, direction, agent_state.kind, config)
+    local win = agent_window.open_for_direction(session, agent_state.buf, direction, agent_state.kind, config, size_opts)
     if not win then
         return nil
     end
@@ -330,7 +334,7 @@ end
 --- splits in `session.tab` and dedicated breakout tabs (`agent_direction = "tab"`
 --- or `<leader>o`).
 function M.hide(session, agent_state)
-    local win = M.find_agent_window(agent_state)
+    local win = M.find_agent_window(agent_state, session and session.tab)
     if not win then
         return false
     end

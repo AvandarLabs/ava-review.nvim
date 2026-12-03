@@ -101,16 +101,12 @@ function M.start(session, method, params, opts)
     return wrapped
 end
 
---- Cancels every active progress toast associated with `session`.
-function M.cancel_all(session)
+--- Cancels active request progress toasts belonging only to `session`'s tab.
+function M.cancel_tab(session)
     if type(session) ~= "table" then
         return
     end
-    if session.stream_progress_handle then
-        session.stream_progress_handle:cancel()
-        session.stream_progress_handle = nil
-    end
-    local active = session.active_progress
+    local active = rawget(session, "active_progress")
     if type(active) ~= "table" then
         return
     end
@@ -121,6 +117,23 @@ function M.cancel_all(session)
     for _, handle in ipairs(handles) do
         handle:cancel()
     end
+end
+
+--- Cancels any active stream-progress toast on `session_or_core`.
+function M.cancel_stream_progress(session_or_core)
+    if type(session_or_core) ~= "table" then
+        return
+    end
+    if session_or_core.stream_progress_handle then
+        session_or_core.stream_progress_handle:cancel()
+        session_or_core.stream_progress_handle = nil
+    end
+end
+
+--- Cancels every active progress toast associated with `session`.
+function M.cancel_all(session)
+    M.cancel_stream_progress(session)
+    M.cancel_tab(session)
 end
 
 return M

@@ -2,11 +2,13 @@
 -- (unified), or Neovim's diff mode beside a read-only base buffer (split).
 -- The engine computes every diff; this only draws it and manages the base
 -- windows.
+local core_mod = require("jpr.session.core")
 local diff_contrast = require("jpr.views.diff.contrast")
 local diff_threads = require("jpr.views.diff.threads")
 local highlights = require("jpr.highlights")
 local overlay = require("jpr.render.overlay")
 local view_mode = require("jpr.view_mode")
+local write_hook = require("jpr.views.diff.write_hook")
 
 local M = {}
 
@@ -190,11 +192,15 @@ function M.open_base(session, win, buf, diff)
     diff_threads.draw_split_threads(session, base_win, win, base_buf, buf, diff)
 end
 
---- Whether some window still has a diff drawn for `buf`.
+--- Whether any window across `session`'s review tabs still has a diff drawn for `buf`.
 local function is_buffer_drawn(session, buf)
-    for _, applied in pairs(session.diff.applied) do
-        if applied.buf == buf then
-            return true
+    for _, tab_session in ipairs(core_mod.list_tabs(session)) do
+        if tab_session.diff then
+            for _, applied in pairs(tab_session.diff.applied) do
+                if applied.buf == buf then
+                    return true
+                end
+            end
         end
     end
     return false
@@ -289,47 +295,15 @@ function M.redraw_all(session)
     M.reconcile(session)
 end
 
---- Redraws `buf`'s unified overlays after a save changed it on disk.
+--- Redraws `buf`'s unified overlays across all sibling review tabs after a save
+--- changed it on disk.
 function M.refresh_buffer(session, buf)
-    local windows = {}
-    for win, applied in pairs(session.diff.applied) do
-        if applied.buf == buf and applied.mode == "unified" then
-            windows[#windows + 1] = win
-        end
-    end
-    for _, win in ipairs(windows) do
-        -- A window closed while another tab was current was never
-        -- reconciled, so clearing it here drops it.
-        M.clear(session, win)
-        if vim.api.nvim_win_is_valid(win) then
-            M.apply(session, win)
-        end
-    end
+    write_hook.refresh_buffer_across_tabs(M, session, buf)
 end
 
-local function handle_buf_write(session, buf)
-    local path = session.diff and M.buffer_to_changed_path(session, buf)
-    if not path then
-        return
-    end
-    local function refresh_after_write()
-        if session.closing or not session.diff then
-            return
-        end
-        if vim.api.nvim_buf_is_valid(buf) then
-            M.refresh_buffer(session, buf)
-        end
-        require("jpr.views.stream").refresh(session, true)
-    end
-    local updates = require("jpr.views.threads").collect_shifted_local_anchors(session, buf)
-    if #updates > 0 and session.client then
-        require("jpr.session").request(session, "updateLocalAnchors", {
-            path = path,
-            updates = updates,
-        }, refresh_after_write, refresh_after_write)
-        return
-    end
-    refresh_after_write()
+--- Removes the shared `BufWritePost` augroup owned by `core` when the last tab closes.
+function M.detach_core_write_hook(core)
+    write_hook.detach_core(core)
 end
 
 --- Keeps `session`'s windows drawn as diffs for as long as it lives.
@@ -348,12 +322,17 @@ function M.attach(session)
             end)
         end,
     })
-    vim.api.nvim_create_autocmd("BufWritePost", {
-        group = group,
-        callback = function(event)
-            handle_buf_write(session, event.buf)
-        end,
-    })
+    local core = core_mod.get_core(session)
+    if core then
+        write_hook.attach_core(M, core)
+    else
+        vim.api.nvim_create_autocmd("BufWritePost", {
+            group = group,
+            callback = function(event)
+                write_hook.handle_buf_write(M, session, event.buf)
+            end,
+        })
+    end
 end
 
 --- Clears every diff of `session` and stops following its windows.
