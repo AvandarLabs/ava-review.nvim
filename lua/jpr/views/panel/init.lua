@@ -1,6 +1,7 @@
 -- The PR panel window: draws render.panel output as a vertical-only collapsible
 -- menu, opens files/conversation, toggles directories, toggles viewed on v,
 -- and filters to files that still need review on u or by clicking the filter pill.
+local comment_mode = require("jpr.comments.mode")
 local keymaps = require("jpr.views.panel.keymaps")
 local navigation = require("jpr.views.panel.navigation")
 local panel_cursor = require("jpr.views.panel_cursor")
@@ -168,6 +169,7 @@ local function apply_panel_buffer(panel, built)
     panel.rows = built.rows
     panel.highlights = built.highlights
     panel.selectable_lines = built.selectable_lines
+    panel.comment_mode_line = built.comment_mode_line
     panel.filter_line = built.filter_line
     panel.summary_line = built.summary_line
     panel.conversation_line = built.conversation_line
@@ -202,11 +204,15 @@ function M.render(session, view)
     local collapsed_dirs = navigation.collapsed_set_from_view(effective_view)
     panel.collapsed_dirs = collapsed_dirs
     session.panel_collapsed_dirs = collapsed_dirs
+    local configured_keys = require("jpr").config.keys
+    local comment_mode_key = (type(configured_keys) == "table" and configured_keys.comment_mode) or false
     local built = render.build(effective_view, os.time(), {
         collapsed_dirs = collapsed_dirs,
         width = width,
         checkout_branch = cached_checkout_branch(session),
         hide_viewed = session.panel_hide_viewed == true,
+        comment_mode = comment_mode.get_active_mode_from_session(session),
+        comment_mode_key = comment_mode_key,
     })
     apply_panel_buffer(panel, built)
     local target_line = navigation.find_preserved_cursor_line(built, prev_row, prev_line)

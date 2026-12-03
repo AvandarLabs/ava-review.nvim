@@ -93,6 +93,9 @@ local function handle_left_click(panel_mod, session)
     if not mouse.is_click_in_window(click, panel.win) then
         return mouse.passthrough("<LeftMouse>")
     end
+    if click.line == panel.comment_mode_line then
+        return require("jpr.session").toggle_comment_mode(session)
+    end
     if click.line == panel.filter_line then
         return toggle_unviewed_filter(panel_mod, session)
     end

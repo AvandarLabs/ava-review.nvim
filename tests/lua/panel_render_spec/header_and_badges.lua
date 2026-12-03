@@ -12,6 +12,7 @@ assert(vim.deep_equal(built.lines, {
     "█████░░░░░░░░░░░  1/3 (33%)",
     "viewed 1/3 · threads 2 · drafts 1",
     "synced 12s ago",
+    "comments: [github] (gm)",
     "filter: [u] all files",
     "",
     "  📄 Diff summary",
@@ -22,22 +23,32 @@ assert(vim.deep_equal(built.lines, {
     "  ✓ a.rs  +12 -3 [2]",
     "  ● b.rs  +1 -0",
 }), vim.inspect(built.lines))
-assert(built.filter_line == 5, tostring(built.filter_line))
-assert(built.summary_line == 7, tostring(built.summary_line))
-assert(built.conversation_line == 8, tostring(built.conversation_line))
-assert(built.paths[10] == "docs/x.md" and built.paths[12] == "src/a.rs" and built.paths[13] == "src/b.rs", vim.inspect(built.paths))
-assert(built.paths[5] == nil and built.paths[7] == nil and built.paths[8] == nil and built.paths[9] == nil and built.paths[11] == nil, "filter, summary, conversation and directories open nothing")
-assert(vim.deep_equal(built.selectable_lines, { 7, 8, 9, 10, 11, 12, 13 }), vim.inspect(built.selectable_lines))
-assert(built.rows[5] == nil, "filter pill line is not a tree row")
-assert(vim.deep_equal(built.rows[7], { kind = "summary" }), vim.inspect(built.rows[7]))
-assert(vim.deep_equal(built.rows[8], { kind = "conversation" }), vim.inspect(built.rows[8]))
+assert(built.comment_mode_line == 5, tostring(built.comment_mode_line))
+assert(built.filter_line == 6, tostring(built.filter_line))
+assert(built.summary_line == 8, tostring(built.summary_line))
+assert(built.conversation_line == 9, tostring(built.conversation_line))
+assert(built.paths[11] == "docs/x.md" and built.paths[13] == "src/a.rs" and built.paths[14] == "src/b.rs", vim.inspect(built.paths))
 assert(
-    vim.deep_equal(built.rows[11], { kind = "dir", path = "src", depth = 0, parent_dir = nil, is_collapsed = false }),
-    vim.inspect(built.rows[11])
+    built.paths[5] == nil
+        and built.paths[6] == nil
+        and built.paths[8] == nil
+        and built.paths[9] == nil
+        and built.paths[10] == nil
+        and built.paths[12] == nil,
+    "comment mode, filter, summary, conversation and directories open nothing"
+)
+assert(vim.deep_equal(built.selectable_lines, { 8, 9, 10, 11, 12, 13, 14 }), vim.inspect(built.selectable_lines))
+assert(built.rows[5] == nil, "comment mode pill line is not a tree row")
+assert(built.rows[6] == nil, "filter pill line is not a tree row")
+assert(vim.deep_equal(built.rows[8], { kind = "summary" }), vim.inspect(built.rows[8]))
+assert(vim.deep_equal(built.rows[9], { kind = "conversation" }), vim.inspect(built.rows[9]))
+assert(
+    vim.deep_equal(built.rows[12], { kind = "dir", path = "src", depth = 0, parent_dir = nil, is_collapsed = false }),
+    vim.inspect(built.rows[12])
 )
 assert(
-    vim.deep_equal(built.rows[12], { kind = "file", path = "src/a.rs", depth = 1, parent_dir = "src" }),
-    vim.inspect(built.rows[12])
+    vim.deep_equal(built.rows[13], { kind = "file", path = "src/a.rs", depth = 1, parent_dir = "src" }),
+    vim.inspect(built.rows[13])
 )
 
 
@@ -45,6 +56,7 @@ assert(vim.deep_equal(highlighted(built, "JprAdded"), { "+4", "+12", "+1" }), vi
 assert(vim.deep_equal(highlighted(built, "JprRemoved"), { "-4", "-3", "-0" }), vim.inspect(highlighted(built, "JprRemoved")))
 assert(vim.deep_equal(highlighted(built, "JprViewed"), { "█████", "✓" }), vim.inspect(highlighted(built, "JprViewed")))
 assert(vim.deep_equal(highlighted(built, "JprDismissed"), { "●" }), "dismissed mark")
+assert(vim.deep_equal(highlighted(built, "JprThreadPublished"), { "[github]" }), vim.inspect(highlighted(built, "JprThreadPublished")))
 assert(
     vim.deep_equal(highlighted(built, "JprTitle"), { "#7 Fix the widget", "1/3 (33%)", "  📄 Diff summary", "  💬 Conversation [2]" }),
     vim.inspect(highlighted(built, "JprTitle"))
@@ -52,10 +64,23 @@ assert(
 assert(
     vim.deep_equal(
         highlighted(built, "JprMuted"),
-        { "░░░░░░░░░░░", "viewed 1/3 · threads 2 · drafts 1", "synced 12s ago", "filter: [u] all files", "▾ docs/", "▾ src/" }
+        { "░░░░░░░░░░░", "viewed 1/3 · threads 2 · drafts 1", "synced 12s ago", "comments: ", " (gm)", "filter: [u] all files", "▾ docs/", "▾ src/" }
     ),
     vim.inspect(highlighted(built, "JprMuted"))
 )
+
+-- Comment-mode pill reflects local mode, custom shortcut, and disabled shortcut cleanly.
+local local_mode_built = panel.build(view, 112, { comment_mode = "local" })
+assert(local_mode_built.lines[5] == "comments: [local] (gm)", local_mode_built.lines[5])
+assert(local_mode_built.comment_mode_line == 5, tostring(local_mode_built.comment_mode_line))
+assert(vim.deep_equal(highlighted(local_mode_built, "JprThreadLocal"), { "[local]" }), vim.inspect(highlighted(local_mode_built, "JprThreadLocal")))
+assert(vim.deep_equal(highlighted(local_mode_built, "JprThreadPublished"), {}), "local mode omits JprThreadPublished")
+
+local custom_key_built = panel.build(view, 112, { comment_mode = "github", comment_mode_key = "gM" })
+assert(custom_key_built.lines[5] == "comments: [github] (gM)", custom_key_built.lines[5])
+
+local disabled_key_built = panel.build(view, 112, { comment_mode = "local", comment_mode_key = false })
+assert(disabled_key_built.lines[5] == "comments: [local]", disabled_key_built.lines[5])
 
 -- Progress bar helper: 0 files, 0%, partial, 100%, clamping, custom width, and unit label.
 local bar_zero_files = panel.create_progress_bar_from_counts(0, 0)
@@ -106,11 +131,12 @@ assert(queued.lines[3] == "viewed 0/0 · threads 0 · 2 waiting for GitHub", que
 local zero_counts = panel.build({ files = {}, draftCount = 0, conversationCount = 0 }, 0)
 assert(zero_counts.lines[2] == "░░░░░░░░░░░░░░░░  0/0 (0%)", zero_counts.lines[2])
 assert(zero_counts.lines[3] == "viewed 0/0 · threads 0", zero_counts.lines[3])
-assert(zero_counts.lines[5] == "filter: [u] all files", zero_counts.lines[5])
-assert(zero_counts.lines[7] == "  📄 Diff summary", zero_counts.lines[7])
-assert(zero_counts.summary_line == 7, tostring(zero_counts.summary_line))
-assert(zero_counts.lines[8] == "  💬 Conversation", zero_counts.lines[8])
-assert(zero_counts.conversation_line == 8, tostring(zero_counts.conversation_line))
+assert(zero_counts.lines[5] == "comments: [github] (gm)", zero_counts.lines[5])
+assert(zero_counts.lines[6] == "filter: [u] all files", zero_counts.lines[6])
+assert(zero_counts.lines[8] == "  📄 Diff summary", zero_counts.lines[8])
+assert(zero_counts.summary_line == 8, tostring(zero_counts.summary_line))
+assert(zero_counts.lines[9] == "  💬 Conversation", zero_counts.lines[9])
+assert(zero_counts.conversation_line == 9, tostring(zero_counts.conversation_line))
 assert(
     panel.build_counts_text({
         viewedCount = 1,
@@ -159,8 +185,8 @@ local multi_line = panel.build({
 }, 2)
 assert(multi_line.lines[1] == "#7 Two lines", multi_line.lines[1])
 assert(multi_line.lines[4] == "sync failed: error connecting check your connection", multi_line.lines[4])
-assert(multi_line.lines[9] == "  new line.md  +3 -1", multi_line.lines[9])
-assert(multi_line.paths[9] == "new\nline.md", "the path keeps its real name for opening")
+assert(multi_line.lines[10] == "  new line.md  +3 -1", multi_line.lines[10])
+assert(multi_line.paths[10] == "new\nline.md", "the path keeps its real name for opening")
 assert(vim.deep_equal(highlighted(multi_line, "JprAdded"), { "+3" }), vim.inspect(highlighted(multi_line, "JprAdded")))
 
 -- Clean worktreeStatus keeps line 3 and summary/conversation lines unchanged.
@@ -171,7 +197,7 @@ local clean_built = panel.build(clean_status_view, 112)
 assert(panel.build_worktree_badge_from_view(view) == nil, "nil worktreeStatus produces nil badge")
 assert(panel.build_worktree_badge_from_view(clean_status_view) == nil, "clean worktreeStatus produces nil badge")
 assert(clean_built.lines[3] == "viewed 1/3 · threads 2 · drafts 1", clean_built.lines[3])
-assert(clean_built.summary_line == 7 and clean_built.conversation_line == 8, tostring(clean_built.conversation_line))
+assert(clean_built.summary_line == 8 and clean_built.conversation_line == 9, tostring(clean_built.conversation_line))
 
 -- Dirty, ahead/behind, and read-only badges prepend cleanly to line 3 without shifting summary/conversation lines.
 local dirty_view = vim.tbl_deep_extend("force", vim.deepcopy(view), {
@@ -179,7 +205,7 @@ local dirty_view = vim.tbl_deep_extend("force", vim.deepcopy(view), {
 })
 local dirty_built = panel.build(dirty_view, 112)
 assert(dirty_built.lines[3] == "dirty · ↑2 ↓0 · viewed 1/3 · threads 2 · drafts 1", dirty_built.lines[3])
-assert(dirty_built.summary_line == 7 and dirty_built.conversation_line == 8, tostring(dirty_built.conversation_line))
+assert(dirty_built.summary_line == 8 and dirty_built.conversation_line == 9, tostring(dirty_built.conversation_line))
 
 local diverged_view = vim.tbl_deep_extend("force", vim.deepcopy(view), {
     worktreeStatus = { isDirty = false, ahead = 1, behind = 2 },
@@ -230,10 +256,10 @@ local badges_built = panel.build({
     sync = { state = "synced", at = 100 },
 }, 110)
 
-assert(badges_built.lines[10] == "  ✓ ✎ a.rs  +12 -3 [2 · 1L]", badges_built.lines[10])
-assert(badges_built.lines[11] == "    b.rs  +1 -0 [1L]", badges_built.lines[11])
-assert(badges_built.lines[12] == "    c.rs  +4 -4 [2]", badges_built.lines[12])
-assert(badges_built.lines[13] == "    d.rs  +0 -1", badges_built.lines[13])
+assert(badges_built.lines[11] == "  ✓ ✎ a.rs  +12 -3 [2 · 1L]", badges_built.lines[11])
+assert(badges_built.lines[12] == "    b.rs  +1 -0 [1L]", badges_built.lines[12])
+assert(badges_built.lines[13] == "    c.rs  +4 -4 [2]", badges_built.lines[13])
+assert(badges_built.lines[14] == "    d.rs  +0 -1", badges_built.lines[14])
 assert(vim.deep_equal(highlighted(badges_built, "JprModified"), { "✎" }), vim.inspect(highlighted(badges_built, "JprModified")))
 assert(vim.deep_equal(highlighted(badges_built, "JprAdded"), { "+12", "+1", "+4", "+0" }), vim.inspect(highlighted(badges_built, "JprAdded")))
 assert(vim.deep_equal(highlighted(badges_built, "JprRemoved"), { "-3", "-0", "-4", "-1" }), vim.inspect(highlighted(badges_built, "JprRemoved")))
@@ -247,7 +273,7 @@ end
 assert(#modified_spans == 1, "one JprModified span")
 -- "  " (2 bytes) + "✓" (3 bytes) + " " (1 byte) = col_start 6; "✎" is 3 UTF-8 bytes -> col_end 9.
 assert(
-    modified_spans[1].line == 9 and modified_spans[1].col_start == 6 and modified_spans[1].col_end == 9,
+    modified_spans[1].line == 10 and modified_spans[1].col_start == 6 and modified_spans[1].col_end == 9,
     vim.inspect(modified_spans[1])
 )
 

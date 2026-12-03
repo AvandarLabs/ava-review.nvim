@@ -10,6 +10,7 @@ assert(vim.deep_equal(collapsed.lines, {
     "█████░░░░░░░░░░░  1/3 (33%)",
     "viewed 1/3 · threads 2 · drafts 1",
     "synced 12s ago",
+    "comments: [github] (gm)",
     "filter: [u] all files",
     "",
     "  📄 Diff summary",
@@ -18,13 +19,13 @@ assert(vim.deep_equal(collapsed.lines, {
     "    x.md  +4 -4",
     "▸ src/ (1/2)",
 }), vim.inspect(collapsed.lines))
-assert(collapsed.paths[11] == nil and collapsed.paths[12] == nil and collapsed.paths[13] == nil, vim.inspect(collapsed.paths))
-assert(collapsed.rows[12] == nil and collapsed.rows[13] == nil, "collapsed descendants omitted from rows")
+assert(collapsed.paths[12] == nil and collapsed.paths[13] == nil and collapsed.paths[14] == nil, vim.inspect(collapsed.paths))
+assert(collapsed.rows[13] == nil and collapsed.rows[14] == nil, "collapsed descendants omitted from rows")
 assert(
-    vim.deep_equal(collapsed.rows[11], { kind = "dir", path = "src", depth = 0, parent_dir = nil, is_collapsed = true }),
-    vim.inspect(collapsed.rows[11])
+    vim.deep_equal(collapsed.rows[12], { kind = "dir", path = "src", depth = 0, parent_dir = nil, is_collapsed = true }),
+    vim.inspect(collapsed.rows[12])
 )
-assert(vim.deep_equal(collapsed.selectable_lines, { 7, 8, 9, 10, 11 }), vim.inspect(collapsed.selectable_lines))
+assert(vim.deep_equal(collapsed.selectable_lines, { 8, 9, 10, 11, 12 }), vim.inspect(collapsed.selectable_lines))
 
 -- Lone-child joined directories carry canonical path and parent_dir, and isLocalOnly renders [local] in JprThreadLocal.
 local joined_and_local = panel.build({
@@ -41,21 +42,21 @@ local joined_and_local = panel.build({
     },
     sync = { state = "synced", at = 100 },
 }, 110)
-assert(joined_and_local.lines[9] == "▾ docs/x/", joined_and_local.lines[9])
-assert(joined_and_local.lines[10] == "    a.md  +2 -0 [local]", joined_and_local.lines[10])
-assert(joined_and_local.lines[11] == "  ▾ sub/", joined_and_local.lines[11])
-assert(joined_and_local.lines[12] == "      b.md  +1 -0 [1L] [local]", joined_and_local.lines[12])
+assert(joined_and_local.lines[10] == "▾ docs/x/", joined_and_local.lines[10])
+assert(joined_and_local.lines[11] == "    a.md  +2 -0 [local]", joined_and_local.lines[11])
+assert(joined_and_local.lines[12] == "  ▾ sub/", joined_and_local.lines[12])
+assert(joined_and_local.lines[13] == "      b.md  +1 -0 [1L] [local]", joined_and_local.lines[13])
 assert(
-    vim.deep_equal(joined_and_local.rows[9], { kind = "dir", path = "docs/x", depth = 0, parent_dir = nil, is_collapsed = false }),
-    vim.inspect(joined_and_local.rows[9])
+    vim.deep_equal(joined_and_local.rows[10], { kind = "dir", path = "docs/x", depth = 0, parent_dir = nil, is_collapsed = false }),
+    vim.inspect(joined_and_local.rows[10])
 )
 assert(
-    vim.deep_equal(joined_and_local.rows[11], { kind = "dir", path = "docs/x/sub", depth = 1, parent_dir = "docs/x", is_collapsed = false }),
-    vim.inspect(joined_and_local.rows[11])
-)
-assert(
-    vim.deep_equal(joined_and_local.rows[12], { kind = "file", path = "docs/x/sub/b.md", depth = 2, parent_dir = "docs/x/sub" }),
+    vim.deep_equal(joined_and_local.rows[12], { kind = "dir", path = "docs/x/sub", depth = 1, parent_dir = "docs/x", is_collapsed = false }),
     vim.inspect(joined_and_local.rows[12])
+)
+assert(
+    vim.deep_equal(joined_and_local.rows[13], { kind = "file", path = "docs/x/sub/b.md", depth = 2, parent_dir = "docs/x/sub" }),
+    vim.inspect(joined_and_local.rows[13])
 )
 assert(
     vim.deep_equal(highlighted(joined_and_local, "JprThreadLocal"), { "[local]", "[local]" }),
@@ -140,23 +141,23 @@ local function viewed_marks_on_line(result, line_number)
 end
 
 local nested_partial = panel.build(create_nested_view("UNVIEWED"), 100, { collapsed_dirs = { ["src/lib"] = true } })
-assert(nested_partial.lines[9] == "▾ src/", "expanded parent stays unchecked while a nested file is unviewed: " .. nested_partial.lines[9])
-assert(nested_partial.lines[11] == "  ▸ lib/ (1/2)", "collapsed child counts nested files: " .. tostring(nested_partial.lines[11]))
-assert(nested_partial.lines[12] == nil, "collapsed child omits its files")
+assert(nested_partial.lines[10] == "▾ src/", "expanded parent stays unchecked while a nested file is unviewed: " .. nested_partial.lines[10])
+assert(nested_partial.lines[12] == "  ▸ lib/ (1/2)", "collapsed child counts nested files: " .. tostring(nested_partial.lines[12]))
+assert(nested_partial.lines[13] == nil, "collapsed child omits its files")
 
 local nested_dismissed = panel.build(create_nested_view("DISMISSED"), 100, { collapsed_dirs = { src = true } })
-assert(nested_dismissed.lines[9] == "▸ src/ (2/3)", "DISMISSED nested file keeps the parent incomplete: " .. nested_dismissed.lines[9])
+assert(nested_dismissed.lines[10] == "▸ src/ (2/3)", "DISMISSED nested file keeps the parent incomplete: " .. nested_dismissed.lines[10])
 
 local nested_complete = panel.build(create_nested_view("VIEWED"), 100)
-assert(nested_complete.lines[9] == "▾ ✓ src/", "expanded parent shows a check when every nested file is viewed: " .. nested_complete.lines[9])
-assert(nested_complete.lines[11] == "  ▾ ✓ lib/", "expanded child shows a check: " .. tostring(nested_complete.lines[11]))
-assert(vim.deep_equal(viewed_marks_on_line(nested_complete, 9), { "✓" }), vim.inspect(viewed_marks_on_line(nested_complete, 9)))
-assert(vim.deep_equal(viewed_marks_on_line(nested_complete, 11), { "✓" }), vim.inspect(viewed_marks_on_line(nested_complete, 11)))
+assert(nested_complete.lines[10] == "▾ ✓ src/", "expanded parent shows a check when every nested file is viewed: " .. nested_complete.lines[10])
+assert(nested_complete.lines[12] == "  ▾ ✓ lib/", "expanded child shows a check: " .. tostring(nested_complete.lines[12]))
+assert(vim.deep_equal(viewed_marks_on_line(nested_complete, 10), { "✓" }), vim.inspect(viewed_marks_on_line(nested_complete, 10)))
+assert(vim.deep_equal(viewed_marks_on_line(nested_complete, 12), { "✓" }), vim.inspect(viewed_marks_on_line(nested_complete, 12)))
 
 local nested_collapsed = panel.build(create_nested_view("VIEWED"), 100, { collapsed_dirs = { src = true } })
-assert(nested_collapsed.lines[9] == "▸ ✓ src/", "collapsed complete directory keeps its check: " .. nested_collapsed.lines[9])
-assert(vim.deep_equal(viewed_marks_on_line(nested_collapsed, 9), { "✓" }), vim.inspect(viewed_marks_on_line(nested_collapsed, 9)))
-assert(nested_collapsed.lines[10] == nil, "collapsed complete directory omits descendants")
+assert(nested_collapsed.lines[10] == "▸ ✓ src/", "collapsed complete directory keeps its check: " .. nested_collapsed.lines[10])
+assert(vim.deep_equal(viewed_marks_on_line(nested_collapsed, 10), { "✓" }), vim.inspect(viewed_marks_on_line(nested_collapsed, 10)))
+assert(nested_collapsed.lines[11] == nil, "collapsed complete directory omits descendants")
 
 -- A long PR title wraps inside the sidebar width, and the header shows the PR
 -- branch plus a distinct session checkout branch.
@@ -205,6 +206,7 @@ assert(vim.deep_equal(unviewed_only.lines, {
     "█████░░░░░░░░░░░  1/3 (33%)",
     "viewed 1/3 · threads 2 · drafts 1",
     "synced 12s ago",
+    "comments: [github] (gm)",
     "filter: [u] unviewed only",
     "",
     "  📄 Diff summary",
@@ -214,10 +216,10 @@ assert(vim.deep_equal(unviewed_only.lines, {
     "▾ src/",
     "  ● b.rs  +1 -0",
 }), vim.inspect(unviewed_only.lines))
-assert(unviewed_only.filter_line == 5, tostring(unviewed_only.filter_line))
+assert(unviewed_only.filter_line == 6, tostring(unviewed_only.filter_line))
 assert(vim.deep_equal(highlighted(unviewed_only, "JprHunk"), { "[u] unviewed only" }), vim.inspect(highlighted(unviewed_only, "JprHunk")))
-assert(unviewed_only.paths[10] == "docs/x.md" and unviewed_only.paths[12] == "src/b.rs", vim.inspect(unviewed_only.paths))
-assert(unviewed_only.paths[11] == nil, "the src directory opens nothing")
+assert(unviewed_only.paths[11] == "docs/x.md" and unviewed_only.paths[13] == "src/b.rs", vim.inspect(unviewed_only.paths))
+assert(unviewed_only.paths[12] == nil, "the src directory opens nothing")
 local unviewed_paths = {}
 for _, path in pairs(unviewed_only.paths) do
     unviewed_paths[#unviewed_paths + 1] = path
@@ -272,9 +274,9 @@ assert(nested_text:find("▾ core/", 1, true) ~= nil, nested_text)
 assert(nested_text:find("a.rs", 1, true) ~= nil, nested_text)
 
 local collapsed_unviewed = panel.build(view, 112, { hide_viewed = true, collapsed_dirs = { src = true, docs = true } })
-assert(collapsed_unviewed.lines[9] == "▸ docs/ (0/1)", vim.inspect(collapsed_unviewed.lines))
-assert(collapsed_unviewed.lines[10] == "▸ src/ (1/2)", vim.inspect(collapsed_unviewed.lines))
-assert(collapsed_unviewed.lines[11] == nil, "collapsed filter hides the files under those directories")
+assert(collapsed_unviewed.lines[10] == "▸ docs/ (0/1)", vim.inspect(collapsed_unviewed.lines))
+assert(collapsed_unviewed.lines[11] == "▸ src/ (1/2)", vim.inspect(collapsed_unviewed.lines))
+assert(collapsed_unviewed.lines[12] == nil, "collapsed filter hides the files under those directories")
 
 -- Expanding a parent keeps collapsed subdirs collapsed and expanded subdirs expanded.
 local independent_view = {
@@ -295,13 +297,13 @@ local independent_view = {
     sync = { state = "synced", at = 112 },
 }
 local parent_collapsed = panel.build(independent_view, 112, { collapsed_dirs = { apps = true, ["apps/other"] = true } })
-assert(parent_collapsed.lines[9] == "▸ apps/ (0/2)" and parent_collapsed.lines[10] == nil, vim.inspect(parent_collapsed.lines))
+assert(parent_collapsed.lines[10] == "▸ apps/ (0/2)" and parent_collapsed.lines[11] == nil, vim.inspect(parent_collapsed.lines))
 local parent_expanded = panel.build(independent_view, 112, { collapsed_dirs = { ["apps/other"] = true } })
-assert(parent_expanded.lines[9] == "▾ apps/", vim.inspect(parent_expanded.lines))
-assert(parent_expanded.lines[10] == "  ▾ cli/", vim.inspect(parent_expanded.lines))
-assert(parent_expanded.lines[11] == "      a.rs  +1 -0", vim.inspect(parent_expanded.lines))
-assert(parent_expanded.lines[12] == "  ▸ other/ (0/1)", vim.inspect(parent_expanded.lines))
-assert(parent_expanded.lines[13] == nil, "collapsed sibling subdir stays collapsed after parent expands")
+assert(parent_expanded.lines[10] == "▾ apps/", vim.inspect(parent_expanded.lines))
+assert(parent_expanded.lines[11] == "  ▾ cli/", vim.inspect(parent_expanded.lines))
+assert(parent_expanded.lines[12] == "      a.rs  +1 -0", vim.inspect(parent_expanded.lines))
+assert(parent_expanded.lines[13] == "  ▸ other/ (0/1)", vim.inspect(parent_expanded.lines))
+assert(parent_expanded.lines[14] == nil, "collapsed sibling subdir stays collapsed after parent expands")
 
 -- A lone-child joined directory stays collapsed when an intermediate prefix is in collapsed_dirs.
 local joined_collapsed = panel.build({
@@ -317,9 +319,9 @@ local joined_collapsed = panel.build({
     threadCount = 0,
     sync = { state = "synced", at = 112 },
 }, 112, { collapsed_dirs = { docs = true } })
-assert(joined_collapsed.lines[9] == "▸ docs/x/ (0/1)", vim.inspect(joined_collapsed.lines))
-assert(joined_collapsed.lines[10] == nil, "joined directory hides descendants when a prefix segment is collapsed")
-assert(joined_collapsed.rows[9].is_collapsed == true, vim.inspect(joined_collapsed.rows[9]))
+assert(joined_collapsed.lines[10] == "▸ docs/x/ (0/1)", vim.inspect(joined_collapsed.lines))
+assert(joined_collapsed.lines[11] == nil, "joined directory hides descendants when a prefix segment is collapsed")
+assert(joined_collapsed.rows[10].is_collapsed == true, vim.inspect(joined_collapsed.rows[10]))
 
 -- Deleted and moved/renamed file indicators replace raw line counts where appropriate.
 local status_view = panel.build({
@@ -341,15 +343,15 @@ local status_view = panel.build({
     threadCount = 1,
     sync = { state = "synced", at = 112 },
 }, 112)
-assert(status_view.lines[10] == "    gone.rs  ✕ deleted [1]", vim.inspect(status_view.lines))
-assert(not status_view.lines[10]:find("-42", 1, true), "deleted file must not show -42 line count")
-assert(status_view.lines[11] == "    old_name.rs → new_name.rs", vim.inspect(status_view.lines))
-assert(status_view.lines[12] == "    ↪ edited_move.rs  ← old/dir/origin.rs  +3 -1", vim.inspect(status_view.lines))
-assert(status_view.lines[13] == "    ↪ unknown_origin.rs  moved", vim.inspect(status_view.lines))
+assert(status_view.lines[11] == "    gone.rs  ✕ deleted [1]", vim.inspect(status_view.lines))
+assert(not status_view.lines[11]:find("-42", 1, true), "deleted file must not show -42 line count")
+assert(status_view.lines[12] == "    old_name.rs → new_name.rs", vim.inspect(status_view.lines))
+assert(status_view.lines[13] == "    ↪ edited_move.rs  ← old/dir/origin.rs  +3 -1", vim.inspect(status_view.lines))
+assert(status_view.lines[14] == "    ↪ unknown_origin.rs  moved", vim.inspect(status_view.lines))
 
 local has_deleted_highlight = false
 for _, highlight in ipairs(status_view.highlights) do
-    if highlight.line == 9 and highlight.group == "JprRemoved" and status_view.lines[10]:sub(highlight.col_start + 1, highlight.col_end) == "✕ deleted" then
+    if highlight.line == 10 and highlight.group == "JprRemoved" and status_view.lines[11]:sub(highlight.col_start + 1, highlight.col_end) == "✕ deleted" then
         has_deleted_highlight = true
     end
 end
