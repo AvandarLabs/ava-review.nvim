@@ -266,7 +266,9 @@ function M.find_file_at_line(layout, line)
     return found
 end
 
---- Whether `line` is a file header row in `layout`.
+--- Returns whether `line` is a file header row in `layout`, used by stream
+--- navigation to limit `h` / `<Left>` fold collapsing to file header rows while
+--- preserving horizontal cursor movement inside file contents.
 function M.is_file_header_line(layout, line)
     if type(layout) ~= "table" or type(layout.files) ~= "table" or type(line) ~= "number" then
         return false

@@ -55,19 +55,19 @@ function M.restore_window_fold_options(win)
     end
 end
 
-local function find_tab_window_for_buf(session, buf)
-    if not buf or not vim.api.nvim_buf_is_valid(buf) then
+local function find_tab_window_for_buffer(session, target_buffer)
+    if not target_buffer or not vim.api.nvim_buf_is_valid(target_buffer) then
         return nil
     end
-    local wins = vim.fn.win_findbuf(buf)
+    local candidate_windows = vim.fn.win_findbuf(target_buffer)
     if session and session.tab and vim.api.nvim_tabpage_is_valid(session.tab) then
-        for _, win in ipairs(wins) do
-            if vim.api.nvim_win_get_tabpage(win) == session.tab then
-                return win
+        for _, candidate_window in ipairs(candidate_windows) do
+            if vim.api.nvim_win_get_tabpage(candidate_window) == session.tab then
+                return candidate_window
             end
         end
     end
-    return wins[1]
+    return candidate_windows[1]
 end
 
 --- Executes manual fold command `command` (`zo`, `zc`, or `za`) at the cursor
@@ -78,12 +78,12 @@ function M.toggle_fold(session, command)
     local state = session and session.stream
     local windows = { current_win }
     if state and state.left_win and vim.api.nvim_win_is_valid(state.left_win) then
-        local main_buf = state.buffers and state.buffers.main
-        local main_win = find_tab_window_for_buf(session, main_buf)
-        if current_win == main_win then
+        local main_buffer = state.buffers and state.buffers.main
+        local main_window = find_tab_window_for_buffer(session, main_buffer)
+        if current_win == main_window then
             windows[#windows + 1] = state.left_win
-        elseif current_win == state.left_win and main_win and vim.api.nvim_win_is_valid(main_win) then
-            windows[#windows + 1] = main_win
+        elseif current_win == state.left_win and main_window and vim.api.nvim_win_is_valid(main_window) then
+            windows[#windows + 1] = main_window
         end
     end
     for _, win in ipairs(windows) do
