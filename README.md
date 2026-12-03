@@ -55,6 +55,7 @@ With [lazy.nvim](https://github.com/folke/lazy.nvim):
     --   suggest_comment = "gC",
     --   file_comment = "gf",
     --   pr_comment = "gp",
+    --   comment_mode = "gm",
     --   full_diff = "gF",
     --   toggle_viewed = "gv",
     --   thread_popup = "gt",
@@ -98,6 +99,7 @@ binary manually.
 | `:Jpr pr-comment` (default key: `gp`) | Post a standalone pull request conversation comment, separate from the pending review. Works from the sidebar, diff summary, conversation, stream, and file buffers |
 | `:Jpr stream` (alias: `:Jpr full`, default key: `gF`) | Return to the full branch diff view showing all changed files in a continuous scroll (shown in the Command Palette as `"Full Branch Diff"` whenever not already visible) |
 | `:[range]Jpr comment [line \| file \| suggest]` | Open the compose float for a draft or local comment on the cursor line or visual range, or pass `line`, `file`, or `suggest` directly |
+| `:Jpr comment-mode [github \| local]` (default key: `gm`) | Toggle the session's sticky default comment mode between `[github]` and `[local]` (or set `github` / `local` directly), updating the statusline, diff sidebar header pill, and any open toggleable compose float immediately (unlinked local sessions stay locked to `[local]`) |
 | `:Jpr suggest` | Turn an uncommitted edit around the cursor into a GitHub draft suggestion and revert just that hunk |
 | `:Jpr expand` | Toggle inline expansion of review thread messages across diff and stream buffers |
 | `:Jpr conversation` | Open the top-level PR conversation view beside the panel |
@@ -144,7 +146,9 @@ right away; GitHub comments and suggestions unlock once those files are pushed
 via `:Jpr push`.
 
 The top of the panel shows a reviewed-files progress bar (`█`/`░` with
-`X/Y (Z%)`) above `Conversation`, and prefixes review counts with
+`X/Y (Z%)`) above `Conversation`, a clickable `comments: [github] (gm)` /
+`comments: [local] (gm)` comment-mode pill (showing `comments: [local]` in
+unlinked local reviews) right above the clickable `filter: [u]` pill, and prefixes review counts with
 `dirty · ↑N ↓M` when the worktree has uncommitted changes, `↑N ↓M` when ahead
 or behind the pull request's remote head, or `[read-only]` after engine
 recovery fallback. Changed file rows show `✎` (`JprModified`, linked to
@@ -182,6 +186,7 @@ Across all review buffers (diffs, base splits, stream, PR sidebar panel, and PR 
 | Key | `<Plug>` mapping | What it does |
 | --- | --- | --- |
 | `gp` | `<Plug>(jpr-pr-comment)` | New standalone PR conversation comment, separate from the pending review |
+| `gm` | `<Plug>(jpr-comment-mode)` | Toggle the session's sticky default comment mode between `[github]` and `[local]` (updates statusline, sidebar pill, and future comment boxes) |
 | `gP` | `<Plug>(jpr-toggle-panel)` | Toggle or reopen the diff sidebar panel |
 | `<C-w>=` | `<Plug>(jpr-reset-layout)` | Reset sidebar and agent panel sizes for the visible layout and equalize editor splits (global Normal-mode key: passes through to native `<C-w>=` in tabs without a Jpr review) |
 | `gS` | `<Plug>(jpr-send-agent)` | Confirm count and auto-submit unsent local threads to the coding agent (keeps focus in review buffer) |
@@ -245,8 +250,8 @@ root text. The card rail uses box-drawing characters and assumes
 ## Statusline
 
 `require("jpr").statusline()` returns a compact summary of the current tab's
-review session (`PR #42 · dirty ↑1 · 3/8 viewed · 2 drafts · 1 local`),
-omitting inactive segments and adding `[read-only]` or `sync!` when active. It
+review session (`PR #42 · [github] · dirty ↑1 · 3/8 viewed · 2 drafts · 1 local`),
+showing the active sticky comment mode (`[github]` or `[local]`), omitting inactive segments, and adding `[read-only]` or `sync!` when active. It
 reads in-memory state in O(1) without loading session modules until a review is
 opened and never spawns `git`, `gh`, or RPC calls.
 

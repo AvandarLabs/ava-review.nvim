@@ -1358,7 +1358,7 @@ wanted again.
 convention codified in `AGENTS.md`: (1) editable review buffers and review-wide
 session defaults (`M.defaults.keys` in `lua/jpr/init.lua`, wired via
 `lua/jpr/keymaps.lua` to `<Plug>(jpr-*)` mappings in `plugin/jpr.lua`) use
-`g`-prefixed shortcuts (`gc`, `gC`, `gf`, `gp`, `gF`, `gv`, `gt`, `gS`, `gs`,
+`g`-prefixed shortcuts (`gc`, `gC`, `gf`, `gp`, `gm`, `gF`, `gv`, `gt`, `gS`, `gs`,
 `gP`; never `gg`), with standard Vim bracket-jump pairs (`]x` / `[x`, currently
 `]t` / `[t`) as the only non-`g` editor navigation exception and explicitly
 approved global tab-aware built-in window-command overrides (currently
@@ -1401,3 +1401,41 @@ Tier 1, Tier 2, duplicate-default checks, and `<Plug>(jpr-*)` parity on every
 requested for a `<leader>` default by the user (which requires updating both
 `AGENTS.md` and `APPROVED_LEADER_KEYS` in
 `tests/lua/shortcut_conventions_spec.lua`).
+
+## Active comment mode visibility and standalone toggle
+
+**Decision.** The session's sticky default comment mode (`github` vs `local`,
+resolved through the pure, dependency-free `lua/jpr/comments/mode.lua` module)
+is surfaced simultaneously in two review UI locations: as a `[github]` or
+`[local]` segment in `require("jpr").statusline()` immediately after the
+session prefix (and optional `[read-only]`), and as a dedicated clickable pill
+line in the diff sidebar header (`comments: [github] (gm)` /
+`comments: [local] (gm)`, or `comments: [local]` in unlinked local reviews)
+directly above `filter: [u] ...`. Reviewers can toggle the active mode outside
+of a compose box via the Tier 1 `gm` shortcut (`M.defaults.keys.comment_mode`,
+`<Plug>(jpr-comment-mode)`, bound across all review buffers and tab-aware on
+non-changed worktree files), by clicking the sidebar header pill, or through
+`:Jpr comment-mode [github | local]` (registered in `lua/jpr/commands/schema/`
+with smart opposite-mode preselection and hidden in the Command Palette during
+read-only or unlinked local sessions). Every toggle (including `<C-g>` inside
+an open compose float) persists `session.compose_destination` and immediately
+refreshes both the sidebar panel and `:redrawstatus!`.
+
+**Why.** Relying on the statusline alone would leave comment mode invisible to
+reviewers who do not integrate `require("jpr").statusline()`, while appending a
+badge onto the sidebar counts or filter line would overflow narrow 44-column
+sidebars. Putting pure mode resolution in a dependency-free `jpr.comments.mode`
+module preserves `jpr.statusline()`'s zero-cost lazy startup guarantee (never
+loading `jpr.session` or `jpr.comments.compose`), and calling `:redrawstatus!`
+ensures statuslines update immediately even when focus sits inside a floating
+compose window.
+
+**Consequences.** New linked PR sessions default to `[github]`; unlinked local
+reviews stay locked to `[local]` with clear info feedback pointing to
+`:Jpr sync` and automatically unlock to `[github]` once linked to a PR. Active
+comment mode stays session memory (never written to `local.json`), and `<M-s>`
+remains a one-shot alternate-destination submit that leaves sticky mode
+unchanged.
+
+**Revisit when.** Reviewers ask to persist the default comment mode across
+Neovim restarts or configure an initial default in `setup({ comment_mode = ... })`.
