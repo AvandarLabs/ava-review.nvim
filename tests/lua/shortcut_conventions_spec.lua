@@ -191,11 +191,16 @@ local function test_default_key_validator_rejects_disallowed_sequences()
     local malformed_leader_violations = collect_default_key_violations({
         palette = "<leader>",
         toggle_agent = "<localleader>A",
-    }, APPROVED_LEADER_KEYS)
+        reset_layout = "<C-w>o",
+    }, APPROVED_LEADER_KEYS, APPROVED_WINDOW_OVERRIDES)
     assert(has_violation_matching(malformed_leader_violations, '"palette"'), "rejects bare <leader> without suffix key")
     assert(
         has_violation_matching(malformed_leader_violations, '"toggle_agent"'),
         "rejects <localleader> on approved leader key"
+    )
+    assert(
+        has_violation_matching(malformed_leader_violations, '"reset_layout"'),
+        "rejects unapproved window sequence on approved window override key"
     )
 end
 

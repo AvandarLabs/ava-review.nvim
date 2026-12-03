@@ -189,8 +189,8 @@ Across all review buffers (diffs, base splits, stream, PR sidebar panel, and PR 
 | `ga` | `<Plug>(jpr-toggle-agent)` | Toggle the coding-agent terminal window without stopping the running agent |
 
 Set any entry in `setup({ keys = { ... } })` to `false` (or another key) to
-disable or remap the default buffer-local binding while keeping the
-`<Plug>(jpr-...)` mappings available.
+disable or remap the default binding while keeping the `<Plug>(jpr-...)`
+mappings available.
 
 Inside the comment and review windows:
 

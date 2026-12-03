@@ -232,10 +232,11 @@ function M.reconcile(session, opts)
     return true
 end
 
---- Resets sidebar and coding-agent split dimensions in `session.tab` to their
---- configured sizes for the currently visible panels, equalizes remaining
---- editor splits via `:wincmd =`, and re-renders the sidebar header if its
---- width changed.
+--- Resets visible sidebar and coding-agent split dimensions in `session.tab`
+--- to their configured targets, equalizes remaining editor splits, and
+--- refreshes the sidebar header when its width changes. Invoked by
+--- `:Jpr reset-layout` and the tab-aware `<C-w>=` shortcut; returns whether a
+--- reset ran.
 function M.reset(session)
     if not session or session.closing or session.layout_reconciling then
         return false

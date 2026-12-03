@@ -17,8 +17,10 @@ function M.get_vertical_width(config, total_columns)
     return math.min(target_width, max_width)
 end
 
---- Computes the horizontal split height in rows from optional `total_lines`
---- (defaulting to `vim.o.lines`), clamping safely on short terminals.
+--- Returns the target horizontal split height in rows for an agent terminal
+--- split given optional `total_lines` (defaulting to `vim.o.lines`), clamped
+--- safely for short terminals. Used when opening and resetting horizontal
+--- agent splits.
 function M.get_horizontal_height(total_lines)
     local lines = (type(total_lines) == "number" and total_lines > 0) and total_lines or vim.o.lines
     local max_height = math.max(5, lines - 6)
