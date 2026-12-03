@@ -6,6 +6,7 @@ local OPTIONAL_ARG_SUBCOMMANDS = { open = true, ["local"] = true, toggle = true,
 local ZERO_ARG_SESSION_METHODS = {
     sync = "sync_current",
     panel = "panel_current",
+    ["reset-layout"] = "reset_layout_current",
     stream = "stream_current",
     suggest = "suggest_current",
     expand = "expand_current",
@@ -264,6 +265,7 @@ function M.action(jpr, name)
         submit_review = session.submit_current,
         toggle_agent = session.agent_current,
         toggle_panel = session.panel_current,
+        reset_layout = session.reset_layout_current,
     }
     local handler = dispatch[name]
     if handler then

@@ -400,9 +400,70 @@ local function test_layout_reset_restores_side_widths_and_equalizes_middle_split
     jpr.setup({})
 end
 
+local function press_ctrl_w_equals()
+    local keys = vim.api.nvim_replace_termcodes("<C-w>=", true, false, true)
+    vim.api.nvim_feedkeys(keys, "mx", false)
+end
+
+local function test_ctrl_w_equals_resets_review_tab_from_any_window_and_passes_through_outside_session()
+    local review = setup_session()
+    local agent_win, agent_buf = attach_fake_vertical_agent(review)
+    local main_window = require("jpr.views.main_window")
+    local ed1 = main_window.find(review)
+    local scratch_buf = vim.api.nvim_create_buf(false, true)
+    vim.api.nvim_win_set_buf(ed1, scratch_buf)
+    vim.api.nvim_set_current_win(ed1)
+    vim.cmd("vsplit")
+    local ed2 = vim.api.nvim_get_current_win()
+
+    -- Focus an unchanged scratch buffer inside the review tab and press <C-w>=.
+    vim.api.nvim_set_current_win(ed1)
+    vim.api.nvim_win_set_width(review.panel.win, 75)
+    vim.api.nvim_win_set_width(agent_win, 80)
+    press_ctrl_w_equals()
+    assert(vim.api.nvim_win_get_width(review.panel.win) == 40, "<C-w>= from scratch buffer resets sidebar to 40")
+    assert(vim.api.nvim_win_get_width(agent_win) == 50, "<C-w>= from scratch buffer resets agent to 50")
+    assert(math.abs(vim.api.nvim_win_get_width(ed1) - vim.api.nvim_win_get_width(ed2)) <= 1, "<C-w>= equalizes middle splits")
+
+    -- Focus a floating window inside the review tab and press <C-w>=.
+    local float_buf = vim.api.nvim_create_buf(false, true)
+    vim.bo[float_buf].bufhidden = "wipe"
+    local float_win = vim.api.nvim_open_win(float_buf, true, { relative = "editor", row = 2, col = 4, width = 30, height = 5 })
+    vim.api.nvim_win_set_width(review.panel.win, 70)
+    press_ctrl_w_equals()
+    assert(vim.api.nvim_win_get_width(review.panel.win) == 40, "<C-w>= from floating window resets sidebar to 40")
+    vim.api.nvim_win_close(float_win, true)
+
+    -- `:Jpr reset-layout` works even in read-only mode.
+    review.is_read_only = true
+    vim.api.nvim_win_set_width(review.panel.win, 70)
+    jpr.command({ "reset-layout" })
+    assert(vim.api.nvim_win_get_width(review.panel.win) == 40, ":Jpr reset-layout works in read-only session")
+    review.is_read_only = false
+
+    -- Outside a review tab, <C-w>= falls straight through to native equalization.
+    vim.cmd("tabnew")
+    vim.cmd("vsplit")
+    local non_review_wins = vim.api.nvim_tabpage_list_wins(0)
+    vim.api.nvim_win_set_width(non_review_wins[1], 20)
+    press_ctrl_w_equals()
+    assert(
+        math.abs(vim.api.nvim_win_get_width(non_review_wins[1]) - vim.api.nvim_win_get_width(non_review_wins[2])) <= 1,
+        "<C-w>= in non-review tab runs native equalization"
+    )
+    vim.cmd("tabclose")
+
+    close_fake_agent(review, agent_win, agent_buf)
+    pcall(vim.api.nvim_win_close, ed2, true)
+    pcall(vim.api.nvim_buf_delete, scratch_buf, { force = true })
+    session.close_current()
+    jpr.setup({})
+end
+
 test_compute_layout_widths_respects_panel_main_and_agent_bounds()
 test_get_horizontal_height_scales_and_clamps_on_short_terminals()
 test_layout_transitions_resize_windows_and_toggle_panel_cleanly()
 test_layout_reset_restores_side_widths_and_equalizes_middle_splits_across_topologies()
+test_ctrl_w_equals_resets_review_tab_from_any_window_and_passes_through_outside_session()
 
 print("layout_and_panel_toggle_spec: ok")

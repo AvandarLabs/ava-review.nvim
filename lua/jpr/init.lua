@@ -45,10 +45,12 @@ M.defaults = {
     lsp_file_ops_timeout_ms = 30000,
     -- Timeout in milliseconds to wait for an LSP client to attach on cold-start rename.
     lsp_attach_timeout_ms = 3000,
-    -- Global (`palette`) and buffer-local keybindings; set any entry to false
-    -- to disable it while keeping its `<Plug>(jpr-*)` mapping available.
+    -- Global (`palette`, `reset_layout`) and buffer-local keybindings; set any
+    -- entry to false to disable it while keeping its `<Plug>(jpr-*)` mapping
+    -- available.
     keys = {
         palette = "<leader>J",
+        reset_layout = "<C-w>=",
         comment = "gc",
         suggest_comment = "gC",
         file_comment = "gf",
@@ -79,8 +81,9 @@ function M.define_highlights()
     require("jpr.highlights").define_highlights()
 end
 
---- Binds the configured global `<Plug>(jpr-palette)` shortcut (default `<leader>J`),
---- removing any previous plugin-owned palette mapping when changed or disabled.
+--- Binds the configured global `<Plug>(jpr-palette)` and tab-aware
+--- `reset_layout` shortcuts, removing any previous plugin-owned mappings when
+--- changed or disabled.
 function M.bind_global_keys()
     keymaps.bind_global_keys(M.config)
 end

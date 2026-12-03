@@ -229,6 +229,11 @@ local function attach_view_commands(session_mod, forget)
             require("jpr.views.panel").toggle(session)
         end)
     end
+    session_mod.reset_layout_current = function()
+        return run_with_current(session_mod, function(session)
+            require("jpr.views.layout").reset(session)
+        end)
+    end
     session_mod.toggle_viewed_current = function()
         return run_with_current(session_mod, function(session)
             toggle_viewed_in_session(session_mod, session)

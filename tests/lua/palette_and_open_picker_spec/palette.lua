@@ -11,7 +11,7 @@ return function(context)
         local specs = commands_schema.create_command_specs()
         local is_valid, validation_error = tui_schema.validate_command_specs(specs)
         assert(is_valid == true, "command specs valid: " .. tostring(validation_error))
-        assert(#specs == 19, "expected 19 command specs, got " .. tostring(#specs))
+        assert(#specs == 20, "expected 20 command specs, got " .. tostring(#specs))
         assert(vim.deep_equal(commands_schema.list_command_ids(), jpr.subcommands), "list_command_ids matches jpr.subcommands")
         local aliases_ok, aliases_error = commands_schema.validate_command_aliases()
         assert(aliases_ok == true, "command aliases are valid: " .. tostring(aliases_error))
@@ -27,6 +27,11 @@ return function(context)
 
         local stream_spec = commands_schema.find_command_spec("stream")
         assert(stream_spec ~= nil and stream_spec.label == "Full Branch Diff", "stream command labeled Full Branch Diff")
+
+        local reset_layout_spec = commands_schema.find_command_spec("reset-layout")
+        assert(reset_layout_spec ~= nil, "reset-layout command spec is registered")
+        assert(reset_layout_spec.label == "Reset Layout", "reset-layout command labeled Reset Layout")
+        assert(reset_layout_spec.requires_session == true, "reset-layout command requires a session")
 
         for _, spec in ipairs(specs) do
             assert(spec.label ~= spec.id, "label must be human-readable and distinct from id: " .. spec.id)

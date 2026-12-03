@@ -50,7 +50,7 @@ assert(
 assert(
     vim.deep_equal(
         jpr.complete("", "Jpr "),
-        { "open", "local", "sync", "toggle", "panel", "stream", "comment", "suggest", "expand", "summary", "conversation", "pr-comment", "submit", "push", "agent", "send", "prepass", "close", "keys" }
+        { "open", "local", "sync", "toggle", "panel", "reset-layout", "stream", "comment", "suggest", "expand", "summary", "conversation", "pr-comment", "submit", "push", "agent", "send", "prepass", "close", "keys" }
     ),
     "all subcommands"
 )
@@ -68,14 +68,15 @@ assert(vim.deep_equal(jpr.complete("", "1,2 Jpr toggle "), { "unified", "split" 
 assert(vim.deep_equal(jpr.complete("s", "1,2 Jpr toggle s"), { "split" }), "spaced range filtered toggle completion")
 assert(vim.deep_equal(jpr.complete("c", "'<,'> Jpr c"), { "comment", "conversation", "close" }), "spaced visual range subcommands")
 assert(vim.deep_equal(jpr.complete("f", "Jpr f"), {}), "full alias is not offered by completion")
-assert(vim.deep_equal(jpr.complete("re", "Jpr re"), {}), "review alias is not offered by completion")
-assert(vim.deep_equal(jpr.complete("r", "Jpr r"), {}), "review alias is not offered by a shorter prefix")
+assert(vim.deep_equal(jpr.complete("re", "Jpr re"), { "reset-layout" }), "re completes reset-layout and excludes review alias")
+assert(vim.deep_equal(jpr.complete("r", "Jpr r"), { "reset-layout" }), "r completes reset-layout and excludes review alias")
 
 jpr.setup({ worktree_cmd = "wt pr {n}" })
 assert(jpr.config.worktree_cmd == "wt pr {n}", "setup takes options")
 assert(jpr.config.binary == nil, "setup keeps nil default binary so bundled target/release/jpr-review is used")
 assert(jpr.binary_path() == root .. "/target/release/jpr-review", "binary_path resolves bundled release binary")
 assert(jpr.config.keys.palette == "<leader>J", "setup keeps default palette key")
+assert(jpr.config.keys.reset_layout == "<C-w>=", "setup keeps default reset_layout key")
 assert(jpr.config.keys.comment == "gc", "setup keeps default keys")
 jpr.setup({ binary = "/tmp/custom" })
 assert(jpr.binary_path() == "/tmp/custom", "binary_path honors explicit setup override")
@@ -109,10 +110,12 @@ for _, plug in ipairs({
     "<Plug>(jpr-thread-popup)",
     "<Plug>(jpr-next-thread)",
     "<Plug>(jpr-prev-thread)",
+    "<Plug>(jpr-reset-layout)",
 }) do
     assert(vim.fn.maparg(plug, "n", false, true).lhs == plug, plug .. " exists in normal mode")
 end
 assert(vim.fn.maparg("<Plug>(jpr-toggle-viewed)", "x", false, true).lhs == nil, "toggle-viewed is Normal-mode only")
+assert(vim.fn.maparg("<Plug>(jpr-reset-layout)", "x", false, true).lhs == nil, "reset-layout is Normal-mode only")
 for _, plug in ipairs({ "<Plug>(jpr-comment)", "<Plug>(jpr-suggest-comment)" }) do
     assert(vim.fn.maparg(plug, "x", false, true).lhs == plug, plug .. " exists in visual mode")
 end
@@ -139,6 +142,42 @@ assert(
     "default setup restores <leader>J mapping"
 )
 assert(vim.fn.maparg("<leader>gj", "n", false, true).lhs == nil, "previous custom palette key is cleaned up")
+
+local default_reset_map = vim.fn.maparg("<C-w>=", "n", false, true)
+assert(
+    default_reset_map.desc == "Reset Jpr review layout or equalize windows"
+        and default_reset_map.expr == 1
+        and default_reset_map.noremap == 1,
+    "default <C-w>= binds tab-aware non-recursive expr mapping"
+)
+jpr.setup({ keys = { reset_layout = false } })
+assert(vim.fn.maparg("<C-w>=", "n", false, true).lhs == nil, "disabling reset_layout unbinds default <C-w>=")
+assert(
+    vim.fn.maparg("<Plug>(jpr-reset-layout)", "n", false, true).lhs == "<Plug>(jpr-reset-layout)",
+    "<Plug>(jpr-reset-layout) remains defined when reset_layout key is disabled"
+)
+vim.keymap.set("n", "<C-w>=", "<Nop>", { desc = "User custom equalize" })
+jpr.setup({ keys = { reset_layout = false } })
+assert(
+    vim.fn.maparg("<C-w>=", "n", false, true).desc == "User custom equalize",
+    "disabling reset_layout never deletes an unrelated user <C-w>= mapping"
+)
+jpr.setup({ keys = { reset_layout = "g=" } })
+assert(
+    vim.fn.maparg("<C-w>=", "n", false, true).desc == "User custom equalize",
+    "remapping reset_layout preserves unrelated user <C-w>= mapping"
+)
+assert(
+    vim.fn.maparg("g=", "n", false, true).desc == "Reset Jpr review layout or equalize windows",
+    "custom reset_layout key binds tab-aware mapping"
+)
+pcall(vim.keymap.del, "n", "<C-w>=")
+jpr.setup({})
+assert(
+    vim.fn.maparg("<C-w>=", "n", false, true).desc == "Reset Jpr review layout or equalize windows",
+    "default setup restores <C-w>= mapping"
+)
+assert(vim.fn.maparg("g=", "n", false, true).lhs == nil, "previous custom reset_layout key is cleaned up")
 
 jpr.setup({ keys = { comment = false } })
 local key_buf = vim.api.nvim_create_buf(false, true)
