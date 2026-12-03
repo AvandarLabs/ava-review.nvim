@@ -12,6 +12,7 @@ local saved_guicursor = nil
 local is_syncing = false
 
 M.build_line_fragments = fragments_mod.build_line_fragments
+M.boost_selection_foreground = fragments_mod.boost_selection_foreground
 M.adjust_fragment_foregrounds = fragments_mod.adjust_fragment_foregrounds
 M.plan_overflow = fragments_mod.plan_overflow
 M.build_tooltip_lines = fragments_mod.build_tooltip_lines

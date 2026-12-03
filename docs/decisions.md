@@ -1492,3 +1492,36 @@ width overrides before resetting to configured defaults.
 
 **Revisit when.** Persisting multiple named agent transcripts per PR across
 Neovim restarts becomes a requirement.
+
+## Sidebar selection brightness and WCAG-floored, chroma-preserving contrast
+
+**Decision.** The focused left sidebar selection row (`lua/jpr/views/panel_cursor/`)
+brightens `CursorLine.bg` by 5% of remaining OKLab lightness toward white
+(`BACKGROUND_BRIGHTEN = 0.05`, down from `0.10`) and adjusts every foreground
+fragment, inline overflow extension, and `JprPanelTooltip` through one shared
+helper (`boost_selection_foreground`) calling `contrast.increase_contrast` with
+`CONTRAST_BOOST = 0.30`, `min_ratio = 4.5` (WCAG AA normal text), and
+`min_chroma_retention = 0.65`.
+
+**Why.** Brightening `CursorLine.bg` by 10% produced a bright grey band on dark
+themes that cut text contrast by 25-50% (and left pure white text unable to lift
+further), while a 10% multiplicative contrast boost left filenames, green
+`JprViewed`/`JprAdded` markers, reds, and muted labels washed out on both dark
+and light colorschemes. Conversely, raising the contrast boost without chroma
+retention pushed already-high-lightness greens (such as Neovim default `#b3f6c0`
+and Dracula `#50fa7b`) into the sRGB upper gamut boundary, bleaching green
+checkmarks and added counts into white. Because `max(contrast(white, bg),
+contrast(black, bg)) >= sqrt(21) ~ 4.583 > 4.5` for every 24-bit sRGB
+background, a `4.5:1` floor is achievable on every colorscheme while chroma
+retention preserves vivid hues once readability is met, and centralizing
+`boost_selection_foreground` in `fragments.lua` removes the duplicated boost
+constant in `overflow.lua`.
+
+**Consequences.** Default/white filenames, green viewed/added spans, red removed
+spans, and muted directory rows stay legible (`>= 4.5:1`) and true to their hues
+on both dark and light themes, and inline overflow extensions and tooltips stay
+visually identical to the selected sidebar row. Three-argument callers of
+`contrast.increase_contrast(fg, bg, boost)` remain backwards-compatible.
+
+**Revisit when.** Reviewers ask to expose sidebar selection brightness or
+contrast boost knobs in `setup()`.

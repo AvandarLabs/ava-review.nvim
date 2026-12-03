@@ -215,4 +215,82 @@ assert(
     "restored group receives contrast adjustment for active theme"
 )
 
+-- increase_contrast backwards compatibility, WCAG floor (min_ratio), and chroma retention.
+local dark_selection_background = contrast.brighten_background(0x2c323c, 0.05)
+assert(
+    contrast.increase_contrast(0x98c379, dark_selection_background, 0) == 0x98c379,
+    "zero boost without floor returns original foreground"
+)
+assert(contrast.increase_contrast(nil, dark_selection_background, 0.30) == nil, "non-numeric foreground returns unchanged")
+assert(contrast.increase_contrast(0x98c379, nil, 0.30) == 0x98c379, "non-numeric background returns unchanged")
+
+local selection_options = { min_ratio = 4.5, min_chroma_retention = 0.65 }
+
+-- Low-contrast dark, light, and mid-tone colors all reach the WCAG AA 4.5:1 floor.
+local floor_cases = {
+    { name = "onedark muted", foreground = 0x5c6370, background = dark_selection_background },
+    { name = "kanagawa red", foreground = 0xc34043, background = contrast.brighten_background(0x363646, 0.05) },
+    { name = "pure blue on dark", foreground = 0x0000ff, background = dark_selection_background },
+    { name = "same as dark background", foreground = dark_selection_background, background = dark_selection_background },
+    { name = "mid grey same as background", foreground = 0x808080, background = 0x808080 },
+    { name = "catppuccin latte green", foreground = 0x40a02b, background = contrast.brighten_background(0xdce0e8, 0.05) },
+    { name = "solarized light green", foreground = 0x859900, background = contrast.brighten_background(0xeee8d5, 0.05) },
+    { name = "catppuccin latte muted", foreground = 0x8c8fa1, background = contrast.brighten_background(0xdce0e8, 0.05) },
+}
+for _, case in ipairs(floor_cases) do
+    local boosted_foreground = contrast.increase_contrast(case.foreground, case.background, 0.30, selection_options)
+    local ratio = contrast.contrast_ratio(boosted_foreground, case.background)
+    assert(
+        ratio >= 4.49,
+        ("%s must reach WCAG AA 4.5:1, got %.3f (#%06x)"):format(case.name, ratio, boosted_foreground)
+    )
+end
+
+-- Zero boost with an explicit min_ratio floor still lifts colors below the floor.
+local floor_only_foreground = contrast.increase_contrast(0x5c6370, dark_selection_background, 0, { min_ratio = 4.5 })
+assert(
+    contrast.contrast_ratio(floor_only_foreground, dark_selection_background) >= 4.49,
+    "min_ratio lifts below-floor foreground even when boost is zero"
+)
+
+-- High-lightness greens gain contrast without bleaching to pure white when min_chroma_retention is set.
+local chroma_cases = {
+    { name = "nvim default green", foreground = 0xb3f6c0, background = contrast.brighten_background(0x2c2e33, 0.05) },
+    { name = "dracula vivid green", foreground = 0x50fa7b, background = contrast.brighten_background(0x44475a, 0.05) },
+    { name = "onedark green", foreground = 0x98c379, background = dark_selection_background },
+}
+for _, case in ipairs(chroma_cases) do
+    local _, original_chroma, original_hue = contrast.rgb_to_oklch(case.foreground)
+    local boosted_foreground = contrast.increase_contrast(case.foreground, case.background, 0.30, selection_options)
+    local _, adjusted_chroma, adjusted_hue = contrast.rgb_to_oklch(boosted_foreground)
+    assert(boosted_foreground ~= 0xffffff, case.name .. " must not bleach into pure white")
+    assert(
+        contrast.contrast_ratio(boosted_foreground, case.background)
+            > contrast.contrast_ratio(case.foreground, case.background),
+        case.name .. " contrast increases against selection background"
+    )
+    assert(
+        adjusted_chroma >= original_chroma * 0.60,
+        ("%s retains chromaticity (%.3f -> %.3f)"):format(case.name, original_chroma, adjusted_chroma)
+    )
+    assert(angular_diff_deg(original_hue, adjusted_hue) < 3.0, case.name .. " keeps OKLCH hue locked")
+end
+
+-- Achromatic/near-neutral foregrounds are unrestricted by chroma retention and reach crisp white/black.
+local nvim_default_normal =
+    contrast.increase_contrast(0xe0e2ea, contrast.brighten_background(0x2c2e33, 0.05), 0.30, selection_options)
+assert(nvim_default_normal == 0xffffff, "achromatic near-white Normal reaches pure white on dark selection background")
+local light_default_normal =
+    contrast.increase_contrast(0x14161b, contrast.brighten_background(0xc4c6cd, 0.05), 0.30, selection_options)
+assert(light_default_normal == 0x000000, "achromatic near-black Normal reaches pure black on light selection background")
+assert(
+    contrast.increase_contrast(0xffffff, dark_selection_background, 0.30, selection_options) == 0xffffff,
+    "pure white stays white"
+)
+assert(
+    contrast.increase_contrast(0x000000, contrast.brighten_background(0xeaeef2, 0.05), 0.30, selection_options)
+        == 0x000000,
+    "pure black stays black"
+)
+
 print("highlights_contrast_spec: ok")

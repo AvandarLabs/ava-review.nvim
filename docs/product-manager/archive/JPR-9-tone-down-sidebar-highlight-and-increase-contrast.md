@@ -1,7 +1,7 @@
 ---
 id: JPR-9
 title: Tone down left sidebar row highlight brightness and increase text contrast
-status: backlog
+status: done
 priority: none
 assignee: jpsyx
 labels: [enhancement]
@@ -13,7 +13,7 @@ parent:
 github:
 blocked_by: []
 created: 2026-11-27
-updated: 2026-11-27
+updated: 2026-12-03
 ---
 
 # JPR-9: Tone down left sidebar row highlight brightness and increase text contrast
@@ -44,3 +44,4 @@ Reduce the sidebar row highlight brightness by 5% and increase foreground contra
 ### Log
 
 - 2026-11-27 created.
+- 2026-12-03 closed: merged `jpsyx/feat/jpr-9-sidebar-highlight-contrast` into `main` (lowered sidebar highlight brightness by 5%, added WCAG AA min-contrast floor and chroma retention to `increase_contrast`, updated sidebar fragment/tooltip contrast, docs, tests, and archived walkthrough at `docs/code-walkthroughs/2026-12-03_jpr-9-sidebar-highlight-contrast.md`).
