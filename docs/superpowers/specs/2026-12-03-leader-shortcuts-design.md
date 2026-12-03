@@ -30,7 +30,7 @@
 
 1. **Direct default swap across `plugin/jpr.lua`, `lua/jpr/init.lua`, and `lua/jpr/keymaps.lua`, keeping `toggle_agent` session-scoped and making the background-float toast dynamic (Chosen):**
    - Cleanly updates all three default-definition sites (`plugin/jpr.lua`, `lua/jpr/init.lua`, `lua/jpr/keymaps.lua`) so startup binding, `setup()` rebinding/disabling, and session/agent-terminal bindings stay completely synchronized.
-   - Fixes the latent hardcoded `ga` string in `lua/jpr/agent/init.lua` (`maybe_notify_background_float`) by reading `config.keys.toggle_agent` through a pure `build_background_float_notice(config, dispatch)` helper.
+   - Fixes the latent hardcoded `ga` string in `lua/jpr/agent/init.lua` (`maybe_notify_background_float`) by reading `config.keys.toggle_agent` through a pure `build_background_float_notice_from_config(config, dispatch)` helper.
    - Preserves existing scope boundaries (`palette` global, `toggle_agent` session-scoped + agent terminal Normal mode) and avoids shadowing `<leader>A` outside reviews.
 2. **Make `toggle_agent` global in `plugin/jpr.lua` like `palette`:**
    - Rejected because `:Jpr agent` / `<Plug>(jpr-toggle-agent)` has no behavior outside an active review tab, so claiming `<leader>A` globally would break users' personal `<leader>A` mappings in ordinary coding buffers.
@@ -55,11 +55,11 @@
 
 ### 3. Dynamic Background-Float Toast (`lua/jpr/agent/init.lua`)
 
-- Add pure helper `M.build_background_float_notice(config, dispatch)`:
+- Add pure helper `M.build_background_float_notice_from_config(config, dispatch)`:
   - When `config.keys.toggle_agent` is a non-empty string, uses `("press %s to open"):format(toggle_key)`.
   - Otherwise (when `false`, `nil`, or `""`), falls back to `"run :Jpr agent to open"`.
   - Formats `"sent %d thread(s) to agent (%s)"` when `dispatch.threadIds` is non-empty, else `"sent prompt to agent (%s)"`.
-- Update `maybe_notify_background_float(dispatch)` to call `M.build_background_float_notice(config, dispatch)`.
+- Update `maybe_notify_background_float(dispatch)` to call `M.build_background_float_notice_from_config(config, dispatch)`.
 
 ### 4. Test Harness & Coverage
 
