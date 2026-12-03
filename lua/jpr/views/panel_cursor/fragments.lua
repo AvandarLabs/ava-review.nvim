@@ -8,7 +8,7 @@ local BACKGROUND_BRIGHTEN = 0.05
 local CONTRAST_BOOST = 0.30
 local MIN_CONTRAST_RATIO = 4.5
 local MIN_CHROMA_RETENTION = 0.65
-local SELECTION_CONTRAST_OPTS = {
+local SELECTION_CONTRAST_OPTIONS = {
     min_ratio = MIN_CONTRAST_RATIO,
     min_chroma_retention = MIN_CHROMA_RETENTION,
 }
@@ -51,20 +51,21 @@ function M.build_line_fragments(line_text, spans, default_group)
     return fragments
 end
 
---- Raises `foreground_rgb`'s contrast against the highlighted row
---- `background_rgb` using the sidebar selection boost, WCAG AA floor, and
---- chroma retention. Returns nil when either input is non-numeric.
+--- Computes the contrast-adjusted 24-bit RGB foreground color for text drawn on
+--- the active sidebar selection background `background_rgb`, returning nil when
+--- either color is non-numeric. Shared by `adjust_fragment_foregrounds` and
+--- `apply_tooltip_highlight` so rows, inline extensions, and tooltips stay
+--- visually aligned.
 function M.boost_selection_foreground(foreground_rgb, background_rgb)
     if type(foreground_rgb) ~= "number" or type(background_rgb) ~= "number" then
         return nil
     end
-    return contrast.increase_contrast(foreground_rgb, background_rgb, CONTRAST_BOOST, SELECTION_CONTRAST_OPTS)
+    return contrast.increase_contrast(foreground_rgb, background_rgb, CONTRAST_BOOST, SELECTION_CONTRAST_OPTIONS)
 end
 
---- Returns adjusted copies of `fragments`, raising each known foreground's
---- contrast against `background_rgb` with the sidebar selection boost, WCAG AA
---- floor, and chroma retention. Fragments without a numeric foreground keep
---- their group and gain no `fg`.
+--- Returns adjusted copies of `fragments` with contrast-boosted foreground RGB
+--- values for the active sidebar row over `background_rgb`. Fragments without a
+--- numeric foreground keep their group and gain no `fg`.
 function M.adjust_fragment_foregrounds(fragments, fg_by_group, background_rgb)
     local adjusted = {}
     for _, fragment in ipairs(fragments or {}) do
@@ -75,9 +76,9 @@ function M.adjust_fragment_foregrounds(fragments, fg_by_group, background_rgb)
             text = fragment.text,
         }
         local foreground = type(fg_by_group) == "table" and fg_by_group[fragment.group] or nil
-        local boosted = M.boost_selection_foreground(foreground, background_rgb)
-        if type(boosted) == "number" then
-            next_fragment.fg = boosted
+        local boosted_foreground = M.boost_selection_foreground(foreground, background_rgb)
+        if type(boosted_foreground) == "number" then
+            next_fragment.fg = boosted_foreground
         end
         adjusted[#adjusted + 1] = next_fragment
     end

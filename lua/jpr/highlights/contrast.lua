@@ -181,33 +181,32 @@ end
 
 --- Searches OKLab lightness from `search_context.lightness` toward white or
 --- black until contrast against `search_context.background_rgb` reaches
---- `target_ratio`. When `min_chroma` is set, restricts the search to lightness
---- values that keep at least `min_chroma` in sRGB gamut.
-local function search_contrast_along_lightness(search_context, target_ratio, move_lighter, min_chroma)
+--- `target_ratio`, optionally staying above `min_chroma` in sRGB gamut.
+local function search_contrast_along_lightness(search_context, target_ratio, should_lighten, min_chroma)
     local lightness = search_context.lightness
     local chroma = search_context.chroma
     local hue = search_context.hue
     local background_rgb = search_context.background_rgb
-    local near = move_lighter and math.max(lightness, search_context.bg_lightness)
-        or math.min(lightness, search_context.bg_lightness)
-    local extreme_lightness = move_lighter and 1 or 0
+    local near = should_lighten and math.max(lightness, search_context.background_lightness)
+        or math.min(lightness, search_context.background_lightness)
+    local extreme_lightness = should_lighten and 1 or 0
     local far = extreme_lightness
     local best_rgb = select(1, M.oklch_to_rgb_clamped(lightness, chroma, hue))
     local best_ratio = M.contrast_ratio(best_rgb, background_rgb)
     for _ = 1, 18 do
-        local mid = (near + far) * 0.5
-        local candidate, clamped_chroma = M.oklch_to_rgb_clamped(mid, chroma, hue)
+        local mid_lightness = (near + far) * 0.5
+        local candidate, clamped_chroma = M.oklch_to_rgb_clamped(mid_lightness, chroma, hue)
         local ratio = M.contrast_ratio(candidate, background_rgb)
-        local keeps_chroma = min_chroma == nil or clamped_chroma >= min_chroma
-        if keeps_chroma and ratio >= target_ratio - 1e-4 then
-            best_rgb, best_ratio, far = candidate, ratio, mid
-        elseif not keeps_chroma then
-            far = mid
+        local has_enough_chroma = min_chroma == nil or clamped_chroma >= min_chroma
+        if has_enough_chroma and ratio >= target_ratio - 1e-4 then
+            best_rgb, best_ratio, far = candidate, ratio, mid_lightness
+        elseif not has_enough_chroma then
+            far = mid_lightness
         else
             if ratio > best_ratio then
                 best_rgb, best_ratio = candidate, ratio
             end
-            near = mid
+            near = mid_lightness
         end
     end
     if min_chroma == nil then
@@ -220,41 +219,40 @@ local function search_contrast_along_lightness(search_context, target_ratio, mov
     return best_rgb, best_ratio
 end
 
-local function search_unconstrained_contrast(search_context, target_ratio, prefer_lighter)
+local function search_unconstrained_contrast(search_context, target_ratio, should_lighten)
     local primary_rgb, primary_ratio =
-        search_contrast_along_lightness(search_context, target_ratio, prefer_lighter, nil)
+        search_contrast_along_lightness(search_context, target_ratio, should_lighten, nil)
     if primary_ratio >= target_ratio - 1e-3 then
         return primary_rgb
     end
     local other_rgb, other_ratio =
-        search_contrast_along_lightness(search_context, target_ratio, not prefer_lighter, nil)
+        search_contrast_along_lightness(search_context, target_ratio, not should_lighten, nil)
     return other_ratio > primary_ratio and other_rgb or primary_rgb
 end
 
-local function resolve_contrast_options(opts)
-    if type(opts) ~= "table" then
+local function get_contrast_bounds_from_options(options)
+    if type(options) ~= "table" then
         return 0, nil
     end
-    local raw_floor = tonumber(opts.min_ratio) or 0
+    local raw_floor = tonumber(options.min_ratio) or 0
     local floor_ratio = raw_floor > 0 and math.min(21, raw_floor) or 0
-    local raw_retention = tonumber(opts.min_chroma_retention) or 0
+    local raw_retention = tonumber(options.min_chroma_retention) or 0
     local chroma_retention = raw_retention > 0 and math.min(1, raw_retention) or nil
     return floor_ratio, chroma_retention
 end
 
---- Raises the WCAG contrast of `foreground_rgb` against `background_rgb` by
---- `boost` (0.10 means 10%) by moving OKLab lightness away from the background
---- and locking hue. Optional `opts` accepts `min_ratio` (a WCAG contrast floor
---- in `(0, 21]`) and `min_chroma_retention` (fraction of OKLCH chroma kept for
---- chromatic colors once `min_ratio` is met). A color that cannot gain that
---- much contrast moves as far as the gamut allows. Zero boost without a
---- `min_ratio` floor, or non-numeric inputs, returns `foreground_rgb`.
-function M.increase_contrast(foreground_rgb, background_rgb, boost, opts)
+--- Returns a hue-locked 24-bit sRGB foreground color whose WCAG contrast
+--- against `background_rgb` is raised by `boost` (for example `0.30` for 30%)
+--- and meets optional `options.min_ratio`, keeping at least
+--- `options.min_chroma_retention` of OKLCH chroma for chromatic colors once the
+--- floor is met. Returns `foreground_rgb` unchanged for non-numeric inputs or
+--- when neither `boost` nor `min_ratio` requires movement.
+function M.increase_contrast(foreground_rgb, background_rgb, boost, options)
     if type(foreground_rgb) ~= "number" or type(background_rgb) ~= "number" then
         return foreground_rgb
     end
     local fraction = math.max(0, tonumber(boost) or 0)
-    local floor_ratio, chroma_retention = resolve_contrast_options(opts)
+    local floor_ratio, chroma_retention = get_contrast_bounds_from_options(options)
     if fraction <= 0 and floor_ratio <= 0 then
         return foreground_rgb
     end
@@ -264,24 +262,24 @@ function M.increase_contrast(foreground_rgb, background_rgb, boost, opts)
         return foreground_rgb
     end
     local lightness, chroma, hue = M.rgb_to_oklch(foreground_rgb)
-    local bg_lightness = select(1, M.rgb_to_oklch(background_rgb))
-    local prefer_lighter = lightness >= bg_lightness
+    local background_lightness = select(1, M.rgb_to_oklch(background_rgb))
+    local should_lighten = lightness >= background_lightness
     local search_context = {
         lightness = lightness,
         chroma = chroma,
         hue = hue,
         background_rgb = background_rgb,
-        bg_lightness = bg_lightness,
+        background_lightness = background_lightness,
     }
     if chroma_retention and chroma > CHROMATIC_CHROMA_FLOOR then
         local preserved_rgb, preserved_ratio =
-            search_contrast_along_lightness(search_context, target_ratio, prefer_lighter, chroma * chroma_retention)
+            search_contrast_along_lightness(search_context, target_ratio, should_lighten, chroma * chroma_retention)
         if preserved_ratio >= target_ratio - 1e-3 or floor_ratio <= 0 or preserved_ratio >= floor_ratio - 1e-3 then
             return preserved_rgb
         end
-        return search_unconstrained_contrast(search_context, floor_ratio, prefer_lighter)
+        return search_unconstrained_contrast(search_context, floor_ratio, should_lighten)
     end
-    return search_unconstrained_contrast(search_context, target_ratio, prefer_lighter)
+    return search_unconstrained_contrast(search_context, target_ratio, should_lighten)
 end
 
 return M
