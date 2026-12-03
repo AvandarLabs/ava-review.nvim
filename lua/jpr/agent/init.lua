@@ -193,8 +193,10 @@ local function confirm_dispatch_round(session, dispatch)
     }, function() end)
 end
 
---- Builds the background-float completion toast using `config.keys.toggle_agent`,
---- falling back to `:Jpr agent` when the shortcut is disabled.
+--- Formats the info toast shown after a background float dispatch finishes,
+--- naming the configured `toggle_agent` shortcut or `:Jpr agent` when disabled.
+--- Used by `maybe_notify_background_float` so users know how to open the hidden
+--- agent float.
 function M.build_background_float_notice_from_config(config, dispatch)
     local keys = type(config) == "table" and type(config.keys) == "table" and config.keys or {}
     local toggle_key = keys.toggle_agent

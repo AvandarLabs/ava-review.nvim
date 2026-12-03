@@ -86,7 +86,7 @@ local function test_terminal_loads_toggleterm_on_demand_and_attaches_shading_and
     assert(helpers.has_buf_map(state.buf, "t", "<C-Bslash>"), "maps open_mapping in terminal mode")
     assert(helpers.has_buf_map(state.buf, "n", "<C-Bslash>"), "maps open_mapping in normal mode")
     assert(helpers.has_buf_map(state.buf, "n", "<leader>A"), "maps default <leader>A toggle_agent key in normal mode on agent buffer")
-    assert(not helpers.has_buf_map(state.buf, "n", "ga"), "legacy ga default is not mapped on agent buffer")
+    assert(not helpers.has_buf_map(state.buf, "n", "ga"), "ga is not mapped on agent buffer")
     vim.cmd("stopinsert")
     helpers.press_key("<C-\\>")
     assert(toggled == 1, "buffer-local open_mapping calls on_toggle_hide")
@@ -232,8 +232,8 @@ local function test_float_launches_in_background_and_tab_breakout_toggles_cleanl
     jpr.setup({})
 end
 
-local function assert_float_footer(setup_opts, expected_key, unexpected_key)
-    jpr.setup(setup_opts)
+local function assert_float_footer(setup_options, expected_key, unexpected_key)
+    jpr.setup(setup_options)
     local float_session = create_mock_session()
     local float_state = terminal.spawn(float_session, { "/bin/sh", "-c", "sleep 30" }, {}, {
         kind = "claude",

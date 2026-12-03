@@ -174,8 +174,7 @@ local function test_agent_recovers_window_coalesces_launch_and_handles_tab_and_e
     jpr.config.claude_cmd = original_command
 end
 
-local function test_background_float_notice_reflects_configured_toggle_agent_key(context)
-    local review = context.review
+local function test_build_background_float_notice_from_config_uses_configured_or_fallback_hint()
     assert(
         agent.build_background_float_notice_from_config(jpr.defaults, { threadIds = { "loc-1", "loc-2" } })
             == "sent 2 thread(s) to agent (press <leader>A to open)",
@@ -196,7 +195,10 @@ local function test_background_float_notice_reflects_configured_toggle_agent_key
             == "sent 1 thread(s) to agent (run :Jpr agent to open)",
         "disabled toggle_agent falls back to :Jpr agent"
     )
+end
 
+local function test_background_float_delivery_notifies_with_default_toggle_agent_key(context)
+    local review = context.review
     local saved_direction = jpr.config.agent_direction
     jpr.config.agent_direction = "float"
     local infos_before = #context.infos
@@ -245,6 +247,7 @@ end
 
     test_agent_sends_tab_submit_skips_confirm_on_exit_and_replaces_dead_buffer(context)
     test_agent_recovers_window_coalesces_launch_and_handles_tab_and_errors(context)
-    test_background_float_notice_reflects_configured_toggle_agent_key(context)
+    test_build_background_float_notice_from_config_uses_configured_or_fallback_hint()
+    test_background_float_delivery_notifies_with_default_toggle_agent_key(context)
     test_agent_toggle_preserves_last_window_and_session_close_stops_job(context)
 end

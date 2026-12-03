@@ -12,13 +12,9 @@ local view_mode = require("jpr.view_mode")
 local main_window = require("jpr.views.main_window")
 local conversation_view = require("jpr.views.conversation")
 
-local function find_buf_normal_map(buf, lhs)
-    return helpers.find_buf_map(buf, "n", lhs)
-end
-
 local function assert_session_maps(buf, label, expected)
     for lhs, expected_rhs in pairs(expected) do
-        local mapping = find_buf_normal_map(buf, lhs)
+        local mapping = helpers.find_buf_map(buf, "n", lhs)
         if expected_rhs == false then
             assert(mapping == nil, label .. " should not map " .. lhs)
         else

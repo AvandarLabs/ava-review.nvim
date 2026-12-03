@@ -39,8 +39,10 @@ function M.count_requests(log_path, ...)
     return num_matches
 end
 
---- Returns the buffer-local keymap dictionary for `lhs` in `mode` on `buf`,
---- translating `<leader>` and keycodes via Neovim's `maparg()`, or `nil`.
+--- Returns the buffer-local keymap dictionary for `lhs` in `mode` on `buf`, or
+--- `nil` when absent (ignoring global mappings).
+--- Use in Lua specs when asserting buffer-local bindings, including `<leader>`
+--- and special-key sequences under any active `mapleader`.
 function M.find_buf_map(buf, mode, lhs)
     if not buf or not vim.api.nvim_buf_is_valid(buf) then
         return nil

@@ -129,8 +129,8 @@ local function test_default_layout_contains_all_sections_and_real_keybindings()
 
     local text = join_layout_lines(layout)
     assert(not text:find("\226\128\148", 1, true), "cheatsheet must not contain em dashes")
-    assert(text:find("<leader>J", 1, true) == nil, "default layout must not mention legacy <leader>J")
-    assert(text:find("\n  ga ", 1, true) == nil, "default layout must not mention legacy ga")
+    assert(text:find("<leader>J", 1, true) == nil, "default layout omits <leader>J")
+    assert(text:find("\n  ga ", 1, true) == nil, "default layout omits ga")
     for _, expected in ipairs(EXPECTED_DEFAULT_ITEMS) do
         assert(text:find(expected, 1, true) ~= nil, "default layout missing: " .. expected)
     end
