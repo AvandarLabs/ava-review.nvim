@@ -1,8 +1,15 @@
 return function(context)
     local helpers = context.helpers
     local read_bytes = context.read_bytes
+    local jpr = require("jpr")
     local session = require("jpr.session")
     local agent = require("jpr.agent")
+    local expected_codex_queue_args = {
+        "-c",
+        'tui.keymap.composer.queue=["enter","tab"]',
+        "-c",
+        'tui.keymap.composer.submit=["ctrl-enter","ctrl-x ctrl-s"]',
+    }
 
 local function test_launch_argv_slug_and_paste_helpers_build_expected_payloads()
     local home_directory = vim.fn.tempname()
@@ -28,10 +35,38 @@ local function test_launch_argv_slug_and_paste_helpers_build_expected_payloads()
     assert(vim.deep_equal(resume_present, { "claude", "--resume", session_id }), "claude resume argv")
 
     local fresh_codex = agent.create_launch_argv_from_plan(config, worktree, { kind = "codex", sessionId = session_id, isResume = false }, home_directory)
-    assert(vim.deep_equal(fresh_codex, { "codex" }), "fresh codex argv")
+    assert(
+        vim.deep_equal(fresh_codex, {
+            "codex",
+            expected_codex_queue_args[1],
+            expected_codex_queue_args[2],
+            expected_codex_queue_args[3],
+            expected_codex_queue_args[4],
+        }),
+        "fresh codex argv includes queue keymap overrides"
+    )
 
     local resume_codex = agent.create_launch_argv_from_plan(config, worktree, { kind = "codex", sessionId = session_id, isResume = true }, home_directory)
-    assert(vim.deep_equal(resume_codex, { "codex", "resume", session_id }), "resume codex argv")
+    assert(
+        vim.deep_equal(resume_codex, {
+            "codex",
+            expected_codex_queue_args[1],
+            expected_codex_queue_args[2],
+            expected_codex_queue_args[3],
+            expected_codex_queue_args[4],
+            "resume",
+            session_id,
+        }),
+        "resume codex argv includes queue keymap overrides before resume"
+    )
+
+    local codex_no_queue = agent.create_launch_argv_from_plan(
+        { agent = "codex", codex_cmd = "codex", agent_queue_messages = false },
+        worktree,
+        { kind = "codex", sessionId = session_id, isResume = true },
+        home_directory
+    )
+    assert(vim.deep_equal(codex_no_queue, { "codex", "resume", session_id }), "agent_queue_messages = false omits codex overrides")
 
     local dirty_prompt = "Line 1 \27[201~injected\27[31m text"
     local pasted = agent.build_bracketed_paste_from_prompt(dirty_prompt)
@@ -39,6 +74,8 @@ local function test_launch_argv_slug_and_paste_helpers_build_expected_payloads()
     assert(agent.profile_to_submit_bytes({ submitKey = "tab" }) == "\t", "tab submit byte")
     assert(agent.profile_to_submit_bytes({ submitKey = "enter" }) == "\r", "enter submit byte")
     assert(agent.profile_to_submit_bytes(nil) == "\r", "default submit byte")
+    assert(agent.get_submit_bytes_from_config({ agent_queue_messages = true }, { submitKey = "enter" }, "claude") == "\24\r", "claude queue submit chord")
+    assert(agent.get_submit_bytes_from_config({ agent_queue_messages = false }, { submitKey = "tab" }, "codex") == "\r", "codex opt-out enter submit")
     assert(vim.deep_equal(agent.parse_command_argv("cl --model opus", "claude"), { "cl", "--model", "opus" }), "re-exports parse_command_argv")
     assert(agent.is_claude_vim_mode_enabled(home_directory, "") == false, "re-exports is_claude_vim_mode_enabled")
 end
@@ -56,8 +93,17 @@ local function test_launch_argv_omits_session_flags_when_session_id_is_missing()
             "claude ignores missing sessionId on resume"
         )
         assert(
-            vim.deep_equal(agent.create_launch_argv_from_plan(config, worktree, { kind = "codex", sessionId = missing_id, isResume = true }), { "codex" }),
-            "codex ignores missing sessionId on resume"
+            vim.deep_equal(
+                agent.create_launch_argv_from_plan(config, worktree, { kind = "codex", sessionId = missing_id, isResume = true }),
+                {
+                    "codex",
+                    expected_codex_queue_args[1],
+                    expected_codex_queue_args[2],
+                    expected_codex_queue_args[3],
+                    expected_codex_queue_args[4],
+                }
+            ),
+            "codex ignores missing sessionId on resume while keeping queue overrides"
         )
     end
 end
@@ -135,7 +181,7 @@ local function test_agent_toggle_keeps_job_alive_and_delivers_warm_send_and_prep
     session.agent_current()
     assert(review.agent.win == nil, "toggle hides window")
 
-    -- Warm single-thread send confirms, reveals split without stealing focus, and delivers via PTY bracketed paste + CR.
+    -- Warm single-thread send confirms, reveals split without stealing focus, and delivers via PTY bracketed paste + queued Ctrl+X Enter.
     local origin_win = review.panel.win
     vim.api.nvim_set_current_win(origin_win)
     agent.send(review, "loc-1")
@@ -151,8 +197,8 @@ local function test_agent_toggle_keeps_job_alive_and_delivers_warm_send_and_prep
     local prepare_requests = helpers.read_requests(context.engine_log, "prepareSend")
     assert(prepare_requests[3].params.threadId == "loc-1", "single-thread prepareSend passes threadId")
     assert(vim.wait(3000, function()
-        return read_bytes(context.capture_file):find("\27[200~Review local thread loc-1\27[201~\r", 1, true) ~= nil
-    end), "warm send prompt pasted with bracketed paste and submit CR")
+        return read_bytes(context.capture_file):find("\27[200~Review local thread loc-1\27[201~\24\r", 1, true) ~= nil
+    end), "warm send prompt pasted with bracketed paste and queued Ctrl+X Enter")
 
     -- Prepass delivers via PTY on warm agent without confirmation dialog.
     session.prepass_current()
@@ -160,11 +206,29 @@ local function test_agent_toggle_keeps_job_alive_and_delivers_warm_send_and_prep
         return #helpers.read_requests(context.engine_log, "confirmSend") == 3
     end), ":Jpr prepass confirms")
     assert(vim.wait(3000, function()
-        return read_bytes(context.capture_file):find("\27[200~Run pre-pass review\27[201~\r", 1, true) ~= nil
-    end), "prepass prompt pasted with CR")
+        return read_bytes(context.capture_file):find("\27[200~Run pre-pass review\27[201~\24\r", 1, true) ~= nil
+    end), "prepass prompt pasted with queued Ctrl+X Enter")
     local prepass_confirm = helpers.read_requests(context.engine_log, "confirmSend")[3]
     assert(prepass_confirm.params.kind == "prepass", "confirmSend kind is prepass")
     assert(vim.deep_equal(prepass_confirm.params.threadIds, {}), "prepass confirmSend threadIds is empty array")
+
+    -- Disabling agent_queue_messages switches warm Claude PTY delivery back to plain CR.
+    local confirm_before_opt_out = #helpers.read_requests(context.engine_log, "confirmSend")
+    jpr.config.agent_queue_messages = false
+    agent.deliver_dispatch(review, {
+        round = 4,
+        kind = "send",
+        threadIds = { "loc-1" },
+        prompt = "Immediate steer prompt",
+        profile = { submitKey = "enter", submitDelayMs = 20 },
+    })
+    assert(vim.wait(3000, function()
+        return #helpers.read_requests(context.engine_log, "confirmSend") == confirm_before_opt_out + 1
+    end), "opt-out warm dispatch confirms")
+    assert(vim.wait(3000, function()
+        return read_bytes(context.capture_file):find("\27[200~Immediate steer prompt\27[201~\r", 1, true) ~= nil
+    end), "agent_queue_messages = false delivers plain CR")
+    jpr.config.agent_queue_messages = true
 end
 
 

@@ -53,6 +53,7 @@ local function setup_session_environment()
         agent_width = 50,
         agent_load_toggleterm = false,
         agent_submit_delay_ms = 20,
+        agent_chord_delay_ms = 10,
         agent_ready_settle_ms = 10,
         agent_ready_timeout_ms = 200,
     })

@@ -8,10 +8,12 @@ local M = {}
 local BRACKETED_PASTE_ENABLE_SEQ = "\27[?2004h"
 local STDOUT_TAIL_MAX_BYTES = #BRACKETED_PASTE_ENABLE_SEQ - 1
 local VISUAL_EXIT_DELAY_MS = 50
+local DEFAULT_CHORD_DELAY_MS = 50
 local DEFAULT_READY_SETTLE_MS = 150
 local DEFAULT_CLAUDE_SUBMIT_DELAY_MS = 350
 local DEFAULT_SUBMIT_DELAY_MS = 200
 local STATUS_LOOKBACK_NON_EMPTY_LINES = 6
+local CLAUDE_QUEUE_SUBMIT_BYTES = "\24\r"
 
 local function jpr()
     return require("jpr")
@@ -29,6 +31,43 @@ function M.profile_to_submit_bytes(profile)
         return "\t"
     end
     return "\r"
+end
+
+local function get_agent_kind_from_config(active_config, profile, kind)
+    if type(kind) == "string" and kind ~= "" then
+        return kind
+    end
+    if type(profile) == "table" and type(profile.kind) == "string" and profile.kind ~= "" then
+        return profile.kind
+    end
+    return active_config.agent
+end
+
+--- Returns the trailing submit byte sequence for `config`, `profile`, and
+--- agent `kind`, honoring `config.agent_queue_messages` (default `true`).
+function M.get_submit_bytes_from_config(config, profile, kind)
+    local active_config = type(config) == "table" and config or jpr().config
+    if active_config.agent_queue_messages == false then
+        return "\r"
+    end
+    local effective_kind = get_agent_kind_from_config(active_config, profile, kind)
+    if effective_kind == "claude" then
+        return CLAUDE_QUEUE_SUBMIT_BYTES
+    end
+    if effective_kind == "codex" then
+        return "\t"
+    end
+    return M.profile_to_submit_bytes(profile)
+end
+
+--- Computes the inter-keystroke delay in milliseconds for chorded submit
+--- sequences (such as Claude Code's Ctrl+X Enter), defaulting to 50 ms.
+function M.get_chord_delay_ms(config)
+    local active_config = type(config) == "table" and config or jpr().config
+    if type(active_config.agent_chord_delay_ms) == "number" and active_config.agent_chord_delay_ms >= 0 then
+        return active_config.agent_chord_delay_ms
+    end
+    return DEFAULT_CHORD_DELAY_MS
 end
 
 --- Computes the paste-to-submit settle delay in milliseconds from `config`,
@@ -103,6 +142,39 @@ local function finish_dispatch(agent_state)
     drain_next_dispatch(agent_state)
 end
 
+local function complete_submitted_dispatch(agent_state, dispatch, on_submitted)
+    terminal.scroll_to_bottom(agent_state)
+    if type(on_submitted) == "function" then
+        on_submitted(dispatch)
+    end
+    finish_dispatch(agent_state)
+end
+
+local function write_submit_and_finish(session, agent_state, dispatch, on_submitted)
+    local active_config = jpr().config
+    local submit_bytes = M.get_submit_bytes_from_config(active_config, dispatch.profile, agent_state.kind)
+    if #submit_bytes <= 1 then
+        if not send_terminal_bytes(agent_state, submit_bytes, "could not submit prompt in the agent terminal") then
+            return finish_dispatch(agent_state)
+        end
+        return complete_submitted_dispatch(agent_state, dispatch, on_submitted)
+    end
+    local chord_prefix = submit_bytes:sub(1, 1)
+    local chord_suffix = submit_bytes:sub(2)
+    if not send_terminal_bytes(agent_state, chord_prefix, "could not submit prompt in the agent terminal") then
+        return finish_dispatch(agent_state)
+    end
+    vim.defer_fn(function()
+        if not is_active_target(session, agent_state) then
+            return finish_dispatch(agent_state)
+        end
+        if not send_terminal_bytes(agent_state, chord_suffix, "could not submit prompt in the agent terminal") then
+            return finish_dispatch(agent_state)
+        end
+        complete_submitted_dispatch(agent_state, dispatch, on_submitted)
+    end, M.get_chord_delay_ms(active_config))
+end
+
 local function paste_and_submit(session, agent_state, dispatch, on_submitted)
     if not is_active_target(session, agent_state) then
         return finish_dispatch(agent_state)
@@ -116,15 +188,7 @@ local function paste_and_submit(session, agent_state, dispatch, on_submitted)
         if not is_active_target(session, agent_state) then
             return finish_dispatch(agent_state)
         end
-        local submit_bytes = M.profile_to_submit_bytes(dispatch.profile)
-        if not send_terminal_bytes(agent_state, submit_bytes, "could not submit prompt in the agent terminal") then
-            return finish_dispatch(agent_state)
-        end
-        terminal.scroll_to_bottom(agent_state)
-        if type(on_submitted) == "function" then
-            on_submitted(dispatch)
-        end
-        finish_dispatch(agent_state)
+        write_submit_and_finish(session, agent_state, dispatch, on_submitted)
     end, delay_ms)
 end
 
