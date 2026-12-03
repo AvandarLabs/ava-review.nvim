@@ -166,12 +166,15 @@ In the stream:
 | Key | What it does |
 | --- | --- |
 | `<CR>` | Open the file at that line |
+| `h` / `<Left>` | Collapse an expanded file diff when on its file header line (normal left movement inside file contents; synchronized across split panes) |
+| `l` / `<Right>` | Expand a collapsed file diff (synchronized across split panes; normal right movement on expanded lines) |
+| `zo` / `zc` / `za` | Open / close / toggle a file diff fold (synchronized across split panes) |
 | `v` | Toggle viewed and move to the next unviewed file |
 | `]f` / `[f` | Next / previous file |
 | `]h` / `[h` | Next / previous hunk |
 | `?` | Show the keyboard shortcuts cheatsheet |
 
-Viewed files are folded (`zo` opens one). `setup({ view = "split" })` picks
+Viewed files start folded (`l`, `<Right>`, or `zo` expands one; `h` or `<Left>` on a file header, or `zc`, collapses any file with diff lines). `setup({ view = "split" })` picks
 the view until you first toggle it.
 
 In both changed diff buffers (and their base split buffers) and the stream:
