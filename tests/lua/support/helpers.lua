@@ -39,14 +39,26 @@ function M.count_requests(log_path, ...)
     return num_matches
 end
 
+--- Returns the buffer-local keymap dictionary for `lhs` in `mode` on `buf`, or
+--- `nil` when absent (ignoring global mappings).
+--- Use in Lua specs when asserting buffer-local bindings, including `<leader>`
+--- and special-key sequences under any active `mapleader`.
+function M.find_buf_map(buf, mode, lhs)
+    if not buf or not vim.api.nvim_buf_is_valid(buf) then
+        return nil
+    end
+    local mapping = vim.api.nvim_buf_call(buf, function()
+        return vim.fn.maparg(lhs, mode, false, true)
+    end)
+    if type(mapping) == "table" and mapping.buffer == 1 and mapping.lhs ~= nil then
+        return mapping
+    end
+    return nil
+end
+
 --- Whether buffer `buf` defines a buffer-local mapping for `lhs` in `mode`.
 function M.has_buf_map(buf, mode, lhs)
-    for _, mapping in ipairs(vim.api.nvim_buf_get_keymap(buf, mode)) do
-        if mapping.lhs == lhs then
-            return true
-        end
-    end
-    return false
+    return M.find_buf_map(buf, mode, lhs) ~= nil
 end
 
 --- Flattens `win`'s floating window title into a plain string.

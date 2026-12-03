@@ -82,10 +82,9 @@
    or disableable (`false`) via `setup({ keys = ... })`.
 2. **Leader-key shortcuts (`<leader>`):** Reserved strictly for opening panels
    or modals for only the most common interactions: the Command Palette and the
-   Agent Panel (currently `palette = "<leader>J"` and `toggle_agent = "ga"`,
-   with `JPR-4` migrating them to `<leader>a` and `<leader>A`). **Never assume
-   or invent new `<leader>` shortcuts:** adding or changing any `<leader>`
-   default MUST be explicitly requested by the user.
+   Agent Panel (`palette = "<leader>a"` and `toggle_agent = "<leader>A"`).
+   **Never assume or invent new `<leader>` shortcuts:** adding or changing any
+   `<leader>` default MUST be explicitly requested by the user.
 3. **Non-editing menus, diff sidebar, stream, conversation, and popups (bare
    single keys):** In read-only surfaces where editing is disabled
    (`modifiable = false`, such as the PR sidebar panel, full diff stream, PR

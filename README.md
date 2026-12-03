@@ -29,7 +29,7 @@ With [lazy.nvim](https://github.com/folke/lazy.nvim):
   "jpsyx/jpr-nvim",
   cmd = "Jpr",
   keys = {
-    { "<leader>J", "<cmd>Jpr<cr>", desc = "Open Jpr command palette" },
+    { "<leader>a", "<cmd>Jpr<cr>", desc = "Open Jpr command palette" },
   },
   opts = {
     -- Optional: a command that creates the worktree and prints its path (`{n}` is the PR number).
@@ -49,7 +49,7 @@ With [lazy.nvim](https://github.com/folke/lazy.nvim):
     -- agent_load_toggleterm = true, -- lazy-load toggleterm.nvim for TermOpen maps & shading
     -- Optional: override or disable (false) global (`palette`) and review-buffer keys.
     -- keys = {
-    --   palette = "<leader>J",
+    --   palette = "<leader>a",
     --   comment = "gc",
     --   suggest_comment = "gC",
     --   file_comment = "gf",
@@ -61,7 +61,7 @@ With [lazy.nvim](https://github.com/folke/lazy.nvim):
     --   prev_thread = "[t",
     --   send_agent = "gS",
     --   submit_review = "gs",
-    --   toggle_agent = "ga",
+    --   toggle_agent = "<leader>A",
     --   toggle_panel = "gP",
     -- },
   },
@@ -84,7 +84,7 @@ binary manually.
 
 | Command | What it does |
 | --- | --- |
-| `:Jpr` (default key: `<leader>J`) | Open the interactive Command Palette with human-readable labels, hover helper text, and multi-step steppers for every command (`j`/`k` move, `l`/`<CR>` forward, `h`/`<S-Tab>` back, `q`/`<Esc>` cancel). When Neovim is opened outside a git repository, `:Jpr` first lets you pick an organization (if you belong to any) and a GitHub repository from your `gh` account, then opens the palette scoped to that repository (press `h` in the palette to switch repos); opening a PR clones the repo on demand into `$XDG_CACHE_HOME/jpr/repos/<owner>/<repo>` |
+| `:Jpr` (default key: `<leader>a`) | Open the interactive Command Palette with human-readable labels, hover helper text, and multi-step steppers for every command (`j`/`k` move, `l`/`<CR>` forward, `h`/`<S-Tab>` back, `q`/`<Esc>` cancel). When Neovim is opened outside a git repository, `:Jpr` first lets you pick an organization (if you belong to any) and a GitHub repository from your `gh` account, then opens the palette scoped to that repository (press `h` in the palette to switch repos); opening a PR clones the repo on demand into `$XDG_CACHE_HOME/jpr/repos/<owner>/<repo>` |
 | `:Jpr open [n \| #n \| URL]` (shorthand: `:Jpr <n \| #n \| URL>`) | Omit the argument to open the interactive open-PR picker (backed by `jpr-review prs`; press `h` to step back and enter a PR number or URL manually), or pass a positive PR number, `#number`, or repository PR URL directly (including `:Jpr 123` as an alias for `:Jpr open 123`). Opens a review tab immediately with a live 4-stage loading view (worktree checkout stderr, engine startup, GitHub sync, and per-file diff percentage progress) until the stream renders |
 | `:Jpr review [n \| #n \| URL]` | Alias for `:Jpr open`. Same arguments and the same picker. It is not a separate Command Palette entry |
 | `:Jpr local [base]` (alias: `:Jpr self [base]`) | Review the current worktree in-place against its base branch (`develop` if present else `main`, or an explicit git ref such as `HEAD`). Bare `:Jpr local` (or `:Jpr self`) auto-attaches to an open PR on the current branch if one exists; passing an explicit `[base]` stays local-only. Edits stay unstaged in the current worktree and local threads dispatch in bulk via `:Jpr send` |
@@ -100,7 +100,7 @@ binary manually.
 | `:Jpr expand` | Toggle inline expansion of review thread messages across diff and stream buffers |
 | `:Jpr conversation` | Open the top-level PR conversation view beside the panel |
 | `:Jpr submit` (default key: `gs`) | Open the review submission preview modal (`COMMENT`, `APPROVE`, or `REQUEST_CHANGES`) with a confirmation prompt showing the action and draft count before publishing to GitHub |
-| `:Jpr agent [claude \| codex]` (default key: `ga`) | Toggle the coding-agent terminal without quitting it (`bufhidden = "hide"`, so `:q`, `<C-q>`, `<M-q>`, and `ga` hide only the window while Claude keeps running; lazy-loads `toggleterm.nvim` when installed for `TermOpen` maps and shading), optionally selecting `claude` or `codex` directly |
+| `:Jpr agent [claude \| codex]` (default key: `<leader>A`) | Toggle the coding-agent terminal without quitting it (`bufhidden = "hide"`, so `:q`, `<C-q>`, `<M-q>`, and `<leader>A` hide only the window while Claude keeps running; lazy-loads `toggleterm.nvim` when installed for `TermOpen` maps and shading), optionally selecting `claude` or `codex` directly |
 | `:Jpr send` (default key: `gS`) | Preview the exact count of unsent local threads in a confirmation dialog, then auto-submit them to the coding agent (preserving focus in your review buffer) |
 | `:Jpr prepass` | Dispatch a pre-pass review prompt asking the agent to write local findings via `jpr-review prepass-write` |
 | `:Jpr close` | Stop the engine and close the tab |
@@ -183,7 +183,7 @@ Across all review buffers (diffs, base splits, stream, PR sidebar panel, and PR 
 | `gP` | `<Plug>(jpr-toggle-panel)` | Toggle or reopen the diff sidebar panel |
 | `gS` | `<Plug>(jpr-send-agent)` | Confirm count and auto-submit unsent local threads to the coding agent (keeps focus in review buffer) |
 | `gs` | `<Plug>(jpr-submit-review)` | Open the GitHub review submission modal (confirms action and draft count before publishing) |
-| `ga` | `<Plug>(jpr-toggle-agent)` | Toggle the coding-agent terminal window without stopping the running agent |
+| `<leader>A` | `<Plug>(jpr-toggle-agent)` | Toggle the coding-agent terminal window without stopping the running agent |
 
 Set any entry in `setup({ keys = { ... } })` to `false` (or another key) to
 disable or remap the default buffer-local binding while keeping the

@@ -1,7 +1,7 @@
 ---
 id: JPR-4
 title: Change default shortcuts for command palette to <leader>a and agent panel to <leader>A
-status: backlog
+status: done
 priority: none
 assignee: jpsyx
 labels: [enhancement]
@@ -13,7 +13,7 @@ parent:
 github:
 blocked_by: []
 created: 2026-11-27
-updated: 2026-11-27
+updated: 2026-12-03
 ---
 
 # JPR-4: Change default shortcuts for command palette to `<leader>a` and agent panel to `<leader>A`
@@ -46,3 +46,4 @@ Both remain configurable via `setup({ keys = ... })` and disableable with `false
 ### Log
 
 - 2026-11-27 created.
+- 2026-12-03 closed: merged `jpsyx/feat/jpr-4-leader-shortcuts` into `main` (migrated default `palette` to `<leader>a` and `toggle_agent` to `<leader>A`, updated dynamic background-float notice, docs, tests, and archived walkthrough at `docs/code-walkthroughs/2026-12-03_jpr-4-leader-shortcuts.md`).
