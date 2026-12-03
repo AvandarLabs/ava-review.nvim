@@ -1,5 +1,7 @@
 -- Comment, thread navigation, suggestion, conversation, and review-submit
 -- commands attached onto `jpr.session`.
+local core_mod = require("jpr.session.core")
+
 local M = {}
 
 local function jpr()
@@ -178,7 +180,9 @@ end
 local function expand_session_threads(session)
     session.threads_expanded = not session.threads_expanded
     require("jpr.views.threads").redraw_all(session)
-    require("jpr.views.stream").refresh(session, true)
+    for _, tab_session in ipairs(core_mod.list_tabs(session)) do
+        require("jpr.views.stream").refresh(tab_session, true)
+    end
 end
 
 local function jump_session_thread(session, step)

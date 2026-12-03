@@ -1,5 +1,6 @@
 -- User-facing `:Jpr` session actions (`sync`, `push`, `close`, `toggle`,
 -- `stream`, `agent`, `send`, `prepass`) attached onto `jpr.session`.
+local core_mod = require("jpr.session.core")
 local crash = require("jpr.session.crash")
 local progress = require("jpr.session.progress")
 
@@ -17,9 +18,19 @@ local function run_with_current(session_mod, action)
     return action(session)
 end
 
+local function build_sync_auth_key(session)
+    local core = core_mod.get_core(session)
+    if core ~= nil then
+        return "sync:core-" .. tostring(core.id)
+    end
+    return "sync:" .. tostring(session.tab)
+end
+
 local function handle_sync_error(session_mod, session, progress_handle, sync_error)
-    if session.loading then
-        require("jpr.views.loading").close(session)
+    for _, tab_session in ipairs(core_mod.list_tabs(session)) do
+        if tab_session.loading then
+            require("jpr.views.loading").close(tab_session)
+        end
     end
     local auth = require("jpr.auth")
     if auth.is_rpc_auth_error(sync_error) then
@@ -27,11 +38,12 @@ local function handle_sync_error(session_mod, session, progress_handle, sync_err
             progress_handle:cancel()
         end
         return auth.prompt_and_resume({
-            key = "sync:" .. tostring(session.tab),
+            key = build_sync_auth_key(session),
             is_background = false,
             on_authenticated = function()
-                if not session.closing and session.client then
-                    session_mod.sync(session)
+                local live = core_mod.find_preferred_tab(session)
+                if live and not live.closing and live.client then
+                    session_mod.sync(live)
                 end
             end,
         })

@@ -1,5 +1,6 @@
 -- Handles engine JSON-RPC notifications (`event`, `protocolError`) for an
 -- active pull-request review session, including worktree status and head moves.
+local core_mod = require("jpr.session.core")
 local crash = require("jpr.session.crash")
 local panel = require("jpr.views.panel")
 
@@ -58,33 +59,39 @@ local function prompt_conflict_resolution(session, raw_paths, fallback_detail)
     local choices = { "Resolve myself", "Ask agent to resolve" }
     local prompt = ("PR #%d fast-forwarded with conflicts in %d file(s):"):format(session.number, #safe_paths)
     vim.ui.select(choices, { prompt = prompt }, function(choice)
-        if session.closing or not vim.api.nvim_tabpage_is_valid(session.tab) then
+        local target_session = core_mod.find_preferred_tab(session)
+        if not target_session or target_session.closing or not vim.api.nvim_tabpage_is_valid(target_session.tab) then
             return
         end
         if choice == "Resolve myself" then
             local main_window = require("jpr.views.main_window")
-            main_window.edit(session, main_window.find(session), safe_paths[1])
+            main_window.edit(target_session, main_window.find(target_session), safe_paths[1])
         elseif choice == "Ask agent to resolve" then
-            require("jpr.agent").resolve_conflicts(session, safe_paths)
+            require("jpr.agent").resolve_conflicts(target_session, safe_paths)
         end
     end)
 end
 
-local function refresh_worktree_views_after_head_move(session, did_commits_change, previous_stream_request_id)
+local function refresh_worktree_views_after_head_move(session, did_commits_change, previous_stream_ids)
     if session.is_read_only or not (session.view and session.view.pr) then
         return
     end
-    if not did_commits_change then
-        require("jpr.views.diff").redraw_all(session)
-    end
-    if (session.stream and session.stream.request_id) == previous_stream_request_id then
-        require("jpr.views.stream").refresh(session, true)
+    for _, tab_session in ipairs(core_mod.list_tabs(session)) do
+        if not did_commits_change then
+            require("jpr.views.diff").redraw_all(tab_session)
+        end
+        if (tab_session.stream and tab_session.stream.request_id) == previous_stream_ids[tab_session] then
+            require("jpr.views.stream").refresh(tab_session, true)
+        end
     end
 end
 
 local function handle_head_moved(session, params, show_session)
     local previous_view = session.view
-    local previous_stream_request_id = session.stream and session.stream.request_id
+    local previous_stream_ids = {}
+    for _, tab_session in ipairs(core_mod.list_tabs(session)) do
+        previous_stream_ids[tab_session] = tab_session.stream and tab_session.stream.request_id
+    end
     local did_commits_change = type(params.view) == "table"
         and require("jpr.session").have_commits_changed(previous_view, params.view)
     pcall(vim.cmd, "silent! checktime")
@@ -93,7 +100,7 @@ local function handle_head_moved(session, params, show_session)
     end
     local outcome = params.outcome
     if outcome == "fastForwarded" or outcome == "restoreConflict" then
-        refresh_worktree_views_after_head_move(session, did_commits_change, previous_stream_request_id)
+        refresh_worktree_views_after_head_move(session, did_commits_change, previous_stream_ids)
     end
     local short_head = crash.build_clean_text_from_raw(params.headSha):sub(1, 7)
     local short_previous = crash.build_clean_text_from_raw(params.previousSha):sub(1, 7)
@@ -113,19 +120,30 @@ local function handle_head_moved(session, params, show_session)
     end
 end
 
+local function build_sync_auth_key(session)
+    local core = core_mod.get_core(session)
+    if core ~= nil then
+        return "sync:core-" .. tostring(core.id)
+    end
+    return "sync:" .. tostring(session.tab)
+end
+
 local function handle_sync_failed(session, params)
     session.view.sync = { state = "failed", at = os.time(), message = params.message }
-    panel.render(session, session.view)
-    if session.loading then
-        require("jpr.views.loading").close(session)
+    for _, tab_session in ipairs(core_mod.list_tabs(session)) do
+        panel.render(tab_session, tab_session.view)
+        if tab_session.loading then
+            require("jpr.views.loading").close(tab_session)
+        end
     end
     if params.authRequired == true then
         require("jpr.auth").prompt_and_resume({
-            key = "sync:" .. tostring(session.tab),
+            key = build_sync_auth_key(session),
             is_background = params.isBackground == true,
             on_authenticated = function()
-                if not session.closing and session.client then
-                    require("jpr.session").sync(session)
+                local live = core_mod.find_preferred_tab(session)
+                if live and not live.closing and live.client then
+                    require("jpr.session").sync(live)
                 end
             end,
         })
@@ -186,14 +204,22 @@ function M.build_agent_reply_message(params)
     return ("%s replied on PR conversation"):format(author)
 end
 
+local function render_panels_across_tabs(session)
+    for _, tab_session in ipairs(core_mod.list_tabs(session)) do
+        panel.render(tab_session, tab_session.view)
+    end
+end
+
 local function refresh_open_thread_views(session, target_thread_id)
     local conversation = package.loaded["jpr.views.conversation"]
-    if conversation and conversation.refresh then
-        conversation.refresh(session)
-    end
     local popup = package.loaded["jpr.comments.popup"]
-    if popup and popup.refresh_open then
-        popup.refresh_open(session, target_thread_id)
+    for _, tab_session in ipairs(core_mod.list_tabs(session)) do
+        if conversation and conversation.refresh then
+            conversation.refresh(tab_session)
+        end
+        if popup and popup.refresh_open then
+            popup.refresh_open(tab_session, target_thread_id)
+        end
     end
 end
 
@@ -208,15 +234,19 @@ local function handle_synced_notification(session, params, show_session)
         or (tonumber(delta.updatedComments) or 0) > 0
         or (tonumber(delta.resolvedThreads) or 0) > 0
         or (tonumber(delta.reopenedThreads) or 0) > 0
-    if has_file_changes then
-        require("jpr.views.diff").redraw_all(session)
+    for _, tab_session in ipairs(core_mod.list_tabs(session)) do
+        if has_file_changes then
+            require("jpr.views.diff").redraw_all(tab_session)
+        end
+        if has_comment_changes then
+            require("jpr.views.diff").redraw_threads(tab_session)
+        end
+        if has_file_changes or has_comment_changes then
+            require("jpr.views.stream").refresh(tab_session, true)
+        end
     end
     if has_comment_changes then
-        require("jpr.views.diff").redraw_threads(session)
         refresh_open_thread_views(session, nil)
-    end
-    if has_file_changes or has_comment_changes then
-        require("jpr.views.stream").refresh(session, true)
     end
     local summary = M.build_sync_delta_message(session, delta)
     if summary then
@@ -231,37 +261,43 @@ local function handle_event_notification(session, params, show_session)
         show_session(session, params.view)
     elseif params.type == "threadsChanged" then
         apply_session_view(session, params.view)
-        panel.render(session, session.view)
-        require("jpr.views.diff").redraw_threads(session)
-        require("jpr.views.stream").refresh(session, true)
+        for _, tab_session in ipairs(core_mod.list_tabs(session)) do
+            panel.render(tab_session, tab_session.view)
+            require("jpr.views.diff").redraw_threads(tab_session)
+            require("jpr.views.stream").refresh(tab_session, true)
+        end
         refresh_open_thread_views(session, nil)
     elseif params.type == "filesChanged" then
         apply_session_view(session, params.view)
         -- Guarded with pcall: Ex checktime errors inside the command-line window (`q:`).
         pcall(vim.cmd, "silent! checktime")
-        panel.render(session, session.view)
-        require("jpr.views.diff").redraw_all(session)
-        require("jpr.views.stream").refresh(session, true)
+        for _, tab_session in ipairs(core_mod.list_tabs(session)) do
+            panel.render(tab_session, tab_session.view)
+            require("jpr.views.diff").redraw_all(tab_session)
+            require("jpr.views.stream").refresh(tab_session, true)
+        end
     elseif params.type == "agentRound" then
         apply_session_view(session, params.view)
-        panel.render(session, session.view)
-        require("jpr.views.diff").redraw_threads(session)
-        require("jpr.views.stream").refresh(session, true)
+        for _, tab_session in ipairs(core_mod.list_tabs(session)) do
+            panel.render(tab_session, tab_session.view)
+            require("jpr.views.diff").redraw_threads(tab_session)
+            require("jpr.views.stream").refresh(tab_session, true)
+        end
     elseif params.type == "agentReplied" then
         apply_session_view(session, params.view)
-        panel.render(session, session.view)
+        render_panels_across_tabs(session)
         refresh_open_thread_views(session, params.threadId)
         jpr().info(M.build_agent_reply_message(params))
     elseif params.type == "agentPrepassWritten" then
         apply_session_view(session, params.view)
-        panel.render(session, session.view)
+        render_panels_across_tabs(session)
         local finding_count = tonumber(params.count) or 0
         if finding_count > 0 then
             jpr().info("Agent added " .. pluralize(finding_count, "pre-pass finding", "pre-pass findings"))
         end
     elseif params.type == "worktreeStatusChanged" then
         apply_session_view(session, params.view)
-        panel.render(session, session.view)
+        render_panels_across_tabs(session)
     elseif params.type == "headMoved" then
         handle_head_moved(session, params, show_session)
     elseif params.type == "syncFailed" then

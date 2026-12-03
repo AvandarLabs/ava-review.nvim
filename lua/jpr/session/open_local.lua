@@ -1,4 +1,5 @@
 -- `:Jpr local [base_ref]` probe, canonical worktree tab reuse, and local/PR dispatch.
+local core_mod = require("jpr.session.core")
 local crash = require("jpr.session.crash")
 
 local M = {}
@@ -45,6 +46,11 @@ end
 
 local function find_tab_for_worktree(session_mod, worktree)
     local target = canonical_path(worktree)
+    local current_tab = vim.api.nvim_get_current_tabpage()
+    local current_session = session_mod.by_tab[current_tab]
+    if current_session and vim.api.nvim_tabpage_is_valid(current_tab) and canonical_path(current_session.worktree) == target then
+        return current_tab, current_session
+    end
     for tab, existing in pairs(session_mod.by_tab) do
         if vim.api.nvim_tabpage_is_valid(tab) and canonical_path(existing.worktree) == target then
             return tab, existing
@@ -129,10 +135,10 @@ local function start_local_session(info, hooks)
     jpr().define_highlights()
     hooks.setup_session_autocmds()
     vim.cmd("tabnew")
-    local session = {
+    local tab = vim.api.nvim_get_current_tabpage()
+    local placeholder_buf = vim.api.nvim_get_current_buf()
+    local core = core_mod.create_core({
         mode = "local",
-        tab = vim.api.nvim_get_current_tabpage(),
-        placeholder_buf = vim.api.nvim_get_current_buf(),
         worktree = info.worktree,
         branch = info.branch,
         base_ref = info.baseRef,
@@ -145,7 +151,10 @@ local function start_local_session(info, hooks)
                 repo = info.repo,
             },
         },
-    }
+    })
+    local session = core_mod.create_tab_session(core, tab, {
+        placeholder_buf = placeholder_buf,
+    })
     local is_tcd_ok, tcd_error = pcall(vim.cmd.tcd, vim.fn.fnameescape(info.worktree))
     if not is_tcd_ok then
         hooks.forget(session)
