@@ -1,5 +1,6 @@
 -- Pull-request and local worktree review sessions: one shared `ReviewCore`
 -- engine per review, with lightweight per-tab `TabSession` facades in `by_tab`.
+local buf_key_mod = require("jpr.session.buf_key")
 local clone = require("jpr.session.clone")
 local core_mod = require("jpr.session.core")
 local crash = require("jpr.session.crash")
@@ -24,66 +25,11 @@ function M.current()
     return M.by_tab[vim.api.nvim_get_current_tabpage()]
 end
 
-local function sanitize_repo_for_buf_key(repo)
-    if type(repo) ~= "string" or repo == "" then
-        return nil
-    end
-    local cleaned = repo:lower():gsub("[^%w%-%._]+", "-")
-    return cleaned ~= "" and cleaned or nil
-end
-
-local function find_buf_key_owner(session, candidate)
-    for tab, existing in pairs(M.by_tab) do
-        if existing ~= session and vim.api.nvim_tabpage_is_valid(tab) then
-            local existing_key = existing.buf_key_value
-                or (type(existing.number) == "number" and tostring(existing.number) or nil)
-            if existing_key == candidate then
-                return existing
-            end
-        end
-    end
-    return nil
-end
-
-local function is_buf_key_taken(session, candidate)
-    if find_buf_key_owner(session, candidate) ~= nil then
-        return true
-    end
-    return type(M.is_pending_buf_key_taken) == "function" and M.is_pending_buf_key_taken(session, candidate)
-end
-
 --- Unique buffer-name suffix for `session`: numeric PR number (disambiguated as
 --- `<number>-tab<tab>` for sibling tabs of the same review, or `<repo>-<number>`
 --- for cross-repo PR number collisions) or `local-<tab>`.
 function M.buf_key(session)
-    if type(session) ~= "table" then
-        return "local-0"
-    end
-    if type(session.buf_key_value) == "string" and session.buf_key_value ~= "" then
-        return session.buf_key_value
-    end
-    if type(session.number) ~= "number" then
-        local local_key = "local-" .. tostring(session.tab or 0)
-        session.buf_key_value = local_key
-        return local_key
-    end
-    local base_key = tostring(session.number)
-    local owner = find_buf_key_owner(session, base_key)
-    if owner == nil and not is_buf_key_taken(session, base_key) then
-        session.buf_key_value = base_key
-        return base_key
-    end
-    if owner == nil or not core_mod.is_same_review(session, owner) then
-        local repo_slug = sanitize_repo_for_buf_key(session.repo)
-        local repo_key = repo_slug and (repo_slug .. "-" .. base_key) or nil
-        if repo_key and not is_buf_key_taken(session, repo_key) then
-            session.buf_key_value = repo_key
-            return repo_key
-        end
-    end
-    local tab_key = base_key .. "-tab" .. tostring(session.tab or 0)
-    session.buf_key_value = tab_key
-    return tab_key
+    return buf_key_mod.build_buf_key_from_session(M, session)
 end
 
 --- Human-readable label for `session` (`PR #7` or `local review (branch)`).
@@ -117,33 +63,38 @@ local function wipe_placeholder(session)
     end
 end
 
---- Closes an optional view module when it has already been loaded.
-local function close_optional_view(module_name, session)
-    local view_module = package.loaded[module_name]
-    if view_module and view_module.close then
-        view_module.close(session)
+local OPTIONAL_TAB_VIEWS = {
+    "jpr.views.conversation",
+    "jpr.comments.popup",
+    "jpr.comments.compose",
+    "jpr.views.submit",
+    "jpr.agent",
+    "jpr.views.loading",
+}
+
+local function close_optional_views(session)
+    for _, module_name in ipairs(OPTIONAL_TAB_VIEWS) do
+        local view_module = package.loaded[module_name]
+        if view_module and view_module.close then
+            view_module.close(session)
+        end
     end
 end
 
-local function shutdown_core(core)
-    if not core or core.closing then
-        return
+local function shutdown_session_engine(session, core)
+    if core then
+        return engine.shutdown_core(core)
     end
-    core.closing = true
-    progress.cancel_stream_progress(core)
-    local diff_view = package.loaded["jpr.views.diff"]
-    if diff_view and diff_view.detach_core_write_hook then
-        diff_view.detach_core_write_hook(core)
-    end
-    if core.client then
-        core.client:request("shutdown", nil, function() end)
-        core.client:stop()
+    progress.cancel_stream_progress(session)
+    if session.client then
+        session.client:request("shutdown", nil, function() end)
+        session.client:stop()
     end
 end
 
 --- Detaches a single review tab, stopping its tab-local views and agent
 --- terminal. Shuts down the shared engine only when no sibling tabs remain.
-local function forget_tab(session, close_tab)
+function M.forget_tab(session, close_tab)
     if not session or session.closing then
         return
     end
@@ -153,24 +104,10 @@ local function forget_tab(session, close_tab)
     if M.by_tab[session.tab] == session then
         M.by_tab[session.tab] = nil
     end
-    local is_last_tab = core == nil or core_mod.detach_tab(core, session.tab)
-    if is_last_tab then
-        if core then
-            shutdown_core(core)
-        else
-            progress.cancel_stream_progress(session)
-            if session.client then
-                session.client:request("shutdown", nil, function() end)
-                session.client:stop()
-            end
-        end
+    if core == nil or core_mod.detach_tab(core, session.tab) then
+        shutdown_session_engine(session, core)
     end
-    close_optional_view("jpr.views.conversation", session)
-    close_optional_view("jpr.comments.popup", session)
-    close_optional_view("jpr.comments.compose", session)
-    close_optional_view("jpr.views.submit", session)
-    close_optional_view("jpr.agent", session)
-    close_optional_view("jpr.views.loading", session)
+    close_optional_views(session)
     require("jpr.views.stream").close(session)
     require("jpr.views.diff").detach(session)
     require("jpr.views.layout").detach(session)
@@ -185,43 +122,25 @@ end
 local function forget_all_tabs(session, close_tab)
     local tabs = core_mod.list_tabs(session)
     if #tabs == 0 then
-        return forget_tab(session, close_tab)
+        return M.forget_tab(session, close_tab)
     end
     for _, tab_session in ipairs(tabs) do
-        forget_tab(tab_session, close_tab)
+        M.forget_tab(tab_session, close_tab)
     end
 end
-
-M.forget_tab = forget_tab
 
 --- Forgets the sessions whose tab was closed, e.g. by `:tabclose`.
 function M.forget_closed_tabs()
     M.cancel_closed_pending_tabs()
     for tab, session in pairs(M.by_tab) do
         if not vim.api.nvim_tabpage_is_valid(tab) then
-            forget_tab(session)
+            M.forget_tab(session)
         end
     end
 end
 
 local function spawn_engine(session)
-    return engine.spawn(M, session, forget_tab)
-end
-
-local function stop_unique_clients_on_exit()
-    local stopped = {}
-    for _, active in pairs(M.by_tab) do
-        active.closing = true
-        local core = core_mod.get_core(active)
-        if core then
-            core.closing = true
-        end
-        local client = active.client
-        if client and not stopped[client] then
-            stopped[client] = true
-            client:stop()
-        end
-    end
+    return engine.spawn(M, session, M.forget_tab)
 end
 
 local function setup_session_autocmds()
@@ -232,7 +151,9 @@ local function setup_session_autocmds()
     })
     vim.api.nvim_create_autocmd("VimLeavePre", {
         group = augroup,
-        callback = stop_unique_clients_on_exit,
+        callback = function()
+            engine.stop_unique_clients(M.by_tab)
+        end,
     })
     clone.attach(M, augroup)
     return augroup
@@ -244,27 +165,31 @@ local function is_empty_unnamed_buffer(buf)
         and vim.api.nvim_buf_get_lines(buf, 0, 1, false)[1] == ""
 end
 
+local function open_or_reuse_session_tab(pending_session)
+    local is_reusing = pending_session ~= nil and vim.api.nvim_tabpage_is_valid(pending_session.tab)
+    if is_reusing then
+        local is_switched, switch_error = pcall(vim.api.nvim_set_current_tabpage, pending_session.tab)
+        if not is_switched then
+            M.forget_tab(pending_session)
+            jpr().error("could not switch to loading tab: " .. crash.build_clean_text_from_raw(switch_error))
+            return nil, nil, false
+        end
+        return pending_session.tab, nil, true
+    end
+    clone.with_internal_tabnew(function()
+        vim.cmd("tabnew")
+    end)
+    return vim.api.nvim_get_current_tabpage(), vim.api.nvim_get_current_buf(), false
+end
+
 local function prepare_session_tab(info, pending_session)
     local loading = require("jpr.views.loading")
     local initial_view = (type(info.title) == "string" and info.title ~= "")
         and { pr = { number = info.number, title = info.title } }
         or {}
-    local is_reusing = pending_session ~= nil and vim.api.nvim_tabpage_is_valid(pending_session.tab)
-    local tab, placeholder_buf
-    if is_reusing then
-        tab = pending_session.tab
-        local is_switched, switch_error = pcall(vim.api.nvim_set_current_tabpage, tab)
-        if not is_switched then
-            forget_tab(pending_session)
-            jpr().error("could not switch to loading tab: " .. crash.build_clean_text_from_raw(switch_error))
-            return nil
-        end
-    else
-        clone.with_internal_tabnew(function()
-            vim.cmd("tabnew")
-        end)
-        tab = vim.api.nvim_get_current_tabpage()
-        placeholder_buf = vim.api.nvim_get_current_buf()
+    local tab, placeholder_buf, is_reusing = open_or_reuse_session_tab(pending_session)
+    if not tab then
+        return nil
     end
     local core = core_mod.create_core({
         mode = "pr",
@@ -281,7 +206,7 @@ local function prepare_session_tab(info, pending_session)
     -- Escaped: Ex commands expand `%` and `#` in a path.
     local is_tcd_ok, tcd_error = pcall(vim.cmd.tcd, vim.fn.fnameescape(info.worktree))
     if not is_tcd_ok then
-        forget_tab(session)
+        M.forget_tab(session)
         jpr().error("could not enter worktree: " .. crash.build_clean_text_from_raw(tcd_error))
         return nil
     end
@@ -322,7 +247,7 @@ function M.start(info, pending_session)
     -- never leaves a half-built session for `:Jpr open` to refocus.
     local is_opened, open_error = pcall(panel.open, session)
     if not is_opened then
-        forget_tab(session)
+        M.forget_tab(session)
         return jpr().error("could not open the panel: " .. tostring(open_error))
     end
     spawn_engine(session)
@@ -435,7 +360,7 @@ function M.on_exit(session, code, stderr, exited_client)
     end
     session.client = nil
     crash.handle_unexpected_exit(session, code, stderr, {
-        forget = forget_tab,
+        forget = M.forget_tab,
         forget_all = forget_all_tabs,
         spawn = spawn_engine,
         is_registered = is_session_registered,
@@ -445,10 +370,10 @@ end
 require("jpr.session.open").attach(M)
 require("jpr.session.open_local").attach(M, {
     setup_session_autocmds = setup_session_autocmds,
-    forget = forget_tab,
+    forget = M.forget_tab,
     spawn_engine = spawn_engine,
 })
-require("jpr.session.commands").attach(M, forget_tab)
+require("jpr.session.commands").attach(M, M.forget_tab)
 require("jpr.session.comments").attach(M)
 
 return M

@@ -8,6 +8,7 @@ local diff_threads = require("jpr.views.diff.threads")
 local highlights = require("jpr.highlights")
 local overlay = require("jpr.render.overlay")
 local view_mode = require("jpr.view_mode")
+local write_hook = require("jpr.views.diff.write_hook")
 
 local M = {}
 
@@ -294,85 +295,14 @@ function M.redraw_all(session)
 end
 
 --- Redraws `buf`'s unified overlays across all sibling review tabs after a save
---- changed it on disk. Clears every matching window before re-applying so shared
---- buffer extmarks refresh cleanly across tabs.
-local function refresh_buffer_across_tabs(session_or_core, buf)
-    local targets = {}
-    for _, tab_session in ipairs(core_mod.list_tabs(session_or_core)) do
-        if tab_session.diff then
-            for win, applied in pairs(tab_session.diff.applied) do
-                if applied.buf == buf and applied.mode == "unified" then
-                    targets[#targets + 1] = { tab_session = tab_session, win = win }
-                end
-            end
-        end
-    end
-    for _, target in ipairs(targets) do
-        M.clear(target.tab_session, target.win)
-    end
-    for _, target in ipairs(targets) do
-        if vim.api.nvim_win_is_valid(target.win) then
-            M.apply(target.tab_session, target.win)
-        end
-    end
-end
-
---- Redraws `buf`'s unified overlays after a save changed it on disk.
+--- changed it on disk.
 function M.refresh_buffer(session, buf)
-    refresh_buffer_across_tabs(session, buf)
-end
-
-local function handle_buf_write(session_or_core, buf)
-    local live = core_mod.find_preferred_tab(session_or_core) or session_or_core
-    local path = live and live.diff and M.buffer_to_changed_path(live, buf)
-    if not path then
-        return
-    end
-    local function refresh_after_write()
-        local active = core_mod.find_preferred_tab(session_or_core)
-        if not active or active.closing or not active.diff then
-            return
-        end
-        if vim.api.nvim_buf_is_valid(buf) then
-            refresh_buffer_across_tabs(active, buf)
-        end
-        local stream = require("jpr.views.stream")
-        for _, tab_session in ipairs(core_mod.list_tabs(active)) do
-            stream.refresh(tab_session, true)
-        end
-    end
-    local updates = require("jpr.views.threads").collect_shifted_local_anchors(live, buf)
-    if #updates > 0 and live.client then
-        require("jpr.session").request(live, "updateLocalAnchors", {
-            path = path,
-            updates = updates,
-        }, refresh_after_write, refresh_after_write)
-        return
-    end
-    refresh_after_write()
-end
-
-local function attach_core_write_hook(core)
-    if not core or core.buf_write_group ~= nil then
-        return
-    end
-    local write_group = vim.api.nvim_create_augroup(("jpr-diff-write-%d"):format(core.id), { clear = true })
-    core.buf_write_group = write_group
-    vim.api.nvim_create_autocmd("BufWritePost", {
-        group = write_group,
-        callback = function(event)
-            handle_buf_write(core, event.buf)
-        end,
-    })
+    write_hook.refresh_buffer_across_tabs(M, session, buf)
 end
 
 --- Removes the shared `BufWritePost` augroup owned by `core` when the last tab closes.
 function M.detach_core_write_hook(core)
-    if not core or not core.buf_write_group then
-        return
-    end
-    pcall(vim.api.nvim_del_augroup_by_id, core.buf_write_group)
-    core.buf_write_group = nil
+    write_hook.detach_core(core)
 end
 
 --- Keeps `session`'s windows drawn as diffs for as long as it lives.
@@ -393,12 +323,12 @@ function M.attach(session)
     })
     local core = core_mod.get_core(session)
     if core then
-        attach_core_write_hook(core)
+        write_hook.attach_core(M, core)
     else
         vim.api.nvim_create_autocmd("BufWritePost", {
             group = group,
             callback = function(event)
-                handle_buf_write(session, event.buf)
+                write_hook.handle_buf_write(M, session, event.buf)
             end,
         })
     end

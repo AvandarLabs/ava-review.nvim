@@ -180,6 +180,17 @@ local function attach_agent_commands(session_mod)
     end
 end
 
+local function find_editor_win_for_viewed(session, origin_win)
+    if session.diff and session.diff.splits then
+        for editor_win, split_info in pairs(session.diff.splits) do
+            if split_info.base_win == origin_win then
+                return editor_win
+            end
+        end
+    end
+    return origin_win
+end
+
 local function toggle_viewed_in_session(session_mod, session)
     local buf = vim.api.nvim_get_current_buf()
     if session.panel and buf == session.panel.buf then
@@ -202,13 +213,13 @@ local function toggle_viewed_in_session(session_mod, session)
             viewed = file.viewed
         end
     end
-    local origin_win = vim.api.nvim_get_current_win()
+    local target_win = find_editor_win_for_viewed(session, vim.api.nvim_get_current_win())
     local target_viewed = viewed ~= "VIEWED"
     session_mod.request(session, "setViewed", { path = path, viewed = target_viewed }, function(updated_view)
         if target_viewed then
             require("jpr.views.panel").advance_after_viewed(session, updated_view, { path }, {
                 focus_next = true,
-                target_win = origin_win,
+                target_win = target_win,
             })
         end
     end)

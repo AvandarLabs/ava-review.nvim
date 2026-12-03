@@ -254,6 +254,27 @@ local function handle_synced_notification(session, params, show_session)
     end
 end
 
+local function refresh_threads_across_tabs(session, should_refresh_open_views)
+    for _, tab_session in ipairs(core_mod.list_tabs(session)) do
+        panel.render(tab_session, tab_session.view)
+        require("jpr.views.diff").redraw_threads(tab_session)
+        require("jpr.views.stream").refresh(tab_session, true)
+    end
+    if should_refresh_open_views then
+        refresh_open_thread_views(session, nil)
+    end
+end
+
+local function refresh_files_across_tabs(session)
+    -- Guarded with pcall: Ex checktime errors inside the command-line window (`q:`).
+    pcall(vim.cmd, "silent! checktime")
+    for _, tab_session in ipairs(core_mod.list_tabs(session)) do
+        panel.render(tab_session, tab_session.view)
+        require("jpr.views.diff").redraw_all(tab_session)
+        require("jpr.views.stream").refresh(tab_session, true)
+    end
+end
+
 local function handle_event_notification(session, params, show_session)
     if params.type == "synced" then
         handle_synced_notification(session, params, show_session)
@@ -261,28 +282,13 @@ local function handle_event_notification(session, params, show_session)
         show_session(session, params.view)
     elseif params.type == "threadsChanged" then
         apply_session_view(session, params.view)
-        for _, tab_session in ipairs(core_mod.list_tabs(session)) do
-            panel.render(tab_session, tab_session.view)
-            require("jpr.views.diff").redraw_threads(tab_session)
-            require("jpr.views.stream").refresh(tab_session, true)
-        end
-        refresh_open_thread_views(session, nil)
+        refresh_threads_across_tabs(session, true)
     elseif params.type == "filesChanged" then
         apply_session_view(session, params.view)
-        -- Guarded with pcall: Ex checktime errors inside the command-line window (`q:`).
-        pcall(vim.cmd, "silent! checktime")
-        for _, tab_session in ipairs(core_mod.list_tabs(session)) do
-            panel.render(tab_session, tab_session.view)
-            require("jpr.views.diff").redraw_all(tab_session)
-            require("jpr.views.stream").refresh(tab_session, true)
-        end
+        refresh_files_across_tabs(session)
     elseif params.type == "agentRound" then
         apply_session_view(session, params.view)
-        for _, tab_session in ipairs(core_mod.list_tabs(session)) do
-            panel.render(tab_session, tab_session.view)
-            require("jpr.views.diff").redraw_threads(tab_session)
-            require("jpr.views.stream").refresh(tab_session, true)
-        end
+        refresh_threads_across_tabs(session, false)
     elseif params.type == "agentReplied" then
         apply_session_view(session, params.view)
         render_panels_across_tabs(session)

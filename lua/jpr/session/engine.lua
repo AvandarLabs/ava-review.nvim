@@ -1,6 +1,7 @@
 -- Engine process spawning, protocol/version handshake, and read-only fallback.
 local core_mod = require("jpr.session.core")
 local crash = require("jpr.session.crash")
+local progress = require("jpr.session.progress")
 local rpc = require("jpr.rpc")
 
 local M = {}
@@ -158,6 +159,42 @@ function M.spawn(session_mod, session, forget)
     end
     handshake(session_mod, session, client, forget)
     return true
+end
+
+--- Shuts down `core`'s shared engine process, cancels its stream progress
+--- toast, and detaches its shared `BufWritePost` augroup once the last tab
+--- closes.
+function M.shutdown_core(core)
+    if not core or core.closing then
+        return
+    end
+    core.closing = true
+    progress.cancel_stream_progress(core)
+    local diff_view = package.loaded["jpr.views.diff"]
+    if diff_view and diff_view.detach_core_write_hook then
+        diff_view.detach_core_write_hook(core)
+    end
+    if core.client then
+        core.client:request("shutdown", nil, function() end)
+        core.client:stop()
+    end
+end
+
+--- Stops every unique active engine client across `by_tab` during `VimLeavePre`.
+function M.stop_unique_clients(by_tab)
+    local stopped = {}
+    for _, active in pairs(by_tab) do
+        active.closing = true
+        local core = core_mod.get_core(active)
+        if core then
+            core.closing = true
+        end
+        local client = active.client
+        if client and not stopped[client] then
+            stopped[client] = true
+            client:stop()
+        end
+    end
 end
 
 return M

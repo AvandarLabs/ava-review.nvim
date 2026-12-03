@@ -146,8 +146,9 @@ local function finish_pending_launch(session, pending, launch_plan, opts)
 end
 
 --- Ensures `session`'s interactive agent terminal is alive and shown according
---- to `opts_or_kind` (`string` kind or `{ agent_kind?, focus?, initial_prompt? }`),
---- then invokes `on_ready(agent_state)` when given.
+--- to `opts_or_kind` (`string` kind or `{ agent_kind?, focus?, initial_prompt?,
+--- fresh?, direction?, width?, height? }`), invoking `on_ready(agent_state)`
+--- once the terminal is live.
 function M.ensure_open(session, on_ready, opts_or_kind)
     local opts = normalize_open_opts(opts_or_kind)
     if terminal.has_live_agent(session) then

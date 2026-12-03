@@ -225,7 +225,7 @@ fn zero_intervals_disable_background_ticker_and_serve_cleanly() {
 }
 
 #[test]
-fn prepare_agent_launch_supports_fresh_boolean_and_rejects_invalid_type() {
+fn prepare_agent_launch_fresh_returns_distinct_non_resume_id_and_rejects_non_bool() {
     let input = build_request_with_params(1, "prepareAgentLaunch", r#"{"agent":"claude"}"#)
         + &build_request_with_params(
             2,

@@ -98,7 +98,7 @@ function M.is_open(session)
 end
 
 --- Opens the panel on the left of `session`'s tab (or focuses it if already open).
---- Optional `opts` accepts `{ width?: integer, focus?: boolean }`.
+--- Optional `opts` accepts `{ width?: integer, focus?: boolean, skip_reconcile?: boolean }`.
 function M.open(session, opts)
     local options = type(opts) == "table" and opts or {}
     local should_focus = options.focus ~= false

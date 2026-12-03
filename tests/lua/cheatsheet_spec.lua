@@ -143,6 +143,13 @@ local function test_default_layout_contains_all_sections_and_real_keybindings()
     assert(comment_line ~= nil and find_highlight(layout, comment_line, "gc", "JprHunk"), "active key uses JprHunk")
 end
 
+local function assert_key_highlight(layout, desc_substr, expected_key, expected_group)
+    local row_line = find_line_index(layout.lines, desc_substr)
+    assert(row_line ~= nil, "missing cheatsheet row for: " .. desc_substr)
+    assert(layout.lines[row_line + 1]:find(expected_key, 1, true) ~= nil, "row renders " .. expected_key)
+    assert(find_highlight(layout, row_line, expected_key, expected_group), expected_key .. " uses " .. expected_group)
+end
+
 local function test_custom_and_disabled_keys_render_dynamically()
     local custom_config = {
         keys = {
@@ -163,33 +170,16 @@ local function test_custom_and_disabled_keys_render_dynamically()
     local layout = cheatsheet.create_layout_from_config(custom_config)
     local text = join_layout_lines(layout)
 
-    assert(text:find("<leader>c", 1, true) ~= nil, "custom comment key rendered")
-    assert(text:find("gS", 1, true) ~= nil, "custom suggest_comment key rendered")
-    assert(text:find("]n", 1, true) ~= nil, "custom next_thread key rendered")
-    assert(text:find("[n", 1, true) ~= nil, "custom prev_thread key rendered")
-    assert(text:find("<leader>s", 1, true) ~= nil, "custom send_agent key rendered")
-    assert(text:find("gA", 1, true) ~= nil, "custom toggle_agent key rendered")
-    local open_tab_line = find_line_index(layout.lines, "Open file, diff summary, or PR conversation in a new review tab")
-    assert(open_tab_line ~= nil and find_highlight(layout, open_tab_line, "T", "JprHunk"), "custom panel_open_tab rendered with JprHunk")
-    local open_vsplit_line = find_line_index(layout.lines, "Open file, diff summary, or PR conversation in a vertical split")
-    assert(open_vsplit_line ~= nil and find_highlight(layout, open_vsplit_line, "V", "JprHunk"), "custom panel_open_vsplit rendered with JprHunk")
-    local open_split_line = find_line_index(layout.lines, "Open file, diff summary, or PR conversation in a horizontal split")
-    assert(open_split_line ~= nil and layout.lines[open_split_line + 1]:find("(disabled)", 1, true) ~= nil, "disabled panel_open_split renders (disabled)")
-    assert(find_highlight(layout, open_split_line, "(disabled)", "JprMuted"), "disabled panel_open_split uses JprMuted")
-    local submit_line = find_line_index(layout.lines, "Submit GitHub review")
-    assert(submit_line ~= nil and layout.lines[submit_line + 1]:find("(disabled)", 1, true) ~= nil, "disabled submit_review renders (disabled)")
-    assert(find_highlight(layout, submit_line, "(disabled)", "JprMuted"), "disabled submit_review uses JprMuted")
-
-    local comment_line = find_line_index(layout.lines, "New draft comment")
-    assert(comment_line ~= nil and find_highlight(layout, comment_line, "<leader>c", "JprHunk"), "custom key uses JprHunk")
-
-    local file_comment_line = find_line_index(layout.lines, "New file-level comment")
-    assert(file_comment_line ~= nil and layout.lines[file_comment_line + 1]:find("(disabled)", 1, true) ~= nil, "false key renders (disabled)")
-    assert(find_highlight(layout, file_comment_line, "(disabled)", "JprMuted"), "false disabled key uses JprMuted")
-
-    local popup_line = find_line_index(layout.lines, "Open review thread popup")
-    assert(popup_line ~= nil and layout.lines[popup_line + 1]:find("(disabled)", 1, true) ~= nil, "nil key renders (disabled)")
-    assert(find_highlight(layout, popup_line, "(disabled)", "JprMuted"), "nil disabled key uses JprMuted")
+    for _, expected in ipairs({ "<leader>c", "gS", "]n", "[n", "<leader>s", "gA" }) do
+        assert(text:find(expected, 1, true) ~= nil, "custom key rendered: " .. expected)
+    end
+    assert_key_highlight(layout, "in a new review tab", "T", "JprHunk")
+    assert_key_highlight(layout, "in a vertical split", "V", "JprHunk")
+    assert_key_highlight(layout, "in a horizontal split", "(disabled)", "JprMuted")
+    assert_key_highlight(layout, "Submit GitHub review", "(disabled)", "JprMuted")
+    assert_key_highlight(layout, "New draft comment", "<leader>c", "JprHunk")
+    assert_key_highlight(layout, "New file-level comment", "(disabled)", "JprMuted")
+    assert_key_highlight(layout, "Open review thread popup", "(disabled)", "JprMuted")
 end
 
 local function test_open_idempotency_window_properties_and_close_keys()

@@ -100,29 +100,34 @@ local function create_session_and_agent_section_from_keys(keys)
     }
 end
 
+local function create_panel_section_from_keys(keys)
+    local configured = type(keys) == "table" and keys or {}
+    return {
+        title = "PR Sidebar Panel",
+        entries = {
+            { key = "j / k", desc = "Move selection up / down" },
+            { key = "h / <Left>", desc = "Collapse directory or jump to parent" },
+            { key = "l / <Right>", desc = "Expand directory or step into first child" },
+            { key = "<CR> / o", desc = "Open file, diff summary, or PR conversation (<CR> toggles dir)" },
+            create_key_entry_from_binding(configured.panel_open_tab, "Open file, diff summary, or PR conversation in a new review tab"),
+            create_key_entry_from_binding(configured.panel_open_vsplit, "Open file, diff summary, or PR conversation in a vertical split"),
+            create_key_entry_from_binding(configured.panel_open_split, "Open file, diff summary, or PR conversation in a horizontal split"),
+            { key = "<LeftMouse>", desc = "Click file/summary/conversation to open, or dir to toggle" },
+            { key = "r", desc = "Rename or move file / directory" },
+            { key = "a", desc = "Create file or directory" },
+            create_key_entry_from_binding(configured.comment, "Comment on the file, Diff summary, or Conversation under the cursor"),
+            create_key_entry_from_binding(configured.file_comment, "New file-level comment on the file under the cursor"),
+            { key = "v", desc = "Toggle file or directory viewed" },
+            { key = "u", desc = "Show only files and directories that still need review (or click filter pill)" },
+            { key = "?", desc = "Show keyboard shortcuts" },
+        },
+    }
+end
+
 local function create_sections_from_config(config)
     local current_config = type(config) == "table" and config or {}
     return {
-        {
-            title = "PR Sidebar Panel",
-            entries = {
-                { key = "j / k", desc = "Move selection up / down" },
-                { key = "h / <Left>", desc = "Collapse directory or jump to parent" },
-                { key = "l / <Right>", desc = "Expand directory or step into first child" },
-                { key = "<CR> / o", desc = "Open file, diff summary, or PR conversation (<CR> toggles dir)" },
-                create_key_entry_from_binding(current_config.keys and current_config.keys.panel_open_tab, "Open file, diff summary, or PR conversation in a new review tab"),
-                create_key_entry_from_binding(current_config.keys and current_config.keys.panel_open_vsplit, "Open file, diff summary, or PR conversation in a vertical split"),
-                create_key_entry_from_binding(current_config.keys and current_config.keys.panel_open_split, "Open file, diff summary, or PR conversation in a horizontal split"),
-                { key = "<LeftMouse>", desc = "Click file/summary/conversation to open, or dir to toggle" },
-                { key = "r", desc = "Rename or move file / directory" },
-                { key = "a", desc = "Create file or directory" },
-                create_key_entry_from_binding(current_config.keys and current_config.keys.comment, "Comment on the file, Diff summary, or Conversation under the cursor"),
-                create_key_entry_from_binding(current_config.keys and current_config.keys.file_comment, "New file-level comment on the file under the cursor"),
-                { key = "v", desc = "Toggle file or directory viewed" },
-                { key = "u", desc = "Show only files and directories that still need review (or click filter pill)" },
-                { key = "?", desc = "Show keyboard shortcuts" },
-            },
-        },
+        create_panel_section_from_keys(current_config.keys),
         create_diff_section_from_keys(current_config.keys),
         create_comments_section(current_config.keys),
         create_session_and_agent_section_from_keys(current_config.keys),

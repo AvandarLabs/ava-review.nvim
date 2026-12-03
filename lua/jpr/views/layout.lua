@@ -169,7 +169,7 @@ function M.clear_pending_clone_widths(session)
     end
 end
 
-local function resolve_target_widths(session, config)
+local function get_target_widths_from_session(session, config)
     local pending = session.pending_clone_widths
     local panel_width = (type(pending) == "table" and type(pending.panel) == "number") and pending.panel
         or config.panel_width
@@ -195,7 +195,7 @@ function M.reconcile(session, opts)
     end
     session.layout_topology_key = info.topology_key
     local config = require("jpr").config
-    local panel_target, agent_target = resolve_target_widths(session, config)
+    local panel_target, agent_target = get_target_widths_from_session(session, config)
     local plan = M.compute_layout_widths({
         has_panel = info.panel_win ~= nil,
         has_editor = info.has_editor,
