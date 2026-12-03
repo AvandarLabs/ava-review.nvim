@@ -202,10 +202,14 @@ local function toggle_viewed_in_session(session_mod, session)
             viewed = file.viewed
         end
     end
+    local origin_win = vim.api.nvim_get_current_win()
     local target_viewed = viewed ~= "VIEWED"
     session_mod.request(session, "setViewed", { path = path, viewed = target_viewed }, function(updated_view)
         if target_viewed then
-            require("jpr.views.panel").advance_after_viewed(session, updated_view, { path }, { focus_next = true })
+            require("jpr.views.panel").advance_after_viewed(session, updated_view, { path }, {
+                focus_next = true,
+                target_win = origin_win,
+            })
         end
     end)
 end

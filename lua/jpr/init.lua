@@ -62,6 +62,9 @@ M.defaults = {
         submit_review = "gs",
         toggle_agent = "ga",
         toggle_panel = "gP",
+        panel_open_tab = "<C-t>",
+        panel_open_vsplit = "<C-v>",
+        panel_open_split = "<C-x>",
     },
 }
 

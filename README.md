@@ -113,10 +113,13 @@ The left sidebar panel acts as a vertical-only collapsible menu:
 | `h` / `<Left>` | Collapse directory or jump to its parent directory |
 | `l` / `<Right>` | Expand a collapsed directory or step into its first child |
 | `<CR>` / `o` | Open the PR conversation view or file from the worktree (`<CR>` also toggles directories) |
+| `<C-t>` | Open the selected file, Diff summary, or PR conversation in a new duplicated review tab (including a fresh agent session if open) |
+| `<C-v>` | Open the selected file, Diff summary, or PR conversation in a vertical split in the current editor |
+| `<C-x>` | Open the selected file, Diff summary, or PR conversation in a horizontal split in the current editor |
 | `r` | Rename or move the file or directory under the cursor (inline input + automatic LSP import updates) |
 | `a` | Create a new file or directory (inline input; trailing `/` creates a directory + LSP `willCreateFiles`/`didCreateFiles`) |
 | `v` | Toggle viewed for the file or directory (recursively across subdirectories) under the cursor |
-| `u` | Show only files and directories that still need review (`UNVIEWED` or `DISMISSED`), or click the `filter: [u]` pill in the sidebar header. Press again to show the full tree. The filter stays on while the sidebar is closed with `gP` and resets when the review session ends |
+| `u` | Show only files and directories that still need review (`UNVIEWED` or `DISMISSED`), or click the `filter: [u]` pill in the sidebar header. Press again to show the full tree. The filter is tab-specific (inherited on `:tabnew` / `<C-t>`, kept across `gP`, and not written to disk) |
 | `?` | Show the keyboard shortcuts cheatsheet |
 
 `j` and `k` highlight the row without a cursor block. The row background is
@@ -186,8 +189,19 @@ Across all review buffers (diffs, base splits, stream, PR sidebar panel, and PR 
 | `ga` | `<Plug>(jpr-toggle-agent)` | Toggle the coding-agent terminal window without stopping the running agent |
 
 Set any entry in `setup({ keys = { ... } })` to `false` (or another key) to
-disable or remap the default buffer-local binding while keeping the
+disable or remap the default buffer-local binding (including
+`panel_open_tab = "<C-t>"`, `panel_open_vsplit = "<C-v>"`, and
+`panel_open_split = "<C-x>"` in the diff sidebar) while keeping the
 `<Plug>(jpr-...)` mappings available.
+
+Running `:tabnew` (or `:tabedit` / `:tab split`) from any panel inside an active
+review duplicates that tab (diff sidebar, manual panel widths, `u` filter,
+editor splits, and open agent panel) onto the same shared review engine. Each
+duplicated tab starts its own fresh coding-agent session when the agent panel is
+open, navigates files and panel widths independently, and stays live-synced on
+viewed statuses, collapsed directories, and local/GitHub comments. `:Jpr close`
+closes only the current tab; the engine shuts down when the last tab for that
+review closes.
 
 Inside the comment and review windows:
 

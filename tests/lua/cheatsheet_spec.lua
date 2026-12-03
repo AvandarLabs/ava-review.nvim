@@ -76,6 +76,9 @@ local EXPECTED_DEFAULT_ITEMS = {
     "h / <Left>",
     "l / <Right>",
     "<CR> / o",
+    "<C-t>",
+    "<C-v>",
+    "<C-x>",
     "Rename or move file / directory",
     "Create file or directory",
     "Toggle file or directory viewed",
@@ -152,6 +155,9 @@ local function test_custom_and_disabled_keys_render_dynamically()
             send_agent = "<leader>s",
             submit_review = false,
             toggle_agent = "gA",
+            panel_open_tab = "T",
+            panel_open_vsplit = "V",
+            panel_open_split = false,
         },
     }
     local layout = cheatsheet.create_layout_from_config(custom_config)
@@ -163,6 +169,13 @@ local function test_custom_and_disabled_keys_render_dynamically()
     assert(text:find("[n", 1, true) ~= nil, "custom prev_thread key rendered")
     assert(text:find("<leader>s", 1, true) ~= nil, "custom send_agent key rendered")
     assert(text:find("gA", 1, true) ~= nil, "custom toggle_agent key rendered")
+    local open_tab_line = find_line_index(layout.lines, "Open file, diff summary, or PR conversation in a new review tab")
+    assert(open_tab_line ~= nil and find_highlight(layout, open_tab_line, "T", "JprHunk"), "custom panel_open_tab rendered with JprHunk")
+    local open_vsplit_line = find_line_index(layout.lines, "Open file, diff summary, or PR conversation in a vertical split")
+    assert(open_vsplit_line ~= nil and find_highlight(layout, open_vsplit_line, "V", "JprHunk"), "custom panel_open_vsplit rendered with JprHunk")
+    local open_split_line = find_line_index(layout.lines, "Open file, diff summary, or PR conversation in a horizontal split")
+    assert(open_split_line ~= nil and layout.lines[open_split_line + 1]:find("(disabled)", 1, true) ~= nil, "disabled panel_open_split renders (disabled)")
+    assert(find_highlight(layout, open_split_line, "(disabled)", "JprMuted"), "disabled panel_open_split uses JprMuted")
     local submit_line = find_line_index(layout.lines, "Submit GitHub review")
     assert(submit_line ~= nil and layout.lines[submit_line + 1]:find("(disabled)", 1, true) ~= nil, "disabled submit_review renders (disabled)")
     assert(find_highlight(layout, submit_line, "(disabled)", "JprMuted"), "disabled submit_review uses JprMuted")

@@ -222,6 +222,16 @@ function M.attach(session)
     end
     local group = vim.api.nvim_create_augroup(("jpr-layout-%d"):format(session.tab), { clear = true })
     session.layout_group = group
+    vim.api.nvim_create_autocmd("WinEnter", {
+        group = group,
+        callback = function()
+            if not session.closing and session.layout_group == group then
+                if vim.api.nvim_tabpage_is_valid(session.tab) and vim.api.nvim_get_current_tabpage() == session.tab then
+                    require("jpr.views.main_window").track_last_editor_window(session, vim.api.nvim_get_current_win())
+                end
+            end
+        end,
+    })
     vim.api.nvim_create_autocmd({ "WinNew", "WinClosed", "BufWinEnter", "VimResized" }, {
         group = group,
         callback = function()

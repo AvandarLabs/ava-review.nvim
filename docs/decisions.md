@@ -1351,3 +1351,48 @@ gutter groups, and are not user-overridable.
 **Revisit when.** Neovim gains a per-line continuation indent (for example
 `breakindent` counting inline virtual text) and the reply text indent is
 wanted again.
+
+## Multi-tab review sessions share one `ReviewCore` and allocate fresh agent sessions (`PROTOCOL_VERSION = 14`)
+
+**Decision.** Multiple Neovim tabs of the same PR or local worktree review share
+one `ReviewCore` (`lua/jpr/session/core.lua`) and one `jpr-review serve` engine
+process, while `session.by_tab[tab]` stores a lightweight per-tab `TabSession`
+facade that proxies review-wide fields (`client`, `view`, `worktree`,
+`threads_expanded`, `buf_threads`, `local_anchor_marks`, etc.) to `core` and
+keeps window/buffer/agent/filter state tab-local. Running `:tabnew` inside any
+panel of a ready review tab duplicates the source tab's layout (sidebar, manual
+widths, `u` filter, editor splits, and open agent panel), while each cloned or
+secondary tab launches an isolated coding-agent session through
+`prepareAgentLaunch { fresh = true }` (`PROTOCOL_VERSION = 14`), which allocates
+a new RFC 4122 v4 UUID (`isResume = false`) via `next_local_id` without
+overwriting `session.json`'s persisted primary `agentSessionId`. Diff sidebar
+shortcuts `<C-t>`, `<C-v>`, and `<C-x>` (configurable via
+`config.keys.panel_open_*`) open the selected file, Diff summary, or PR
+conversation in a duplicated review tab, a `"right"` vertical split, or a
+`"below"` horizontal split.
+
+**Why.** Spawning one `jpr-review serve` daemon per tab would overwrite
+`session.json`'s single daemon socket/PID, double-poll GitHub, contend on
+`local.lock`, and lag on review-state sync. Refactoring every Lua view module
+from `(session)` to `(shared_session, tab)` would add unnecessary churn across
+all view modules and specs. Sharing one `ReviewCore` behind per-tab `TabSession`
+facades keeps existing single-tab view signatures intact, gives instant in-memory
+fan-out of viewed statuses, collapsed directories (`setCollapsed`), comments,
+and worktree status with single-shot notifications, keeps `BufWritePost` single-fire,
+and preserves shared buffer diff/thread extmarks whenever a sibling tab still
+displays the file. Keeping `fresh` UUID allocation in `review-core` preserves
+the engine-owns-rules boundary and avoids polluting `session.json`'s primary
+`agentSessionId` if a secondary tab launches an agent before Tab 1 does. Opening
+sidebar splits always `"right"` / `"below"` keeps split-diff `[base | file]`
+pairs adjacent regardless of `'splitright'` / `'splitbelow'`.
+
+**Consequences.** `PROTOCOL_VERSION` advances from `13` to `14`. `:Jpr close`
+and `:tabclose` close only the current tab and stop only that tab's agent
+terminal; the shared engine shuts down only when the last tab for that review
+closes. Diff layout (`unified`/`split`) and inline thread expansion
+(`:Jpr expand`) remain synced across tabs so shared file buffers never collide
+on buffer-level extmarks, while open files, editor splits, manual panel widths,
+sidebar `u` filtering, and agent terminals stay independent per tab.
+
+**Revisit when.** Persisting multiple named agent transcripts per PR across
+Neovim restarts becomes a requirement.
