@@ -4,8 +4,14 @@ local contrast = require("jpr.highlights.contrast")
 
 local M = {}
 
-local BACKGROUND_BRIGHTEN = 0.10
-local CONTRAST_BOOST = 0.10
+local BACKGROUND_BRIGHTEN = 0.05
+local CONTRAST_BOOST = 0.30
+local MIN_CONTRAST_RATIO = 4.5
+local MIN_CHROMA_RETENTION = 0.65
+local SELECTION_CONTRAST_OPTS = {
+    min_ratio = MIN_CONTRAST_RATIO,
+    min_chroma_retention = MIN_CHROMA_RETENTION,
+}
 local SELECTION_PRIORITY = 5000
 
 --- Splits `line_text` into byte-range fragments. `spans` use the panel's
@@ -45,9 +51,20 @@ function M.build_line_fragments(line_text, spans, default_group)
     return fragments
 end
 
+--- Raises `foreground_rgb`'s contrast against the highlighted row
+--- `background_rgb` using the sidebar selection boost, WCAG AA floor, and
+--- chroma retention. Returns nil when either input is non-numeric.
+function M.boost_selection_foreground(foreground_rgb, background_rgb)
+    if type(foreground_rgb) ~= "number" or type(background_rgb) ~= "number" then
+        return nil
+    end
+    return contrast.increase_contrast(foreground_rgb, background_rgb, CONTRAST_BOOST, SELECTION_CONTRAST_OPTS)
+end
+
 --- Returns adjusted copies of `fragments`, raising each known foreground's
---- contrast by 10% against `background_rgb`. Fragments without a numeric
---- foreground keep their group and gain no `fg`.
+--- contrast against `background_rgb` with the sidebar selection boost, WCAG AA
+--- floor, and chroma retention. Fragments without a numeric foreground keep
+--- their group and gain no `fg`.
 function M.adjust_fragment_foregrounds(fragments, fg_by_group, background_rgb)
     local adjusted = {}
     for _, fragment in ipairs(fragments or {}) do
@@ -58,8 +75,9 @@ function M.adjust_fragment_foregrounds(fragments, fg_by_group, background_rgb)
             text = fragment.text,
         }
         local foreground = type(fg_by_group) == "table" and fg_by_group[fragment.group] or nil
-        if type(foreground) == "number" and type(background_rgb) == "number" then
-            next_fragment.fg = contrast.increase_contrast(foreground, background_rgb, CONTRAST_BOOST)
+        local boosted = M.boost_selection_foreground(foreground, background_rgb)
+        if type(boosted) == "number" then
+            next_fragment.fg = boosted
         end
         adjusted[#adjusted + 1] = next_fragment
     end

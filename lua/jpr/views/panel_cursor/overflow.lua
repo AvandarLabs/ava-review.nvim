@@ -1,10 +1,8 @@
 -- Floating extension and tooltip window management for clipped sidebar panel rows.
-local contrast = require("jpr.highlights.contrast")
 local fragments_mod = require("jpr.views.panel_cursor.fragments")
 
 local M = {}
 
-local CONTRAST_BOOST = 0.10
 local TOOLTIP_MAX_WIDTH = 56
 local overflow_by_win = {}
 
@@ -128,7 +126,7 @@ end
 
 local function apply_tooltip_highlight(background)
     local normal_fg = fragments_mod.get_highlight_foreground("Normal")
-    local foreground = type(normal_fg) == "number" and contrast.increase_contrast(normal_fg, background, CONTRAST_BOOST) or nil
+    local foreground = fragments_mod.boost_selection_foreground(normal_fg, background)
     local spec = { bg = background, ctermbg = fragments_mod.cterm_color(background) }
     if type(foreground) == "number" then
         spec.fg = foreground

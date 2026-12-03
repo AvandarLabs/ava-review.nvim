@@ -14,14 +14,17 @@ local function angular_diff_deg(hue_a, hue_b)
     return math.deg(delta)
 end
 
--- Brighten the row background by 10% of the remaining OKLab lightness toward white.
+-- Brighten the row background by 5% of the remaining OKLab lightness toward white
+-- (5% toned down relative to the legacy 10% brightness setting).
 local cursorline_bg = 0x2c323c
 local before_l, before_c, before_h = contrast.rgb_to_oklch(cursorline_bg)
-local bright_bg = contrast.brighten_background(cursorline_bg, 0.10)
+local bright_bg = contrast.brighten_background(cursorline_bg, 0.05)
+local old_bright_bg = contrast.brighten_background(cursorline_bg, 0.10)
 local after_l, after_c, after_h = contrast.rgb_to_oklch(bright_bg)
 assert(type(bright_bg) == "number", "brighten_background returns an rgb integer")
-assert(math.abs(after_l - (before_l + 0.10 * (1 - before_l))) < 0.02, "background lightness moves 10% toward white")
-assert(after_l > before_l, "brightened background is lighter")
+assert(math.abs(after_l - (before_l + 0.05 * (1 - before_l))) < 0.02, "background lightness moves 5% toward white")
+assert(after_l > before_l, "brightened background is lighter than CursorLine")
+assert(after_l < select(1, contrast.rgb_to_oklch(old_bright_bg)), "toned-down background is dimmer than legacy 10% brighten")
 assert(after_c < 0.02 or angular_diff_deg(before_h, after_h) < 8, "background hue stays locked")
 assert(contrast.brighten_background(cursorline_bg, 0) == cursorline_bg, "zero brighten returns the original color")
 
@@ -98,6 +101,69 @@ assert(
     contrast.contrast_ratio(fg_by_group.JprOverlap, bright_bg) > contrast.contrast_ratio(0x98c379, bright_bg),
     "added fragment contrast rises against the highlighted background"
 )
+
+-- Dark-theme sidebar fragments (including white/Normal, green Viewed/Added, red, muted) reach
+-- stronger contrast than the legacy 10% boost and meet WCAG AA without bleaching bright green.
+local dark_palette = {
+    Normal = 0xabb2bf,
+    JprViewed = 0x98c379,
+    JprAdded = 0xb3f6c0,
+    JprRemoved = 0xe06c75,
+    JprMuted = 0x5c6370,
+}
+local dark_fragments = {
+    { group = "Normal", col_start = 0, col_end = 4, text = "file" },
+    { group = "JprViewed", col_start = 4, col_end = 5, text = "v" },
+    { group = "JprAdded", col_start = 5, col_end = 7, text = "+4" },
+    { group = "JprRemoved", col_start = 7, col_end = 9, text = "-1" },
+    { group = "JprMuted", col_start = 9, col_end = 13, text = "dir/" },
+}
+local dark_adjusted = panel_cursor.adjust_fragment_foregrounds(dark_fragments, dark_palette, bright_bg)
+for _, fragment in ipairs(dark_adjusted) do
+    local source_rgb = dark_palette[fragment.group]
+    local legacy_fg = contrast.increase_contrast(source_rgb, old_bright_bg, 0.10)
+    local legacy_ratio = contrast.contrast_ratio(legacy_fg, old_bright_bg)
+    local updated_ratio = contrast.contrast_ratio(fragment.fg, bright_bg)
+    assert(
+        updated_ratio >= 4.49,
+        ("%s dark fragment must meet WCAG AA 4.5:1, got %.3f"):format(fragment.group, updated_ratio)
+    )
+    assert(
+        updated_ratio > legacy_ratio,
+        ("%s dark contrast must exceed legacy 10%% boost (%.2f -> %.2f)"):format(fragment.group, legacy_ratio, updated_ratio)
+    )
+    assert(
+        fragment.fg == panel_cursor.boost_selection_foreground(source_rgb, bright_bg),
+        fragment.group .. " matches boost_selection_foreground"
+    )
+end
+local dark_added_fg = dark_adjusted[3].fg
+assert(dark_added_fg ~= 0xffffff, "pastel green JprAdded does not bleach to pure white")
+assert(select(2, contrast.rgb_to_oklch(dark_added_fg)) >= 0.06, "pastel green JprAdded retains green chroma")
+
+-- Light-theme sidebar fragments darken cleanly to WCAG AA against the light selection background.
+local light_sel_bg = contrast.brighten_background(0xdce0e8, 0.05)
+local light_palette = {
+    Normal = 0x4c4f69,
+    JprViewed = 0x40a02b,
+    JprAdded = 0x116329,
+    JprRemoved = 0xd20f39,
+    JprMuted = 0x8c8fa1,
+}
+local light_adjusted = panel_cursor.adjust_fragment_foregrounds(dark_fragments, light_palette, light_sel_bg)
+for _, fragment in ipairs(light_adjusted) do
+    local source_rgb = light_palette[fragment.group]
+    local source_lightness = select(1, contrast.rgb_to_oklch(source_rgb))
+    local adjusted_lightness = select(1, contrast.rgb_to_oklch(fragment.fg))
+    local updated_ratio = contrast.contrast_ratio(fragment.fg, light_sel_bg)
+    assert(adjusted_lightness < source_lightness, fragment.group .. " darkens on light selection bg")
+    assert(
+        updated_ratio >= 4.49,
+        ("%s light fragment must meet WCAG AA 4.5:1, got %.3f"):format(fragment.group, updated_ratio)
+    )
+end
+assert(panel_cursor.boost_selection_foreground(nil, bright_bg) == nil, "boost_selection_foreground handles nil fg")
+assert(panel_cursor.boost_selection_foreground(0xabb2bf, nil) == nil, "boost_selection_foreground handles nil bg")
 
 -- Long file and directory names spill past the sidebar; other rows never do.
 assert(panel_cursor.plan_overflow({ kind = "file", path = "src/a.rs" }, 20, 40, 0, 120) == nil, "a fitting file stays inside the sidebar")
@@ -184,21 +250,30 @@ assert(cursorline_hl.bg == bright_bg, ("cursorline bg #%06x, expected #%06x"):fo
 local selection_namespace = vim.api.nvim_create_namespace("jpr-panel-selection")
 local selection_marks = vim.api.nvim_buf_get_extmarks(buf, selection_namespace, 0, -1, { details = true })
 local plus_column = extend_line:find("%+%d+", 1) - 1
+local expected_normal_fg = panel_cursor.boost_selection_foreground(0xabb2bf, bright_bg)
+local expected_added_fg = panel_cursor.boost_selection_foreground(0x98c379, bright_bg)
 local boosted_added = false
+local boosted_normal = false
 for _, mark in ipairs(selection_marks) do
     local details = mark[4]
     local start_column = mark[3]
     if details and details.hl_group and start_column <= plus_column and (details.end_col or 0) > plus_column then
         local hl = vim.api.nvim_get_hl(0, { name = details.hl_group, link = false })
         assert(type(hl.fg) == "number", "added span has a numeric foreground")
+        assert(hl.fg == expected_added_fg, "selected row added span matches boosted selection fg")
         assert(
-            contrast.contrast_ratio(hl.fg, bright_bg) > contrast.contrast_ratio(0x98c379, bright_bg),
-            "the selected row boosts the added-count foreground"
+            contrast.contrast_ratio(hl.fg, bright_bg) >= 4.49,
+            "the selected row boosts the added-count foreground above WCAG AA"
         )
         boosted_added = true
+    elseif details and details.hl_group and start_column <= 2 and (details.end_col or 0) > 2 then
+        local hl = vim.api.nvim_get_hl(0, { name = details.hl_group, link = false })
+        assert(hl.fg == expected_normal_fg, "selected row Normal span matches boosted selection fg")
+        boosted_normal = true
     end
 end
 assert(boosted_added, "the selected row covers the added count")
+assert(boosted_normal, "the selected row boosts the default filename fragment")
 
 local function overflow_windows()
     local found = {}
@@ -217,8 +292,22 @@ local extend_config = vim.api.nvim_win_get_config(extend_windows[1])
 assert(extend_config.focusable == false, "the extension does not take focus")
 assert(extend_config.width == vim.fn.strdisplaywidth(extend_line), "the extension is as wide as the full line")
 assert(extend_config.border == "none" or extend_config.border == nil, "the extension has no block border")
-local extend_text = vim.api.nvim_buf_get_lines(vim.api.nvim_win_get_buf(extend_windows[1]), 0, -1, false)[1]
+local extend_buf = vim.api.nvim_win_get_buf(extend_windows[1])
+local extend_text = vim.api.nvim_buf_get_lines(extend_buf, 0, -1, false)[1]
 assert(extend_text == extend_line, "the extension shows the full line: " .. tostring(extend_text))
+local extend_winhl = vim.api.nvim_get_option_value("winhighlight", { win = extend_windows[1], scope = "local" })
+assert(extend_winhl:find("Normal:JprPanelCursorLine", 1, true), "extension float shares JprPanelCursorLine bg")
+local extend_marks = vim.api.nvim_buf_get_extmarks(extend_buf, selection_namespace, 0, -1, { details = true })
+local extend_boosted_added = false
+for _, mark in ipairs(extend_marks) do
+    local details = mark[4]
+    if details and details.hl_group and mark[3] <= plus_column and (details.end_col or 0) > plus_column then
+        local hl = vim.api.nvim_get_hl(0, { name = details.hl_group, link = false })
+        assert(hl.fg == expected_added_fg, "extension float added span matches sidebar boosted fg")
+        extend_boosted_added = true
+    end
+end
+assert(extend_boosted_added, "extension float paints boosted fragment highlights")
 assert(vim.api.nvim_get_current_win() == win, "opening the extension leaves the sidebar focused")
 
 vim.api.nvim_win_set_cursor(win, { 2, 0 })
@@ -240,6 +329,9 @@ for _, tooltip_row in ipairs(vim.api.nvim_buf_get_lines(vim.api.nvim_win_get_buf
     tooltip_parts[#tooltip_parts + 1] = tooltip_row:match("^%s*(.-)%s*$")
 end
 assert(table.concat(tooltip_parts) == tooltip_path, "the tooltip shows the full path")
+local tooltip_hl = vim.api.nvim_get_hl(0, { name = "JprPanelTooltip", link = false })
+assert(tooltip_hl.bg == bright_bg, "tooltip shares the updated sidebar selection background")
+assert(tooltip_hl.fg == expected_normal_fg, "tooltip foreground matches the updated boosted Normal foreground")
 
 panel_cursor.clear(panel)
 assert(#overflow_windows() == 0, "clearing the panel closes the tooltip")
@@ -247,3 +339,5 @@ assert(vim.api.nvim_get_option_value("guicursor", {}) == guicursor_before, "leav
 local cleared_highlight = vim.api.nvim_get_option_value("winhighlight", { win = win, scope = "local" })
 assert(not cleared_highlight:find("JprPanelCursorLine", 1, true), "leaving the panel restores the row background")
 assert(#vim.api.nvim_buf_get_extmarks(buf, selection_namespace, 0, -1, {}) == 0, "leaving the panel restores fragment colors")
+
+print("panel_cursor_spec: ok")
