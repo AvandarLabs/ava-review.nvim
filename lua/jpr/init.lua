@@ -55,6 +55,7 @@ M.defaults = {
         suggest_comment = "gC",
         file_comment = "gf",
         pr_comment = "gp",
+        comment_mode = "gm",
         full_diff = "gF",
         toggle_viewed = "gv",
         thread_popup = "gt",
@@ -119,6 +120,11 @@ end
 --- Binds `keys.pr_comment` on a non-changed worktree buffer `buf` with an expr guard.
 function M.bind_tab_aware_pr_comment_key(buf)
     keymaps.bind_tab_aware_pr_comment_key(M.config, buf)
+end
+
+--- Binds `keys.comment_mode` on a non-changed worktree buffer `buf` with an expr guard.
+function M.bind_tab_aware_comment_mode_key(buf)
+    keymaps.bind_tab_aware_comment_mode_key(M.config, buf)
 end
 
 --- Binds `keys.toggle_panel` on a non-changed worktree buffer `buf` with an expr guard.

@@ -1,4 +1,4 @@
--- Declarative schema for all 20 `:Jpr` subcommands, driving the floating
+-- Declarative schema for all 21 `:Jpr` subcommands, driving the floating
 -- command palette, interactive steppers, and subcommand argument completion.
 -- Command aliases live in `COMMAND_ALIASES` and are not palette entries.
 local open_spec = require("jpr.commands.schema.open")
@@ -129,6 +129,34 @@ local function create_comment_command_spec()
     }
 end
 
+local function create_comment_mode_command_spec()
+    return {
+        id = "comment-mode",
+        label = "Switch Comment Mode",
+        help = "Choose whether new comments default to GitHub review drafts or local agent threads.",
+        requires_session = true,
+        when = predicates.is_live_linked_pr_session,
+        steps = {
+            {
+                id = "mode",
+                label = "Default Comment Mode",
+                help = "Pick whether new review comments default to GitHub or local agent threads.",
+                kind = "select",
+                default = function(_answers, context)
+                    return (context and context.comment_mode == "local") and "github" or "local"
+                end,
+                options = {
+                    { value = "github", label = "GitHub Comments", badge = "[github]", help = "Open new comment boxes targeting GitHub review drafts or PR comments." },
+                    { value = "local", label = "Local Agent Comments", badge = "[local]", help = "Open new comment boxes targeting local-only threads for the coding agent." },
+                },
+            },
+        },
+        execute = function(answers)
+            session_module().set_comment_mode_current(answers.mode)
+        end,
+    }
+end
+
 local function create_agent_command_spec()
     return {
         id = "agent",
@@ -248,7 +276,7 @@ local function create_local_command_spec()
     }
 end
 
---- Builds the ordered list of declarative specs for all 20 `:Jpr` subcommands.
+--- Builds the ordered list of declarative specs for all 21 `:Jpr` subcommands.
 --- @return table[]
 function M.create_command_specs()
     return {
@@ -260,6 +288,7 @@ function M.create_command_specs()
         create_session_action_spec("reset-layout", "Reset Layout", "Reset sidebar and agent panel sizes for the visible layout and equalize editor splits.", "reset_layout_current"),
         create_session_action_spec("stream", "Full Branch Diff", "Return to the full branch diff view showing all changed files in a continuous scroll.", "stream_current", predicates.is_stream_executable),
         create_comment_command_spec(),
+        create_comment_mode_command_spec(),
         create_session_action_spec("suggest", "Suggest Code Change", "Draft a review comment pre-filled with a GitHub suggestion block for the current line.", "suggest_current", predicates.is_suggest_executable),
         create_session_action_spec("expand", "Expand Inline Threads", "Toggle inline expansion of review threads across diff and stream buffers.", "expand_current"),
         create_session_action_spec("summary", "Open Diff Summary", "View the pull request description and diff stats above the conversation in the main review window.", "summary_current", predicates.is_conversation_executable),
@@ -338,7 +367,7 @@ function M.validate_command_aliases()
     return true
 end
 
---- Returns the ordered list of all 20 `:Jpr` subcommand IDs.
+--- Returns the ordered list of all 21 `:Jpr` subcommand IDs.
 --- @return string[]
 function M.list_command_ids()
     local ids = {}

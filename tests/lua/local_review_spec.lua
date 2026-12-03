@@ -49,9 +49,9 @@ local function has_notification(substring)
     return false
 end
 
--- 1. Schema has 20 commands with `local` right after `open`, discriminant-first steps, and ref validation.
+-- 1. Schema has 21 commands with `local` right after `open`, discriminant-first steps, and ref validation.
 local ids = commands_schema.list_command_ids()
-helpers.eq(#ids, 20, "expected 20 :Jpr subcommands")
+helpers.eq(#ids, 21, "expected 21 :Jpr subcommands")
 helpers.eq(ids[1], "open", "first subcommand is open")
 helpers.eq(ids[2], "local", "second subcommand is local")
 local local_spec = commands_schema.find_command_spec("local")

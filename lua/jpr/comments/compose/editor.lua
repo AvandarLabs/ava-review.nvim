@@ -1,5 +1,6 @@
 -- Floating markdown compose editor window, keybindings, wipeout guards,
 -- suggestion fence insertion, and docked reply-history lifecycle.
+local comment_mode = require("jpr.comments.mode")
 local mentions = require("jpr.comments.mentions")
 local render_threads = require("jpr.render.threads")
 local reply_history = require("jpr.comments.reply_history")
@@ -67,7 +68,7 @@ local function insert_suggestion_fence(session, buf, anchor)
 end
 
 local function alternate_origin(origin)
-    return origin == "local" and "github" or "local"
+    return comment_mode.toggle_mode_value(origin)
 end
 
 --- Formats an anchor into a short location label for compose window titles.
@@ -92,7 +93,7 @@ end
 --- Used by the compose title builders so every compose float shares one
 --- badge format.
 function M.build_badge_from_origin(origin)
-    return origin == "local" and "[local]" or "[github]"
+    return comment_mode.build_badge_from_mode(origin)
 end
 
 --- Formats the compose float border title for `anchor` and destination
@@ -156,16 +157,35 @@ local function submit_compose(session, buf, on_submit, origin)
     on_submit(text, origin)
 end
 
+local function update_compose_window_title(compose)
+    vim.api.nvim_win_set_config(compose.win, {
+        title = " " .. M.build_title_from_anchor(compose.anchor, compose.origin) .. " ",
+        title_pos = "center",
+    })
+end
+
+--- Updates an open toggleable compose float's destination and border title to
+--- `origin` when the session's comment mode changes externally.
+function M.sync_destination(session, origin)
+    local compose = type(session) == "table" and session.compose or nil
+    if not compose or not compose.allow_destination_toggle or not vim.api.nvim_win_is_valid(compose.win) then
+        return
+    end
+    compose.origin = origin
+    update_compose_window_title(compose)
+end
+
 local function flip_destination(session, compose)
     if not vim.api.nvim_win_is_valid(compose.win) then
         return
     end
     compose.origin = alternate_origin(compose.origin)
     session.compose_destination = compose.origin
-    vim.api.nvim_win_set_config(compose.win, {
-        title = " " .. M.build_title_from_anchor(compose.anchor, compose.origin) .. " ",
-        title_pos = "center",
-    })
+    update_compose_window_title(compose)
+    local session_mod = require("jpr.session")
+    if type(session_mod.refresh_comment_mode_ui) == "function" then
+        session_mod.refresh_comment_mode_ui(session)
+    end
 end
 
 local function create_cancel_handler(session, buf, initial_text)
@@ -292,7 +312,13 @@ function M.open(session, opts)
         footer_pos = "center",
     })
     vim.api.nvim_set_option_value("wrap", true, { win = win, scope = "local" })
-    local compose = { buf = buf, win = win, origin = opts.origin, anchor = opts.anchor }
+    local compose = {
+        buf = buf,
+        win = win,
+        origin = opts.origin,
+        anchor = opts.anchor,
+        allow_destination_toggle = opts.allow_destination_toggle == true,
+    }
     session.compose = compose
     local on_cancel = create_cancel_handler(session, buf, initial_text)
     local on_submit = function()

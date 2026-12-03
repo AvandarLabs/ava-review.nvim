@@ -105,6 +105,8 @@ local EXPECTED_DEFAULT_ITEMS = {
     "gs",
     "<leader>A",
     "gp",
+    "gm",
+    "Toggle default comment mode",
     "gP",
     "<C-w>=",
     "Reset review layout (sidebar, agent, and editor splits)",
@@ -156,6 +158,7 @@ local function test_custom_and_disabled_keys_render_dynamically()
             send_agent = "<leader>s",
             submit_review = false,
             toggle_agent = "gA",
+            comment_mode = false,
             reset_layout = false,
         },
     }
@@ -186,6 +189,10 @@ local function test_custom_and_disabled_keys_render_dynamically()
     local reset_line = find_line_index(layout.lines, "Reset review layout (sidebar, agent, and editor splits)")
     assert(reset_line ~= nil and layout.lines[reset_line + 1]:find("(disabled)", 1, true) ~= nil, "disabled reset_layout renders (disabled)")
     assert(find_highlight(layout, reset_line, "(disabled)", "JprMuted"), "disabled reset_layout uses JprMuted")
+
+    local comment_mode_line = find_line_index(layout.lines, "Toggle default comment mode")
+    assert(comment_mode_line ~= nil and layout.lines[comment_mode_line + 1]:find("(disabled)", 1, true) ~= nil, "disabled comment_mode renders (disabled)")
+    assert(find_highlight(layout, comment_mode_line, "(disabled)", "JprMuted"), "disabled comment_mode uses JprMuted")
 end
 
 local function test_open_idempotency_window_properties_and_close_keys()

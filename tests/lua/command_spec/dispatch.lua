@@ -83,6 +83,12 @@ package.loaded["jpr.session"] = {
     comment_current = function(opts)
         calls[#calls + 1] = { fn = "comment_current", opts = opts }
     end,
+    toggle_comment_mode_current = function()
+        calls[#calls + 1] = { fn = "toggle_comment_mode_current" }
+    end,
+    set_comment_mode_current = function(mode)
+        calls[#calls + 1] = { fn = "set_comment_mode_current", mode = mode }
+    end,
     suggest_current = function()
         calls[#calls + 1] = { fn = "suggest_current" }
     end,
@@ -133,6 +139,10 @@ jpr.action("thread_popup")
 jpr.action("next_thread")
 jpr.action("prev_thread")
 jpr.action("reset_layout")
+jpr.action("comment_mode")
+jpr.command({ "comment-mode" })
+jpr.command({ "comment-mode", "local" })
+jpr.command({ "comment-mode", "github" })
 
 assert(calls[1].fn == "toggle_view")
 assert(calls[2].fn == "reset_layout_current")
@@ -150,6 +160,10 @@ assert(calls[13].fn == "popup_current")
 assert(calls[14].fn == "jump_thread_current" and calls[14].step == 1)
 assert(calls[15].fn == "jump_thread_current" and calls[15].step == -1)
 assert(calls[16].fn == "reset_layout_current")
+assert(calls[17].fn == "toggle_comment_mode_current")
+assert(calls[18].fn == "toggle_comment_mode_current")
+assert(calls[19].fn == "set_comment_mode_current" and calls[19].mode == "local")
+assert(calls[20].fn == "set_comment_mode_current" and calls[20].mode == "github")
 
 jpr.bind_buffer_keys(range_buf)
 vim.api.nvim_win_set_cursor(0, { 1, 0 })
@@ -251,6 +265,16 @@ local reset_arg_before = #messages
 jpr.command({ "reset-layout", "extra" })
 assert(#messages == reset_arg_before + 1 and messages[#messages].level == vim.log.levels.ERROR, "arg on reset-layout errors")
 assert(messages[#messages].text:find("does not accept arguments", 1, true) ~= nil, messages[#messages].text)
+
+local mode_invalid_before = #messages
+jpr.command({ "comment-mode", "invalid" })
+assert(#messages == mode_invalid_before + 1 and messages[#messages].level == vim.log.levels.ERROR, "invalid arg on comment-mode errors")
+assert(messages[#messages].text:find("invalid comment mode", 1, true) ~= nil, messages[#messages].text)
+
+local mode_extra_before = #messages
+jpr.command({ "comment-mode", "local", "extra" })
+assert(#messages == mode_extra_before + 1 and messages[#messages].level == vim.log.levels.ERROR, "extra arg on comment-mode errors")
+assert(messages[#messages].text:find("too many arguments", 1, true) ~= nil, messages[#messages].text)
 
 vim.api.nvim_buf_delete(range_buf, { force = true })
 package.loaded["jpr.session"] = nil
