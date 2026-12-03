@@ -41,7 +41,7 @@ local function read_panel_comment_line(review)
     return vim.api.nvim_buf_get_lines(review.panel.buf, line_number - 1, line_number, false)[1]
 end
 
-local function test_pure_comment_mode_helpers()
+local function test_mode_validation_badge_and_toggle_helpers_return_expected_values()
     assert(comment_mode.is_valid_mode("github") == true, "github is valid")
     assert(comment_mode.is_valid_mode("local") == true, "local is valid")
     assert(comment_mode.is_valid_mode("other") == false, "other is invalid")
@@ -54,7 +54,9 @@ local function test_pure_comment_mode_helpers()
     assert(comment_mode.toggle_mode_value("github") == "local", "github toggles to local")
     assert(comment_mode.toggle_mode_value("local") == "github", "local toggles to github")
     assert(comment_mode.toggle_mode_value(nil) == "local", "nil toggles from default github to local")
+end
 
+local function test_active_mode_resolution_defaults_to_github_and_locks_unlinked_local_sessions()
     assert(comment_mode.is_unlinked_local_session(nil) == false, "nil is not unlinked local")
     assert(comment_mode.is_unlinked_local_session({}) == false, "empty table is not unlinked local")
     assert(
@@ -114,15 +116,10 @@ local function setup_pr_review(setup_opts)
     return review, worktree
 end
 
-local function test_linked_pr_gm_toggle_pill_click_compose_sync_and_commands()
-    local review, worktree = setup_pr_review()
-
-    -- 1. Initial linked PR defaults to [github] in statusline and sidebar header.
+local function assert_gm_toggles_and_persists_for_new_comments(review)
     assert(jpr.statusline():find("PR #7 · [github]", 1, true) ~= nil, "initial statusline shows [github]: " .. jpr.statusline())
     assert(read_panel_comment_line(review) == "comments: [github] (gm)", "initial sidebar pill: " .. tostring(read_panel_comment_line(review)))
 
-    -- 2. Standalone `gm` outside compose toggles to [local], updates UI immediately,
-    --    and makes subsequent `gp` / `gc` open in [local] mode.
     clear_notifications()
     vim.api.nvim_set_current_win(review.panel.win)
     helpers.press_key("gm")
@@ -135,32 +132,33 @@ local function test_linked_pr_gm_toggle_pill_click_compose_sync_and_commands()
     local local_compose_win = helpers.find_floating_win("[local]")
     assert(local_compose_win ~= nil, "gp opens [local] compose after gm")
     assert(helpers.win_title(local_compose_win) == " [local] PR Conversation ", helpers.win_title(local_compose_win))
+    return local_compose_win
+end
 
-    -- 3. `<C-g>` inside compose updates session.compose_destination AND immediately
-    --    refreshes sidebar header and statusline while compose is still open.
+local function assert_compose_ctrl_g_and_command_sync_update_all_ui(review, compose_win)
     helpers.press_key("<C-g>")
-    assert(helpers.win_title(local_compose_win) == " [github] PR Conversation ", helpers.win_title(local_compose_win))
+    assert(helpers.win_title(compose_win) == " [github] PR Conversation ", helpers.win_title(compose_win))
     assert(review.compose_destination == "github", "<C-g> in Normal mode persists github")
     assert(read_panel_comment_line(review) == "comments: [github] (gm)", "sidebar updates live during Normal <C-g>")
     assert(jpr.statusline():find("PR #7 · [github]", 1, true) ~= nil, "statusline updates live during Normal <C-g>")
 
     helpers.press_key("i<C-g><Esc>")
-    assert(helpers.win_title(local_compose_win) == " [local] PR Conversation ", helpers.win_title(local_compose_win))
+    assert(helpers.win_title(compose_win) == " [local] PR Conversation ", helpers.win_title(compose_win))
     assert(review.compose_destination == "local", "<C-g> in Insert mode persists local")
     assert(read_panel_comment_line(review) == "comments: [local] (gm)", "sidebar updates live during Insert <C-g>")
     assert(jpr.statusline():find("PR #7 · [local]", 1, true) ~= nil, "statusline updates live during Insert <C-g>")
 
-    -- 4. `:Jpr comment-mode github` syncs an open toggleable compose float too.
     clear_notifications()
     jpr.command({ "comment-mode", "github" })
     assert(review.compose_destination == "github", ":Jpr comment-mode github sets github")
-    assert(helpers.win_title(local_compose_win) == " [github] PR Conversation ", "open compose title synced by :Jpr comment-mode")
+    assert(helpers.win_title(compose_win) == " [github] PR Conversation ", "open compose title synced by :Jpr comment-mode")
     assert(read_panel_comment_line(review) == "comments: [github] (gm)", "sidebar synced by :Jpr comment-mode")
     assert(jpr.statusline():find("PR #7 · [github]", 1, true) ~= nil, "statusline synced by :Jpr comment-mode")
     assert(has_notification("comment mode: [github]", vim.log.levels.INFO), ":Jpr comment-mode notifies")
     compose.close(review)
+end
 
-    -- 5. Bare `:Jpr comment-mode` toggles, and clicking sidebar comment-mode pill toggles back.
+local function assert_pill_click_toggles_comment_mode(review)
     jpr.command({ "comment-mode" })
     assert(review.compose_destination == "local", "bare :Jpr comment-mode toggles to local")
     assert(read_panel_comment_line(review) == "comments: [local] (gm)", "sidebar reflects bare toggle")
@@ -178,8 +176,9 @@ local function test_linked_pr_gm_toggle_pill_click_compose_sync_and_commands()
     end)
     vim.fn.getmousepos = original_getmousepos
     assert(is_click_ok, tostring(click_error))
+end
 
-    -- 6. Non-changed worktree buffer gets tab-aware `gm` mapping (toggles inside review tab, falls through outside).
+local function assert_tab_aware_gm_and_key_overrides(review, worktree)
     local main_win = require("jpr.views.main_window").find(review)
     vim.api.nvim_set_current_win(main_win)
     vim.cmd.edit(vim.fn.fnameescape(worktree .. "/unchanged.txt"))
@@ -198,7 +197,6 @@ local function test_linked_pr_gm_toggle_pill_click_compose_sync_and_commands()
     vim.cmd("tabclose")
     vim.api.nvim_set_current_tabpage(review_tab)
 
-    -- 7. Custom and disabled `keys.comment_mode` update sidebar pill text cleanly.
     jpr.setup({ binary = root .. "/tests/lua/fixtures/fake_engine.sh", keys = { comment_mode = "gM" } })
     panel_view.render(review, review.view)
     assert(read_panel_comment_line(review) == "comments: [local] (gM)", "custom key hint rendered in sidebar")
@@ -207,12 +205,19 @@ local function test_linked_pr_gm_toggle_pill_click_compose_sync_and_commands()
     panel_view.render(review, review.view)
     assert(read_panel_comment_line(review) == "comments: [local]", "disabled key omits hint in sidebar")
     assert(vim.fn.maparg("<Plug>(jpr-comment-mode)", "n") ~= "", "<Plug>(jpr-comment-mode) stays defined when key disabled")
+end
 
+local function test_linked_pr_mode_toggles_update_indicators_and_compose_floats()
+    local review, worktree = setup_pr_review()
+    local compose_win = assert_gm_toggles_and_persists_for_new_comments(review)
+    assert_compose_ctrl_g_and_command_sync_update_all_ui(review, compose_win)
+    assert_pill_click_toggles_comment_mode(review)
+    assert_tab_aware_gm_and_key_overrides(review, worktree)
     session.close_current()
     jpr.setup({})
 end
 
-local function test_unlinked_local_locked_feedback_and_upgrade_unlock()
+local function create_unlinked_local_session_fixture()
     jpr.setup({})
     local tab = vim.api.nvim_get_current_tabpage()
     local panel_buf = vim.api.nvim_create_buf(false, true)
@@ -236,11 +241,14 @@ local function test_unlinked_local_locked_feedback_and_upgrade_unlock()
     }
     session.by_tab[tab] = local_session
     panel_view.render(local_session, local_view)
+    return local_session, tab, panel_win, panel_buf
+end
 
+local function test_unlinked_local_session_locks_mode_with_feedback_and_unlocks_on_upgrade()
+    local local_session, tab, panel_win, panel_buf = create_unlinked_local_session_fixture()
     assert(read_panel_comment_line(local_session) == "comments: [local]", "unlinked local sidebar omits (gm)")
     assert(jpr.statusline():find("LOCAL feat/local · [local]", 1, true) ~= nil, "unlinked local statusline shows [local]")
 
-    -- Toggling or requesting github gives clear locked-local feedback and stays local.
     clear_notifications()
     assert(session.toggle_comment_mode(local_session) == false, "toggle refuses in unlinked local session")
     assert(local_session.compose_destination == nil, "compose_destination stays untouched")
@@ -252,10 +260,9 @@ local function test_unlinked_local_locked_feedback_and_upgrade_unlock()
 
     clear_notifications()
     assert(session.set_comment_mode(local_session, "local") == true, "set local succeeds without error")
-    assert(local_session.compose_destination == nil, "set local in unlinked session keeps compose_destination nil for future PR upgrade")
+    assert(local_session.compose_destination == nil, "set local keeps compose_destination nil for future PR upgrade")
     assert(has_notification("comment mode: [local]", vim.log.levels.INFO), "set local confirms [local]")
 
-    -- Upgrading to a linked PR unlocks [github] immediately in sidebar and statusline.
     local linked_view = {
         pr = { number = 7, owner = "octo", repo = "widgets", title = "Upgraded", headSha = "h1", baseSha = "b1" },
         files = { { path = "a.lua", additions = 1, deletions = 0, viewed = "UNVIEWED", threads = 0 } },
@@ -268,24 +275,34 @@ local function test_unlinked_local_locked_feedback_and_upgrade_unlock()
     assert(read_panel_comment_line(local_session) == "comments: [github] (gm)", "PR upgrade switches sidebar to [github] (gm)")
     assert(jpr.statusline():find("PR #7 · [read-only] · [github]", 1, true) ~= nil, "PR upgrade switches statusline to [github]")
 
-    -- Read-only session blocks toggling and setting comment mode cleanly.
-    clear_notifications()
-    assert(session.toggle_comment_mode(local_session) == false, "read-only session blocks toggle")
-    assert(local_session.compose_destination == nil, "read-only toggle does not mutate compose_destination")
-    assert(has_notification("read-only", vim.log.levels.ERROR), "read-only error emitted")
-
-    clear_notifications()
-    assert(session.set_comment_mode(local_session, "local") == false, "read-only session blocks set_comment_mode")
-    assert(local_session.compose_destination == nil, "read-only set does not mutate compose_destination")
-    assert(has_notification("read-only", vim.log.levels.ERROR), "read-only error emitted on set_comment_mode")
-
     session.by_tab[tab] = nil
     pcall(vim.api.nvim_win_close, panel_win, true)
     pcall(vim.api.nvim_buf_delete, panel_buf, { force = true })
 end
 
-test_pure_comment_mode_helpers()
-test_linked_pr_gm_toggle_pill_click_compose_sync_and_commands()
-test_unlinked_local_locked_feedback_and_upgrade_unlock()
+local function test_read_only_session_blocks_comment_mode_toggles_and_sets()
+    local read_only_session = {
+        mode = "pr",
+        number = 7,
+        is_read_only = true,
+        view = { pr = { number = 7, title = "Read-only" } },
+    }
+
+    clear_notifications()
+    assert(session.toggle_comment_mode(read_only_session) == false, "read-only session blocks toggle")
+    assert(read_only_session.compose_destination == nil, "read-only toggle does not mutate compose_destination")
+    assert(has_notification("read-only", vim.log.levels.ERROR), "read-only error emitted")
+
+    clear_notifications()
+    assert(session.set_comment_mode(read_only_session, "local") == false, "read-only session blocks set_comment_mode")
+    assert(read_only_session.compose_destination == nil, "read-only set does not mutate compose_destination")
+    assert(has_notification("read-only", vim.log.levels.ERROR), "read-only error emitted on set_comment_mode")
+end
+
+test_mode_validation_badge_and_toggle_helpers_return_expected_values()
+test_active_mode_resolution_defaults_to_github_and_locks_unlinked_local_sessions()
+test_linked_pr_mode_toggles_update_indicators_and_compose_floats()
+test_unlinked_local_session_locks_mode_with_feedback_and_unlocks_on_upgrade()
+test_read_only_session_blocks_comment_mode_toggles_and_sets()
 
 print("comment_mode_spec: ok")

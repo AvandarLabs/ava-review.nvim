@@ -67,10 +67,6 @@ local function insert_suggestion_fence(session, buf, anchor)
     end)
 end
 
-local function alternate_origin(origin)
-    return comment_mode.toggle_mode_value(origin)
-end
-
 --- Formats an anchor into a short location label for compose window titles.
 function M.build_location_from_anchor(anchor)
     if not anchor or anchor.kind == "pr" then
@@ -165,7 +161,8 @@ local function update_compose_window_title(compose)
 end
 
 --- Updates an open toggleable compose float's destination and border title to
---- `origin` when the session's comment mode changes externally.
+--- `origin` so external mode toggles (`:Jpr comment-mode`) stay in sync with
+--- an active new-comment box. Called by `set_session_comment_mode`.
 function M.sync_destination(session, origin)
     local compose = type(session) == "table" and session.compose or nil
     if not compose or not compose.allow_destination_toggle or not vim.api.nvim_win_is_valid(compose.win) then
@@ -179,7 +176,7 @@ local function flip_destination(session, compose)
     if not vim.api.nvim_win_is_valid(compose.win) then
         return
     end
-    compose.origin = alternate_origin(compose.origin)
+    compose.origin = comment_mode.toggle_mode_value(compose.origin)
     session.compose_destination = compose.origin
     update_compose_window_title(compose)
     local session_mod = require("jpr.session")
@@ -204,7 +201,7 @@ local function bind_compose_keys(session, compose, opts, on_cancel, on_submit)
     vim.keymap.set({ "n", "i" }, "<C-s>", on_submit, { buffer = buf, silent = true, desc = "Save comment" })
     if opts.allow_destination_toggle then
         vim.keymap.set({ "n", "i" }, "<M-s>", function()
-            submit_compose(session, buf, opts.on_submit, alternate_origin(compose.origin))
+            submit_compose(session, buf, opts.on_submit, comment_mode.toggle_mode_value(compose.origin))
         end, { buffer = buf, silent = true, desc = "Save comment to other destination" })
         vim.keymap.set("n", "<C-g>", function()
             flip_destination(session, compose)
@@ -283,6 +280,24 @@ local function attach_docked_history(session, compose, thread, history_layout, g
     register_wipeout_guard(session, compose, history.buf)
 end
 
+local function open_compose_window(buf, geometry, opts, has_history)
+    local win = vim.api.nvim_open_win(buf, true, {
+        relative = "editor",
+        row = geometry.reply_row,
+        col = geometry.col,
+        width = geometry.width,
+        height = geometry.reply_height,
+        style = "minimal",
+        border = "rounded",
+        title = " " .. opts.title .. " ",
+        title_pos = "center",
+        footer = build_footer(opts.allow_destination_toggle, opts.is_local_only, opts.is_unlinked_local, has_history),
+        footer_pos = "center",
+    })
+    vim.api.nvim_set_option_value("wrap", true, { win = win, scope = "local" })
+    return win
+end
+
 --- Opens the floating compose editor for `session`, optionally docking a
 --- read-only thread history pane above it when `opts.history_thread` has messages.
 function M.open(session, opts)
@@ -298,20 +313,7 @@ function M.open(session, opts)
     vim.api.nvim_buf_set_lines(buf, 0, -1, false, vim.split(initial_text, "\n", { plain = true }))
     local geometry, history_layout = create_editor_geometry_from_thread(opts.history_thread)
     local has_history = history_layout ~= nil
-    local win = vim.api.nvim_open_win(buf, true, {
-        relative = "editor",
-        row = geometry.reply_row,
-        col = geometry.col,
-        width = geometry.width,
-        height = geometry.reply_height,
-        style = "minimal",
-        border = "rounded",
-        title = " " .. opts.title .. " ",
-        title_pos = "center",
-        footer = build_footer(opts.allow_destination_toggle, opts.is_local_only, opts.is_unlinked_local, has_history),
-        footer_pos = "center",
-    })
-    vim.api.nvim_set_option_value("wrap", true, { win = win, scope = "local" })
+    local win = open_compose_window(buf, geometry, opts, has_history)
     local compose = {
         buf = buf,
         win = win,

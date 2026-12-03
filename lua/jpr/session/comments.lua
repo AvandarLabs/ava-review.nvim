@@ -262,18 +262,30 @@ local function toggle_session_comment_mode(session_mod, session)
 end
 
 local function attach_comment_mode_commands(session_mod)
+    --- Re-renders `session`'s sidebar panel (when open) and redraws statuslines
+    --- across all windows so comment-mode indicators stay current after toggles.
     session_mod.refresh_comment_mode_ui = refresh_comment_mode_ui
+
+    --- Sets `session`'s sticky default comment mode to `target_mode` (`"github"`
+    --- or `"local"`), respecting read-only and locked-local session guards.
     session_mod.set_comment_mode = function(session, target_mode)
         return set_session_comment_mode(session_mod, session, target_mode)
     end
+
+    --- Toggles `session`'s sticky default comment mode between `"github"` and
+    --- `"local"`, reporting clear feedback in read-only or unlinked local sessions.
     session_mod.toggle_comment_mode = function(session)
         return toggle_session_comment_mode(session_mod, session)
     end
+
+    --- `:Jpr comment-mode <github|local>`: sets the active tab's comment mode.
     session_mod.set_comment_mode_current = function(target_mode)
         return with_current_session(session_mod, function(session)
             return set_session_comment_mode(session_mod, session, target_mode)
         end)
     end
+
+    --- `:Jpr comment-mode` / `gm`: toggles the active tab's default comment mode.
     session_mod.toggle_comment_mode_current = function()
         return with_current_session(session_mod, function(session)
             return toggle_session_comment_mode(session_mod, session)

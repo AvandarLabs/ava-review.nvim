@@ -1,6 +1,7 @@
 -- Declarative schema for all 21 `:Jpr` subcommands, driving the floating
 -- command palette, interactive steppers, and subcommand argument completion.
 -- Command aliases live in `COMMAND_ALIASES` and are not palette entries.
+local comment_spec = require("jpr.commands.schema.comment")
 local open_spec = require("jpr.commands.schema.open")
 local predicates = require("jpr.commands.schema.predicates")
 
@@ -52,107 +53,6 @@ local function create_toggle_command_spec()
         },
         execute = function(answers)
             session_module().set_view_mode(answers.mode)
-        end,
-    }
-end
-
-local function build_comment_opts_with_extra(cmd_opts, extra)
-    local merged = {}
-    if type(cmd_opts) == "table" then
-        merged.line1 = cmd_opts.line1
-        merged.line2 = cmd_opts.line2
-        merged.range = cmd_opts.range
-    end
-    for key, value in pairs(extra or {}) do
-        merged[key] = value
-    end
-    return merged
-end
-
-local function execute_comment_command(answers, context)
-    local cmd_opts = context and context.cmd_opts or nil
-    if answers.kind == "file" then
-        return session_module().comment_current({ file = true })
-    end
-    if answers.kind == "suggest" then
-        return session_module().comment_current(build_comment_opts_with_extra(cmd_opts, { suggest = true }))
-    end
-    return session_module().comment_current(cmd_opts)
-end
-
-local function create_comment_scope_options()
-    return {
-        {
-            value = "line",
-            label = "Line / Selection Comment",
-            badge = "[line]",
-            help = "Attach a review comment to the current diff line or visual selection.",
-            when = predicates.is_on_diff_line_option,
-        },
-        {
-            value = "file",
-            label = "File-Level Comment",
-            badge = "[file]",
-            help = "Attach a review comment to the current file without anchoring to a line.",
-            when = predicates.can_comment_file_option,
-        },
-        {
-            value = "suggest",
-            label = "Code Suggestion",
-            badge = "[suggest]",
-            help = "Draft a review comment pre-filled with a GitHub code suggestion block.",
-            when = predicates.is_on_diff_line_option,
-        },
-    }
-end
-
-local function create_comment_command_spec()
-    return {
-        id = "comment",
-        label = "Add Review Comment",
-        help = "Draft a new review comment on the current line, visual selection, or entire file.",
-        requires_session = true,
-        when = predicates.is_comment_executable,
-        steps = {
-            {
-                id = "kind",
-                label = "Comment Scope",
-                help = "Choose whether to comment on the current line, the whole file, or suggest code.",
-                kind = "select",
-                default = function(_answers, context)
-                    return (context and context.is_on_diff_line) and "line" or "file"
-                end,
-                options = create_comment_scope_options(),
-            },
-        },
-        execute = execute_comment_command,
-    }
-end
-
-local function create_comment_mode_command_spec()
-    return {
-        id = "comment-mode",
-        label = "Switch Comment Mode",
-        help = "Choose whether new comments default to GitHub review drafts or local agent threads.",
-        requires_session = true,
-        when = predicates.is_live_linked_pr_session,
-        steps = {
-            {
-                id = "mode",
-                label = "Default Comment Mode",
-                help = "Pick whether new review comments default to GitHub or local agent threads.",
-                kind = "select",
-                default = function(_answers, context)
-                    return (context and context.comment_mode == "local") and "github" or "local"
-                end,
-                options = {
-                    { value = "github", label = "GitHub Comments", badge = "[github]", help = "Open new comment boxes targeting GitHub review drafts or PR comments." },
-                    { value = "local", label = "Local Agent Comments", badge = "[local]", help = "Open new comment boxes targeting local-only threads for the coding agent." },
-                },
-            },
-        },
-        execute = function(answers)
-            session_module().set_comment_mode_current(answers.mode)
         end,
     }
 end
@@ -287,8 +187,8 @@ function M.create_command_specs()
         create_session_action_spec("panel", "Toggle Diff Sidebar", "Show or hide the pull request file-tree sidebar in the current review tab.", "panel_current"),
         create_session_action_spec("reset-layout", "Reset Layout", "Reset sidebar and agent panel sizes for the visible layout and equalize editor splits.", "reset_layout_current"),
         create_session_action_spec("stream", "Full Branch Diff", "Return to the full branch diff view showing all changed files in a continuous scroll.", "stream_current", predicates.is_stream_executable),
-        create_comment_command_spec(),
-        create_comment_mode_command_spec(),
+        comment_spec.create_comment_command_spec(),
+        comment_spec.create_comment_mode_command_spec(),
         create_session_action_spec("suggest", "Suggest Code Change", "Draft a review comment pre-filled with a GitHub suggestion block for the current line.", "suggest_current", predicates.is_suggest_executable),
         create_session_action_spec("expand", "Expand Inline Threads", "Toggle inline expansion of review threads across diff and stream buffers.", "expand_current"),
         create_session_action_spec("summary", "Open Diff Summary", "View the pull request description and diff stats above the conversation in the main review window.", "summary_current", predicates.is_conversation_executable),
