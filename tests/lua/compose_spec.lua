@@ -49,7 +49,7 @@ local context = {
     original_client_request = review.client.request,
     line_anchor = { file = "README.md", kind = "line", side = "RIGHT", start = 2, ["end"] = 2 },
     find_compose_win = function()
-        return helpers.find_floating_win("GitHub")
+        return helpers.find_floating_win("[github]")
     end,
 }
 

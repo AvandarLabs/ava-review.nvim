@@ -87,14 +87,29 @@ function M.build_location_from_anchor(anchor)
     return ("%s:%d"):format(file, end_line or start_line or 1)
 end
 
+--- Formats a compose destination `origin` (`"local"` or `"github"`) into its short mode badge.
+function M.build_badge_from_origin(origin)
+    return origin == "local" and "[local]" or "[github]"
+end
+
 --- Builds the compose float title for `anchor` and destination `origin`.
 function M.build_title_from_anchor(anchor, origin)
-    local location = M.build_location_from_anchor(anchor)
-    if origin == "local" then
-        return "[Local → agent] " .. location
-    end
-    local badge = (anchor and anchor.kind == "pr") and "[GitHub comment]" or "[GitHub draft]"
-    return badge .. " " .. location
+    return M.build_badge_from_origin(origin) .. " " .. M.build_location_from_anchor(anchor)
+end
+
+--- Builds the compose float title for replying to a thread with `origin`.
+function M.build_reply_title_from_origin(origin)
+    return M.build_badge_from_origin(origin) .. " Reply"
+end
+
+--- Builds the compose float title for editing a comment with `origin`.
+function M.build_edit_title_from_origin(origin)
+    return M.build_badge_from_origin(origin) .. " Edit"
+end
+
+--- Builds the compose float title for promoting a local thread at `anchor` to GitHub.
+function M.build_promote_title_from_anchor(anchor)
+    return M.build_badge_from_origin("github") .. " Promote · " .. M.build_location_from_anchor(anchor)
 end
 
 local function build_footer(allow_destination_toggle, is_local_only, is_unlinked_local, has_history)

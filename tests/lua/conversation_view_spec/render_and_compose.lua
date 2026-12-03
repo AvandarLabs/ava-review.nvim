@@ -162,7 +162,7 @@ assert(vim.wo[main_window.find(review)].statuscolumn == conversation_gutter.STAT
 local comments_before = #helpers.read_requests(log, "comment")
 vim.api.nvim_set_current_win(main_window.find(review))
 helpers.press_key("c")
-local pr_compose_win = helpers.find_floating_win("GitHub")
+local pr_compose_win = helpers.find_floating_win("[github]")
 assert(pr_compose_win ~= nil and vim.api.nvim_win_is_valid(pr_compose_win), "real compose opens on c")
 assert(helpers.win_title(pr_compose_win):find("PR Conversation", 1, true) ~= nil, helpers.win_title(pr_compose_win))
 vim.api.nvim_buf_set_lines(vim.api.nvim_win_get_buf(pr_compose_win), 0, -1, false, { "Ship it!" })
@@ -186,14 +186,14 @@ end), "gc PR comment RPC sent")
 local sent_gc_comment = helpers.read_requests(log, "comment")[comments_before + 2].params
 assert(vim.deep_equal(sent_gc_comment.anchor, { kind = "pr", side = "RIGHT" }) and sent_gc_comment.body == "From gc", vim.inspect(sent_gc_comment))
 
--- 3b. Pressing c, flipping destination to [Local -> agent] with <C-g>, and saving with <C-s> sends origin = "local".
+-- 3b. Pressing c, flipping destination to [local] with <C-g>, and saving with <C-s> sends origin = "local".
 review.compose_destination = nil
 vim.api.nvim_set_current_win(main_window.find(review))
 helpers.press_key("c")
 local pr_toggle_win = helpers.find_floating_win("PR Conversation")
 assert(pr_toggle_win ~= nil and vim.api.nvim_win_is_valid(pr_toggle_win), "compose opens on c for toggle")
 helpers.press_key("<C-g>")
-assert(helpers.win_title(pr_toggle_win):find("[Local → agent] PR Conversation", 1, true) ~= nil, helpers.win_title(pr_toggle_win))
+assert(helpers.win_title(pr_toggle_win):find("[local] PR Conversation", 1, true) ~= nil, helpers.win_title(pr_toggle_win))
 vim.api.nvim_buf_set_lines(vim.api.nvim_win_get_buf(pr_toggle_win), 0, -1, false, { "Local PR thought" })
 helpers.press_key("<C-s>")
 assert(vim.wait(3000, function()

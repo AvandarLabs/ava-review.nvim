@@ -7,6 +7,10 @@ local M = {}
 --- Closes the active floating compose buffer (and any docked history pane) for `session`.
 M.close = editor.close
 
+local function is_local_thread(thread)
+    return type(thread) == "table" and (thread.origin == "local" or thread.kind == "local")
+end
+
 local function is_unlinked_local_session(session)
     return type(session) == "table" and session.mode == "local" and not (session.view and session.view.pr)
 end
@@ -95,16 +99,12 @@ function M.open_reply(session, thread)
     if session.is_read_only then
         return require("jpr.session").report_read_only(session)
     end
-    local is_local = thread.origin == "local" or thread.kind == "local"
-    local badge = is_local and "[Local reply]" or "[GitHub reply]"
-    if not is_local and session.view and (session.view.draftCount or 0) > 0 then
-        badge = "[GitHub draft]"
-    end
+    local origin = is_local_thread(thread) and "local" or "github"
     local thread_id = thread.threadId or thread.id
     local open_reply_editor
     open_reply_editor = function(initial_text)
         editor.open(session, {
-            title = badge .. " Reply",
+            title = editor.build_reply_title_from_origin(origin),
             initial_text = initial_text,
             anchor = thread.anchor,
             history_thread = thread,
@@ -128,10 +128,8 @@ function M.open_edit(session, message, thread)
     if session.is_read_only then
         return require("jpr.session").report_read_only(session)
     end
-    local is_local = (thread ~= nil and (thread.origin == "local" or thread.kind == "local"))
-        or message.sync == nil
-        or message.sync == vim.NIL
-    local title = is_local and "[Edit local comment]" or "[Edit GitHub comment]"
+    local is_local = is_local_thread(thread) or message.sync == nil or message.sync == vim.NIL
+    local title = editor.build_edit_title_from_origin(is_local and "local" or "github")
     local initial_text = (type(message.recoverableBody) == "string" and message.recoverableBody)
         or (type(message.body) == "string" and message.body)
         or ""
@@ -173,7 +171,7 @@ function M.open_promote(session, thread)
     local open_promote_editor
     open_promote_editor = function(body_text)
         editor.open(session, {
-            title = "[Promote → GitHub] " .. editor.build_location_from_anchor(thread.anchor),
+            title = editor.build_promote_title_from_anchor(thread.anchor),
             initial_text = body_text,
             anchor = thread.anchor,
             allow_destination_toggle = false,

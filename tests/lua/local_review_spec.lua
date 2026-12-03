@@ -18,6 +18,7 @@ local function ne(actual, unexpected, label)
 end
 
 local helpers = { eq = eq, ne = ne }
+local support_helpers = dofile(root .. "/tests/lua/support/helpers.lua")
 local jpr = require("jpr")
 local binary = require("jpr.binary")
 local panel_render = require("jpr.render.panel")
@@ -185,6 +186,7 @@ local compose_session = {
 compose.open_new(compose_session, { kind = "line", file = "src/a.rs", start = 1, ["end"] = 1, side = "RIGHT" })
 helpers.eq(compose_session.compose.origin, "local", "compose locked to local origin")
 local win_cfg = vim.api.nvim_win_get_config(compose_session.compose.win)
+helpers.eq(support_helpers.win_title(compose_session.compose.win), " [local] src/a.rs:1 ", "local compose title")
 local footer_text = type(win_cfg.footer) == "table" and win_cfg.footer[1][1] or tostring(win_cfg.footer or "")
 helpers.eq(footer_text, " <C-s> save · local review (no linked PR) · q cancel ", "local compose footer")
 compose.close(compose_session)

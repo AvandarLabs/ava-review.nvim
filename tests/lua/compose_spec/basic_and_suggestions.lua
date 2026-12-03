@@ -7,6 +7,27 @@ return function(ctx)
     local line_anchor = ctx.line_anchor
     local find_compose_win = ctx.find_compose_win
 
+    -- 0. Pure badge and title builders format concise [github] and [local] prefixes.
+    local editor = require("jpr.comments.compose.editor")
+    local file_anchor = { file = "README.md", kind = "file", side = "RIGHT" }
+    local range_anchor = { file = "README.md", kind = "range", side = "RIGHT", start = 1, ["end"] = 3 }
+    local pr_title_anchor = { kind = "pr", side = "RIGHT" }
+    assert(editor.build_badge_from_origin("github") == "[github]", "github origin badge")
+    assert(editor.build_badge_from_origin("local") == "[local]", "local origin badge")
+    assert(editor.build_badge_from_origin(nil) == "[github]", "nil origin defaults to [github]")
+    assert(editor.build_title_from_anchor(line_anchor, "github") == "[github] README.md:2", "line github title")
+    assert(editor.build_title_from_anchor(line_anchor, "local") == "[local] README.md:2", "line local title")
+    assert(editor.build_title_from_anchor(file_anchor, "github") == "[github] README.md", "file github title")
+    assert(editor.build_title_from_anchor(range_anchor, "local") == "[local] README.md:1-3", "range local title")
+    assert(editor.build_title_from_anchor(pr_title_anchor, "github") == "[github] PR Conversation", "pr github title")
+    assert(editor.build_title_from_anchor(pr_title_anchor, "local") == "[local] PR Conversation", "pr local title")
+    assert(editor.build_reply_title_from_origin("github") == "[github] Reply", "github reply title")
+    assert(editor.build_reply_title_from_origin("local") == "[local] Reply", "local reply title")
+    assert(editor.build_edit_title_from_origin("github") == "[github] Edit", "github edit title")
+    assert(editor.build_edit_title_from_origin("local") == "[local] Edit", "local edit title")
+    assert(editor.build_promote_title_from_anchor(line_anchor) == "[github] Promote · README.md:2", "line promote title")
+    assert(editor.build_promote_title_from_anchor(pr_title_anchor) == "[github] Promote · PR Conversation", "pr promote title")
+
     -- 1. compose.open_new (code anchor and PR anchor): floating window options, title, omnifunc, keymaps.
     compose.open_new(review, line_anchor, { suggest = false })
     local compose_win = find_compose_win()
@@ -18,7 +39,7 @@ return function(ctx)
         vim.deep_equal(code_window_config.border, { "╭", "─", "╮", "│", "╯", "─", "╰", "│" }),
         "compose window has rounded border: " .. vim.inspect(code_window_config.border)
     )
-    assert(helpers.win_title(compose_win):find("[GitHub draft]", 1, true) ~= nil, helpers.win_title(compose_win))
+    assert(helpers.win_title(compose_win):find("[github] README.md:2", 1, true) ~= nil, helpers.win_title(compose_win))
     assert(vim.bo[compose_buf].buftype == "nofile", "compose buftype is nofile")
     assert(vim.bo[compose_buf].filetype == "markdown", "compose filetype is markdown")
     assert(vim.bo[compose_buf].omnifunc == "v:lua.require'jpr.comments.mentions'.omnifunc", "compose sets omnifunc")
@@ -43,12 +64,12 @@ return function(ctx)
     assert(sent_comment.body == "Looks good\nSecond line", vim.inspect(sent_comment))
     assert(sent_comment.origin == "github", vim.inspect(sent_comment))
 
-    -- PR conversation anchor title uses [GitHub comment] PR Conversation.
+    -- PR conversation anchor title uses [github] PR Conversation.
     local pr_anchor = { kind = "pr", side = "RIGHT" }
     compose.open_new(review, pr_anchor, { suggest = false })
     local pr_compose_win = find_compose_win()
     assert(pr_compose_win ~= nil, "PR compose window opened")
-    assert(helpers.win_title(pr_compose_win):find("[GitHub comment] PR Conversation", 1, true) ~= nil, helpers.win_title(pr_compose_win))
+    assert(helpers.win_title(pr_compose_win):find("[github] PR Conversation", 1, true) ~= nil, helpers.win_title(pr_compose_win))
 
     -- 3. q / <Esc> unmodified closes without confirm; modified invokes confirm; BufWipeout cleans up.
     local original_confirm = vim.fn.confirm
