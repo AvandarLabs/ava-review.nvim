@@ -4,11 +4,12 @@ local M = {}
 
 local STREAM_FOLD_OPTIONS = { "foldtext", "fillchars", "foldminlines" }
 
---- Virtual-text foldtext for collapsed viewed files: renders only the sanitized
---- file header line (`▸ ✓ path  +N -M`) in `JprFileHeader` with no extra banner.
+--- Virtual-text foldtext for collapsed files: renders only the sanitized file
+--- header line with a collapsed `▸` indicator in `JprFileHeader` and no banner.
 function M.foldtext()
     local line_text = vim.fn.getline(vim.v.foldstart)
-    return { { vim.fn.strtrans(line_text), "JprFileHeader" } }
+    local collapsed_line = line_text:gsub("^▾", "▸")
+    return { { vim.fn.strtrans(collapsed_line), "JprFileHeader" } }
 end
 
 local function merge_fold_fillchars(existing)
@@ -54,6 +55,21 @@ function M.restore_window_fold_options(win)
     end
 end
 
+local function find_tab_window_for_buf(session, buf)
+    if not buf or not vim.api.nvim_buf_is_valid(buf) then
+        return nil
+    end
+    local wins = vim.fn.win_findbuf(buf)
+    if session and session.tab and vim.api.nvim_tabpage_is_valid(session.tab) then
+        for _, win in ipairs(wins) do
+            if vim.api.nvim_win_get_tabpage(win) == session.tab then
+                return win
+            end
+        end
+    end
+    return wins[1]
+end
+
 --- Executes manual fold command `command` (`zo`, `zc`, or `za`) at the cursor
 --- line, keeping both split stream panes synchronized when split.
 function M.toggle_fold(session, command)
@@ -63,7 +79,7 @@ function M.toggle_fold(session, command)
     local windows = { current_win }
     if state and state.left_win and vim.api.nvim_win_is_valid(state.left_win) then
         local main_buf = state.buffers and state.buffers.main
-        local main_win = main_buf and vim.fn.win_findbuf(main_buf)[1] or nil
+        local main_win = find_tab_window_for_buf(session, main_buf)
         if current_win == main_win then
             windows[#windows + 1] = state.left_win
         elseif current_win == state.left_win and main_win and vim.api.nvim_win_is_valid(main_win) then
@@ -77,15 +93,26 @@ function M.toggle_fold(session, command)
             vim.cmd("silent! normal! " .. command)
         end)
     end
+    if #windows > 1 then
+        vim.api.nvim_win_call(current_win, function()
+            vim.cmd("syncbind")
+        end)
+    end
 end
 
---- Folds the bodies of viewed files in `win`.
+--- Creates manual fold ranges for all foldable files in `win`, opening entries
+--- with `closed == false` while preserving the window's view across redraws.
 function M.set_folds(win, folds)
     vim.api.nvim_win_call(win, function()
+        local saved_view = vim.fn.winsaveview()
         vim.cmd("silent! normal! zE")
         for _, fold in ipairs(folds) do
             vim.cmd(("%d,%dfold"):format(fold.first, fold.last))
+            if fold.closed == false then
+                vim.cmd(("silent! %dfoldopen"):format(fold.first))
+            end
         end
+        vim.fn.winrestview(saved_view)
     end)
 end
 

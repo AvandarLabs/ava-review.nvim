@@ -47,7 +47,14 @@ assert(vim.deep_equal(unified.targets[4], { path = "a.rs", line = 2 }), "a remov
 assert(vim.deep_equal(unified.targets[6], { path = "b.rs", line = 1 }), "a header leads to the top")
 assert(unified.targets[10] == nil, "a note leads nowhere")
 assert(vim.deep_equal(unified.hunks, { 2, 7 }), vim.inspect(unified.hunks))
-assert(vim.deep_equal(unified.folds, { { first = 6, last = 8 } }), "a viewed file folds starting at its header line")
+assert(
+    vim.deep_equal(unified.folds, {
+        { first = 1, last = 5, closed = false },
+        { first = 6, last = 8, closed = true },
+        { first = 9, last = 10, closed = false },
+    }),
+    "every file with body rows gets a fold range with viewed files closed: " .. vim.inspect(unified.folds)
+)
 assert(#unified.files == 3 and unified.files[2].line == 6 and unified.files[2].viewed == "VIEWED", vim.inspect(unified.files))
 
 local note_only_folded = stream.create_layout_from_stream({
@@ -59,7 +66,7 @@ local note_only_folded = stream.create_layout_from_stream({
     },
 })
 assert(
-    vim.deep_equal(note_only_folded.folds, { { first = 1, last = 2 } }),
+    vim.deep_equal(note_only_folded.folds, { { first = 1, last = 2, closed = true } }),
     "a 1-line note folds with its header, while a header-only file needs no fold: " .. vim.inspect(note_only_folded.folds)
 )
 
@@ -95,6 +102,15 @@ assert(vim.deep_equal(split.columns[2].code_rows, {
 }), "split right code_rows includes all right-side code lines: " .. vim.inspect(split.columns[2].code_rows))
 
 assert(stream.find_file_at_line(unified, 5).path == "a.rs" and stream.find_file_at_line(unified, 6).path == "b.rs", "find_file_at_line")
+assert(stream.is_file_header_line(unified, 1) == true, "line 1 is a.rs header")
+assert(stream.is_file_header_line(unified, 6) == true, "line 6 is b.rs header")
+assert(stream.is_file_header_line(unified, 9) == true, "line 9 is c.png header")
+assert(stream.is_file_header_line(unified, 2) == false, "hunk line is not a file header")
+assert(stream.is_file_header_line(unified, 5) == false, "code line is not a file header")
+assert(stream.is_file_header_line(unified, 10) == false, "note line is not a file header")
+assert(stream.is_file_header_line(unified, 0) == false, "line 0 is not a file header")
+assert(stream.is_file_header_line(unified, 99) == false, "out-of-range line is not a file header")
+assert(stream.is_file_header_line(nil, 1) == false, "nil layout returns false")
 assert(stream.find_next_unviewed_file(unified, 1).path == "c.png", "a viewed file is skipped and a dismissed one is not")
 assert(stream.find_next_unviewed_file(unified, 9).path == "a.rs", "wraps around to earlier unviewed file when none remain after")
 assert(stream.find_next_unviewed_file(note_only_folded, 1) == nil, "nil when every file is viewed")
