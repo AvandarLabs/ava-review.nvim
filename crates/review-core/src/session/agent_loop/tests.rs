@@ -53,6 +53,64 @@ fn prepare_agent_launch_assigns_v4_uuid_once_and_marks_later_launches_as_resume(
 }
 
 #[test]
+fn prepare_agent_launch_fresh_allocates_distinct_uuids_without_touching_primary_session() {
+    let fakes = Fakes::new(100);
+    let mut session = fakes.open_synced();
+    session
+        .record_daemon_with_socket(4242, "/tmp/wt", Some("/tmp/jpr.sock"))
+        .unwrap();
+
+    let before_primary = session
+        .prepare_agent_launch_fresh(AgentKind::Claude)
+        .unwrap();
+    assert!(!before_primary.is_resume);
+    assert_eq!(before_primary.kind, AgentKind::Claude);
+    assert_eq!(before_primary.socket.as_deref(), Some("/tmp/jpr.sock"));
+    assert_rfc4122_v4_uuid(&before_primary.session_id);
+    assert!(fakes.store.saved().session.agent_session_id.is_none());
+    assert!(fakes.store.saved().session.agent_kind.is_none());
+
+    let primary = session.prepare_agent_launch(AgentKind::Claude).unwrap();
+    assert!(!primary.is_resume);
+    assert_ne!(primary.session_id, before_primary.session_id);
+    assert_eq!(
+        fakes.store.saved().session.agent_session_id.as_deref(),
+        Some(primary.session_id.as_str())
+    );
+
+    let second_fresh = session
+        .prepare_agent_launch_fresh(AgentKind::Codex)
+        .unwrap();
+    assert!(!second_fresh.is_resume);
+    assert_eq!(second_fresh.kind, AgentKind::Codex);
+    assert_ne!(second_fresh.session_id, primary.session_id);
+    assert_ne!(second_fresh.session_id, before_primary.session_id);
+    assert_rfc4122_v4_uuid(&second_fresh.session_id);
+    assert_eq!(
+        fakes.store.saved().session.agent_session_id.as_deref(),
+        Some(primary.session_id.as_str())
+    );
+    assert_eq!(
+        fakes.store.saved().session.agent_kind,
+        Some(AgentKind::Claude)
+    );
+}
+
+#[test]
+fn prepare_agent_launch_fresh_rolls_back_on_save_failure() {
+    let fakes = Fakes::new(100);
+    let mut session = fakes.open_synced();
+    let initial_next_id = session.saved.local.next_local_id;
+    fakes.store.fail_saves_with(Some("disk full"));
+    assert!(
+        session
+            .prepare_agent_launch_fresh(AgentKind::Claude)
+            .is_err()
+    );
+    assert_eq!(session.saved.local.next_local_id, initial_next_id);
+}
+
+#[test]
 fn two_phase_send_keeps_threads_unsent_until_confirm_send_records_round() {
     let fakes = Fakes::new(100);
     let mut session = fakes.open_synced();

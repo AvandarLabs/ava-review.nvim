@@ -51,7 +51,7 @@ fn serve_refresh_worktree_moves_renamed_local_threads_and_reports_protocol_versi
     serve(Cursor::new(input), &output, &shared, &options(None)).unwrap();
     let written = messages(&output);
 
-    assert_eq!(response(&written, 1)["result"]["protocolVersion"], 13);
+    assert_eq!(response(&written, 1)["result"]["protocolVersion"], 14);
     let refreshed = &response(&written, 2)["result"];
     let renamed_row = refreshed["files"]
         .as_array()

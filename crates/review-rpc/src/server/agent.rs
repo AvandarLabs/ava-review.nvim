@@ -9,9 +9,9 @@ use serde_json::{Value, json};
 use super::comments::thread_view_result_to_rpc;
 use super::{engine_result_to_rpc, lock, to_value};
 use crate::params::{
-    get_agent_kind_from_params, get_anchor_updates_from_params, get_optional_string_from_params,
-    get_prepass_findings_from_params, get_round_kind_from_params, get_string_from_params,
-    get_string_vec_from_params, get_u64_from_params,
+    get_agent_kind_from_params, get_anchor_updates_from_params, get_optional_bool_from_params,
+    get_optional_string_from_params, get_prepass_findings_from_params, get_round_kind_from_params,
+    get_string_from_params, get_string_vec_from_params, get_u64_from_params,
 };
 use crate::protocol::RpcError;
 
@@ -34,9 +34,15 @@ pub(super) fn handle_agent_method(
         }
         "prepareAgentLaunch" => {
             let kind = get_agent_kind_from_params(params)?;
-            to_value(&engine_result_to_rpc(
-                lock(session)?.prepare_agent_launch(kind),
-            )?)
+            let is_fresh = get_optional_bool_from_params(params, "fresh")?.unwrap_or(false);
+            let mut guard = lock(session)?;
+            let plan = if is_fresh {
+                guard.prepare_agent_launch_fresh(kind)
+            } else {
+                guard.prepare_agent_launch(kind)
+            };
+            drop(guard);
+            to_value(&engine_result_to_rpc(plan)?)
         }
         "prepareSend" => {
             let thread_id = get_optional_string_from_params(params, "threadId")?;

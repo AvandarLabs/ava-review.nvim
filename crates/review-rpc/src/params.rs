@@ -43,6 +43,19 @@ pub fn get_bool_from_params(params: &Value, name: &str) -> Result<bool, RpcError
         .ok_or_else(|| create_invalid_params_error(&format!("expected a boolean \"{name}\"")))
 }
 
+/// Extracts optional boolean param `name`, returning `Ok(None)` when omitted or
+/// `null` and `RpcError::INVALID_PARAMS` otherwise, for example for
+/// `prepareAgentLaunch`'s `fresh`.
+pub fn get_optional_bool_from_params(params: &Value, name: &str) -> Result<Option<bool>, RpcError> {
+    ensure_object_or_null(params)?;
+    match params.get(name) {
+        None | Some(Value::Null) => Ok(None),
+        Some(value) => value.as_bool().map(Some).ok_or_else(|| {
+            create_invalid_params_error(&format!("expected \"{name}\" to be a boolean or null"))
+        }),
+    }
+}
+
 /// Extracts unsigned integer param `name` or returns `RpcError::INVALID_PARAMS`
 /// when missing or non-numeric, for example for `suggestFromEdit`'s
 /// `cursorLine`.
