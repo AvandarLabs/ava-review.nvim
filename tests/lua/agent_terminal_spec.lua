@@ -85,11 +85,12 @@ local function test_terminal_loads_toggleterm_on_demand_and_attaches_shading_and
     assert(vim.b[state.buf].toggle_number == nil, "does not set toggle_number")
     assert(helpers.has_buf_map(state.buf, "t", "<C-Bslash>"), "maps open_mapping in terminal mode")
     assert(helpers.has_buf_map(state.buf, "n", "<C-Bslash>"), "maps open_mapping in normal mode")
-    assert(helpers.has_buf_map(state.buf, "n", "ga"), "maps toggle_agent key in normal mode on agent buffer")
+    assert(helpers.has_buf_map(state.buf, "n", "<leader>A"), "maps default <leader>A toggle_agent key in normal mode on agent buffer")
+    assert(not helpers.has_buf_map(state.buf, "n", "ga"), "ga is not mapped on agent buffer")
     vim.cmd("stopinsert")
     helpers.press_key("<C-\\>")
     assert(toggled == 1, "buffer-local open_mapping calls on_toggle_hide")
-    helpers.press_key("ga")
+    helpers.press_key("<leader>A")
     assert(toggled == 2, "buffer-local toggle_agent calls on_toggle_hide")
 
     terminal.close(session, state)
@@ -228,20 +229,30 @@ local function test_float_launches_in_background_and_tab_breakout_toggles_cleanl
     assert(terminal.has_live_agent(split_session) == true, "agent job stays alive")
     terminal.close(split_session, split_state)
     pcall(vim.cmd, "tabclose!")
+    jpr.setup({})
+end
 
-    -- 4. Float footer reflects dynamic config.keys.toggle_agent.
-    jpr.setup({ agent_load_toggleterm = false, agent_direction = "float", keys = { toggle_agent = "gA" } })
-    local custom_float_session = create_mock_session()
-    local custom_float_state = terminal.spawn(custom_float_session, { "/bin/sh", "-c", "sleep 30" }, {}, {
+local function assert_float_footer(setup_options, expected_key, unexpected_key)
+    jpr.setup(setup_options)
+    local float_session = create_mock_session()
+    local float_state = terminal.spawn(float_session, { "/bin/sh", "-c", "sleep 30" }, {}, {
         kind = "claude",
         focus = true,
     })
     vim.cmd("stopinsert")
-    local custom_footer = vim.api.nvim_win_get_config(custom_float_state.win).footer
-    local footer_text = type(custom_footer) == "table" and custom_footer[1][1] or tostring(custom_footer or "")
-    assert(footer_text:find("gA", 1, true) ~= nil, "float footer reflects custom toggle_agent key: " .. footer_text)
-    terminal.close(custom_float_session, custom_float_state)
+    local raw_footer = vim.api.nvim_win_get_config(float_state.win).footer
+    local footer_text = type(raw_footer) == "table" and raw_footer[1][1] or tostring(raw_footer or "")
+    assert(footer_text:find(expected_key, 1, true) ~= nil, "float footer missing " .. expected_key .. ": " .. footer_text)
+    if unexpected_key then
+        assert(footer_text:find(unexpected_key, 1, true) == nil, "float footer contains stale " .. unexpected_key .. ": " .. footer_text)
+    end
+    terminal.close(float_session, float_state)
     pcall(vim.cmd, "tabclose!")
+end
+
+local function test_float_footer_reflects_default_and_custom_toggle_agent_key()
+    assert_float_footer({ agent_load_toggleterm = false, agent_direction = "float" }, "<leader>A", "ga")
+    assert_float_footer({ agent_load_toggleterm = false, agent_direction = "float", keys = { toggle_agent = "gA" } }, "gA", nil)
     jpr.setup({})
 end
 
@@ -249,5 +260,6 @@ test_get_vertical_width_clamps_default_and_explicit_column_widths()
 test_terminal_loads_toggleterm_on_demand_and_attaches_shading_and_mappings()
 test_hide_keeps_terminal_job_alive_and_preserves_editor_focus()
 test_float_launches_in_background_and_tab_breakout_toggles_cleanly()
+test_float_footer_reflects_default_and_custom_toggle_agent_key()
 
 print("agent_terminal_spec: ok")

@@ -1,7 +1,9 @@
 -- Global, review-session, and tab-aware keymap binding helpers for `jpr`.
 local M = {}
 
-local bound_palette_key = "<leader>J"
+local RESET_LAYOUT_DESC = "Reset Jpr review layout or equalize windows"
+local bound_palette_key = "<leader>a"
+local bound_reset_layout_key = "<C-w>="
 
 local function bind_plug_key(buf, modes, lhs, plug, desc)
     if type(lhs) == "string" and lhs ~= "" then
@@ -27,9 +29,7 @@ local function bind_tab_aware_key(buf, key_lhs, plug_rhs, desc)
     end, { buffer = buf, expr = true, remap = true, silent = true, nowait = true, desc = desc })
 end
 
---- Binds the configured global `<Plug>(jpr-palette)` shortcut (default `<leader>J`),
---- removing any previous plugin-owned palette mapping when changed or disabled.
-function M.bind_global_keys(config)
+local function bind_palette_key(config)
     if type(bound_palette_key) == "string" and bound_palette_key ~= "" then
         local existing = vim.fn.maparg(bound_palette_key, "n", false, true)
         if existing and existing.rhs == "<Plug>(jpr-palette)" then
@@ -48,13 +48,48 @@ function M.bind_global_keys(config)
     end
 end
 
---- Binds review-wide session keys (`comment`, `pr_comment`, `send_agent`,
---- `submit_review`, `toggle_agent`, `toggle_panel`) on `buf`, skipping any
---- entry set to `false` or empty.
+local function bind_reset_layout_key(config)
+    if type(bound_reset_layout_key) == "string" and bound_reset_layout_key ~= "" then
+        local existing = vim.fn.maparg(bound_reset_layout_key, "n", false, true)
+        if existing and existing.desc == RESET_LAYOUT_DESC then
+            pcall(vim.keymap.del, "n", bound_reset_layout_key)
+        end
+    end
+    bound_reset_layout_key = nil
+    local reset_key = config.keys and config.keys.reset_layout
+    if type(reset_key) == "string" and reset_key ~= "" then
+        vim.keymap.set("n", reset_key, function()
+            local session_module = package.loaded["jpr.session"]
+            if session_module and session_module.current() ~= nil then
+                return "<Cmd>lua require('jpr').action('reset_layout')<CR>"
+            end
+            return "<C-w>="
+        end, {
+            expr = true,
+            remap = false,
+            silent = true,
+            desc = RESET_LAYOUT_DESC,
+        })
+        bound_reset_layout_key = reset_key
+    end
+end
+
+--- Binds the configured global `<Plug>(jpr-palette)` (default `<leader>a`) and
+--- tab-aware `reset_layout` (default `<C-w>=`) shortcuts, removing any
+--- previous plugin-owned global mappings when changed or disabled.
+function M.bind_global_keys(config)
+    bind_palette_key(config)
+    bind_reset_layout_key(config)
+end
+
+--- Binds review-wide session keys (`comment`, `pr_comment`, `comment_mode`,
+--- `send_agent`, `submit_review`, `toggle_agent`, `toggle_panel`) on `buf`,
+--- skipping any entry set to `false` or empty.
 function M.bind_session_keys(config, buf)
     local keys = config.keys or {}
     bind_plug_key(buf, "n", keys.comment, "<Plug>(jpr-comment)", "New comment for the current view")
     bind_plug_key(buf, "n", keys.pr_comment, "<Plug>(jpr-pr-comment)", "New standalone PR comment")
+    bind_plug_key(buf, "n", keys.comment_mode, "<Plug>(jpr-comment-mode)", "Toggle default comment mode (github / local)")
     bind_plug_key(buf, "n", keys.send_agent, "<Plug>(jpr-send-agent)", "Send local threads to coding agent")
     bind_plug_key(buf, "n", keys.submit_review, "<Plug>(jpr-submit-review)", "Open GitHub review submission modal")
     bind_plug_key(buf, "n", keys.toggle_agent, "<Plug>(jpr-toggle-agent)", "Toggle coding agent terminal panel")
@@ -84,6 +119,16 @@ end
 --- Binds `keys.pr_comment` on a non-changed worktree buffer `buf` with an expr guard.
 function M.bind_tab_aware_pr_comment_key(config, buf)
     bind_tab_aware_key(buf, config.keys and config.keys.pr_comment, "<Plug>(jpr-pr-comment)", "New standalone PR comment")
+end
+
+--- Binds `keys.comment_mode` on a non-changed worktree buffer `buf` with an expr guard.
+function M.bind_tab_aware_comment_mode_key(config, buf)
+    bind_tab_aware_key(
+        buf,
+        config.keys and config.keys.comment_mode,
+        "<Plug>(jpr-comment-mode)",
+        "Toggle default comment mode (github / local)"
+    )
 end
 
 --- Binds `keys.toggle_panel` on a non-changed worktree buffer `buf` with an expr guard.

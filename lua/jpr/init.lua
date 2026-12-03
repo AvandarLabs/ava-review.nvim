@@ -45,14 +45,17 @@ M.defaults = {
     lsp_file_ops_timeout_ms = 30000,
     -- Timeout in milliseconds to wait for an LSP client to attach on cold-start rename.
     lsp_attach_timeout_ms = 3000,
-    -- Global (`palette`) and buffer-local keybindings; set any entry to false
-    -- to disable it while keeping its `<Plug>(jpr-*)` mapping available.
+    -- Global (`palette`, `reset_layout`) and buffer-local keybindings; set any
+    -- entry to false to disable it while keeping its `<Plug>(jpr-*)` mapping
+    -- available.
     keys = {
-        palette = "<leader>J",
+        palette = "<leader>a",
+        reset_layout = "<C-w>=",
         comment = "gc",
         suggest_comment = "gC",
         file_comment = "gf",
         pr_comment = "gp",
+        comment_mode = "gm",
         full_diff = "gF",
         toggle_viewed = "gv",
         thread_popup = "gt",
@@ -60,7 +63,7 @@ M.defaults = {
         prev_thread = "[t",
         send_agent = "gS",
         submit_review = "gs",
-        toggle_agent = "ga",
+        toggle_agent = "<leader>A",
         toggle_panel = "gP",
         panel_open_tab = "<C-t>",
         panel_open_vsplit = "<C-v>",
@@ -82,8 +85,9 @@ function M.define_highlights()
     require("jpr.highlights").define_highlights()
 end
 
---- Binds the configured global `<Plug>(jpr-palette)` shortcut (default `<leader>J`),
---- removing any previous plugin-owned palette mapping when changed or disabled.
+--- Binds the configured global `<Plug>(jpr-palette)` (default `<leader>a`) and
+--- tab-aware `reset_layout` (default `<C-w>=`) shortcuts, removing any previous
+--- plugin-owned mappings when changed or disabled.
 function M.bind_global_keys()
     keymaps.bind_global_keys(M.config)
 end
@@ -119,6 +123,11 @@ end
 --- Binds `keys.pr_comment` on a non-changed worktree buffer `buf` with an expr guard.
 function M.bind_tab_aware_pr_comment_key(buf)
     keymaps.bind_tab_aware_pr_comment_key(M.config, buf)
+end
+
+--- Binds `keys.comment_mode` on a non-changed worktree buffer `buf` with an expr guard.
+function M.bind_tab_aware_comment_mode_key(buf)
+    keymaps.bind_tab_aware_comment_mode_key(M.config, buf)
 end
 
 --- Binds `keys.toggle_panel` on a non-changed worktree buffer `buf` with an expr guard.

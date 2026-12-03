@@ -29,7 +29,7 @@ With [lazy.nvim](https://github.com/folke/lazy.nvim):
   "jpsyx/jpr-nvim",
   cmd = "Jpr",
   keys = {
-    { "<leader>J", "<cmd>Jpr<cr>", desc = "Open Jpr command palette" },
+    { "<leader>a", "<cmd>Jpr<cr>", desc = "Open Jpr command palette" },
   },
   opts = {
     -- Optional: a command that creates the worktree and prints its path (`{n}` is the PR number).
@@ -47,13 +47,15 @@ With [lazy.nvim](https://github.com/folke/lazy.nvim):
     -- agent_direction = "vertical", -- "vertical" | "horizontal" | "float" | "tab"
     -- agent_width = nil, -- nil computes ~40% of columns; set a number to pin width
     -- agent_load_toggleterm = true, -- lazy-load toggleterm.nvim for TermOpen maps & shading
-    -- Optional: override or disable (false) global (`palette`) and review-buffer keys.
+    -- Optional: override or disable (false) global (`palette`, `reset_layout`) and review-buffer keys.
     -- keys = {
-    --   palette = "<leader>J",
+    --   palette = "<leader>a",
+    --   reset_layout = "<C-w>=",
     --   comment = "gc",
     --   suggest_comment = "gC",
     --   file_comment = "gf",
     --   pr_comment = "gp",
+    --   comment_mode = "gm",
     --   full_diff = "gF",
     --   toggle_viewed = "gv",
     --   thread_popup = "gt",
@@ -61,7 +63,7 @@ With [lazy.nvim](https://github.com/folke/lazy.nvim):
     --   prev_thread = "[t",
     --   send_agent = "gS",
     --   submit_review = "gs",
-    --   toggle_agent = "ga",
+    --   toggle_agent = "<leader>A",
     --   toggle_panel = "gP",
     -- },
   },
@@ -84,7 +86,7 @@ binary manually.
 
 | Command | What it does |
 | --- | --- |
-| `:Jpr` (default key: `<leader>J`) | Open the interactive Command Palette with human-readable labels, hover helper text, and multi-step steppers for every command (`j`/`k` move, `l`/`<CR>` forward, `h`/`<S-Tab>` back, `q`/`<Esc>` cancel). When Neovim is opened outside a git repository, `:Jpr` first lets you pick an organization (if you belong to any) and a GitHub repository from your `gh` account, then opens the palette scoped to that repository (press `h` in the palette to switch repos); opening a PR clones the repo on demand into `$XDG_CACHE_HOME/jpr/repos/<owner>/<repo>` |
+| `:Jpr` (default key: `<leader>a`) | Open the interactive Command Palette with human-readable labels, hover helper text, and multi-step steppers for every command (`j`/`k` move, `l`/`<CR>` forward, `h`/`<S-Tab>` back, `q`/`<Esc>` cancel). When Neovim is opened outside a git repository, `:Jpr` first lets you pick an organization (if you belong to any) and a GitHub repository from your `gh` account, then opens the palette scoped to that repository (press `h` in the palette to switch repos); opening a PR clones the repo on demand into `$XDG_CACHE_HOME/jpr/repos/<owner>/<repo>` |
 | `:Jpr open [n \| #n \| URL]` (shorthand: `:Jpr <n \| #n \| URL>`) | Omit the argument to open the interactive open-PR picker (backed by `jpr-review prs`; press `h` to step back and enter a PR number or URL manually), or pass a positive PR number, `#number`, or repository PR URL directly (including `:Jpr 123` as an alias for `:Jpr open 123`). Opens a review tab immediately with a live 4-stage loading view (worktree checkout stderr, engine startup, GitHub sync, and per-file diff percentage progress) until the stream renders |
 | `:Jpr review [n \| #n \| URL]` | Alias for `:Jpr open`. Same arguments and the same picker. It is not a separate Command Palette entry |
 | `:Jpr local [base]` (alias: `:Jpr self [base]`) | Review the current worktree in-place against its base branch (`develop` if present else `main`, or an explicit git ref such as `HEAD`). Bare `:Jpr local` (or `:Jpr self`) auto-attaches to an open PR on the current branch if one exists; passing an explicit `[base]` stays local-only. Edits stay unstaged in the current worktree and local threads dispatch in bulk via `:Jpr send` |
@@ -93,14 +95,16 @@ binary manually.
 | `:Jpr push` | Push committed `HEAD` to the pull request's remote branch and resync (never auto-commits dirty files) |
 | `:Jpr toggle [unified \| split]` | Flip every diff between unified and split, or jump directly to `unified` or `split`; the choice is remembered |
 | `:Jpr panel` (default key: `gP`) | Toggle or reopen the left diff sidebar panel in the current review tab (preserving collapsed directories; sidebar, editor, and vertical AI panel widths automatically reconcile on window opens and closes) |
+| `:Jpr reset-layout` (default key: `<C-w>=`) | Reset visible diff sidebar and coding-agent split dimensions to their configured sizes for the current layout (letting the vertical agent fill the editor slot when no editor is open) and equalize any middle editor splits; outside review tabs, `<C-w>=` runs native Neovim window equalization |
 | `:Jpr pr-comment` (default key: `gp`) | Post a standalone pull request conversation comment, separate from the pending review. Works from the sidebar, diff summary, conversation, stream, and file buffers |
 | `:Jpr stream` (alias: `:Jpr full`, default key: `gF`) | Return to the full branch diff view showing all changed files in a continuous scroll (shown in the Command Palette as `"Full Branch Diff"` whenever not already visible) |
 | `:[range]Jpr comment [line \| file \| suggest]` | Open the compose float for a draft or local comment on the cursor line or visual range, or pass `line`, `file`, or `suggest` directly |
+| `:Jpr comment-mode [github \| local]` (default key: `gm`) | Toggle the session's sticky default comment mode between `[github]` and `[local]` (or set `github` / `local` directly), updating the statusline, diff sidebar header pill, and any open toggleable compose float immediately (unlinked local sessions stay locked to `[local]`) |
 | `:Jpr suggest` | Turn an uncommitted edit around the cursor into a GitHub draft suggestion and revert just that hunk |
 | `:Jpr expand` | Toggle inline expansion of review thread messages across diff and stream buffers |
 | `:Jpr conversation` | Open the top-level PR conversation view beside the panel |
 | `:Jpr submit` (default key: `gs`) | Open the review submission preview modal (`COMMENT`, `APPROVE`, or `REQUEST_CHANGES`) with a confirmation prompt showing the action and draft count before publishing to GitHub |
-| `:Jpr agent [claude \| codex]` (default key: `ga`) | Toggle the coding-agent terminal without quitting it (`bufhidden = "hide"`, so `:q`, `<C-q>`, `<M-q>`, and `ga` hide only the window while Claude keeps running; lazy-loads `toggleterm.nvim` when installed for `TermOpen` maps and shading), optionally selecting `claude` or `codex` directly |
+| `:Jpr agent [claude \| codex]` (default key: `<leader>A`) | Toggle the coding-agent terminal without quitting it (`bufhidden = "hide"`, so `:q`, `<C-q>`, `<M-q>`, and `<leader>A` hide only the window while Claude keeps running; lazy-loads `toggleterm.nvim` when installed for `TermOpen` maps and shading), optionally selecting `claude` or `codex` directly |
 | `:Jpr send` (default key: `gS`) | Preview the exact count of unsent local threads in a confirmation dialog, then auto-submit them to the coding agent (preserving focus in your review buffer) |
 | `:Jpr prepass` | Dispatch a pre-pass review prompt asking the agent to write local findings via `jpr-review prepass-write` |
 | `:Jpr close` | Stop the engine and close the tab |
@@ -145,7 +149,9 @@ right away; GitHub comments and suggestions unlock once those files are pushed
 via `:Jpr push`.
 
 The top of the panel shows a reviewed-files progress bar (`█`/`░` with
-`X/Y (Z%)`) above `Conversation`, and prefixes review counts with
+`X/Y (Z%)`) above `Conversation`, a clickable `comments: [github] (gm)` /
+`comments: [local] (gm)` comment-mode pill (showing `comments: [local]` in
+unlinked local reviews) right above the clickable `filter: [u]` pill, and prefixes review counts with
 `dirty · ↑N ↓M` when the worktree has uncommitted changes, `↑N ↓M` when ahead
 or behind the pull request's remote head, or `[read-only]` after engine
 recovery fallback. Changed file rows show `✎` (`JprModified`, linked to
@@ -183,16 +189,17 @@ Across all review buffers (diffs, base splits, stream, PR sidebar panel, and PR 
 | Key | `<Plug>` mapping | What it does |
 | --- | --- | --- |
 | `gp` | `<Plug>(jpr-pr-comment)` | New standalone PR conversation comment, separate from the pending review |
+| `gm` | `<Plug>(jpr-comment-mode)` | Toggle the session's sticky default comment mode between `[github]` and `[local]` (updates statusline, sidebar pill, and future comment boxes) |
 | `gP` | `<Plug>(jpr-toggle-panel)` | Toggle or reopen the diff sidebar panel |
+| `<C-w>=` | `<Plug>(jpr-reset-layout)` | Reset sidebar and agent panel sizes for the visible layout and equalize editor splits (global Normal-mode key: passes through to native `<C-w>=` in tabs without a Jpr review) |
 | `gS` | `<Plug>(jpr-send-agent)` | Confirm count and auto-submit unsent local threads to the coding agent (keeps focus in review buffer) |
 | `gs` | `<Plug>(jpr-submit-review)` | Open the GitHub review submission modal (confirms action and draft count before publishing) |
-| `ga` | `<Plug>(jpr-toggle-agent)` | Toggle the coding-agent terminal window without stopping the running agent |
+| `<leader>A` | `<Plug>(jpr-toggle-agent)` | Toggle the coding-agent terminal window without stopping the running agent |
 
 Set any entry in `setup({ keys = { ... } })` to `false` (or another key) to
-disable or remap the default buffer-local binding (including
-`panel_open_tab = "<C-t>"`, `panel_open_vsplit = "<C-v>"`, and
-`panel_open_split = "<C-x>"` in the diff sidebar) while keeping the
-`<Plug>(jpr-...)` mappings available.
+disable or remap the default binding (including `panel_open_tab = "<C-t>"`,
+`panel_open_vsplit = "<C-v>"`, and `panel_open_split = "<C-x>"` in the diff
+sidebar) while keeping the `<Plug>(jpr-...)` mappings available.
 
 Running `:tabnew` (or `:tabedit` / `:tab split`) from any panel inside an active
 review duplicates that tab (diff sidebar, manual panel widths, `u` filter,
@@ -209,9 +216,10 @@ Inside the comment and review windows:
   comment, `R` resolve/unresolve thread, `p` promote local thread to GitHub,
   `s` send local thread to agent, `+` toggle reaction, `X` retry failed
   message, `q` or `<Esc>` close.
-- **Compose float**: `<C-s>` (normal/insert) save/submit to the active target
-  (`github` or `local`), `<C-g>` (normal/insert) flip target between GitHub and
-  local (remembered per session), `<M-s>` (normal/insert) submit once to the
+- **Compose float**: titled with a `[github]` or `[local]` mode badge; `<C-s>`
+  (normal/insert) save/submit to the active target (`github` or `local`),
+  `<C-g>` (normal/insert) flip target between `[github]` and `[local]`
+  (remembered per session), `<M-s>` (normal/insert) submit once to the
   alternate target, `<C-g>s` (insert) insert a `suggestion` fence pre-filled
   from the anchored lines, `<C-x><C-o>` (or `nvim-cmp` source `jpr_mentions`)
   for `@mention` completion, `q` or `<Esc>` (normal) cancel.
@@ -255,8 +263,8 @@ root text. The card rail uses box-drawing characters and assumes
 ## Statusline
 
 `require("jpr").statusline()` returns a compact summary of the current tab's
-review session (`PR #42 · dirty ↑1 · 3/8 viewed · 2 drafts · 1 local`),
-omitting inactive segments and adding `[read-only]` or `sync!` when active. It
+review session (`PR #42 · [github] · dirty ↑1 · 3/8 viewed · 2 drafts · 1 local`),
+showing the active sticky comment mode (`[github]` or `[local]`), omitting inactive segments, and adding `[read-only]` or `sync!` when active. It
 reads in-memory state in O(1) without loading session modules until a review is
 opened and never spawns `git`, `gh`, or RPC calls.
 

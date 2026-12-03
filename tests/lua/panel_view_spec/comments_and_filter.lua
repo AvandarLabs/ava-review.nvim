@@ -20,9 +20,9 @@ local helpers = dofile(root .. "/tests/lua/support/helpers.lua")
 review.panel.collapsed_dirs = {}
 panel_view.render(review, tree_view)
 local panel_lines = vim.api.nvim_buf_get_lines(review.panel.buf, 0, -1, false)
-assert(panel_lines[8]:find("Diff summary", 1, true) ~= nil, panel_lines[8])
-assert(panel_lines[10]:find("src/", 1, true) ~= nil, panel_lines[10])
-assert(panel_lines[11]:find("a.rs", 1, true) ~= nil, panel_lines[11])
+assert(panel_lines[9]:find("Diff summary", 1, true) ~= nil, panel_lines[9])
+assert(panel_lines[11]:find("src/", 1, true) ~= nil, panel_lines[11])
+assert(panel_lines[12]:find("a.rs", 1, true) ~= nil, panel_lines[12])
 
 local function press_panel(lhs, line)
     review.panel.collapsed_dirs = {}
@@ -33,7 +33,7 @@ local function press_panel(lhs, line)
 end
 
 local function submit_comment(body)
-    local compose_win = helpers.find_floating_win("GitHub")
+    local compose_win = helpers.find_floating_win("[github]")
     assert(compose_win ~= nil, "compose window opened")
     vim.api.nvim_set_current_win(compose_win)
     vim.api.nvim_buf_set_lines(vim.api.nvim_win_get_buf(compose_win), 0, -1, false, { body })
@@ -42,7 +42,7 @@ local function submit_comment(body)
 end
 
 local comments_before = #helpers.read_requests(log, "comment")
-press_panel("gc", 11)
+press_panel("gc", 12)
 submit_comment("file from gc")
 assert(vim.wait(3000, function()
     return #helpers.read_requests(log, "comment") == comments_before + 1
@@ -50,7 +50,7 @@ end), "sidebar gc file comment sent")
 local gc_file = helpers.read_requests(log, "comment")[comments_before + 1].params
 assert(vim.deep_equal(gc_file.anchor, { file = "src/a.rs", kind = "file", side = "RIGHT" }), vim.inspect(gc_file))
 
-press_panel("gf", 11)
+press_panel("gf", 12)
 submit_comment("file from gf")
 assert(vim.wait(3000, function()
     return #helpers.read_requests(log, "comment") == comments_before + 2
@@ -58,7 +58,7 @@ end), "sidebar gf file comment sent")
 local gf_file = helpers.read_requests(log, "comment")[comments_before + 2].params
 assert(vim.deep_equal(gf_file.anchor, { file = "src/a.rs", kind = "file", side = "RIGHT" }), vim.inspect(gf_file))
 
-press_panel("gc", 8)
+press_panel("gc", 9)
 submit_comment("pr from summary")
 assert(vim.wait(3000, function()
     return #helpers.read_requests(log, "comment") == comments_before + 3
@@ -71,12 +71,12 @@ local report_error = jpr.error
 jpr.error = function(message)
     comment_errors[#comment_errors + 1] = message
 end
-press_panel("gc", 10)
+press_panel("gc", 11)
 assert(#comment_errors == 1, "gc on a directory reports an error: " .. vim.inspect(comment_errors))
-assert(helpers.find_floating_win("GitHub") == nil, "gc on a directory opens no compose window")
+assert(helpers.find_floating_win("[github]") == nil, "gc on a directory opens no compose window")
 jpr.error = report_error
 
-press_panel("gp", 10)
+press_panel("gp", 11)
 submit_comment("pr from gp")
 assert(vim.wait(3000, function()
     return #helpers.read_requests(log, "comment") == comments_before + 4

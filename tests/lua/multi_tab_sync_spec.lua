@@ -155,6 +155,16 @@ local function assert_open_reuse_and_refcounted_shutdown(tab1, tab2, engine_log)
     assert(next(session.by_tab) == nil, "no sessions remain registered")
 end
 
+local function assert_comment_mode_sync(tab1, tab2)
+    vim.api.nvim_set_current_tabpage(tab1.tab)
+    assert(session.toggle_comment_mode(tab1) == true, "toggle comment mode succeeds on Tab 1")
+    assert(tab1.compose_destination == "local" and tab2.compose_destination == "local", "compose_destination shared across tabs")
+    assert(panel_text(tab1):find("comments: [local] (gm)", 1, true) ~= nil, "Tab 1 sidebar shows [local]")
+    assert(panel_text(tab2):find("comments: [local] (gm)", 1, true) ~= nil, "Tab 2 sidebar live-synced to [local]")
+    assert(session.set_comment_mode(tab2, "github") == true, "set comment mode succeeds on Tab 2")
+    assert(panel_text(tab1):find("comments: [github] (gm)", 1, true) ~= nil, "Tab 1 sidebar live-synced back to [github]")
+end
+
 local function test_sibling_tabs_share_engine_sync_state_and_refcount_shutdown()
     local tab1, tab2, engine_log = create_two_tab_review()
     assert(tab1.client == tab2.client, "sibling tabs share one engine client")
@@ -162,6 +172,7 @@ local function test_sibling_tabs_share_engine_sync_state_and_refcount_shutdown()
     assert(session.buf_key(tab2) == "7-tab" .. tostring(tab2.tab), "second tab uses -tab<id> buf_key")
     assert_viewed_and_collapsed_sync(tab1, tab2, engine_log)
     assert_comments_filter_expand_and_single_toast(tab1, tab2)
+    assert_comment_mode_sync(tab1, tab2)
     assert_open_reuse_and_refcounted_shutdown(tab1, tab2, engine_log)
 end
 

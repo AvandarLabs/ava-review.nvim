@@ -1,5 +1,7 @@
 -- Captures current tab session, repository, agent, and cursor-view state
 -- for interactive `:Jpr` Command Palette filtering and wizard defaults.
+local comment_mode = require("jpr.comments.mode")
+
 local M = {}
 
 local function inspect_stream_cursor(current_session, win)
@@ -125,6 +127,7 @@ function M.create_context_from_session(session, cmd_opts)
         can_comment_file = cursor_view.can_comment_file,
         is_in_changed_worktree_file = cursor_view.is_in_changed_worktree_file,
         is_stream_visible = is_stream_visible,
+        comment_mode = current_session ~= nil and comment_mode.get_active_mode_from_session(current_session) or nil,
     }
 end
 

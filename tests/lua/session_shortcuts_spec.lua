@@ -1,4 +1,4 @@
--- Specs for review-wide gS, gs, and ga shortcuts across diff, base split,
+-- Specs for review-wide gS, gs, and <leader>A shortcuts across diff, base split,
 -- stream, panel, and conversation buffers, plus custom/disabled key overrides.
 local root = vim.fs.dirname(vim.fs.dirname(vim.fs.dirname(vim.fn.fnamemodify(debug.getinfo(1, "S").source:sub(2), ":p"))))
 package.path = root .. "/lua/?.lua;" .. root .. "/lua/?/init.lua;" .. package.path
@@ -12,18 +12,9 @@ local view_mode = require("jpr.view_mode")
 local main_window = require("jpr.views.main_window")
 local conversation_view = require("jpr.views.conversation")
 
-local function find_buf_normal_map(buf, lhs)
-    for _, mapping in ipairs(vim.api.nvim_buf_get_keymap(buf, "n")) do
-        if mapping.lhs == lhs then
-            return mapping
-        end
-    end
-    return nil
-end
-
 local function assert_session_maps(buf, label, expected)
     for lhs, expected_rhs in pairs(expected) do
-        local mapping = find_buf_normal_map(buf, lhs)
+        local mapping = helpers.find_buf_map(buf, "n", lhs)
         if expected_rhs == false then
             assert(mapping == nil, label .. " should not map " .. lhs)
         else
@@ -58,8 +49,10 @@ local function test_default_shortcuts_bound_and_dispatch_across_all_review_buffe
     local default_maps = {
         gS = "<Plug>(jpr-send-agent)",
         gs = "<Plug>(jpr-submit-review)",
-        ga = "<Plug>(jpr-toggle-agent)",
+        ["<leader>A"] = "<Plug>(jpr-toggle-agent)",
+        ga = false,
         gp = "<Plug>(jpr-pr-comment)",
+        gm = "<Plug>(jpr-comment-mode)",
         gP = "<Plug>(jpr-toggle-panel)",
     }
 
@@ -82,20 +75,24 @@ local function test_default_shortcuts_bound_and_dispatch_across_all_review_buffe
     conversation_view.show(review)
     assert_session_maps(review.conversation.buf, "conversation", default_maps)
 
-    -- 4. Pressing gS, gs, ga dispatches to send_current, submit_current, agent_current.
+    -- 4. Pressing gS, gs, <leader>A, gm dispatches to send_current, submit_current, agent_current, toggle_comment_mode_current.
     local dispatched = {}
-    local orig_send, orig_submit, orig_agent = session.send_current, session.submit_current, session.agent_current
+    local orig_send, orig_submit, orig_agent, orig_comment_mode =
+        session.send_current, session.submit_current, session.agent_current, session.toggle_comment_mode_current
     session.send_current = function() dispatched[#dispatched + 1] = "send" end
     session.submit_current = function() dispatched[#dispatched + 1] = "submit" end
     session.agent_current = function() dispatched[#dispatched + 1] = "agent" end
+    session.toggle_comment_mode_current = function() dispatched[#dispatched + 1] = "comment_mode" end
 
     vim.api.nvim_set_current_win(review.panel.win)
     helpers.press_key("gS")
     helpers.press_key("gs")
-    helpers.press_key("ga")
-    assert(vim.deep_equal(dispatched, { "send", "submit", "agent" }), "gS/gs/ga dispatch cleanly: " .. vim.inspect(dispatched))
+    helpers.press_key("<leader>A")
+    helpers.press_key("gm")
+    assert(vim.deep_equal(dispatched, { "send", "submit", "agent", "comment_mode" }), "gS/gs/<leader>A/gm dispatch cleanly: " .. vim.inspect(dispatched))
 
-    session.send_current, session.submit_current, session.agent_current = orig_send, orig_submit, orig_agent
+    session.send_current, session.submit_current, session.agent_current, session.toggle_comment_mode_current =
+        orig_send, orig_submit, orig_agent, orig_comment_mode
     session.close_current()
 end
 
@@ -105,13 +102,17 @@ local function test_custom_session_shortcuts_rebind_and_disabled_keys_stay_unbou
             send_agent = false,
             submit_review = "gR",
             toggle_agent = false,
+            comment_mode = "gM",
         },
     })
     local custom_maps = {
         gS = false,
         gs = false,
+        ["<leader>A"] = false,
         ga = false,
+        gm = false,
         gR = "<Plug>(jpr-submit-review)",
+        gM = "<Plug>(jpr-comment-mode)",
     }
 
     assert_session_maps(review.panel.buf, "custom panel", custom_maps)
@@ -123,6 +124,7 @@ local function test_custom_session_shortcuts_rebind_and_disabled_keys_stay_unbou
     assert(vim.fn.maparg("<Plug>(jpr-send-agent)", "n") ~= "", "<Plug>(jpr-send-agent) stays defined")
     assert(vim.fn.maparg("<Plug>(jpr-submit-review)", "n") ~= "", "<Plug>(jpr-submit-review) stays defined")
     assert(vim.fn.maparg("<Plug>(jpr-toggle-agent)", "n") ~= "", "<Plug>(jpr-toggle-agent) stays defined")
+    assert(vim.fn.maparg("<Plug>(jpr-comment-mode)", "n") ~= "", "<Plug>(jpr-comment-mode) stays defined")
 
     session.close_current()
     jpr.setup({})

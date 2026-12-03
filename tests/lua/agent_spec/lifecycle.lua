@@ -141,7 +141,7 @@ local function test_agent_recovers_window_coalesces_launch_and_handles_tab_and_e
     assert(tricky_log:find("-- - fix item\nCheck $HOME and 'single' \"double\"", 1, true) ~= nil, "literal tricky prompt delivered without shell expansion: " .. tricky_log)
     agent.close(review)
 
-    -- Dedicated agent tab: :Jpr agent and ga inside the agent tab close the tab and return to review.tab.
+    -- Dedicated agent tab: :Jpr agent and <leader>A inside the agent tab close the tab and return to review.tab.
     local saved_direction = jpr.config.agent_direction
     jpr.config.agent_direction = "tab"
     session.agent_current()
@@ -156,9 +156,9 @@ local function test_agent_recovers_window_coalesces_launch_and_handles_tab_and_e
     session.agent_current()
     vim.cmd("stopinsert")
     assert(vim.api.nvim_get_current_tabpage() ~= review.tab, ":Jpr agent re-enters dedicated tab")
-    helpers.press_key("ga")
-    assert(vim.api.nvim_get_current_tabpage() == review.tab, "ga inside dedicated agent tab hides and returns to review.tab")
-    assert(agent.has_live_agent(review), "agent stays alive after ga hides dedicated tab")
+    helpers.press_key("<leader>A")
+    assert(vim.api.nvim_get_current_tabpage() == review.tab, "<leader>A inside dedicated agent tab hides and returns to review.tab")
+    assert(agent.has_live_agent(review), "agent stays alive after <leader>A hides dedicated tab")
     agent.close(review)
     jpr.config.agent_direction = saved_direction
 
@@ -172,6 +172,52 @@ local function test_agent_recovers_window_coalesces_launch_and_handles_tab_and_e
     end), "missing agent binary notifies error")
     assert(review.agent == nil and #vim.api.nvim_tabpage_list_wins(review.tab) == windows_before, "failed spawn leaves no stray window")
     jpr.config.claude_cmd = original_command
+end
+
+local function test_build_background_float_notice_from_config_uses_configured_or_fallback_hint()
+    assert(
+        agent.build_background_float_notice_from_config(jpr.defaults, { threadIds = { "loc-1", "loc-2" } })
+            == "sent 2 thread(s) to agent (press <leader>A to open)",
+        "default float notice uses <leader>A for threads"
+    )
+    assert(
+        agent.build_background_float_notice_from_config(jpr.defaults, {})
+            == "sent prompt to agent (press <leader>A to open)",
+        "default float notice uses <leader>A for prompt"
+    )
+    assert(
+        agent.build_background_float_notice_from_config({ keys = { toggle_agent = "gA" } }, { threadIds = { "loc-1" } })
+            == "sent 1 thread(s) to agent (press gA to open)",
+        "custom float notice reflects keys.toggle_agent"
+    )
+    assert(
+        agent.build_background_float_notice_from_config({ keys = { toggle_agent = false } }, { threadIds = { "loc-1" } })
+            == "sent 1 thread(s) to agent (run :Jpr agent to open)",
+        "disabled toggle_agent falls back to :Jpr agent"
+    )
+end
+
+local function test_background_float_delivery_notifies_with_default_toggle_agent_key(context)
+    local review = context.review
+    local saved_direction = jpr.config.agent_direction
+    jpr.config.agent_direction = "float"
+    local infos_before = #context.infos
+    agent.deliver_dispatch(review, {
+        round = 8,
+        kind = "send",
+        threadIds = { "loc-1" },
+        prompt = "Float toast prompt",
+        profile = { kind = "claude", submitKey = "enter", submitDelayMs = 20 },
+    })
+    assert(vim.wait(3000, function()
+        return #context.infos > infos_before
+    end), "background float delivery emits info notice")
+    assert(
+        context.infos[#context.infos] == "sent 1 thread(s) to agent (press <leader>A to open)",
+        "live float notice uses <leader>A: " .. tostring(context.infos[#context.infos])
+    )
+    agent.close(review)
+    jpr.config.agent_direction = saved_direction
 end
 
 local function test_agent_toggle_preserves_last_window_and_session_close_stops_job(context)
@@ -201,5 +247,7 @@ end
 
     test_agent_sends_tab_submit_skips_confirm_on_exit_and_replaces_dead_buffer(context)
     test_agent_recovers_window_coalesces_launch_and_handles_tab_and_errors(context)
+    test_build_background_float_notice_from_config_uses_configured_or_fallback_hint()
+    test_background_float_delivery_notifies_with_default_toggle_agent_key(context)
     test_agent_toggle_preserves_last_window_and_session_close_stops_job(context)
 end

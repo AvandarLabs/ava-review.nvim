@@ -1046,7 +1046,7 @@ reviewers ask for configurable contrast strength in `setup()`.
 
 ## Neovim Command Palette shows only currently executable commands and options
 
-**Decision.** Bare `:Jpr` (`<leader>J`) filters out every command that cannot
+**Decision.** Bare `:Jpr` (`<leader>a`) filters out every command that cannot
 execute in the current tab state, repository context, and cursor view instead of
 rendering unavailable commands dimmed in `JprMuted`. `lua/jpr/tui/schema.lua`
 exposes pure `is_command_executable`, `get_active_commands`, and
@@ -1110,18 +1110,18 @@ with zero external fuzzy-finder dependencies.
 
 ## Built-in `:terminal` with on-demand `toggleterm.nvim` hooks, hybrid cold/warm auto-submit, and confirmed review shortcuts
 
-**Decision.** Interactive coding-agent orchestration (`lua/jpr/agent/{init,command,window,terminal,delivery}.lua`) and review shortcuts (`gS`, `gs`, `ga`) follow three coordinated rules:
+**Decision.** Interactive coding-agent orchestration (`lua/jpr/agent/{init,command,window,terminal,delivery}.lua`) and review shortcuts (`gS`, `gs`, `<leader>A`) follow three coordinated rules:
 
 1. **Built-in `:terminal` enhanced by on-demand `toggleterm.nvim` hooks (without `Terminal:new`).**
-   `jpr.agent.terminal` spawns the agent through `vim.fn.jobstart(argv, { term = true })` with `bufhidden = "hide"`, defaults to a ~40% right vertical split (`agent_direction = "vertical"`, `agent_width = nil`, with `"horizontal"`, `"float"`, and `"tab"` also supported), and lazily loads `toggleterm.nvim` on demand (`agent_load_toggleterm = true`) before spawning so user `TermOpen` (`pattern = "*"`) mappings, `toggleterm.ui.hl_term()` shading, and a buffer-local hide override for `toggleterm`'s `open_mapping` attach automatically. `WinClosed` clears `agent_state.win` without stopping the job, and `ga` / `:Jpr agent` handles both in-tab splits and dedicated breakout tabs cleanly.
+   `jpr.agent.terminal` spawns the agent through `vim.fn.jobstart(argv, { term = true })` with `bufhidden = "hide"`, defaults to a ~40% right vertical split (`agent_direction = "vertical"`, `agent_width = nil`, with `"horizontal"`, `"float"`, and `"tab"` also supported), and lazily loads `toggleterm.nvim` on demand (`agent_load_toggleterm = true`) before spawning so user `TermOpen` (`pattern = "*"`) mappings, `toggleterm.ui.hl_term()` shading, and a buffer-local hide override for `toggleterm`'s `open_mapping` attach automatically. `WinClosed` clears `agent_state.win` without stopping the job, and `<leader>A` / `:Jpr agent` handles both in-tab splits and dedicated breakout tabs cleanly.
 2. **Hybrid cold-start CLI `-- <prompt>` plus readiness-gated Vim-mode-safe warm PTY delivery.**
    `jpr.agent.command` parses string/flag or argv-list `claude_cmd` / `codex_cmd` values and passes `-- <prompt>` directly in argv on cold Claude launches (`<= 32768` bytes), eliminating startup PTY boot races. For warm terminals, Codex, or oversized prompts, `jpr.agent.delivery` gates writes on `\x1b[?2004h` observed in `on_stdout` (with a bounded fallback timer), detects `"editorMode": "vim"` from `$CLAUDE_CONFIG_DIR/settings.json` or `~/.claude/settings.json`, emits `<Esc>` only when the terminal's bottom status lines show `-- VISUAL` (never in `NORMAL` mode where Claude treats `<Esc>` as clear/cancel), waits for paste settlement (`>= 350 ms` for Claude), and writes the submit key (`\r` / `\t`) as a separate `chansend`.
-3. **Review-wide `gS`, `gs`, and `ga` shortcuts with mandatory confirmation dialogs.**
-   `jpr.bind_session_keys` binds `gS` (`<Plug>(jpr-send-agent)`), `gs` (`<Plug>(jpr-submit-review)`), and `ga` (`<Plug>(jpr-toggle-agent)`) across diff, split base, stream, panel, and conversation buffers. Both `gS` / `:Jpr send` and final submission inside `:Jpr submit` route through `jpr.views.confirm` displaying the exact item count (and action/summary for GitHub reviews) before executing; `gS` preserves cursor focus in the active review buffer while scrolling the agent terminal to the bottom.
+3. **Review-wide `gS`, `gs`, and `<leader>A` shortcuts with mandatory confirmation dialogs.**
+   `jpr.bind_session_keys` binds `gS` (`<Plug>(jpr-send-agent)`), `gs` (`<Plug>(jpr-submit-review)`), and `<leader>A` (`<Plug>(jpr-toggle-agent)`) across diff, split base, stream, panel, and conversation buffers. Both `gS` / `:Jpr send` and final submission inside `:Jpr submit` route through `jpr.views.confirm` displaying the exact item count (and action/summary for GitHub reviews) before executing; `gS` preserves cursor focus in the active review buffer while scrolling the agent terminal to the bottom.
 
 **Why.** Upstream `toggleterm.nvim`'s `ui.find_open_windows()` scans all tabs for `filetype == "toggleterm"` or `toggle_number` without excluding `hidden = true`, which causes `:ToggleTerm` (`<leader>t`) to become a silent no-op whenever a hidden `Terminal:new` split is visible, while `termopen` truncates command buffer names at 4095 bytes (stripping `;#toggleterm#<id>` on large prompts). Using Neovim's built-in `:terminal` plus on-demand `toggleterm.nvim` loading delivers all user terminal bindings and shading with zero monkey-patching and complete `<leader>t` isolation. Passing cold-start prompts via `-- <prompt>` avoids Claude Code's 1-2 s startup paste-ingestion race where early `\r` bytes arrive in the same read chunk as bracketed paste.
 
-**Consequences.** Zero Rust or protocol changes are needed (`PROTOCOL_VERSION` stays `9`). Closing the agent split via `:q`, `<C-q>`, `<M-q>`, `<C-w>c`, `<C-\>`, or `ga` hides only the window while Claude keeps running; only `:Jpr close` or exiting the CLI stops the process. Neither `gS` nor `gs` can send anything without explicit confirmation stating how many threads or draft comments will be sent.
+**Consequences.** Zero Rust or protocol changes are needed (`PROTOCOL_VERSION` stays `9`). Closing the agent split via `:q`, `<C-q>`, `<M-q>`, `<C-w>c`, `<C-\>`, or `<leader>A` hides only the window while Claude keeps running; only `:Jpr close` or exiting the CLI stops the process. Neither `gS` nor `gs` can send anything without explicit confirmation stating how many threads or draft comments will be sent.
 
 **Revisit when.** Upstream `toggleterm.nvim` filters `hidden = true` terminals in `ui.find_open_windows()`, or coding agent CLIs expose a structured non-PTY prompt submission channel for live interactive sessions.
 
@@ -1352,24 +1352,118 @@ gutter groups, and are not user-overridable.
 `breakindent` counting inline virtual text) and the reply text indent is
 wanted again.
 
+## Four-tier Neovim shortcut convention
+
+**Decision.** Neovim keybindings in `jpr-nvim` follow a binding four-tier
+convention codified in `AGENTS.md`: (1) editable review buffers and review-wide
+session defaults (`M.defaults.keys` in `lua/jpr/init.lua`, wired via
+`lua/jpr/keymaps.lua` to `<Plug>(jpr-*)` mappings in `plugin/jpr.lua`) use
+`g`-prefixed shortcuts (`gc`, `gC`, `gf`, `gp`, `gm`, `gF`, `gv`, `gt`, `gS`, `gs`,
+`gP`; never `gg`), with standard Vim bracket-jump pairs (`]x` / `[x`, currently
+`]t` / `[t`) as the only non-`g` editor navigation exception and explicitly
+approved global tab-aware built-in window-command overrides (currently
+`reset_layout = "<C-w>="`, passing straight through to native `<C-w>=` outside
+review tabs); (2) `<leader>`
+defaults are reserved strictly for top-level panel/modal openers explicitly
+requested by the user (Command Palette and Agent Panel:
+`palette = "<leader>a"` and `toggle_agent = "<leader>A"`); (3) read-only non-editing surfaces
+(`modifiable = false`: sidebar panel, diff stream, PR conversation, thread
+popup, cheatsheet, confirm/auth modals, submit preview, wizard menus) allow
+bare single-character shortcuts (`v`, `o`, `u`, `r`, `a`, `c`, `e`, `d`, `R`,
+`p`, `s`, `+`, `X`, `?`, `q`, `1`/`2`/`3`, `j`/`k`/`h`/`l`) alongside Vim
+fold/bracket jumps, review-wide `g`-prefixed keys, and explicitly approved
+configurable diff-sidebar-only open shortcuts (`panel_open_tab = "<C-t>"`,
+`panel_open_vsplit = "<C-v>"`, `panel_open_split = "<C-x>"` via
+`<Plug>(jpr-panel-open-*)`, never bound in editable buffers); and (4) actions inside
+modals and editable text-input boxes use `<C-*>` chords (`<C-s>`, `<C-g>`,
+`<C-g>s`, `<C-j>`, `<C-k>`, `<C-u>`, plus standard `<CR>`, `<Tab>`, `<S-Tab>`,
+`<C-w>*`, Normal-mode `q`/`<Esc>`, and `<C-x><C-o>`).
+
+**Why.** Editable review buffers are real worktree files where users rely on
+their own Neovim bindings, so single-key actions would collide with editing
+commands and ad-hoc `<leader>` defaults would silently shadow personal leader
+maps. Grouping editor actions under `g` (short for GitHub) keeps the surface
+predictable and remappable while reserving `<leader>` strictly for the highest
+frequency modal/panel entry points. Read-only plugin surfaces own input
+completely, so bare keys maximize exploration speed without risking edits, and
+`<C-*>` chords work seamlessly inside Insert-mode modals and prompts.
+
+**Consequences.** A full audit of every keymap module (`plugin/jpr.lua`,
+`lua/jpr/init.lua`, `lua/jpr/keymaps.lua`, sidebar, stream, conversation,
+popup, cheatsheet, confirm, auth modal, submit modal, reply history, compose
+editor, palette, wizard steppers, panel input, agent terminal, and
+`crates/cli-tui/src/runner/keys.rs`) confirmed zero non-conforming editor
+defaults, with `JPR-4` completing the `<leader>a`/`<leader>A` migration. The
+compose float's existing `<M-s>` one-shot alternate-destination submit is
+preserved as a grandfathered companion to `<C-s>`, while new modal/text-input
+actions must use `<C-*>`. `tests/lua/shortcut_conventions_spec.lua` enforces
+Tier 1, Tier 2, explicitly approved window/panel overrides, duplicate-default
+checks, and `<Plug>(jpr-*)` parity on every `just check` while leaving user
+`setup({ keys = ... })` overrides unrestricted.
+
+**Revisit when.** A third top-level panel or modal opener is explicitly
+requested for a `<leader>` default by the user (which requires updating both
+`AGENTS.md` and `APPROVED_LEADER_KEYS` in
+`tests/lua/shortcut_conventions_spec.lua`).
+
+## Active comment mode visibility and standalone toggle
+
+**Decision.** The session's sticky default comment mode (`github` vs `local`,
+resolved through the pure, dependency-free `lua/jpr/comments/mode.lua` module
+and shared across sibling review tabs on `ReviewCore.compose_destination`)
+is surfaced simultaneously in two review UI locations: as a `[github]` or
+`[local]` segment in `require("jpr").statusline()` immediately after the
+session prefix (and optional `[read-only]`), and as a dedicated clickable pill
+line in the diff sidebar header (`comments: [github] (gm)` /
+`comments: [local] (gm)`, or `comments: [local]` in unlinked local reviews)
+directly above `filter: [u] ...`. Reviewers can toggle the active mode outside
+of a compose box via the Tier 1 `gm` shortcut (`M.defaults.keys.comment_mode`,
+`<Plug>(jpr-comment-mode)`, bound across all review buffers and tab-aware on
+non-changed worktree files), by clicking the sidebar header pill, or through
+`:Jpr comment-mode [github | local]` (registered in `lua/jpr/commands/schema/`
+with smart opposite-mode preselection and hidden in the Command Palette during
+read-only or unlinked local sessions). Every toggle (including `<C-g>` inside
+an open compose float) persists `session.compose_destination` on `ReviewCore`
+and immediately refreshes all sibling sidebar panels, open toggleable compose
+floats, and `:redrawstatus!`.
+
+**Why.** Relying on the statusline alone would leave comment mode invisible to
+reviewers who do not integrate `require("jpr").statusline()`, while appending a
+badge onto the sidebar counts or filter line would overflow narrow 44-column
+sidebars. Putting pure mode resolution in a dependency-free `jpr.comments.mode`
+module preserves `jpr.statusline()`'s zero-cost lazy startup guarantee (never
+loading `jpr.session` or `jpr.comments.compose`), and calling `:redrawstatus!`
+ensures statuslines update immediately even when focus sits inside a floating
+compose window.
+
+**Consequences.** New linked PR sessions default to `[github]`; unlinked local
+reviews stay locked to `[local]` with clear info feedback pointing to
+`:Jpr sync` and automatically unlock to `[github]` once linked to a PR. Active
+comment mode stays session memory (never written to `local.json`), and `<M-s>`
+remains a one-shot alternate-destination submit that leaves sticky mode
+unchanged.
+
+**Revisit when.** Reviewers ask to persist the default comment mode across
+Neovim restarts or configure an initial default in `setup({ comment_mode = ... })`.
+
 ## Multi-tab review sessions share one `ReviewCore` and allocate fresh agent sessions (`PROTOCOL_VERSION = 14`)
 
 **Decision.** Multiple Neovim tabs of the same PR or local worktree review share
 one `ReviewCore` (`lua/jpr/session/core.lua`) and one `jpr-review serve` engine
 process, while `session.by_tab[tab]` stores a lightweight per-tab `TabSession`
 facade that proxies review-wide fields (`client`, `view`, `worktree`,
-`threads_expanded`, `buf_threads`, `local_anchor_marks`, etc.) to `core` and
-keeps window/buffer/agent/filter state tab-local. Running `:tabnew` inside any
-panel of a ready review tab duplicates the source tab's layout (sidebar, manual
-widths, `u` filter, editor splits, and open agent panel), while each cloned or
-secondary tab launches an isolated coding-agent session through
-`prepareAgentLaunch { fresh = true }` (`PROTOCOL_VERSION = 14`), which allocates
-a new RFC 4122 v4 UUID (`isResume = false`) via `next_local_id` without
-overwriting `session.json`'s persisted primary `agentSessionId`. Diff sidebar
-shortcuts `<C-t>`, `<C-v>`, and `<C-x>` (configurable via
-`config.keys.panel_open_*`) open the selected file, Diff summary, or PR
-conversation in a duplicated review tab, a `"right"` vertical split, or a
-`"below"` horizontal split.
+`threads_expanded`, `compose_destination`, `buf_threads`, `local_anchor_marks`,
+etc.) to `core` and keeps window/buffer/agent/filter state tab-local. Running
+`:tabnew` inside any panel of a ready review tab duplicates the source tab's
+layout (sidebar, manual widths, `u` filter, editor splits, and open agent
+panel), while each cloned or secondary tab launches an isolated coding-agent
+session through `prepareAgentLaunch { fresh = true }` (`PROTOCOL_VERSION = 14`),
+which allocates a new RFC 4122 v4 UUID (`isResume = false`) via `next_local_id`
+without overwriting `session.json`'s persisted primary `agentSessionId`. Diff
+sidebar shortcuts `<C-t>`, `<C-v>`, and `<C-x>` (configurable via
+`config.keys.panel_open_*` and `<Plug>(jpr-panel-open-*)`) open the selected
+file, Diff summary, or PR conversation in a duplicated review tab, a `"right"`
+vertical split, or a `"below"` horizontal split.
 
 **Why.** Spawning one `jpr-review serve` daemon per tab would overwrite
 `session.json`'s single daemon socket/PID, double-poll GitHub, contend on
@@ -1377,22 +1471,24 @@ conversation in a duplicated review tab, a `"right"` vertical split, or a
 from `(session)` to `(shared_session, tab)` would add unnecessary churn across
 all view modules and specs. Sharing one `ReviewCore` behind per-tab `TabSession`
 facades keeps existing single-tab view signatures intact, gives instant in-memory
-fan-out of viewed statuses, collapsed directories (`setCollapsed`), comments,
-and worktree status with single-shot notifications, keeps `BufWritePost` single-fire,
-and preserves shared buffer diff/thread extmarks whenever a sibling tab still
-displays the file. Keeping `fresh` UUID allocation in `review-core` preserves
-the engine-owns-rules boundary and avoids polluting `session.json`'s primary
-`agentSessionId` if a secondary tab launches an agent before Tab 1 does. Opening
-sidebar splits always `"right"` / `"below"` keeps split-diff `[base | file]`
-pairs adjacent regardless of `'splitright'` / `'splitbelow'`.
+fan-out of viewed statuses, collapsed directories (`setCollapsed`), comment mode,
+comments, and worktree status with single-shot notifications, keeps `BufWritePost`
+single-fire, and preserves shared buffer diff/thread extmarks whenever a sibling
+tab still displays the file. Keeping `fresh` UUID allocation in `review-core`
+preserves the engine-owns-rules boundary and avoids polluting `session.json`'s
+primary `agentSessionId` if a secondary tab launches an agent before Tab 1 does.
+Opening sidebar splits always `"right"` / `"below"` keeps split-diff
+`[base | file]` pairs adjacent regardless of `'splitright'` / `'splitbelow'`.
 
 **Consequences.** `PROTOCOL_VERSION` advances from `13` to `14`. `:Jpr close`
 and `:tabclose` close only the current tab and stop only that tab's agent
 terminal; the shared engine shuts down only when the last tab for that review
-closes. Diff layout (`unified`/`split`) and inline thread expansion
-(`:Jpr expand`) remain synced across tabs so shared file buffers never collide
-on buffer-level extmarks, while open files, editor splits, manual panel widths,
-sidebar `u` filtering, and agent terminals stay independent per tab.
+closes. Diff layout (`unified`/`split`), active comment mode, and inline thread
+expansion (`:Jpr expand`) remain synced across tabs so shared file buffers never
+collide on buffer-level extmarks, while open files, editor splits, manual panel
+widths, sidebar `u` filtering, and agent terminals stay independent per tab.
+Explicit layout resets (`<C-w>=` / `:Jpr reset-layout`) clear any pending cloned
+width overrides before resetting to configured defaults.
 
 **Revisit when.** Persisting multiple named agent transcripts per PR across
 Neovim restarts becomes a requirement.

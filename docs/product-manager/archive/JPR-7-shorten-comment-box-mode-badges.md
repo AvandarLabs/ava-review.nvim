@@ -1,7 +1,7 @@
 ---
 id: JPR-7
 title: Shorten comment box mode badges to [github] and [local]
-status: backlog
+status: done
 priority: none
 assignee: jpsyx
 labels: [enhancement]
@@ -13,7 +13,7 @@ parent:
 github:
 blocked_by: []
 created: 2026-11-27
-updated: 2026-11-27
+updated: 2026-12-03
 ---
 
 # JPR-7: Shorten comment box mode badges to `[github]` and `[local]`
@@ -39,3 +39,4 @@ Simplify the comment compose box destination badges. Currently the compose box d
 ### Log
 
 - 2026-11-27 created.
+- 2026-12-03 closed: merged `jpsyx/feat/jpr-7-shorten-comment-badges` into `main` (shortened compose float mode badges to `[github]` and `[local]` across new/reply/edit/promote titles, updated Lua specs and docs, archived walkthrough at `docs/code-walkthroughs/2026-12-03_jpr-7-shorten-comment-badges.md`).

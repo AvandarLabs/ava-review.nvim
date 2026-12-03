@@ -181,6 +181,9 @@ function M.upgrade_local_session_to_pr(session, pr)
     end
     local title = type(pr.title) == "string" and pr.title or ""
     local suffix = title ~= "" and (": " .. crash.build_clean_text_from_raw(title)) or ""
+    if #vim.api.nvim_list_uis() > 0 then
+        pcall(vim.cmd, "redrawstatus!")
+    end
     jpr().info(("Linked to PR #%d%s"):format(pr.number, suffix))
 end
 

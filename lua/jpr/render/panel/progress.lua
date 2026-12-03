@@ -1,9 +1,14 @@
--- Pure progress bar and filter-pill rendering helpers for the PR sidebar panel.
+-- Pure progress bar, comment-mode pill, and filter-pill rendering helpers for
+-- the PR sidebar panel.
+local comment_mode = require("jpr.comments.mode")
+local header = require("jpr.render.panel.header")
+
 local M = {}
 
 local DEFAULT_PROGRESS_BAR_WIDTH = 16
 local PROGRESS_FILLED_CELL = "█"
 local PROGRESS_UNFILLED_CELL = "░"
+local COMMENT_MODE_PREFIX = "comments: "
 local FILTER_PREFIX = "filter: "
 local FILTER_ALL_PILL = "[u] all files"
 local FILTER_UNVIEWED_PILL = "[u] unviewed only"
@@ -70,6 +75,46 @@ function M.append_progress_bar_highlights(highlights, line, col_offset, progress
         col_end = col_offset + #progress_bar.text,
         group = progress_bar.is_complete and "JprViewed" or "JprTitle",
     }
+end
+
+--- Appends the clickable active comment-mode pill line to `content` and returns
+--- its 1-based line number.
+function M.add_comment_mode_pill_line(content, active_mode, toggle_key, is_unlinked_local)
+    local effective_mode = is_unlinked_local and "local" or (active_mode == "local" and "local" or "github")
+    local badge = comment_mode.build_badge_from_mode(effective_mode)
+    local key_hint = ""
+    if not is_unlinked_local and type(toggle_key) == "string" and toggle_key ~= "" then
+        local clean_key = header.one_line(toggle_key)
+        if clean_key ~= "" then
+            key_hint = (" (%s)"):format(clean_key)
+        end
+    end
+    local text = COMMENT_MODE_PREFIX .. badge .. key_hint
+    content.add_line(text)
+    local line_index = #content.lines - 1
+    local badge_start = #COMMENT_MODE_PREFIX
+    local badge_end = badge_start + #badge
+    content.highlights[#content.highlights + 1] = {
+        line = line_index,
+        col_start = 0,
+        col_end = badge_start,
+        group = "JprMuted",
+    }
+    content.highlights[#content.highlights + 1] = {
+        line = line_index,
+        col_start = badge_start,
+        col_end = badge_end,
+        group = effective_mode == "local" and "JprThreadLocal" or "JprThreadPublished",
+    }
+    if key_hint ~= "" then
+        content.highlights[#content.highlights + 1] = {
+            line = line_index,
+            col_start = badge_end,
+            col_end = #text,
+            group = "JprMuted",
+        }
+    end
+    return #content.lines
 end
 
 --- Appends the clickable unviewed-filter pill line to `content` and returns its 1-based line number.

@@ -106,15 +106,19 @@ local EXPECTED_DEFAULT_ITEMS = {
     "Review Session & Agent",
     "gS",
     "gs",
-    "ga",
+    "<leader>A",
     "gp",
+    "gm",
+    "Toggle default comment mode",
     "gP",
+    "<C-w>=",
+    "Reset review layout (sidebar, agent, and editor splits)",
     "New standalone PR comment",
     "Hide agent terminal window without quitting",
     "Command Palette & Steppers",
     "<C-j> / <C-k>",
     "<C-u>",
-    "<leader>J",
+    "<leader>a",
     ":Jpr",
     ":Jpr keys",
     "j/k/<Down>/<Up>",
@@ -132,6 +136,8 @@ local function test_default_layout_contains_all_sections_and_real_keybindings()
 
     local text = join_layout_lines(layout)
     assert(not text:find("\226\128\148", 1, true), "cheatsheet must not contain em dashes")
+    assert(text:find("<leader>J", 1, true) == nil, "default layout omits <leader>J")
+    assert(text:find("\n  ga ", 1, true) == nil, "default layout omits ga")
     for _, expected in ipairs(EXPECTED_DEFAULT_ITEMS) do
         assert(text:find(expected, 1, true) ~= nil, "default layout missing: " .. expected)
     end
@@ -165,6 +171,8 @@ local function test_custom_and_disabled_keys_render_dynamically()
             panel_open_tab = "T",
             panel_open_vsplit = "V",
             panel_open_split = false,
+            comment_mode = false,
+            reset_layout = false,
         },
     }
     local layout = cheatsheet.create_layout_from_config(custom_config)
@@ -180,6 +188,8 @@ local function test_custom_and_disabled_keys_render_dynamically()
     assert_key_highlight(layout, "New draft comment", "<leader>c", "JprHunk")
     assert_key_highlight(layout, "New file-level comment", "(disabled)", "JprMuted")
     assert_key_highlight(layout, "Open review thread popup", "(disabled)", "JprMuted")
+    assert_key_highlight(layout, "Reset review layout (sidebar, agent, and editor splits)", "(disabled)", "JprMuted")
+    assert_key_highlight(layout, "Toggle default comment mode", "(disabled)", "JprMuted")
 end
 
 local function test_open_idempotency_window_properties_and_close_keys()

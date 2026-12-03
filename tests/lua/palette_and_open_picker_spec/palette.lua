@@ -11,7 +11,7 @@ return function(context)
         local specs = commands_schema.create_command_specs()
         local is_valid, validation_error = tui_schema.validate_command_specs(specs)
         assert(is_valid == true, "command specs valid: " .. tostring(validation_error))
-        assert(#specs == 19, "expected 19 command specs, got " .. tostring(#specs))
+        assert(#specs == 21, "expected 21 command specs, got " .. tostring(#specs))
         assert(vim.deep_equal(commands_schema.list_command_ids(), jpr.subcommands), "list_command_ids matches jpr.subcommands")
         local aliases_ok, aliases_error = commands_schema.validate_command_aliases()
         assert(aliases_ok == true, "command aliases are valid: " .. tostring(aliases_error))
@@ -27,6 +27,16 @@ return function(context)
 
         local stream_spec = commands_schema.find_command_spec("stream")
         assert(stream_spec ~= nil and stream_spec.label == "Full Branch Diff", "stream command labeled Full Branch Diff")
+
+        local reset_layout_spec = commands_schema.find_command_spec("reset-layout")
+        assert(reset_layout_spec ~= nil, "reset-layout command spec is registered")
+        assert(reset_layout_spec.label == "Reset Layout", "reset-layout command labeled Reset Layout")
+        assert(reset_layout_spec.requires_session == true, "reset-layout command requires a session")
+
+        local comment_mode_spec = commands_schema.find_command_spec("comment-mode")
+        assert(comment_mode_spec ~= nil, "comment-mode command spec is registered")
+        assert(comment_mode_spec.label == "Switch Comment Mode", "comment-mode command labeled Switch Comment Mode")
+        assert(comment_mode_spec.requires_session == true, "comment-mode command requires a session")
 
         for _, spec in ipairs(specs) do
             assert(spec.label ~= spec.id, "label must be human-readable and distinct from id: " .. spec.id)
@@ -54,7 +64,7 @@ return function(context)
 
     local function select_palette_command(command_id)
         local needle = "[" .. command_id .. "]"
-        for _ = 1, 20 do
+        for _ = 1, 30 do
             local selected_line = helpers.palette_results_text():match("▸[^\n]+") or ""
             if selected_line:find(needle, 1, true) ~= nil then
                 helpers.press_key("<CR>")
@@ -114,6 +124,7 @@ return function(context)
                     context.with_stubbed_session_methods({
                         set_view_mode = function(mode) recorded[#recorded + 1] = { fn = "set_view_mode", mode = mode } end,
                         comment_current = function(opts) recorded[#recorded + 1] = { fn = "comment_current", opts = opts } end,
+                        set_comment_mode_current = function(mode) recorded[#recorded + 1] = { fn = "set_comment_mode_current", mode = mode } end,
                         agent_current = function(provider) recorded[#recorded + 1] = { fn = "agent_current", provider = provider } end,
                     }, function()
                         jpr.command({})
@@ -127,6 +138,19 @@ return function(context)
                         assert(wizard.is_open() and helpers.current_text():find("▸ Line / Selection Comment  [line]", 1, true) ~= nil, "comment defaults to line on diff buffer")
                         helpers.press_key("j<CR>")
                         assert(not wizard.is_open() and recorded[#recorded].opts.file == true, "comment stepper calls comment_current({ file = true })")
+
+                        jpr.command({})
+                        select_palette_command("comment-mode")
+                        assert(wizard.is_open() and helpers.current_text():find("▸ Local Agent Comments  [local]", 1, true) ~= nil, "comment-mode defaults to local when current mode is github")
+                        helpers.press_key("<CR>")
+                        assert(not wizard.is_open() and recorded[#recorded].mode == "local", "comment-mode stepper calls set_comment_mode_current('local')")
+
+                        session.by_tab[tab].compose_destination = "local"
+                        jpr.command({})
+                        select_palette_command("comment-mode")
+                        assert(wizard.is_open() and helpers.current_text():find("▸ GitHub Comments  [github]", 1, true) ~= nil, "comment-mode defaults to github when current mode is local")
+                        helpers.press_key("<CR>")
+                        assert(not wizard.is_open() and recorded[#recorded].mode == "github", "comment-mode stepper calls set_comment_mode_current('github')")
 
                         jpr.setup({ agent = "codex" })
                         jpr.command({})
@@ -150,6 +174,7 @@ return function(context)
         context.with_stubbed_session_methods({
             set_view_mode = function(mode) recorded[#recorded + 1] = { fn = "set_view_mode", mode = mode } end,
             comment_current = function(opts) recorded[#recorded + 1] = { fn = "comment_current", opts = opts } end,
+            set_comment_mode_current = function(mode) recorded[#recorded + 1] = { fn = "set_comment_mode_current", mode = mode } end,
             agent_current = function(provider) recorded[#recorded + 1] = { fn = "agent_current", provider = provider } end,
         }, function()
             jpr.command({ "toggle", "split" })
@@ -161,6 +186,9 @@ return function(context)
             jpr.command({ "comment", "suggest" })
             assert(not wizard.is_open() and recorded[#recorded].opts.suggest == true, "direct comment suggest bypasses modal")
 
+            jpr.command({ "comment-mode", "local" })
+            assert(not wizard.is_open() and recorded[#recorded].mode == "local", "direct comment-mode local bypasses modal")
+
             jpr.command({ "agent", "codex" })
             assert(not wizard.is_open() and recorded[#recorded].provider == "codex", "direct agent codex bypasses modal")
 
@@ -171,6 +199,10 @@ return function(context)
             context.clear_notifications()
             jpr.command({ "comment", "invalid" })
             assert(not wizard.is_open() and context.has_notification("invalid comment scope", vim.log.levels.ERROR), "invalid comment arg errors")
+
+            context.clear_notifications()
+            jpr.command({ "comment-mode", "invalid" })
+            assert(not wizard.is_open() and context.has_notification("invalid comment mode", vim.log.levels.ERROR), "invalid comment-mode arg errors")
 
             context.clear_notifications()
             jpr.command({ "agent", "invalid" })

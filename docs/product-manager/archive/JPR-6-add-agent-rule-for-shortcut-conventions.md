@@ -1,7 +1,7 @@
 ---
 id: JPR-6
 title: Add agent rule for shortcut conventions (g-prefix, leader modals, bare menu keys, Ctrl modal actions)
-status: backlog
+status: done
 priority: none
 assignee: jpsyx
 labels: [docs, chore]
@@ -13,7 +13,7 @@ parent:
 github:
 blocked_by: []
 created: 2026-11-27
-updated: 2026-11-27
+updated: 2026-12-03
 ---
 
 # JPR-6: Add agent rule for shortcut conventions (`g`-prefix, `<leader>` modals, bare menu keys, `<C-*>` modal actions)
@@ -46,3 +46,4 @@ Also audit existing plugin-default keybindings against these rules and adjust an
 ### Log
 
 - 2026-11-27 created.
+- 2026-12-03 closed: merged `jpsyx/docs/jpr-6-shortcut-conventions` into `main` (codified four-tier shortcut conventions in `AGENTS.md`, recorded ADR/audit in `docs/decisions.md`, updated `docs/architecture.md`, added `tests/lua/shortcut_conventions_spec.lua`, archived walkthrough at `docs/code-walkthroughs/2026-12-03_jpr-6-shortcut-conventions.md`).

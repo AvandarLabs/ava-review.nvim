@@ -58,10 +58,13 @@ local function setup_session_environment()
     })
 
     local errors = {}
+    local infos = {}
     jpr.error = function(message)
         errors[#errors + 1] = message
     end
-    jpr.info = function() end
+    jpr.info = function(message)
+        infos[#infos + 1] = message
+    end
 
     session.start({ worktree = worktree, repo = "octo/widgets", number = 7 })
     local review = session.current()
@@ -76,6 +79,7 @@ local function setup_session_environment()
         metadata_log = metadata_log,
         capture_file = capture_file,
         errors = errors,
+        infos = infos,
     }
 end
 

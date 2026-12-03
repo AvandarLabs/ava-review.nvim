@@ -2,10 +2,18 @@
 -- action dispatch.
 local M = {}
 
-local OPTIONAL_ARG_SUBCOMMANDS = { open = true, ["local"] = true, toggle = true, comment = true, agent = true }
+local OPTIONAL_ARG_SUBCOMMANDS = {
+    open = true,
+    ["local"] = true,
+    toggle = true,
+    comment = true,
+    ["comment-mode"] = true,
+    agent = true,
+}
 local ZERO_ARG_SESSION_METHODS = {
     sync = "sync_current",
     panel = "panel_current",
+    ["reset-layout"] = "reset_layout_current",
     stream = "stream_current",
     suggest = "suggest_current",
     expand = "expand_current",
@@ -50,7 +58,7 @@ local function slice_from_jpr_command(cmdline)
 end
 
 --- Completes `:Jpr <subcommand>` and schema-defined single-step arguments
---- (`toggle`, `comment`, `agent`).
+--- (`toggle`, `comment`, `comment-mode`, `agent`).
 function M.complete(subcommands, arglead, cmdline)
     local command_tail = slice_from_jpr_command(cmdline)
     local trimmed = vim.trim(command_tail)
@@ -130,6 +138,12 @@ local function dispatch_optional_arg_subcommand(jpr, session, subcommand, argume
     end
     if subcommand == "comment" then
         return dispatch_comment_subcommand(jpr, session, argument, cmd_opts, context)
+    end
+    if subcommand == "comment-mode" then
+        if argument == nil or argument == "" then
+            return session.toggle_comment_mode_current()
+        end
+        return dispatch_validated_arg(jpr, "comment-mode", argument, "comment mode", session.set_comment_mode_current)
     end
     if subcommand == "agent" then
         if argument == nil or argument == "" then
@@ -255,6 +269,7 @@ function M.action(jpr, name)
     local dispatch = {
         file_comment = function() session.comment_current({ file = true }) end,
         pr_comment = session.pr_comment_current,
+        comment_mode = session.toggle_comment_mode_current,
         full_diff = session.stream_current,
         toggle_viewed = session.toggle_viewed_current,
         thread_popup = session.popup_current,
@@ -264,6 +279,10 @@ function M.action(jpr, name)
         submit_review = session.submit_current,
         toggle_agent = session.agent_current,
         toggle_panel = session.panel_current,
+        panel_open_tab = function() session.panel_open_current("tab") end,
+        panel_open_vsplit = function() session.panel_open_current("vsplit") end,
+        panel_open_split = function() session.panel_open_current("split") end,
+        reset_layout = session.reset_layout_current,
     }
     local handler = dispatch[name]
     if handler then

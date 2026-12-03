@@ -83,6 +83,12 @@ package.loaded["jpr.session"] = {
     comment_current = function(opts)
         calls[#calls + 1] = { fn = "comment_current", opts = opts }
     end,
+    toggle_comment_mode_current = function()
+        calls[#calls + 1] = { fn = "toggle_comment_mode_current" }
+    end,
+    set_comment_mode_current = function(mode)
+        calls[#calls + 1] = { fn = "set_comment_mode_current", mode = mode }
+    end,
     suggest_current = function()
         calls[#calls + 1] = { fn = "suggest_current" }
     end,
@@ -107,9 +113,13 @@ package.loaded["jpr.session"] = {
     jump_thread_current = function(step)
         calls[#calls + 1] = { fn = "jump_thread_current", step = step }
     end,
+    reset_layout_current = function()
+        calls[#calls + 1] = { fn = "reset_layout_current" }
+    end,
 }
 
 jpr.command({ "toggle" })
+jpr.command({ "reset-layout" })
 jpr.command({ "suggest" })
 jpr.command({ "expand" })
 jpr.command({ "summary" })
@@ -128,21 +138,32 @@ jpr.action("file_comment")
 jpr.action("thread_popup")
 jpr.action("next_thread")
 jpr.action("prev_thread")
+jpr.action("reset_layout")
+jpr.action("comment_mode")
+jpr.command({ "comment-mode" })
+jpr.command({ "comment-mode", "local" })
+jpr.command({ "comment-mode", "github" })
 
 assert(calls[1].fn == "toggle_view")
-assert(calls[2].fn == "suggest_current")
-assert(calls[3].fn == "expand_current")
-assert(calls[4].fn == "summary_current")
-assert(calls[5].fn == "conversation_current")
-assert(calls[6].fn == "submit_current")
-assert(calls[7].fn == "push_current")
-assert(calls[8].fn == "comment_current" and calls[8].opts.line1 == 1 and calls[8].opts.line2 == 2 and calls[8].opts.range == 2)
-assert(calls[9].fn == "comment_current" and not calls[9].opts.suggest and not calls[9].opts.file)
-assert(calls[10].fn == "comment_current" and calls[10].opts.suggest == true)
-assert(calls[11].fn == "comment_current" and calls[11].opts.file == true)
-assert(calls[12].fn == "popup_current")
-assert(calls[13].fn == "jump_thread_current" and calls[13].step == 1)
-assert(calls[14].fn == "jump_thread_current" and calls[14].step == -1)
+assert(calls[2].fn == "reset_layout_current")
+assert(calls[3].fn == "suggest_current")
+assert(calls[4].fn == "expand_current")
+assert(calls[5].fn == "summary_current")
+assert(calls[6].fn == "conversation_current")
+assert(calls[7].fn == "submit_current")
+assert(calls[8].fn == "push_current")
+assert(calls[9].fn == "comment_current" and calls[9].opts.line1 == 1 and calls[9].opts.line2 == 2 and calls[9].opts.range == 2)
+assert(calls[10].fn == "comment_current" and not calls[10].opts.suggest and not calls[10].opts.file)
+assert(calls[11].fn == "comment_current" and calls[11].opts.suggest == true)
+assert(calls[12].fn == "comment_current" and calls[12].opts.file == true)
+assert(calls[13].fn == "popup_current")
+assert(calls[14].fn == "jump_thread_current" and calls[14].step == 1)
+assert(calls[15].fn == "jump_thread_current" and calls[15].step == -1)
+assert(calls[16].fn == "reset_layout_current")
+assert(calls[17].fn == "toggle_comment_mode_current")
+assert(calls[18].fn == "toggle_comment_mode_current")
+assert(calls[19].fn == "set_comment_mode_current" and calls[19].mode == "local")
+assert(calls[20].fn == "set_comment_mode_current" and calls[20].mode == "github")
 
 jpr.bind_buffer_keys(range_buf)
 vim.api.nvim_win_set_cursor(0, { 1, 0 })
@@ -239,6 +260,21 @@ local zero_arg_before = #messages
 jpr.command({ "sync", "unexpected" })
 assert(#messages == zero_arg_before + 1 and messages[#messages].level == vim.log.levels.ERROR, "arg on sync errors")
 assert(messages[#messages].text:find("does not accept arguments", 1, true) ~= nil, messages[#messages].text)
+
+local reset_arg_before = #messages
+jpr.command({ "reset-layout", "extra" })
+assert(#messages == reset_arg_before + 1 and messages[#messages].level == vim.log.levels.ERROR, "arg on reset-layout errors")
+assert(messages[#messages].text:find("does not accept arguments", 1, true) ~= nil, messages[#messages].text)
+
+local mode_invalid_before = #messages
+jpr.command({ "comment-mode", "invalid" })
+assert(#messages == mode_invalid_before + 1 and messages[#messages].level == vim.log.levels.ERROR, "invalid arg on comment-mode errors")
+assert(messages[#messages].text:find("invalid comment mode", 1, true) ~= nil, messages[#messages].text)
+
+local mode_extra_before = #messages
+jpr.command({ "comment-mode", "local", "extra" })
+assert(#messages == mode_extra_before + 1 and messages[#messages].level == vim.log.levels.ERROR, "extra arg on comment-mode errors")
+assert(messages[#messages].text:find("too many arguments", 1, true) ~= nil, messages[#messages].text)
 
 vim.api.nvim_buf_delete(range_buf, { force = true })
 package.loaded["jpr.session"] = nil

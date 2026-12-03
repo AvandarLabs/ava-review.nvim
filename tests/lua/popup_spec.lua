@@ -210,8 +210,9 @@ local function test_local_thread_opens_reply_with_history_and_deletes_without_au
     local replies_before = #helpers.read_requests(log, "reply")
     helpers.press_key("r")
     assert(not vim.api.nvim_win_is_valid(reply_popup), "r on local thread closes popup")
-    local reply_win = helpers.find_floating_win("Local reply")
-    assert(reply_win ~= nil and vim.api.nvim_win_is_valid(reply_win), "r on local thread opens [Local reply]")
+    local reply_win = helpers.find_floating_win("[local] Reply")
+    assert(reply_win ~= nil and vim.api.nvim_win_is_valid(reply_win), "r on local thread opens [local] Reply")
+    assert(helpers.win_title(reply_win) == " [local] Reply ", helpers.win_title(reply_win))
     local history_win = review.compose and review.compose.history_win
     assert(history_win ~= nil and vim.api.nvim_win_is_valid(history_win), "r on local thread docks history pane")
     vim.api.nvim_buf_set_lines(vim.api.nvim_win_get_buf(reply_win), 0, -1, false, { "Local popup reply" })

@@ -17,6 +17,17 @@ function M.get_vertical_width(config, total_columns)
     return math.min(target_width, max_width)
 end
 
+--- Returns the target horizontal split height in rows for an agent terminal
+--- split given optional `total_lines` (defaulting to `vim.o.lines`), clamped
+--- safely for short terminals. Used when opening and resetting horizontal
+--- agent splits.
+function M.get_horizontal_height(total_lines)
+    local lines = (type(total_lines) == "number" and total_lines > 0) and total_lines or vim.o.lines
+    local max_height = math.max(5, lines - 6)
+    local target_height = math.max(15, math.floor(lines * 0.3))
+    return math.min(target_height, max_height)
+end
+
 local function find_rightmost_window(session)
     local main_window = require("jpr.views.main_window")
     local best_normal, best_normal_column = nil, -1
@@ -49,6 +60,7 @@ local function style_agent_window(win, direction)
         set_local("winfixwidth", true)
     elseif direction == "horizontal" then
         vim.w[win].jpr_side = true
+        vim.w[win].jpr_agent_horizontal = true
         set_local("winfixheight", true)
     end
 end
@@ -103,8 +115,8 @@ local function open_split_window(session, buf, direction, config, size_opts)
     end
     if direction == "horizontal" then
         local custom_height = type(sizes.height) == "number" and sizes.height > 0 and math.floor(sizes.height) or nil
-        local height = custom_height and math.min(custom_height, math.max(5, vim.o.lines - 5))
-            or math.max(15, math.floor(vim.o.lines * 0.3))
+        local height = custom_height and math.min(custom_height, math.max(5, vim.o.lines - 6))
+            or M.get_horizontal_height()
         local ok = pcall(vim.cmd, ("botright %dsplit"):format(height))
         if not ok then
             return nil

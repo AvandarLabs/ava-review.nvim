@@ -19,7 +19,7 @@ return function(context)
 
     local function select_palette_command(command_id)
         local needle = "[" .. command_id .. "]"
-        for _ = 1, 20 do
+        for _ = 1, 30 do
             local selected_line = helpers.palette_results_text():match("▸[^\n]+") or ""
             if selected_line:find(needle, 1, true) ~= nil then
                 helpers.press_key("<CR>")
@@ -104,7 +104,7 @@ return function(context)
             local pr_panel_ids = extract_visible_command_ids(helpers.palette_results_text())
             assert(
                 vim.deep_equal(pr_panel_ids, {
-                    "open", "local", "sync", "toggle", "panel", "stream", "expand",
+                    "open", "local", "sync", "toggle", "panel", "reset-layout", "stream", "comment-mode", "expand",
                     "summary", "conversation", "pr-comment", "submit", "push", "agent", "prepass", "close", "keys",
                 }),
                 "linked PR outside diff hides comment, suggest, and send: " .. vim.inspect(pr_panel_ids)
@@ -132,6 +132,7 @@ return function(context)
                 assert(not vim.tbl_contains(local_ids, "submit"), "local review hides PR-only submit")
                 assert(not vim.tbl_contains(local_ids, "push"), "local review hides PR-only push")
                 assert(not vim.tbl_contains(local_ids, "suggest"), "local review hides PR-only suggest")
+                assert(not vim.tbl_contains(local_ids, "comment-mode"), "local review hides PR-only comment-mode")
                 wizard.close()
             end)
 
@@ -154,7 +155,7 @@ return function(context)
                 jpr.command({})
                 local read_only_minimal_ids = extract_visible_command_ids(helpers.palette_results_text())
                 assert(
-                    vim.deep_equal(read_only_minimal_ids, { "open", "local", "toggle", "panel", "expand", "close", "keys" }),
+                    vim.deep_equal(read_only_minimal_ids, { "open", "local", "toggle", "panel", "reset-layout", "expand", "close", "keys" }),
                     "read-only session hides RPC commands: " .. vim.inspect(read_only_minimal_ids)
                 )
                 wizard.close()
@@ -172,7 +173,7 @@ return function(context)
                 jpr.command({})
                 local read_only_cached_ids = extract_visible_command_ids(helpers.palette_results_text())
                 assert(
-                    vim.deep_equal(read_only_cached_ids, { "open", "local", "toggle", "panel", "expand", "summary", "conversation", "agent", "close", "keys" }),
+                    vim.deep_equal(read_only_cached_ids, { "open", "local", "toggle", "panel", "reset-layout", "expand", "summary", "conversation", "agent", "close", "keys" }),
                     "read-only session retains cached summary/conversation and live agent: " .. vim.inspect(read_only_cached_ids)
                 )
                 wizard.close()

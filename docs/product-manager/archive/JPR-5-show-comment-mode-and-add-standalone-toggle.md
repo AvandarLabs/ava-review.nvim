@@ -1,7 +1,7 @@
 ---
 id: JPR-5
 title: Show active comment mode prominently and add standalone mode toggle shortcut
-status: backlog
+status: done
 priority: none
 assignee: jpsyx
 labels: [feature, enhancement]
@@ -13,7 +13,7 @@ parent:
 github:
 blocked_by: []
 created: 2026-11-27
-updated: 2026-11-27
+updated: 2026-12-03
 ---
 
 # JPR-5: Show active comment mode prominently and add standalone mode toggle shortcut
@@ -46,3 +46,4 @@ Behavior:
 ### Log
 
 - 2026-11-27 created.
+- 2026-12-03 closed: merged `jpsyx/feat/jpr-5-comment-mode-toggle` into `main` (added `[github]`/`[local]` comment mode indicator to statusline and clickable sidebar header pill, added standalone `gm` shortcut and `:Jpr comment-mode` command with live UI sync, updated docs/tests, archived walkthrough at `docs/code-walkthroughs/2026-12-03_jpr-5-comment-mode-toggle.md`).
