@@ -1,15 +1,12 @@
 -- Floating markdown compose entrypoints for new comments, replies, edits,
 -- promotions, and suggestion blocks (`<C-s>` submits, `q` / `<Esc>` cancels).
 local editor = require("jpr.comments.compose.editor")
+local render_threads = require("jpr.render.threads")
 
 local M = {}
 
 --- Closes the active floating compose buffer (and any docked history pane) for `session`.
 M.close = editor.close
-
-local function is_local_thread(thread)
-    return type(thread) == "table" and (thread.origin == "local" or thread.kind == "local")
-end
 
 local function is_unlinked_local_session(session)
     return type(session) == "table" and session.mode == "local" and not (session.view and session.view.pr)
@@ -99,7 +96,7 @@ function M.open_reply(session, thread)
     if session.is_read_only then
         return require("jpr.session").report_read_only(session)
     end
-    local origin = is_local_thread(thread) and "local" or "github"
+    local origin = render_threads.is_local_thread(thread) and "local" or "github"
     local thread_id = thread.threadId or thread.id
     local open_reply_editor
     open_reply_editor = function(initial_text)
@@ -128,7 +125,7 @@ function M.open_edit(session, message, thread)
     if session.is_read_only then
         return require("jpr.session").report_read_only(session)
     end
-    local is_local = is_local_thread(thread) or message.sync == nil or message.sync == vim.NIL
+    local is_local = render_threads.is_local_thread(thread) or message.sync == nil or message.sync == vim.NIL
     local title = editor.build_edit_title_from_origin(is_local and "local" or "github")
     local initial_text = (type(message.recoverableBody) == "string" and message.recoverableBody)
         or (type(message.body) == "string" and message.body)
