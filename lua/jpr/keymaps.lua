@@ -1,7 +1,9 @@
 -- Global, review-session, and tab-aware keymap binding helpers for `jpr`.
 local M = {}
 
+local RESET_LAYOUT_DESC = "Reset Jpr review layout or equalize windows"
 local bound_palette_key = "<leader>a"
+local bound_reset_layout_key = "<C-w>="
 
 local function bind_plug_key(buf, modes, lhs, plug, desc)
     if type(lhs) == "string" and lhs ~= "" then
@@ -27,9 +29,7 @@ local function bind_tab_aware_key(buf, key_lhs, plug_rhs, desc)
     end, { buffer = buf, expr = true, remap = true, silent = true, nowait = true, desc = desc })
 end
 
---- Binds the configured global `<Plug>(jpr-palette)` shortcut (default `<leader>a`),
---- removing any previous plugin-owned palette mapping when changed or disabled.
-function M.bind_global_keys(config)
+local function bind_palette_key(config)
     if type(bound_palette_key) == "string" and bound_palette_key ~= "" then
         local existing = vim.fn.maparg(bound_palette_key, "n", false, true)
         if existing and existing.rhs == "<Plug>(jpr-palette)" then
@@ -46,6 +46,40 @@ function M.bind_global_keys(config)
         })
         bound_palette_key = palette_key
     end
+end
+
+local function bind_reset_layout_key(config)
+    if type(bound_reset_layout_key) == "string" and bound_reset_layout_key ~= "" then
+        local existing = vim.fn.maparg(bound_reset_layout_key, "n", false, true)
+        if existing and existing.desc == RESET_LAYOUT_DESC then
+            pcall(vim.keymap.del, "n", bound_reset_layout_key)
+        end
+    end
+    bound_reset_layout_key = nil
+    local reset_key = config.keys and config.keys.reset_layout
+    if type(reset_key) == "string" and reset_key ~= "" then
+        vim.keymap.set("n", reset_key, function()
+            local session_module = package.loaded["jpr.session"]
+            if session_module and session_module.current() ~= nil then
+                return "<Cmd>lua require('jpr').action('reset_layout')<CR>"
+            end
+            return "<C-w>="
+        end, {
+            expr = true,
+            remap = false,
+            silent = true,
+            desc = RESET_LAYOUT_DESC,
+        })
+        bound_reset_layout_key = reset_key
+    end
+end
+
+--- Binds the configured global `<Plug>(jpr-palette)` (default `<leader>a`) and
+--- tab-aware `reset_layout` (default `<C-w>=`) shortcuts, removing any
+--- previous plugin-owned global mappings when changed or disabled.
+function M.bind_global_keys(config)
+    bind_palette_key(config)
+    bind_reset_layout_key(config)
 end
 
 --- Binds review-wide session keys (`comment`, `pr_comment`, `send_agent`,

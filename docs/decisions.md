@@ -1360,7 +1360,10 @@ session defaults (`M.defaults.keys` in `lua/jpr/init.lua`, wired via
 `lua/jpr/keymaps.lua` to `<Plug>(jpr-*)` mappings in `plugin/jpr.lua`) use
 `g`-prefixed shortcuts (`gc`, `gC`, `gf`, `gp`, `gF`, `gv`, `gt`, `gS`, `gs`,
 `gP`; never `gg`), with standard Vim bracket-jump pairs (`]x` / `[x`, currently
-`]t` / `[t`) as the only non-`g` editor navigation exception; (2) `<leader>`
+`]t` / `[t`) as the only non-`g` editor navigation exception and explicitly
+approved global tab-aware built-in window-command overrides (currently
+`reset_layout = "<C-w>="`, passing straight through to native `<C-w>=` outside
+review tabs); (2) `<leader>`
 defaults are reserved strictly for top-level panel/modal openers explicitly
 requested by the user (Command Palette and Agent Panel:
 `palette = "<leader>a"` and `toggle_agent = "<leader>A"`); (3) read-only non-editing surfaces

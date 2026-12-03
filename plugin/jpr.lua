@@ -60,3 +60,22 @@ end, { desc = "Toggle the coding agent terminal panel without quitting it" })
 vim.keymap.set("n", "<Plug>(jpr-toggle-panel)", function()
     require("jpr").action("toggle_panel")
 end, { desc = "Toggle or reopen the diff sidebar panel in the current review tab" })
+vim.keymap.set("n", "<Plug>(jpr-reset-layout)", function()
+    require("jpr").action("reset_layout")
+end, { desc = "Reset Jpr review tab window layout" })
+local loaded_jpr = package.loaded["jpr"]
+local should_bind_default_reset_layout = loaded_jpr == nil
+    or (
+        type(loaded_jpr.config) == "table"
+        and type(loaded_jpr.config.keys) == "table"
+        and loaded_jpr.config.keys.reset_layout == "<C-w>="
+    )
+if should_bind_default_reset_layout and vim.fn.maparg("<C-w>=", "n") == "" then
+    vim.keymap.set("n", "<C-w>=", function()
+        local session_module = package.loaded["jpr.session"]
+        if session_module and session_module.current() ~= nil then
+            return "<Cmd>lua require('jpr').action('reset_layout')<CR>"
+        end
+        return "<C-w>="
+    end, { expr = true, remap = false, silent = true, desc = "Reset Jpr review layout or equalize windows" })
+end

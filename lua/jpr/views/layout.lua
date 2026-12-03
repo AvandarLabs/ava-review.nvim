@@ -91,7 +91,7 @@ local function is_panel_window(session, win)
         and vim.api.nvim_win_get_buf(win) == panel.buf
 end
 
-local function is_vertical_agent_window(session, win)
+local function is_agent_window_with_flag(session, win, flag_name)
     local agent = session.agent
     if not agent or not agent.buf or not vim.api.nvim_buf_is_valid(agent.buf) then
         return false
@@ -99,13 +99,22 @@ local function is_vertical_agent_window(session, win)
     if vim.api.nvim_win_get_buf(win) ~= agent.buf then
         return false
     end
-    return vim.w[win].jpr_agent_vertical == true
+    return vim.w[win][flag_name] == true
+end
+
+local function is_vertical_agent_window(session, win)
+    return is_agent_window_with_flag(session, win, "jpr_agent_vertical")
+end
+
+local function is_horizontal_agent_window(session, win)
+    return is_agent_window_with_flag(session, win, "jpr_agent_horizontal")
 end
 
 --- Inspects non-floating windows in `session.tab` and classifies the diff
---- sidebar, vertical agent split, and whether an editor window is open.
+--- sidebar, vertical and horizontal agent splits, and whether an editor window
+--- is open.
 function M.classify_tab_windows(session)
-    local panel_win, agent_win = nil, nil
+    local panel_win, agent_win, horizontal_agent_win = nil, nil, nil
     local has_editor = false
     if session and session.tab and vim.api.nvim_tabpage_is_valid(session.tab) then
         for _, win in ipairs(vim.api.nvim_tabpage_list_wins(session.tab)) do
@@ -114,38 +123,42 @@ function M.classify_tab_windows(session)
                     panel_win = win
                 elseif not agent_win and is_vertical_agent_window(session, win) then
                     agent_win = win
+                elseif not horizontal_agent_win and is_horizontal_agent_window(session, win) then
+                    horizontal_agent_win = win
                 else
                     has_editor = true
                 end
             end
         end
     end
-    local topology_key = ("%s:%s:%s:%d"):format(
+    local topology_key = ("%s:%s:%s:%s:%d"):format(
         tostring(panel_win or 0),
         tostring(agent_win or 0),
+        tostring(horizontal_agent_win or 0),
         tostring(has_editor),
         vim.o.columns
     )
     return {
         panel_win = panel_win,
         agent_win = agent_win,
+        horizontal_agent_win = horizontal_agent_win,
         has_editor = has_editor,
         topology_key = topology_key,
     }
 end
 
-local function set_local_winfixwidth(win, enabled)
+local function set_local_win_option(win, option_name, enabled)
     if win and vim.api.nvim_win_is_valid(win) then
-        pcall(vim.api.nvim_set_option_value, "winfixwidth", enabled, { win = win, scope = "local" })
+        pcall(vim.api.nvim_set_option_value, option_name, enabled, { win = win, scope = "local" })
     end
 end
 
 local function apply_layout_plan(info, plan)
     if info.panel_win and not plan.panel_fixwidth then
-        set_local_winfixwidth(info.panel_win, false)
+        set_local_win_option(info.panel_win, "winfixwidth", false)
     end
     if info.agent_win and not plan.agent_fixwidth then
-        set_local_winfixwidth(info.agent_win, false)
+        set_local_win_option(info.agent_win, "winfixwidth", false)
     end
     if info.panel_win and plan.panel_width then
         pcall(vim.api.nvim_win_set_width, info.panel_win, plan.panel_width)
@@ -154,10 +167,45 @@ local function apply_layout_plan(info, plan)
         pcall(vim.api.nvim_win_set_width, info.agent_win, plan.agent_width)
     end
     if info.panel_win and plan.panel_fixwidth then
-        set_local_winfixwidth(info.panel_win, true)
+        set_local_win_option(info.panel_win, "winfixwidth", true)
     end
     if info.agent_win and plan.agent_fixwidth then
-        set_local_winfixwidth(info.agent_win, true)
+        set_local_win_option(info.agent_win, "winfixwidth", true)
+    end
+end
+
+local function apply_horizontal_agent_height(info)
+    if not info.horizontal_agent_win then
+        return
+    end
+    local has_other_windows = info.panel_win ~= nil or info.has_editor or info.agent_win ~= nil
+    if has_other_windows then
+        local target_height = agent_window.get_horizontal_height(vim.o.lines)
+        pcall(vim.api.nvim_win_set_height, info.horizontal_agent_win, target_height)
+        set_local_win_option(info.horizontal_agent_win, "winfixheight", true)
+    else
+        set_local_win_option(info.horizontal_agent_win, "winfixheight", false)
+    end
+end
+
+local function create_layout_plan_from_info(info)
+    local config = require("jpr").config
+    return M.compute_layout_widths({
+        has_panel = info.panel_win ~= nil,
+        has_editor = info.has_editor,
+        has_agent = info.agent_win ~= nil,
+        total_columns = vim.o.columns,
+        panel_width = config.panel_width,
+        agent_width = agent_window.get_vertical_width(config, vim.o.columns),
+    })
+end
+
+local function run_guarded_reconcile(session, callback)
+    session.layout_reconciling = true
+    local is_ok, reconcile_error = pcall(callback)
+    session.layout_reconciling = false
+    if not is_ok then
+        error(reconcile_error, 0)
     end
 end
 
@@ -177,18 +225,43 @@ function M.reconcile(session, opts)
         return false
     end
     session.layout_topology_key = info.topology_key
-    local config = require("jpr").config
-    local plan = M.compute_layout_widths({
-        has_panel = info.panel_win ~= nil,
-        has_editor = info.has_editor,
-        has_agent = info.agent_win ~= nil,
-        total_columns = vim.o.columns,
-        panel_width = config.panel_width,
-        agent_width = agent_window.get_vertical_width(config, vim.o.columns),
-    })
-    session.layout_reconciling = true
-    apply_layout_plan(info, plan)
-    session.layout_reconciling = false
+    local plan = create_layout_plan_from_info(info)
+    run_guarded_reconcile(session, function()
+        apply_layout_plan(info, plan)
+    end)
+    return true
+end
+
+--- Resets visible sidebar and coding-agent split dimensions in `session.tab`
+--- to their configured targets, equalizes remaining editor splits, and
+--- refreshes the sidebar header when its width changes. Invoked by
+--- `:Jpr reset-layout` and the tab-aware `<C-w>=` shortcut; returns whether a
+--- reset ran.
+function M.reset(session)
+    if not session or session.closing or session.layout_reconciling then
+        return false
+    end
+    if not session.tab or not vim.api.nvim_tabpage_is_valid(session.tab) then
+        return false
+    end
+    local info = M.classify_tab_windows(session)
+    local previous_panel_width = (info.panel_win and vim.api.nvim_win_is_valid(info.panel_win))
+        and vim.api.nvim_win_get_width(info.panel_win)
+        or nil
+    session.layout_topology_key = info.topology_key
+    local plan = create_layout_plan_from_info(info)
+    run_guarded_reconcile(session, function()
+        apply_layout_plan(info, plan)
+        apply_horizontal_agent_height(info)
+        if vim.api.nvim_get_current_tabpage() == session.tab then
+            pcall(vim.cmd, "wincmd =")
+        end
+    end)
+    if info.panel_win and vim.api.nvim_win_is_valid(info.panel_win) then
+        if previous_panel_width ~= vim.api.nvim_win_get_width(info.panel_win) then
+            require("jpr.views.panel").render(session, session.view or {})
+        end
+    end
     return true
 end
 
