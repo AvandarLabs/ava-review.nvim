@@ -82,13 +82,14 @@ function M.bind_global_keys(config)
     bind_reset_layout_key(config)
 end
 
---- Binds review-wide session keys (`comment`, `pr_comment`, `send_agent`,
---- `submit_review`, `toggle_agent`, `toggle_panel`) on `buf`, skipping any
---- entry set to `false` or empty.
+--- Binds review-wide session keys (`comment`, `pr_comment`, `comment_mode`,
+--- `send_agent`, `submit_review`, `toggle_agent`, `toggle_panel`) on `buf`,
+--- skipping any entry set to `false` or empty.
 function M.bind_session_keys(config, buf)
     local keys = config.keys or {}
     bind_plug_key(buf, "n", keys.comment, "<Plug>(jpr-comment)", "New comment for the current view")
     bind_plug_key(buf, "n", keys.pr_comment, "<Plug>(jpr-pr-comment)", "New standalone PR comment")
+    bind_plug_key(buf, "n", keys.comment_mode, "<Plug>(jpr-comment-mode)", "Toggle default comment mode (github / local)")
     bind_plug_key(buf, "n", keys.send_agent, "<Plug>(jpr-send-agent)", "Send local threads to coding agent")
     bind_plug_key(buf, "n", keys.submit_review, "<Plug>(jpr-submit-review)", "Open GitHub review submission modal")
     bind_plug_key(buf, "n", keys.toggle_agent, "<Plug>(jpr-toggle-agent)", "Toggle coding agent terminal panel")
@@ -118,6 +119,16 @@ end
 --- Binds `keys.pr_comment` on a non-changed worktree buffer `buf` with an expr guard.
 function M.bind_tab_aware_pr_comment_key(config, buf)
     bind_tab_aware_key(buf, config.keys and config.keys.pr_comment, "<Plug>(jpr-pr-comment)", "New standalone PR comment")
+end
+
+--- Binds `keys.comment_mode` on a non-changed worktree buffer `buf` with an expr guard.
+function M.bind_tab_aware_comment_mode_key(config, buf)
+    bind_tab_aware_key(
+        buf,
+        config.keys and config.keys.comment_mode,
+        "<Plug>(jpr-comment-mode)",
+        "Toggle default comment mode (github / local)"
+    )
 end
 
 --- Binds `keys.toggle_panel` on a non-changed worktree buffer `buf` with an expr guard.

@@ -50,9 +50,9 @@ vim.api.nvim_set_current_win(panel_win)
 vim.api.nvim_win_set_cursor(panel_win, { 1, 3 })
 vim.api.nvim_exec_autocmds("CursorMoved", { buffer = review.panel.buf })
 local snapped_cursor = vim.api.nvim_win_get_cursor(panel_win)
-assert(snapped_cursor[1] == 8 and snapped_cursor[2] == 0, "header snaps to Diff summary col 0: " .. vim.inspect(snapped_cursor))
+assert(snapped_cursor[1] == 9 and snapped_cursor[2] == 0, "header snaps to Diff summary col 0: " .. vim.inspect(snapped_cursor))
 local row_info = panel_view.get_row_under_cursor(review)
-assert(row_info and row_info.line == 8 and row_info.row.kind == "summary", vim.inspect(row_info))
+assert(row_info and row_info.line == 9 and row_info.row.kind == "summary", vim.inspect(row_info))
 
 -- Horizontal keys (w, $, 0) are no-ops; j/k/gg/G move strictly across selectable_lines.
 run_panel_key("w")
@@ -62,15 +62,15 @@ assert(vim.api.nvim_win_get_cursor(panel_win)[2] == 0, "horizontal keys stay at 
 assert(vim.wo[panel_win].sidescrolloff == 0, "sidescrolloff is 0 on panel window")
 
 run_panel_key("j")
-assert(vim.api.nvim_win_get_cursor(panel_win)[1] == 9, "j moves to Conversation")
+assert(vim.api.nvim_win_get_cursor(panel_win)[1] == 10, "j moves to Conversation")
 run_panel_key("j")
-assert(vim.api.nvim_win_get_cursor(panel_win)[1] == 10, "j moves to src/ dir")
+assert(vim.api.nvim_win_get_cursor(panel_win)[1] == 11, "j moves to src/ dir")
 run_panel_key("G")
-assert(vim.api.nvim_win_get_cursor(panel_win)[1] == 13, "G jumps to last selectable item")
+assert(vim.api.nvim_win_get_cursor(panel_win)[1] == 14, "G jumps to last selectable item")
 run_panel_key("k")
-assert(vim.api.nvim_win_get_cursor(panel_win)[1] == 12, "k moves up to src/b.rs")
+assert(vim.api.nvim_win_get_cursor(panel_win)[1] == 13, "k moves up to src/b.rs")
 run_panel_key("gg")
-assert(vim.api.nvim_win_get_cursor(panel_win)[1] == 8, "gg jumps to Diff summary")
+assert(vim.api.nvim_win_get_cursor(panel_win)[1] == 9, "gg jumps to Diff summary")
 
 local function stage_collapsed(paths, base)
     local next_view = vim.deepcopy(base or tree_view)
@@ -88,7 +88,7 @@ end
 tree_view.collapsedDirs = { "src" }
 panel_view.render(review, tree_view)
 assert(review.panel.collapsed_dirs["src"] == true, "view.collapsedDirs collapses src/ before a keypress")
-assert(vim.api.nvim_buf_get_lines(review.panel.buf, 9, 10, false)[1]:find("▸ src/", 1, true) ~= nil, "collapsed src/ renders from the view")
+assert(vim.api.nvim_buf_get_lines(review.panel.buf, 10, 11, false)[1]:find("▸ src/", 1, true) ~= nil, "collapsed src/ renders from the view")
 tree_view.collapsedDirs = nil
 panel_view.render(review, tree_view)
 assert(review.panel.collapsed_dirs["src"] == nil, "render without collapsedDirs expands src/")
@@ -97,10 +97,10 @@ panel_view.render(review, tree_view)
 assert(review.panel.collapsed_dirs["src"] == nil, "a local collapsed_dirs assignment does not survive render")
 
 -- h on child file jumps to parent_dir; h on expanded dir collapses it without opening stream.
-vim.api.nvim_win_set_cursor(panel_win, { 12, 0 })
+vim.api.nvim_win_set_cursor(panel_win, { 13, 0 })
 local collapse_requests_before_file_h = #find_log_lines('"method":"setCollapsed"')
 run_panel_key("h")
-assert(vim.api.nvim_win_get_cursor(panel_win)[1] == 10, "h on child file jumps to parent src/ dir")
+assert(vim.api.nvim_win_get_cursor(panel_win)[1] == 11, "h on child file jumps to parent src/ dir")
 assert(#find_log_lines('"method":"setCollapsed"') == collapse_requests_before_file_h, "h on a file sends no setCollapsed")
 local stream_requests_before_collapse = #find_log_lines('"method":"stream"')
 local was_stream_opened = review.stream_opened
@@ -113,8 +113,8 @@ assert(
     "setCollapsed must not trigger a stream request"
 )
 review.stream_opened = was_stream_opened
-assert(vim.api.nvim_buf_get_lines(review.panel.buf, 9, 10, false)[1] == "▸ src/ (0/2)", "collapsed src/ shows viewed files out of all descendant files")
-assert(vim.api.nvim_win_get_cursor(panel_win)[1] == 10, "cursor stays on collapsed dir")
+assert(vim.api.nvim_buf_get_lines(review.panel.buf, 10, 11, false)[1] == "▸ src/ (0/2)", "collapsed src/ shows viewed files out of all descendant files")
+assert(vim.api.nvim_win_get_cursor(panel_win)[1] == 11, "cursor stays on collapsed dir")
 local collapse_request = find_log_lines('"method":"setCollapsed"')[#find_log_lines('"method":"setCollapsed"')]
 assert(collapse_request:find('"path":"src"', 1, true) and collapse_request:find('"collapsed":true', 1, true), collapse_request)
 
@@ -122,12 +122,12 @@ assert(collapse_request:find('"path":"src"', 1, true) and collapse_request:find(
 stage_collapsed({})
 run_panel_key("o")
 wait_src_collapsed("o expands collapsed dir", false)
-assert(vim.api.nvim_win_get_cursor(panel_win)[1] == 10, "cursor stays on expanded dir after o")
+assert(vim.api.nvim_win_get_cursor(panel_win)[1] == 11, "cursor stays on expanded dir after o")
 local requests_before_noop_o = #find_log_lines('"method":"setCollapsed"')
 run_panel_key("o")
 assert(#find_log_lines('"method":"setCollapsed"') == requests_before_noop_o, "o on already-expanded dir does nothing")
 assert(review.panel.collapsed_dirs["src"] == nil, "o on already-expanded dir stays expanded")
-assert(vim.api.nvim_win_get_cursor(panel_win)[1] == 10, "o on already-expanded dir does not move cursor")
+assert(vim.api.nvim_win_get_cursor(panel_win)[1] == 11, "o on already-expanded dir does not move cursor")
 
 -- <CR> toggles directories.
 stage_collapsed({ "src" })
@@ -145,11 +145,11 @@ wait_src_collapsed("re-collapsed src/", true)
 stage_collapsed({})
 run_panel_key("l")
 wait_src_collapsed("l expands collapsed dir", false)
-assert(vim.api.nvim_win_get_cursor(panel_win)[1] == 10, "l expanding dir keeps cursor on dir")
+assert(vim.api.nvim_win_get_cursor(panel_win)[1] == 11, "l expanding dir keeps cursor on dir")
 local requests_before_step_l = #find_log_lines('"method":"setCollapsed"')
 run_panel_key("l")
 assert(#find_log_lines('"method":"setCollapsed"') == requests_before_step_l, "l on an expanded dir sends no setCollapsed")
-assert(vim.api.nvim_win_get_cursor(panel_win)[1] == 11, "l on expanded dir steps into first child")
+assert(vim.api.nvim_win_get_cursor(panel_win)[1] == 12, "l on expanded dir steps into first child")
 local main_buf_before_l = vim.api.nvim_win_get_buf(stream_win)
 run_panel_key("l")
 assert(vim.api.nvim_get_current_win() == panel_win, "l on file stays in panel window")
@@ -157,22 +157,22 @@ assert(vim.api.nvim_win_get_buf(stream_win) == main_buf_before_l, "l on file doe
 run_panel_key("<Right>")
 assert(vim.api.nvim_get_current_win() == panel_win, "<Right> on file stays in panel window")
 assert(vim.api.nvim_win_get_buf(stream_win) == main_buf_before_l, "<Right> on file does not open it in main window")
-vim.api.nvim_win_set_cursor(panel_win, { 8, 0 })
+vim.api.nvim_win_set_cursor(panel_win, { 9, 0 })
 run_panel_key("l")
 assert(vim.api.nvim_get_current_win() == panel_win, "l on Diff summary row stays in panel window")
-vim.api.nvim_win_set_cursor(panel_win, { 9, 0 })
+vim.api.nvim_win_set_cursor(panel_win, { 10, 0 })
 run_panel_key("l")
 assert(vim.api.nvim_get_current_win() == panel_win, "l on Conversation row stays in panel window")
 
 -- Cursor stays on the same file path (and on Diff summary) across M.render redraws.
 vim.api.nvim_set_current_win(panel_win)
-vim.api.nvim_win_set_cursor(panel_win, { 8, 0 })
+vim.api.nvim_win_set_cursor(panel_win, { 9, 0 })
 panel_view.render(review, tree_view)
-assert(vim.api.nvim_win_get_cursor(panel_win)[1] == 8, "cursor stays on Diff summary across redraw")
-vim.api.nvim_win_set_cursor(panel_win, { 12, 0 })
+assert(vim.api.nvim_win_get_cursor(panel_win)[1] == 9, "cursor stays on Diff summary across redraw")
+vim.api.nvim_win_set_cursor(panel_win, { 13, 0 })
 panel_view.render(review, tree_view)
 local preserved = vim.api.nvim_win_get_cursor(panel_win)
-assert(preserved[1] == 12 and preserved[2] == 0, "cursor stays on src/b.rs across redraw: " .. vim.inspect(preserved))
+assert(preserved[1] == 13 and preserved[2] == 0, "cursor stays on src/b.rs across redraw: " .. vim.inspect(preserved))
 
 -- Pressing `v` on an expanded or collapsed directory sends a single batched
 -- setViewed request with all descendant paths, and advances the main window
@@ -184,11 +184,11 @@ all_src_viewed.viewedCount = 2
 vim.fn.writefile({ vim.json.encode(all_src_viewed) }, set_viewed_payload)
 
 -- Open src/a.rs in main window (hiding stream), then press v on src/ dir in panel.
-press("<CR>", 11)
+press("<CR>", 12)
 assert(vim.fn.resolve(vim.api.nvim_buf_get_name(0)) == vim.fn.resolve(worktree .. "/src/a.rs"), "opened src/a.rs in main window")
 local main_win_for_dir = vim.api.nvim_get_current_win()
 local before_dir_requests = #find_sent_requests('"paths":')
-press("v", 10)
+press("v", 11)
 assert(vim.wait(3000, function()
     return #find_sent_requests('"paths":') == before_dir_requests + 1
 end), "v on expanded src/ dir sends batched setViewed paths")
@@ -210,7 +210,7 @@ stage_collapsed({ "src" }, all_src_viewed)
 run_panel_key("h")
 wait_src_collapsed("collapsed src/", true)
 vim.fn.writefile({ vim.json.encode(tree_view) }, set_viewed_payload)
-press("v", 10)
+press("v", 11)
 assert(vim.wait(3000, function()
     return #find_sent_requests('"paths":') == before_dir_requests + 2 and review.view.viewedCount == 0
 end), "v on collapsed src/ dir sends batched unmark request")
@@ -247,13 +247,13 @@ local expanded_dir_stream = {
 }
 vim.fn.writefile({ vim.json.encode(all_src_viewed) }, set_viewed_payload)
 vim.fn.writefile({ vim.json.encode(folded_dir_stream) }, stream_payload)
-press("v", 10)
+press("v", 11)
 assert(vim.wait(3000, function()
     return vim.api.nvim_win_call(live_stream_win, function() return vim.fn.foldclosed(1) == 1 end)
 end), "visible full diff view repaints to collapse newly viewed directory files")
 vim.fn.writefile({ vim.json.encode(tree_view) }, set_viewed_payload)
 vim.fn.writefile({ vim.json.encode(expanded_dir_stream) }, stream_payload)
-press("v", 10)
+press("v", 11)
 assert(vim.wait(3000, function()
     return vim.api.nvim_win_call(live_stream_win, function() return vim.fn.foldclosed(1) == -1 end)
 end), "visible full diff view repaints to expand newly unviewed directory files")
@@ -276,7 +276,7 @@ local is_mouse_ok, mouse_error = pcall(function()
     collapsed_for_mouse.collapsedDirs = { "src" }
     require("jpr.session").show(review, collapsed_for_mouse)
     assert(review.panel.collapsed_dirs["src"] == true, "src/ starts collapsed for the click test")
-    vim.fn.getmousepos = function() return { winid = panel_win, line = 10, column = 3 } end
+    vim.fn.getmousepos = function() return { winid = panel_win, line = 11, column = 3 } end
     stage_collapsed({})
     left_mouse_map.callback()
     wait_src_collapsed("single-click on collapsed dir expands it", false)
@@ -288,7 +288,7 @@ local is_mouse_ok, mouse_error = pcall(function()
     wait_src_collapsed("single-click re-expands src/ so src/a.rs is visible", false)
 
     -- Single-click on a file row opens that file in the main window.
-    vim.fn.getmousepos = function() return { winid = panel_win, line = 11, column = 5 } end
+    vim.fn.getmousepos = function() return { winid = panel_win, line = 12, column = 5 } end
     left_mouse_map.callback()
     assert(vim.fn.resolve(vim.api.nvim_buf_get_name(0)) == vim.fn.resolve(worktree .. "/src/a.rs"), "single-click opens src/a.rs")
 
@@ -317,10 +317,10 @@ local is_mouse_ok, mouse_error = pcall(function()
 
     -- Single-click on a non-selectable header line keeps selection unchanged.
     vim.api.nvim_set_current_win(panel_win)
-    vim.api.nvim_win_set_cursor(panel_win, { 11, 0 })
+    vim.api.nvim_win_set_cursor(panel_win, { 12, 0 })
     vim.fn.getmousepos = function() return { winid = panel_win, line = 1, column = 2 } end
     left_mouse_map.callback()
-    assert(vim.api.nvim_win_get_cursor(panel_win)[1] == 11, "click on non-selectable header preserves selection")
+    assert(vim.api.nvim_win_get_cursor(panel_win)[1] == 12, "click on non-selectable header preserves selection")
 
     -- Single-click outside panel_win forwards natively via passthrough.
     vim.fn.getmousepos = function() return { winid = live_stream_win, line = 2, column = 1 } end

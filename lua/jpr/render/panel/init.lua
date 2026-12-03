@@ -35,19 +35,19 @@ local function create_panel_content()
     return content
 end
 
-local function render_panel_header(content, view, now, width, checkout_branch, hide_viewed)
+local function render_panel_header(content, view, now, options)
     local pr = view.pr
     local local_ctx = type(view.localContext) == "table" and view.localContext or nil
     local is_unlinked_local = pr == nil and local_ctx ~= nil
     if pr then
-        header.add_fitted_line(content, ("#%d %s"):format(pr.number, pr.title or ""), "JprTitle", width)
+        header.add_fitted_line(content, ("#%d %s"):format(pr.number, pr.title or ""), "JprTitle", options.width)
     elseif local_ctx then
-        header.add_fitted_line(content, ("LOCAL %s vs %s"):format(local_ctx.branch or "", local_ctx.baseRef or ""), "JprTitle", width)
+        header.add_fitted_line(content, ("LOCAL %s vs %s"):format(local_ctx.branch or "", local_ctx.baseRef or ""), "JprTitle", options.width)
     else
-        header.add_fitted_line(content, "Loading pull request…", "JprTitle", width)
+        header.add_fitted_line(content, "Loading pull request…", "JprTitle", options.width)
     end
-    for _, branch_line in ipairs(header.build_branch_detail_lines(pr, local_ctx, checkout_branch)) do
-        header.add_fitted_line(content, branch_line, "JprMuted", width)
+    for _, branch_line in ipairs(header.build_branch_detail_lines(pr, local_ctx, options.checkout_branch)) do
+        header.add_fitted_line(content, branch_line, "JprMuted", options.width)
     end
     progress.add_progress_bar_line(content, view)
     content.add_line(header.build_counts_text(view), "JprMuted")
@@ -56,8 +56,14 @@ local function render_panel_header(content, view, now, width, checkout_branch, h
     else
         content.add_line(header.sync_text(view.sync, now))
     end
-    local filter_line = progress.add_filter_pill_line(content, hide_viewed)
-    return is_unlinked_local, filter_line
+    local comment_mode_line = progress.add_comment_mode_pill_line(
+        content,
+        options.comment_mode,
+        options.comment_mode_key,
+        is_unlinked_local
+    )
+    local filter_line = progress.add_filter_pill_line(content, options.hide_viewed)
+    return is_unlinked_local, comment_mode_line, filter_line
 end
 
 local function add_navigation_entries(content, view, is_unlinked_local)
@@ -80,19 +86,28 @@ end
 --- their highlights, row metadata, selectable lines, and which file each line
 --- shows, for the panel window to draw and navigate. `opts.hide_viewed`
 --- omits `VIEWED` files and directories whose files are all `VIEWED`.
---- @return table { lines: string[], highlights: table[], paths: table<integer, string>, rows: table<integer, table>, selectable_lines: integer[], filter_line: integer, summary_line: integer, conversation_line: integer }
+--- @return table { lines: string[], highlights: table[], paths: table<integer, string>, rows: table<integer, table>, selectable_lines: integer[], comment_mode_line: integer, filter_line: integer, summary_line: integer, conversation_line: integer }
 --- `line` is 0-based and columns are byte offsets; `paths` and `rows` are keyed by 1-based line number.
 function M.build(view, now, opts)
-    local collapsed_dirs = type(opts) == "table" and type(opts.collapsed_dirs) == "table" and opts.collapsed_dirs or {}
-    local width = type(opts) == "table" and tonumber(opts.width) or nil
-    local checkout_branch = type(opts) == "table" and opts.checkout_branch or nil
-    local hide_viewed = type(opts) == "table" and opts.hide_viewed == true
+    local has_opts = type(opts) == "table"
+    local collapsed_dirs = has_opts and type(opts.collapsed_dirs) == "table" and opts.collapsed_dirs or {}
+    local comment_mode_key = "gm"
+    if has_opts and opts.comment_mode_key ~= nil then
+        comment_mode_key = opts.comment_mode_key
+    end
+    local header_options = {
+        width = has_opts and tonumber(opts.width) or nil,
+        checkout_branch = has_opts and opts.checkout_branch or nil,
+        hide_viewed = has_opts and opts.hide_viewed == true,
+        comment_mode = has_opts and opts.comment_mode or nil,
+        comment_mode_key = comment_mode_key,
+    }
     local content = create_panel_content()
-    local is_unlinked_local, filter_line =
-        render_panel_header(content, view, now, width, checkout_branch, hide_viewed)
+    local is_unlinked_local, comment_mode_line, filter_line =
+        render_panel_header(content, view, now, header_options)
     local summary_line, conversation_line = add_navigation_entries(content, view, is_unlinked_local)
-    tree.render_tree_rows(content, view, collapsed_dirs, is_unlinked_local, hide_viewed)
-    if hide_viewed and tree.every_file_is_viewed(view.files) then
+    tree.render_tree_rows(content, view, collapsed_dirs, is_unlinked_local, header_options.hide_viewed)
+    if header_options.hide_viewed and tree.every_file_is_viewed(view.files) then
         content.add_line("  all files viewed", "JprMuted")
     end
     return {
@@ -101,6 +116,7 @@ function M.build(view, now, opts)
         paths = content.paths,
         rows = content.rows,
         selectable_lines = content.selectable_lines,
+        comment_mode_line = comment_mode_line,
         filter_line = filter_line,
         summary_line = summary_line,
         conversation_line = conversation_line,

@@ -1,6 +1,10 @@
--- Comment, thread navigation, suggestion, conversation, and review-submit
--- commands attached onto `jpr.session`.
+-- Comment, comment-mode, thread navigation, suggestion, conversation, and
+-- review-submit commands attached onto `jpr.session`.
+local comment_mode = require("jpr.comments.mode")
+
 local M = {}
+
+local LOCKED_LOCAL_MODE_MESSAGE = "comment mode is locked to [local] in local review (no linked PR); run :Jpr sync once a PR is open"
 
 local function jpr()
     return require("jpr")
@@ -210,8 +214,89 @@ local function open_session_comment(session, opts)
     require("jpr.comments.compose").open_new(session, anchor, { suggest = comment_opts.suggest == true })
 end
 
---- Attaches thread, comment, conversation, suggest, and submit commands onto `session_mod`.
+local function refresh_comment_mode_ui(session)
+    if type(session) == "table" and session.panel ~= nil then
+        require("jpr.views.panel").render(session, session.view or {})
+    end
+    pcall(vim.cmd, "redrawstatus!")
+end
+
+local function set_session_comment_mode(session_mod, session, target_mode)
+    if not comment_mode.is_valid_mode(target_mode) then
+        jpr().error(("invalid comment mode %q; expected github or local"):format(tostring(target_mode)))
+        return false
+    end
+    if session.is_read_only then
+        session_mod.report_read_only(session)
+        return false
+    end
+    if comment_mode.is_unlinked_local_session(session) then
+        if target_mode == "github" then
+            jpr().info(LOCKED_LOCAL_MODE_MESSAGE)
+            return false
+        end
+        refresh_comment_mode_ui(session)
+        jpr().info("comment mode: [local]")
+        return true
+    end
+    session.compose_destination = target_mode
+    if session.compose ~= nil then
+        require("jpr.comments.compose.editor").sync_destination(session, target_mode)
+    end
+    refresh_comment_mode_ui(session)
+    jpr().success(("comment mode: %s"):format(comment_mode.build_badge_from_mode(target_mode)))
+    return true
+end
+
+local function toggle_session_comment_mode(session_mod, session)
+    if session.is_read_only then
+        session_mod.report_read_only(session)
+        return false
+    end
+    if comment_mode.is_unlinked_local_session(session) then
+        jpr().info(LOCKED_LOCAL_MODE_MESSAGE)
+        return false
+    end
+    local current_mode = comment_mode.get_active_mode_from_session(session)
+    return set_session_comment_mode(session_mod, session, comment_mode.toggle_mode_value(current_mode))
+end
+
+local function attach_comment_mode_commands(session_mod)
+    --- Re-renders `session`'s sidebar panel (when open) and redraws statuslines
+    --- across all windows so comment-mode indicators stay current after toggles.
+    session_mod.refresh_comment_mode_ui = refresh_comment_mode_ui
+
+    --- Sets `session`'s sticky default comment mode to `target_mode` (`"github"`
+    --- or `"local"`), respecting read-only and locked-local session guards.
+    session_mod.set_comment_mode = function(session, target_mode)
+        return set_session_comment_mode(session_mod, session, target_mode)
+    end
+
+    --- Toggles `session`'s sticky default comment mode between `"github"` and
+    --- `"local"`, reporting clear feedback in read-only or unlinked local sessions.
+    session_mod.toggle_comment_mode = function(session)
+        return toggle_session_comment_mode(session_mod, session)
+    end
+
+    --- `:Jpr comment-mode <github|local>`: sets the active tab's comment mode.
+    session_mod.set_comment_mode_current = function(target_mode)
+        return with_current_session(session_mod, function(session)
+            return set_session_comment_mode(session_mod, session, target_mode)
+        end)
+    end
+
+    --- `:Jpr comment-mode` / `gm`: toggles the active tab's default comment mode.
+    session_mod.toggle_comment_mode_current = function()
+        return with_current_session(session_mod, function(session)
+            return toggle_session_comment_mode(session_mod, session)
+        end)
+    end
+end
+
+--- Attaches thread, comment, comment-mode, conversation, suggest, and submit
+--- commands onto `session_mod`.
 function M.attach(session_mod)
+    attach_comment_mode_commands(session_mod)
     session_mod.expand_current = function()
         return with_current_session(session_mod, expand_session_threads)
     end

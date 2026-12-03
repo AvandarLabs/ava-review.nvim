@@ -49,9 +49,9 @@ local function has_notification(substring)
     return false
 end
 
--- 1. Schema has 20 commands with `local` right after `open`, discriminant-first steps, and ref validation.
+-- 1. Schema has 21 commands with `local` right after `open`, discriminant-first steps, and ref validation.
 local ids = commands_schema.list_command_ids()
-helpers.eq(#ids, 20, "expected 20 :Jpr subcommands")
+helpers.eq(#ids, 21, "expected 21 :Jpr subcommands")
 helpers.eq(ids[1], "open", "first subcommand is open")
 helpers.eq(ids[2], "local", "second subcommand is local")
 local local_spec = commands_schema.find_command_spec("local")
@@ -108,11 +108,12 @@ local local_view = {
 local built_local = panel_render.build(local_view, 1000)
 helpers.eq(built_local.lines[1], "LOCAL feat/x vs develop", "local panel header")
 helpers.eq(built_local.lines[4], "local only · :Jpr sync to link PR", "local panel sync hint")
-helpers.eq(built_local.lines[5], "filter: [u] all files", "local panel filter pill")
-helpers.eq(built_local.lines[7], "  📄 Diff summary", "local diff summary row label")
-helpers.eq(built_local.lines[8], "  💬 Local Notes", "local notes row label")
-for _, line in ipairs(built_local.lines) do
-    helpers.eq(line:find("[local]", 1, true), nil, "suppresses redundant [local] badge in unlinked local mode")
+helpers.eq(built_local.lines[5], "comments: [local]", "local panel comment mode pill")
+helpers.eq(built_local.lines[6], "filter: [u] all files", "local panel filter pill")
+helpers.eq(built_local.lines[8], "  📄 Diff summary", "local diff summary row label")
+helpers.eq(built_local.lines[9], "  💬 Local Notes", "local notes row label")
+for line_number in pairs(built_local.paths) do
+    helpers.eq(built_local.lines[line_number]:find("[local]", 1, true), nil, "suppresses redundant [local] badge on file rows in unlinked local mode")
 end
 
 local local_session = {
@@ -125,7 +126,7 @@ local local_session = {
 }
 helpers.eq(
     statusline.build_statusline_from_session(local_session),
-    "LOCAL feat/x · dirty ↑1 · 1/2 viewed · 2 local",
+    "LOCAL feat/x · [local] · dirty ↑1 · 1/2 viewed · 2 local",
     "local statusline formatting"
 )
 helpers.eq(session.buf_key(local_session), "local-" .. tostring(local_session.tab), "local buf_key")
@@ -149,9 +150,10 @@ local linked_view = {
 }
 local built_linked = panel_render.build(linked_view, 1000)
 helpers.eq(built_linked.lines[1], "#7 Ship it", "linked PR panel header")
-helpers.eq(built_linked.lines[5], "filter: [u] all files", "linked PR filter pill")
-helpers.eq(built_linked.lines[7], "  📄 Diff summary", "linked PR diff summary row")
-helpers.eq(built_linked.lines[8], "  💬 Conversation", "linked PR conversation row")
+helpers.eq(built_linked.lines[5], "comments: [github] (gm)", "linked PR comment mode pill")
+helpers.eq(built_linked.lines[6], "filter: [u] all files", "linked PR filter pill")
+helpers.eq(built_linked.lines[8], "  📄 Diff summary", "linked PR diff summary row")
+helpers.eq(built_linked.lines[9], "  💬 Conversation", "linked PR conversation row")
 helpers.ne(stream_render.build_key_from_view(linked_view), key_v1, "stream key changes on PR upgrade")
 
 -- 5. Mid-session upgrade in `session.show` updates session metadata and notifies user.
@@ -172,7 +174,7 @@ helpers.eq(upgrade_session.repo, "octo/widgets", "repo populated on upgrade")
 helpers.eq(has_notification("Linked to PR #7"), true, "upgrade notification emitted")
 helpers.eq(
     statusline.build_statusline_from_session(upgrade_session),
-    "PR #7 · [read-only] · 1/2 viewed",
+    "PR #7 · [read-only] · [github] · 1/2 viewed",
     "statusline switches to PR #7 after upgrade"
 )
 

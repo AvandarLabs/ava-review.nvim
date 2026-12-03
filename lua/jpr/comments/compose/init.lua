@@ -1,5 +1,6 @@
 -- Floating markdown compose entrypoints for new comments, replies, edits,
 -- promotions, and suggestion blocks (`<C-s>` submits, `q` / `<Esc>` cancels).
+local comment_mode = require("jpr.comments.mode")
 local editor = require("jpr.comments.compose.editor")
 local render_threads = require("jpr.render.threads")
 
@@ -7,10 +8,6 @@ local M = {}
 
 --- Closes the active floating compose buffer (and any docked history pane) for `session`.
 M.close = editor.close
-
-local function is_unlinked_local_session(session)
-    return type(session) == "table" and session.mode == "local" and not (session.view and session.view.pr)
-end
 
 local function is_local_only_anchor(session, anchor)
     if type(anchor) ~= "table" or type(anchor.file) ~= "string" or anchor.file == "" then
@@ -56,13 +53,13 @@ function M.open_new(session, anchor, opts)
         return require("jpr.session").report_read_only(session)
     end
     local open_opts = opts or {}
-    local is_unlinked_local = is_unlinked_local_session(session)
+    local is_unlinked_local = comment_mode.is_unlinked_local_session(session)
     local is_local_only = is_local_only_anchor(session, anchor)
     local is_locked_local = is_unlinked_local or is_local_only
     local open_with_body
     open_with_body = function(initial_text, origin_override)
         local origin = is_locked_local and "local"
-            or (origin_override or open_opts.initial_origin or session.compose_destination or "github")
+            or (origin_override or open_opts.initial_origin or comment_mode.get_active_mode_from_session(session))
         editor.open(session, {
             title = editor.build_title_from_anchor(anchor, origin),
             initial_text = initial_text,

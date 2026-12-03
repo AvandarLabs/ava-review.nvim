@@ -51,23 +51,25 @@ assert(
 assert(
     vim.deep_equal(
         jpr.complete("", "Jpr "),
-        { "open", "local", "sync", "toggle", "panel", "reset-layout", "stream", "comment", "suggest", "expand", "summary", "conversation", "pr-comment", "submit", "push", "agent", "send", "prepass", "close", "keys" }
+        { "open", "local", "sync", "toggle", "panel", "reset-layout", "stream", "comment", "comment-mode", "suggest", "expand", "summary", "conversation", "pr-comment", "submit", "push", "agent", "send", "prepass", "close", "keys" }
     ),
     "all subcommands"
 )
 assert(vim.deep_equal(jpr.complete("k", "Jpr k"), { "keys" }), "filtered k subcommand")
 assert(vim.deep_equal(jpr.complete("s", "Jpr s"), { "sync", "stream", "suggest", "summary", "submit", "send" }), "filtered s subcommands")
 assert(vim.deep_equal(jpr.complete("p", "Jpr p"), { "panel", "pr-comment", "push", "prepass" }), "filtered p subcommands")
-assert(vim.deep_equal(jpr.complete("c", "Jpr c"), { "comment", "conversation", "close" }), "filtered c subcommands")
+assert(vim.deep_equal(jpr.complete("c", "Jpr c"), { "comment", "comment-mode", "conversation", "close" }), "filtered c subcommands")
 assert(vim.deep_equal(jpr.complete("", "Jpr open "), {}), "nothing after open subcommand")
 assert(vim.deep_equal(jpr.complete("", "Jpr toggle "), { "unified", "split" }), "toggle argument completions")
 assert(vim.deep_equal(jpr.complete("s", "Jpr toggle s"), { "split" }), "filtered toggle argument completion")
 assert(vim.deep_equal(jpr.complete("", "Jpr comment "), { "line", "file", "suggest" }), "comment argument completions")
+assert(vim.deep_equal(jpr.complete("", "Jpr comment-mode "), { "github", "local" }), "comment-mode argument completions")
+assert(vim.deep_equal(jpr.complete("l", "Jpr comment-mode l"), { "local" }), "filtered comment-mode argument completion")
 assert(vim.deep_equal(jpr.complete("", "Jpr agent "), { "claude", "codex" }), "agent argument completions")
 assert(vim.deep_equal(jpr.complete("", "Jpr toggle split "), {}), "no completions after subcommand argument")
 assert(vim.deep_equal(jpr.complete("", "1,2 Jpr toggle "), { "unified", "split" }), "spaced range toggle completions")
 assert(vim.deep_equal(jpr.complete("s", "1,2 Jpr toggle s"), { "split" }), "spaced range filtered toggle completion")
-assert(vim.deep_equal(jpr.complete("c", "'<,'> Jpr c"), { "comment", "conversation", "close" }), "spaced visual range subcommands")
+assert(vim.deep_equal(jpr.complete("c", "'<,'> Jpr c"), { "comment", "comment-mode", "conversation", "close" }), "spaced visual range subcommands")
 assert(vim.deep_equal(jpr.complete("f", "Jpr f"), {}), "full alias is not offered by completion")
 assert(vim.deep_equal(jpr.complete("re", "Jpr re"), { "reset-layout" }), "re completes reset-layout and excludes review alias")
 assert(vim.deep_equal(jpr.complete("r", "Jpr r"), { "reset-layout" }), "r completes reset-layout and excludes review alias")
@@ -80,6 +82,7 @@ assert(jpr.config.keys.palette == "<leader>a", "setup keeps default palette key"
 assert(jpr.config.keys.toggle_agent == "<leader>A", "setup keeps default toggle_agent key")
 assert(jpr.config.keys.reset_layout == "<C-w>=", "setup keeps default reset_layout key")
 assert(jpr.config.keys.comment == "gc", "setup keeps default keys")
+assert(jpr.config.keys.comment_mode == "gm", "setup keeps default comment_mode key")
 jpr.setup({ binary = "/tmp/custom" })
 assert(jpr.binary_path() == "/tmp/custom", "binary_path honors explicit setup override")
 jpr.setup({})
@@ -107,6 +110,7 @@ for _, plug in ipairs({
     "<Plug>(jpr-suggest-comment)",
     "<Plug>(jpr-file-comment)",
     "<Plug>(jpr-pr-comment)",
+    "<Plug>(jpr-comment-mode)",
     "<Plug>(jpr-full-diff)",
     "<Plug>(jpr-toggle-viewed)",
     "<Plug>(jpr-thread-popup)",
@@ -117,6 +121,7 @@ for _, plug in ipairs({
     assert(vim.fn.maparg(plug, "n", false, true).lhs == plug, plug .. " exists in normal mode")
 end
 assert(vim.fn.maparg("<Plug>(jpr-toggle-viewed)", "x", false, true).lhs == nil, "toggle-viewed is Normal-mode only")
+assert(vim.fn.maparg("<Plug>(jpr-comment-mode)", "x", false, true).lhs == nil, "comment-mode is Normal-mode only")
 assert(vim.fn.maparg("<Plug>(jpr-reset-layout)", "x", false, true).lhs == nil, "reset-layout is Normal-mode only")
 for _, plug in ipairs({ "<Plug>(jpr-comment)", "<Plug>(jpr-suggest-comment)" }) do
     assert(vim.fn.maparg(plug, "x", false, true).lhs == plug, plug .. " exists in visual mode")
@@ -228,6 +233,7 @@ assert(buf_has_map(key_buf, "n", "gt"), "gt bound in n")
 assert(buf_has_map(key_buf, "n", "]t"), "]t bound in n")
 assert(buf_has_map(key_buf, "n", "[t"), "[t bound in n")
 assert(buf_has_map(key_buf, "n", "gp"), "gp bound to standalone PR comment")
+assert(buf_has_map(key_buf, "n", "gm"), "gm bound to comment mode toggle")
 assert(buf_has_map(key_buf, "n", "gP"), "gP bound to panel toggle")
 assert(helpers.has_buf_map(key_buf, "n", "<leader>A"), "<leader>A bound to agent toggle")
 assert(not helpers.has_buf_map(key_buf, "n", "ga"), "ga is not bound by default")

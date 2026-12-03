@@ -91,6 +91,7 @@ local function create_session_and_agent_section_from_keys(keys)
         title = "Review Session & Agent",
         entries = {
             create_key_entry_from_binding(configured.pr_comment, "New standalone PR comment"),
+            create_key_entry_from_binding(configured.comment_mode, "Toggle default comment mode ([github] / [local], or click sidebar pill)"),
             create_key_entry_from_binding(configured.send_agent, "Send local threads to agent (confirms)"),
             create_key_entry_from_binding(configured.submit_review, "Submit GitHub review (confirms)"),
             create_key_entry_from_binding(configured.toggle_agent, "Toggle coding agent panel (hides without quitting)"),

@@ -31,7 +31,7 @@ for _, win in ipairs(vim.api.nvim_tabpage_list_wins(review.tab)) do
         vim.api.nvim_win_close(win, true)
     end
 end
-press("<CR>", 10)
+press("<CR>", 11)
 local file_win = vim.api.nvim_get_current_win()
 assert(file_win ~= panel_win, "the file opens beside the panel")
 assert(vim.fn.resolve(vim.api.nvim_buf_get_name(0)) == vim.fn.resolve(worktree .. "/README.md"), "<CR> opens README.md")
@@ -53,7 +53,7 @@ assert(
     "o keymap has expected desc: " .. tostring(o_keymap.desc)
 )
 vim.api.nvim_win_close(file_win, true)
-press("o", 10)
+press("o", 11)
 file_win = vim.api.nvim_get_current_win()
 assert(file_win ~= panel_win, "o opens the file beside the panel")
 assert(vim.fn.resolve(vim.api.nvim_buf_get_name(0)) == vim.fn.resolve(worktree .. "/README.md"), "o opens README.md")
@@ -78,7 +78,7 @@ panel_view.render(review, {
     tree = { { depth = 0, name = "notes.md", file = 0 }, { depth = 0, name = "../x", file = 1 } },
 })
 local buf_before = vim.api.nvim_win_get_buf(file_win)
-for _, line in ipairs({ 10, 11 }) do
+for _, line in ipairs({ 11, 12 }) do
     errors = {}
     local pressed, press_err = pcall(press, "<CR>", line)
     assert(pressed, "line " .. line .. " threw: " .. tostring(press_err))
@@ -91,22 +91,22 @@ panel_view.render(review, review.view)
 
 -- v marks the file under the cursor viewed, and unviewed again.
 
-press("v", 10)
+press("v", 11)
 assert(vim.wait(3000, function()
     return review.view.viewedCount == 1
 end), "the engine's viewedChanged reaches the view")
 assert(#find_sent_requests('"viewed":true') == 1 and #find_sent_requests('"path":"README.md"') == 1, vim.inspect(vim.fn.readfile(log)))
-press("v", 10)
+press("v", 11)
 assert(vim.wait(3000, function()
     return #find_sent_requests('"viewed":false') == 1
 end), "v on a viewed file unmarks it")
 press("v", 1)
-press("v", 8)
+press("v", 9)
 vim.wait(200)
 assert(#find_sent_requests("setViewed") == 2, "v on a header or Diff summary row sends nothing")
 
--- <CR> on the Diff summary row (line 8) opens the unified view scrolled to line 1.
-press("<CR>", 8)
+-- <CR> on the Diff summary row (line 9) opens the unified view scrolled to line 1.
+press("<CR>", 9)
 local summary_win = vim.api.nvim_get_current_win()
 assert(summary_win ~= panel_win, "<CR> on Diff summary focuses the main window beside the panel")
 local summary_buf = vim.api.nvim_win_get_buf(summary_win)
@@ -117,8 +117,8 @@ assert(vim.wait(3000, function()
 end), "summary row opens unified buffer at line 1")
 require("jpr.views.conversation").close(review)
 
--- <CR> on the Conversation row (line 9) opens the unified view scrolled to the Conversation heading.
-press("<CR>", 9)
+-- <CR> on the Conversation row (line 10) opens the unified view scrolled to the Conversation heading.
+press("<CR>", 10)
 local conversation_win = vim.api.nvim_get_current_win()
 assert(conversation_win ~= panel_win, "<CR> on Conversation focuses the main window beside the panel")
 local conversation_buf = vim.api.nvim_win_get_buf(conversation_win)
@@ -131,7 +131,7 @@ end), "conversation buffer renders PR comments and scrolls to conversation start
 require("jpr.views.conversation").close(review)
 
 -- `o` on the Conversation row also opens the PR conversation buffer identically to <CR>.
-press("o", 9)
+press("o", 10)
 local conversation_win_from_o = vim.api.nvim_get_current_win()
 assert(conversation_win_from_o ~= panel_win, "o on Conversation focuses the main window beside the panel")
 local conversation_buf_from_o = vim.api.nvim_win_get_buf(conversation_win_from_o)
@@ -155,7 +155,7 @@ local left_win = review.stream.left_win
 local stream_win = vim.fn.win_findbuf(review.stream.buffers.main)[1]
 require("jpr.notify").clear()
 assert(#vim.api.nvim_tabpage_list_wins(review.tab) == 3, "the panel and the halves")
-press("<CR>", 10)
+press("<CR>", 11)
 assert(vim.api.nvim_get_current_win() == stream_win, "README.md opens in the main window")
 assert(vim.fn.resolve(vim.api.nvim_buf_get_name(0)) == vim.fn.resolve(worktree .. "/README.md"), "<CR> opens README.md")
 assert(not vim.api.nvim_win_is_valid(left_win) or vim.api.nvim_win_get_buf(left_win) ~= vim.api.nvim_get_current_buf(), "not in the left half")

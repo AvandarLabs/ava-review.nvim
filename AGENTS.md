@@ -73,7 +73,7 @@
 1. **Editor buffers (`g`-prefix by default):** Shortcuts active in editable
    review buffers (changed files, split base buffers, non-changed worktree
    files, and review-wide session shortcuts bound across review buffers) MUST
-   be `g`-prefixed (short for GitHub, e.g., `gc`, `gC`, `gf`, `gp`, `gF`, `gv`,
+   be `g`-prefixed (short for GitHub, e.g., `gc`, `gC`, `gf`, `gp`, `gm`, `gF`, `gv`,
    `gt`, `gS`, `gs`, `gP`; never `gg`) to avoid colliding with user Neovim
    bindings. Standard Vim bracket-jump pairs (`]x` / `[x`, currently `]t` /
    `[t`) are the only non-`g` editor navigation exception, and explicitly

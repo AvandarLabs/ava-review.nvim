@@ -15,7 +15,7 @@ return function(context)
         local agent_calls = {}
 
         local function select_agent_from_palette()
-            for _ = 1, 20 do
+            for _ = 1, 30 do
                 local selected_line = helpers.palette_results_text():match("▸[^\n]+") or ""
                 if selected_line:find("[agent]", 1, true) ~= nil then
                     helpers.press_key("<CR>")

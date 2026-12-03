@@ -2,7 +2,14 @@
 -- action dispatch.
 local M = {}
 
-local OPTIONAL_ARG_SUBCOMMANDS = { open = true, ["local"] = true, toggle = true, comment = true, agent = true }
+local OPTIONAL_ARG_SUBCOMMANDS = {
+    open = true,
+    ["local"] = true,
+    toggle = true,
+    comment = true,
+    ["comment-mode"] = true,
+    agent = true,
+}
 local ZERO_ARG_SESSION_METHODS = {
     sync = "sync_current",
     panel = "panel_current",
@@ -51,7 +58,7 @@ local function slice_from_jpr_command(cmdline)
 end
 
 --- Completes `:Jpr <subcommand>` and schema-defined single-step arguments
---- (`toggle`, `comment`, `agent`).
+--- (`toggle`, `comment`, `comment-mode`, `agent`).
 function M.complete(subcommands, arglead, cmdline)
     local command_tail = slice_from_jpr_command(cmdline)
     local trimmed = vim.trim(command_tail)
@@ -131,6 +138,12 @@ local function dispatch_optional_arg_subcommand(jpr, session, subcommand, argume
     end
     if subcommand == "comment" then
         return dispatch_comment_subcommand(jpr, session, argument, cmd_opts, context)
+    end
+    if subcommand == "comment-mode" then
+        if argument == nil or argument == "" then
+            return session.toggle_comment_mode_current()
+        end
+        return dispatch_validated_arg(jpr, "comment-mode", argument, "comment mode", session.set_comment_mode_current)
     end
     if subcommand == "agent" then
         if argument == nil or argument == "" then
@@ -256,6 +269,7 @@ function M.action(jpr, name)
     local dispatch = {
         file_comment = function() session.comment_current({ file = true }) end,
         pr_comment = session.pr_comment_current,
+        comment_mode = session.toggle_comment_mode_current,
         full_diff = session.stream_current,
         toggle_viewed = session.toggle_viewed_current,
         thread_popup = session.popup_current,
