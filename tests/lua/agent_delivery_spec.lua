@@ -27,6 +27,7 @@ local function test_paste_submit_sequence_wraps_bracketed_paste_and_detects_visu
     assert(delivery.resolve_submit_bytes({ agent_queue_messages = true }, { submitKey = "enter" }, "codex") == "\t", "codex true uses Tab")
     assert(delivery.resolve_submit_bytes({ agent_queue_messages = false }, { submitKey = "tab" }, "codex") == "\r", "codex false uses Enter")
     assert(delivery.resolve_submit_bytes({ agent_queue_messages = true }, { submitKey = "tab" }, "other") == "\t", "unknown kind falls back to profile")
+    assert(delivery.resolve_submit_bytes({ agent_queue_messages = true }, { submitKey = "tab" }, "claude") == "\t", "explicit tab profile wins while queueing is enabled")
     assert(delivery.get_chord_delay_ms({}) == 50, "default chord delay is 50ms")
     assert(delivery.get_chord_delay_ms({ agent_chord_delay_ms = 10 }) == 10, "chord delay override wins")
     assert(agent.resolve_submit_bytes == delivery.resolve_submit_bytes, "jpr.agent re-exports resolve_submit_bytes")

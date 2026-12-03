@@ -44,6 +44,7 @@ With [lazy.nvim](https://github.com/folke/lazy.nvim):
     -- claude_model = nil, -- passed as --model when claude_cmd does not already set one
     -- claude_effort = nil, -- reasoning effort passed as --effort when claude_cmd does not already set one
     -- codex_cmd = "codex",
+    -- agent_queue_messages = true, -- queue follow-ups by default (Ctrl+X Enter on Claude Code v2.1.247+, Codex -c composer keymap + Tab; false uses steering Enter; for manual Enter queueing in Claude Code, bind `"enter": "chat:queueSubmit"` in ~/.claude/keybindings.json)
     -- agent_direction = "vertical", -- "vertical" | "horizontal" | "float" | "tab"
     -- agent_width = nil, -- nil computes ~40% of columns; set a number to pin width
     -- agent_load_toggleterm = true, -- lazy-load toggleterm.nvim for TermOpen maps & shading

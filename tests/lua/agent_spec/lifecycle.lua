@@ -115,7 +115,7 @@ local function test_agent_recovers_window_coalesces_launch_and_handles_tab_and_e
         return #helpers.read_requests(context.engine_log, "confirmSend") == confirm_before_overlap + 1
     end), "overlapped deliver_dispatch confirms after PTY delivery")
     assert(vim.wait(3000, function()
-        return read_bytes(context.capture_file):find("\27[200~Overlapped dispatch prompt\27[201~\r", 1, true) ~= nil
+        return read_bytes(context.capture_file):find("\27[200~Overlapped dispatch prompt\27[201~\24\r", 1, true) ~= nil
     end), "overlapped deliver_dispatch wrote prompt over PTY instead of dropping it")
     vim.cmd("stopinsert")
     agent.close(review)

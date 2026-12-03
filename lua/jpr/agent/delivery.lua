@@ -50,6 +50,9 @@ function M.resolve_submit_bytes(config, profile, kind)
     if active_config.agent_queue_messages == false then
         return "\r"
     end
+    if type(profile) == "table" and profile.submitKey == "tab" then
+        return "\t"
+    end
     local effective_kind = resolve_agent_kind(active_config, profile, kind)
     if effective_kind == "claude" then
         return CLAUDE_QUEUE_SUBMIT_BYTES
