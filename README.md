@@ -47,9 +47,10 @@ With [lazy.nvim](https://github.com/folke/lazy.nvim):
     -- agent_direction = "vertical", -- "vertical" | "horizontal" | "float" | "tab"
     -- agent_width = nil, -- nil computes ~40% of columns; set a number to pin width
     -- agent_load_toggleterm = true, -- lazy-load toggleterm.nvim for TermOpen maps & shading
-    -- Optional: override or disable (false) global (`palette`) and review-buffer keys.
+    -- Optional: override or disable (false) global (`palette`, `reset_layout`) and review-buffer keys.
     -- keys = {
     --   palette = "<leader>J",
+    --   reset_layout = "<C-w>=",
     --   comment = "gc",
     --   suggest_comment = "gC",
     --   file_comment = "gf",
@@ -93,6 +94,7 @@ binary manually.
 | `:Jpr push` | Push committed `HEAD` to the pull request's remote branch and resync (never auto-commits dirty files) |
 | `:Jpr toggle [unified \| split]` | Flip every diff between unified and split, or jump directly to `unified` or `split`; the choice is remembered |
 | `:Jpr panel` (default key: `gP`) | Toggle or reopen the left diff sidebar panel in the current review tab (preserving collapsed directories; sidebar, editor, and vertical AI panel widths automatically reconcile on window opens and closes) |
+| `:Jpr reset-layout` (default key: `<C-w>=`) | Reset visible diff sidebar and coding-agent split dimensions to their configured sizes for the current layout (letting the vertical agent fill the editor slot when no editor is open) and equalize any middle editor splits; outside review tabs, `<C-w>=` runs native Neovim window equalization |
 | `:Jpr pr-comment` (default key: `gp`) | Post a standalone pull request conversation comment, separate from the pending review. Works from the sidebar, diff summary, conversation, stream, and file buffers |
 | `:Jpr stream` (alias: `:Jpr full`, default key: `gF`) | Return to the full branch diff view showing all changed files in a continuous scroll (shown in the Command Palette as `"Full Branch Diff"` whenever not already visible) |
 | `:[range]Jpr comment [line \| file \| suggest]` | Open the compose float for a draft or local comment on the cursor line or visual range, or pass `line`, `file`, or `suggest` directly |
@@ -181,6 +183,7 @@ Across all review buffers (diffs, base splits, stream, PR sidebar panel, and PR 
 | --- | --- | --- |
 | `gp` | `<Plug>(jpr-pr-comment)` | New standalone PR conversation comment, separate from the pending review |
 | `gP` | `<Plug>(jpr-toggle-panel)` | Toggle or reopen the diff sidebar panel |
+| `<C-w>=` | `<Plug>(jpr-reset-layout)` | Reset sidebar and agent panel sizes for the visible layout and equalize editor splits (global Normal-mode key: passes through to native `<C-w>=` in tabs without a Jpr review) |
 | `gS` | `<Plug>(jpr-send-agent)` | Confirm count and auto-submit unsent local threads to the coding agent (keeps focus in review buffer) |
 | `gs` | `<Plug>(jpr-submit-review)` | Open the GitHub review submission modal (confirms action and draft count before publishing) |
 | `ga` | `<Plug>(jpr-toggle-agent)` | Toggle the coding-agent terminal window without stopping the running agent |

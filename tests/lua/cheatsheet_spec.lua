@@ -106,6 +106,8 @@ local EXPECTED_DEFAULT_ITEMS = {
     "ga",
     "gp",
     "gP",
+    "<C-w>=",
+    "Reset review layout (sidebar, agent, and editor splits)",
     "New standalone PR comment",
     "Hide agent terminal window without quitting",
     "Command Palette & Steppers",
@@ -152,6 +154,7 @@ local function test_custom_and_disabled_keys_render_dynamically()
             send_agent = "<leader>s",
             submit_review = false,
             toggle_agent = "gA",
+            reset_layout = false,
         },
     }
     local layout = cheatsheet.create_layout_from_config(custom_config)
@@ -177,6 +180,10 @@ local function test_custom_and_disabled_keys_render_dynamically()
     local popup_line = find_line_index(layout.lines, "Open review thread popup")
     assert(popup_line ~= nil and layout.lines[popup_line + 1]:find("(disabled)", 1, true) ~= nil, "nil key renders (disabled)")
     assert(find_highlight(layout, popup_line, "(disabled)", "JprMuted"), "nil disabled key uses JprMuted")
+
+    local reset_line = find_line_index(layout.lines, "Reset review layout (sidebar, agent, and editor splits)")
+    assert(reset_line ~= nil and layout.lines[reset_line + 1]:find("(disabled)", 1, true) ~= nil, "disabled reset_layout renders (disabled)")
+    assert(find_highlight(layout, reset_line, "(disabled)", "JprMuted"), "disabled reset_layout uses JprMuted")
 end
 
 local function test_open_idempotency_window_properties_and_close_keys()
