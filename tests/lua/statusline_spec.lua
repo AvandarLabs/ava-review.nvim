@@ -39,8 +39,27 @@ local dirty_ahead_line = statusline.build_statusline_from_session({
     },
 })
 assert(
-    dirty_ahead_line == "PR #7 · dirty ↑2 · 1/3 viewed · 2 drafts · 1 local",
+    dirty_ahead_line == "PR #7 · [github] · dirty ↑2 · 1/3 viewed · 2 drafts · 1 local",
     "dirty ahead statusline: " .. tostring(dirty_ahead_line)
+)
+
+-- Sticky local destination switches statusline badge to [local].
+local sticky_local_line = statusline.build_statusline_from_session({
+    number = 7,
+    compose_destination = "local",
+    view = {
+        pr = { number = 7, title = "Fix widget", author = "alice" },
+        files = { {}, {}, {} },
+        viewedCount = 1,
+        draftCount = 2,
+        localUnsentCount = 1,
+        worktreeStatus = { isDirty = true, ahead = 2, behind = 0 },
+        sync = { state = "synced", at = 100 },
+    },
+})
+assert(
+    sticky_local_line == "PR #7 · [local] · dirty ↑2 · 1/3 viewed · 2 drafts · 1 local",
+    "sticky local statusline: " .. tostring(sticky_local_line)
 )
 
 -- Behind > 0 renders ↓N, clean omits "dirty", zero drafts/local omitted.
@@ -56,7 +75,7 @@ local behind_line = statusline.build_statusline_from_session({
         sync = { state = "synced", at = 100 },
     },
 })
-assert(behind_line == "PR #12 · ↓1 · 2/2 viewed", "behind statusline: " .. tostring(behind_line))
+assert(behind_line == "PR #12 · [github] · ↓1 · 2/2 viewed", "behind statusline: " .. tostring(behind_line))
 
 -- Both ahead and behind with dirty.
 local dirty_diverged_line = statusline.build_statusline_from_session({
@@ -70,7 +89,7 @@ local dirty_diverged_line = statusline.build_statusline_from_session({
     },
 })
 assert(
-    dirty_diverged_line == "PR #12 · dirty ↑3 ↓1 · 0/1 viewed",
+    dirty_diverged_line == "PR #12 · [github] · dirty ↑3 ↓1 · 0/1 viewed",
     "dirty diverged statusline: " .. tostring(dirty_diverged_line)
 )
 
@@ -86,7 +105,7 @@ local read_only_failed_line = statusline.build_statusline_from_session({
     },
 })
 assert(
-    read_only_failed_line == "PR #9 · [read-only] · 1/2 viewed · sync!",
+    read_only_failed_line == "PR #9 · [read-only] · [github] · 1/2 viewed · sync!",
     "read-only failed sync statusline: " .. tostring(read_only_failed_line)
 )
 
@@ -101,8 +120,24 @@ local view_read_only_line = statusline.build_statusline_from_session({
     },
 })
 assert(
-    view_read_only_line == "PR #9 · [read-only] · 0/1 viewed",
+    view_read_only_line == "PR #9 · [read-only] · [github] · 0/1 viewed",
     "view.isReadOnly statusline: " .. tostring(view_read_only_line)
+)
+
+-- Unlinked local review session always displays [local] even if compose_destination is github.
+local unlinked_local_line = statusline.build_statusline_from_session({
+    mode = "local",
+    branch = "feat/x",
+    compose_destination = "github",
+    view = {
+        localContext = { branch = "feat/x", baseRef = "main" },
+        files = { {}, {} },
+        viewedCount = 1,
+    },
+})
+assert(
+    unlinked_local_line == "LOCAL feat/x · [local] · 1/2 viewed",
+    "unlinked local statusline: " .. tostring(unlinked_local_line)
 )
 
 -- Hostile PR title/author strings are never included in statusline output (e.g. %{} statusline eval injection).
@@ -117,7 +152,7 @@ local safe_line = statusline.build_statusline_from_session({
         sync = { state = "synced", at = 100 },
     },
 })
-assert(safe_line == "PR #42 · 1/1 viewed", "safe statusline: " .. tostring(safe_line))
+assert(safe_line == "PR #42 · [github] · 1/1 viewed", "safe statusline: " .. tostring(safe_line))
 assert(not safe_line:find("EVIL_TITLE", 1, true), "title never appears in statusline")
 assert(not safe_line:find("EVIL_AUTHOR", 1, true), "author never appears in statusline")
 assert(not safe_line:find("%", 1, true), "no statusline format directives leaked")
@@ -139,7 +174,9 @@ current_session = {
         sync = { state = "synced", at = 100 },
     },
 }
-assert(jpr.statusline() == "PR #7 · 1/2 viewed", "statusline() formats current session")
+assert(jpr.statusline() == "PR #7 · [github] · 1/2 viewed", "statusline() formats current session")
+current_session.compose_destination = "local"
+assert(jpr.statusline() == "PR #7 · [local] · 1/2 viewed", "statusline() reflects sticky local comment mode")
 package.loaded["jpr.session"] = nil
 
 print("statusline_spec: ok")

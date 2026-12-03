@@ -1,5 +1,7 @@
 -- Pure O(1) statusline formatter for an open pull-request review tab.
 -- Reads in-memory session fields only: never spawns processes or makes RPC calls.
+local comment_mode = require("jpr.comments.mode")
+
 local M = {}
 
 local function build_head_segment_from_status(status)
@@ -42,6 +44,8 @@ function M.build_statusline_from_session(session)
         segments[#segments + 1] = "Loading…"
         return table.concat(segments, " · ")
     end
+    local active_mode = comment_mode.get_active_mode_from_session(session)
+    segments[#segments + 1] = comment_mode.build_badge_from_mode(active_mode)
     local head_segment = build_head_segment_from_status(view.worktreeStatus)
     if head_segment then
         segments[#segments + 1] = head_segment
