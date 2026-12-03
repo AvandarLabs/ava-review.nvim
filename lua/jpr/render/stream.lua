@@ -175,11 +175,15 @@ local function add_line_threads(layout, row, line, is_expanded)
     append_eol_mark(layout.columns[2], line, right_threads)
 end
 
---- Folds lines `first_line` to `last_line` when a folded file has body lines
---- below its header.
-local function close_fold(layout, first_line, last_line)
+--- Records a file's fold range from `first_line` to `last_line` when the file
+--- has at least one body line below its header.
+local function record_file_fold(layout, first_line, last_line, is_closed)
     if first_line and first_line < last_line then
-        layout.folds[#layout.folds + 1] = { first = first_line, last = last_line }
+        layout.folds[#layout.folds + 1] = {
+            first = first_line,
+            last = last_line,
+            closed = is_closed == true,
+        }
     end
 end
 
@@ -226,13 +230,15 @@ function M.create_layout_from_stream(stream, opts)
         thread_lines = {},
         anchors = {},
     }
-    local fold_start
+    local file_start
+    local is_file_closed = false
     local hunk_index = 0
     for _, row in ipairs(stream.rows or {}) do
         local line = #layout.columns[1].lines + 1
         if row.kind == "file" then
-            close_fold(layout, fold_start, line - 1)
-            fold_start = row.folded and line or nil
+            record_file_fold(layout, file_start, line - 1, is_file_closed)
+            file_start = line
+            is_file_closed = row.folded == true
             hunk_index = 0
             add_line_to_all_columns(layout.columns, M.build_file_header(row), "JprFileHeader")
             layout.files[#layout.files + 1] = { line = line, path = row.path, viewed = row.viewed }
@@ -244,7 +250,7 @@ function M.create_layout_from_stream(stream, opts)
             add_body_row(layout, row, line, is_expanded, hunk_index)
         end
     end
-    close_fold(layout, fold_start, #layout.columns[1].lines)
+    record_file_fold(layout, file_start, #layout.columns[1].lines, is_file_closed)
     return layout
 end
 
@@ -258,6 +264,17 @@ function M.find_file_at_line(layout, line)
         found = file
     end
     return found
+end
+
+--- Returns whether `line` is a file header row in `layout`, used by stream
+--- navigation to limit `h` / `<Left>` fold collapsing to file header rows while
+--- preserving horizontal cursor movement inside file contents.
+function M.is_file_header_line(layout, line)
+    if type(layout) ~= "table" or type(layout.files) ~= "table" or type(line) ~= "number" then
+        return false
+    end
+    local file = M.find_file_at_line(layout, line)
+    return file ~= nil and file.line == line
 end
 
 --- The first file after `line` that is not viewed, wrapping around to earlier

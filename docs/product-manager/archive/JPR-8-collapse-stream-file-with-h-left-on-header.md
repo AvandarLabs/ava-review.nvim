@@ -1,7 +1,7 @@
 ---
 id: JPR-8
 title: Collapse expanded file in full diff stream with h or Left on file header
-status: backlog
+status: done
 priority: none
 assignee: jpsyx
 labels: [enhancement]
@@ -13,7 +13,7 @@ parent:
 github:
 blocked_by: []
 created: 2026-11-27
-updated: 2026-11-27
+updated: 2026-12-03
 ---
 
 # JPR-8: Collapse expanded file in full diff stream with h or Left on file header
@@ -47,3 +47,4 @@ When the cursor is on a file's name/path header line in the stream view, pressin
 ### Log
 
 - 2026-11-27 created.
+- 2026-12-03 closed: merged `jpsyx/feat/jpr-8-stream-header-collapse` into `main` (added manual fold ranges for all foldable stream files, `h`/`<Left>` collapse on file headers, synchronized `l`/`<Right>` expand across split panes, view-preserving `set_folds`, cheatsheet/docs/tests, archived walkthrough at `docs/code-walkthroughs/2026-12-03_jpr-8-stream-header-collapse.md`).

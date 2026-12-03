@@ -95,6 +95,9 @@ local EXPECTED_DEFAULT_ITEMS = {
     "[t",
     "]f / [f",
     "]h / [h",
+    "Collapse file diff on file header (stream)",
+    "Expand collapsed file diff (stream)",
+    "zo / zc / za",
     "Comments, Threads & Submit",
     "<C-s>",
     "<C-g>",
@@ -147,6 +150,22 @@ local function test_default_layout_contains_all_sections_and_real_keybindings()
 
     local comment_line = find_line_index(layout.lines, "New draft comment")
     assert(comment_line ~= nil and find_highlight(layout, comment_line, "gc", "JprHunk"), "active key uses JprHunk")
+
+    local stream_collapse_line = find_line_index(layout.lines, "Collapse file diff on file header (stream)")
+    assert(
+        stream_collapse_line ~= nil and find_highlight(layout, stream_collapse_line, "h / <Left>", "JprHunk"),
+        "stream collapse row renders h / <Left> in JprHunk"
+    )
+    local stream_expand_line = find_line_index(layout.lines, "Expand collapsed file diff (stream)")
+    assert(
+        stream_expand_line ~= nil and find_highlight(layout, stream_expand_line, "l / <Right>", "JprHunk"),
+        "stream expand row renders l / <Right> in JprHunk"
+    )
+    local stream_fold_line = find_line_index(layout.lines, "Open / close / toggle file diff fold (stream)")
+    assert(
+        stream_fold_line ~= nil and find_highlight(layout, stream_fold_line, "zo / zc / za", "JprHunk"),
+        "stream fold row renders zo / zc / za in JprHunk"
+    )
 end
 
 local function assert_key_highlight(layout, desc_substr, expected_key, expected_group)

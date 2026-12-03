@@ -288,8 +288,11 @@ line ending change shown.
 ## The stream's known limits
 
 **Decision.** The stream ships with four known limits. Folds are rebuilt on
-every draw, so a viewed file opened with `zo` closes again after `v`, a save
-or a sync. Folds are not mirrored between the split halves. Two reviews of
+every draw, so a viewed file opened with `zo` / `l` or an unviewed file
+collapsed with `zc` / `h` returns to its default state after `v`, a save, or a
+sync. Mapped fold commands (`h`/`<Left>`, `l`/`<Right>`, `zo`/`zc`/`za`, and
+`<2-LeftMouse>`) mirror folds across split halves, but unmapped raw Vim fold
+commands (such as `zM`/`zR`) are not mirrored between the split halves. Two reviews of
 the same pull request number in different repositories can clash on the
 `jpr://stream/<n>` buffer name (the name is only for display, so the second
 buffer stays unnamed). `<CR>` on a deleted file's row opens an empty buffer
@@ -1142,14 +1145,17 @@ three coordinated rules:
    strictly parameterized `$p0`, `$p1`, ... variables), saves once, and emits a
    single `viewedChanged` event.
 2. **Header-inclusive manual folding with virtual-text `foldtext()`.**
-   In `jpr.render.stream`, viewed files fold from their header line through
-   their last body row (`first = header_line`, `last = body_end`). Stream
-   windows set local `foldminlines = 0`, `fillchars` with `fold: `, and
-   `foldtext()` returning `{ { vim.fn.strtrans(getline(v:foldstart)), "JprFileHeader" } }`
-   so each collapsed viewed file renders as one clean `▸ ✓ path  +N -M` line
-   with no `+-- N lines` banner while keeping `zo`/`zc`/`za` peeking (synced
-   across split stream panes) and restoring prior window options when opening a
-   real file.
+   In `jpr.render.stream`, every file with at least one body row emits a
+   header-inclusive fold range (`{ first = header_line, last = body_end, closed }`),
+   with `closed = true` for viewed files and `closed = false` for unviewed or
+   dismissed files (omitting header-only files). Stream windows set local
+   `foldminlines = 0`, `fillchars` with `fold: `, and `foldtext()` returning
+   `{ { vim.fn.strtrans(getline(v:foldstart):gsub("^▾", "▸")), "JprFileHeader" } }`
+   so any collapsed file renders as one clean `▸ ...` line with no `+-- N lines`
+   banner while keeping `h`/`<Left>` (on file headers, retaining normal horizontal
+   movement inside file contents), `l`/`<Right>` (on closed folds), and
+   `zo`/`zc`/`za` synchronized across split stream panes, preserving window view
+   across redraws, and restoring prior window options when opening a real file.
 3. **Auto-advance to next unviewed file and conditional full-diff navigation.**
    Marking a file viewed (via `gv` in single-file editor/base buffers, `v`/`gv`
    in the stream, or `v` in the sidebar while that single file is open)
