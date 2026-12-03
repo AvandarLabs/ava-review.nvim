@@ -76,7 +76,10 @@
    be `g`-prefixed (short for GitHub, e.g., `gc`, `gC`, `gf`, `gp`, `gF`, `gv`,
    `gt`, `gS`, `gs`, `gP`; never `gg`) to avoid colliding with user Neovim
    bindings. Standard Vim bracket-jump pairs (`]x` / `[x`, currently `]t` /
-   `[t`) are the only non-`g` editor navigation exception. Every editor or
+   `[t`) are the only non-`g` editor navigation exception, and explicitly
+   approved global tab-aware built-in window-command overrides (currently
+   `reset_layout = "<C-w>="`, falling through to native `<C-w>=` outside review
+   tabs) are tracked in `APPROVED_WINDOW_OVERRIDES`. Every editor or
    session default MUST live in `M.defaults.keys` (`lua/jpr/init.lua`), route
    through a `<Plug>(jpr-*)` mapping (`plugin/jpr.lua`), and remain remappable
    or disableable (`false`) via `setup({ keys = ... })`.

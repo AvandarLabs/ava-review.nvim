@@ -179,6 +179,27 @@ assert(
 )
 assert(vim.fn.maparg("g=", "n", false, true).lhs == nil, "previous custom reset_layout key is cleaned up")
 
+-- Sourcing plugin/jpr.lua after setup() must respect disabled or remapped reset_layout.
+jpr.setup({ keys = { reset_layout = false } })
+vim.g.loaded_jpr = nil
+dofile(root .. "/plugin/jpr.lua")
+assert(
+    vim.fn.maparg("<C-w>=", "n", false, true).lhs == nil,
+    "plugin/jpr.lua does not re-bind <C-w>= when setup() disabled reset_layout"
+)
+jpr.setup({ keys = { reset_layout = "g=" } })
+vim.g.loaded_jpr = nil
+dofile(root .. "/plugin/jpr.lua")
+assert(
+    vim.fn.maparg("<C-w>=", "n", false, true).lhs == nil,
+    "plugin/jpr.lua does not bind <C-w>= when setup() remapped reset_layout"
+)
+assert(
+    vim.fn.maparg("g=", "n", false, true).desc == "Reset Jpr review layout or equalize windows",
+    "remapped reset_layout stays bound after plugin/jpr.lua reloads"
+)
+jpr.setup({})
+
 jpr.setup({ keys = { comment = false } })
 local key_buf = vim.api.nvim_create_buf(false, true)
 jpr.bind_buffer_keys(key_buf)

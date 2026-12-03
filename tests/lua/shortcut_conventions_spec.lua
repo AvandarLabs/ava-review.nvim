@@ -16,6 +16,12 @@ local APPROVED_LEADER_KEYS = {
     toggle_agent = true,
 }
 
+-- Explicitly approved global tab-aware overrides of built-in Vim `<C-w>`
+-- window commands that fall straight through to native Vim outside review tabs.
+local APPROVED_WINDOW_OVERRIDES = {
+    reset_layout = "<C-w>=",
+}
+
 local function create_sorted_key_names_from_table(key_table)
     local key_names = vim.tbl_keys(key_table or {})
     table.sort(key_names)
@@ -41,9 +47,13 @@ local function key_name_to_plug_mapping(key_name)
     return "<Plug>(jpr-" .. key_name:gsub("_", "-") .. ")"
 end
 
-local function validate_single_default_key(key_name, key_sequence, approved_leader_keys)
+local function validate_single_default_key(key_name, key_sequence, approved_leader_keys, approved_window_overrides)
     if type(key_sequence) ~= "string" or key_sequence == "" then
         return ("default key %q must be a non-empty string"):format(key_name)
+    end
+    local approved_window_key = approved_window_overrides and approved_window_overrides[key_name] or nil
+    if approved_window_key ~= nil and key_sequence == approved_window_key then
+        return nil
     end
     if is_leader_prefix(key_sequence) then
         if not approved_leader_keys[key_name] then
@@ -66,12 +76,17 @@ local function validate_single_default_key(key_name, key_sequence, approved_lead
     return nil
 end
 
-local function collect_default_key_violations(defaults_keys, approved_leader_keys)
+local function collect_default_key_violations(defaults_keys, approved_leader_keys, approved_window_overrides)
     local violations = {}
     local seen_sequence_owner = {}
     for _, key_name in ipairs(create_sorted_key_names_from_table(defaults_keys)) do
         local key_sequence = defaults_keys[key_name]
-        local entry_violation = validate_single_default_key(key_name, key_sequence, approved_leader_keys)
+        local entry_violation = validate_single_default_key(
+            key_name,
+            key_sequence,
+            approved_leader_keys,
+            approved_window_overrides
+        )
         if entry_violation then
             violations[#violations + 1] = entry_violation
         elseif seen_sequence_owner[key_sequence] then
@@ -122,7 +137,11 @@ local function has_violation_matching(violations, needle)
 end
 
 local function test_real_default_keys_satisfy_shortcut_conventions()
-    local key_violations = collect_default_key_violations(jpr.defaults.keys, APPROVED_LEADER_KEYS)
+    local key_violations = collect_default_key_violations(
+        jpr.defaults.keys,
+        APPROVED_LEADER_KEYS,
+        APPROVED_WINDOW_OVERRIDES
+    )
     assert(
         #key_violations == 0,
         "jpr.defaults.keys broke AGENTS.md shortcut conventions:\n" .. table.concat(key_violations, "\n")
@@ -145,17 +164,23 @@ local function test_default_key_validator_rejects_disallowed_sequences()
         unapproved_localleader = "<localleader>x",
         bare_editor_key = "v",
         ctrl_editor_key = "<C-m>",
+        unapproved_window_key = "<C-w>o",
         meta_editor_key = "<M-s>",
         top_motion_collision = "gg",
         empty_key = "",
         comment = "gc",
         duplicate_comment = "gc",
     }
-    local violations = collect_default_key_violations(invalid_defaults, APPROVED_LEADER_KEYS)
+    local violations = collect_default_key_violations(
+        invalid_defaults,
+        APPROVED_LEADER_KEYS,
+        APPROVED_WINDOW_OVERRIDES
+    )
     assert(has_violation_matching(violations, '"unapproved_leader"'), "rejects unapproved <leader> default")
     assert(has_violation_matching(violations, '"unapproved_localleader"'), "rejects <localleader> default")
     assert(has_violation_matching(violations, '"bare_editor_key"'), "rejects bare single-char editor default")
     assert(has_violation_matching(violations, '"ctrl_editor_key"'), "rejects <C-*> editor default")
+    assert(has_violation_matching(violations, '"unapproved_window_key"'), "rejects unapproved <C-w>* override")
     assert(has_violation_matching(violations, '"meta_editor_key"'), "rejects <M-*> editor default")
     assert(has_violation_matching(violations, '"top_motion_collision"'), "rejects gg collision")
     assert(has_violation_matching(violations, '"empty_key"'), "rejects empty default key")
@@ -178,12 +203,17 @@ local function test_default_key_validator_accepts_conforming_defaults()
     local valid_defaults = {
         palette = "<leader>a",
         toggle_agent = "<leader>A",
+        reset_layout = "<C-w>=",
         comment = "gc",
         comment_mode = "gm",
         next_thread = "]t",
         prev_thread = "[t",
     }
-    local violations = collect_default_key_violations(valid_defaults, APPROVED_LEADER_KEYS)
+    local violations = collect_default_key_violations(
+        valid_defaults,
+        APPROVED_LEADER_KEYS,
+        APPROVED_WINDOW_OVERRIDES
+    )
     assert(#violations == 0, "valid four-tier defaults pass: " .. table.concat(violations, "\n"))
 end
 
