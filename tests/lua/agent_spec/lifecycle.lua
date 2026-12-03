@@ -174,6 +174,50 @@ local function test_agent_recovers_window_coalesces_launch_and_handles_tab_and_e
     jpr.config.claude_cmd = original_command
 end
 
+local function test_background_float_notice_reflects_configured_toggle_agent_key(context)
+    local review = context.review
+    assert(
+        agent.build_background_float_notice_from_config(jpr.defaults, { threadIds = { "loc-1", "loc-2" } })
+            == "sent 2 thread(s) to agent (press <leader>A to open)",
+        "default float notice uses <leader>A for threads"
+    )
+    assert(
+        agent.build_background_float_notice_from_config(jpr.defaults, {})
+            == "sent prompt to agent (press <leader>A to open)",
+        "default float notice uses <leader>A for prompt"
+    )
+    assert(
+        agent.build_background_float_notice_from_config({ keys = { toggle_agent = "gA" } }, { threadIds = { "loc-1" } })
+            == "sent 1 thread(s) to agent (press gA to open)",
+        "custom float notice reflects keys.toggle_agent"
+    )
+    assert(
+        agent.build_background_float_notice_from_config({ keys = { toggle_agent = false } }, { threadIds = { "loc-1" } })
+            == "sent 1 thread(s) to agent (run :Jpr agent to open)",
+        "disabled toggle_agent falls back to :Jpr agent"
+    )
+
+    local saved_direction = jpr.config.agent_direction
+    jpr.config.agent_direction = "float"
+    local infos_before = #context.infos
+    agent.deliver_dispatch(review, {
+        round = 8,
+        kind = "send",
+        threadIds = { "loc-1" },
+        prompt = "Float toast prompt",
+        profile = { kind = "claude", submitKey = "enter", submitDelayMs = 20 },
+    })
+    assert(vim.wait(3000, function()
+        return #context.infos > infos_before
+    end), "background float delivery emits info notice")
+    assert(
+        context.infos[#context.infos] == "sent 1 thread(s) to agent (press <leader>A to open)",
+        "live float notice uses <leader>A: " .. tostring(context.infos[#context.infos])
+    )
+    agent.close(review)
+    jpr.config.agent_direction = saved_direction
+end
+
 local function test_agent_toggle_preserves_last_window_and_session_close_stops_job(context)
     local review = context.review
     session.agent_current()
@@ -201,5 +245,6 @@ end
 
     test_agent_sends_tab_submit_skips_confirm_on_exit_and_replaces_dead_buffer(context)
     test_agent_recovers_window_coalesces_launch_and_handles_tab_and_errors(context)
+    test_background_float_notice_reflects_configured_toggle_agent_key(context)
     test_agent_toggle_preserves_last_window_and_session_close_stops_job(context)
 end

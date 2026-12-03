@@ -193,14 +193,27 @@ local function confirm_dispatch_round(session, dispatch)
     }, function() end)
 end
 
+--- Builds the background-float completion toast using `config.keys.toggle_agent`,
+--- falling back to `:Jpr agent` when the shortcut is disabled.
+function M.build_background_float_notice_from_config(config, dispatch)
+    local keys = type(config) == "table" and type(config.keys) == "table" and config.keys or {}
+    local toggle_key = keys.toggle_agent
+    local open_hint = (type(toggle_key) == "string" and toggle_key ~= "")
+        and ("press %s to open"):format(toggle_key)
+        or "run :Jpr agent to open"
+    local thread_count = type(dispatch) == "table" and type(dispatch.threadIds) == "table" and #dispatch.threadIds or 0
+    if thread_count > 0 then
+        return ("sent %d thread(s) to agent (%s)"):format(thread_count, open_hint)
+    end
+    return ("sent prompt to agent (%s)"):format(open_hint)
+end
+
 local function maybe_notify_background_float(dispatch)
-    if (jpr().config.agent_direction or "vertical") ~= "float" then
+    local config = jpr().config
+    if (config.agent_direction or "vertical") ~= "float" then
         return
     end
-    local thread_count = type(dispatch.threadIds) == "table" and #dispatch.threadIds or 0
-    local label = thread_count > 0 and ("sent %d thread(s) to agent (press ga to open)"):format(thread_count)
-        or "sent prompt to agent (press ga to open)"
-    jpr().info(label)
+    jpr().info(M.build_background_float_notice_from_config(config, dispatch))
 end
 
 --- Delivers a prepared `dispatch` payload to `session`'s agent terminal, using
