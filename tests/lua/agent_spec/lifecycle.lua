@@ -141,7 +141,7 @@ local function test_agent_recovers_window_coalesces_launch_and_handles_tab_and_e
     assert(tricky_log:find("-- - fix item\nCheck $HOME and 'single' \"double\"", 1, true) ~= nil, "literal tricky prompt delivered without shell expansion: " .. tricky_log)
     agent.close(review)
 
-    -- Dedicated agent tab: :Jpr agent and ga inside the agent tab close the tab and return to review.tab.
+    -- Dedicated agent tab: :Jpr agent and <leader>A inside the agent tab close the tab and return to review.tab.
     local saved_direction = jpr.config.agent_direction
     jpr.config.agent_direction = "tab"
     session.agent_current()
@@ -156,9 +156,9 @@ local function test_agent_recovers_window_coalesces_launch_and_handles_tab_and_e
     session.agent_current()
     vim.cmd("stopinsert")
     assert(vim.api.nvim_get_current_tabpage() ~= review.tab, ":Jpr agent re-enters dedicated tab")
-    helpers.press_key("ga")
-    assert(vim.api.nvim_get_current_tabpage() == review.tab, "ga inside dedicated agent tab hides and returns to review.tab")
-    assert(agent.has_live_agent(review), "agent stays alive after ga hides dedicated tab")
+    helpers.press_key("<leader>A")
+    assert(vim.api.nvim_get_current_tabpage() == review.tab, "<leader>A inside dedicated agent tab hides and returns to review.tab")
+    assert(agent.has_live_agent(review), "agent stays alive after <leader>A hides dedicated tab")
     agent.close(review)
     jpr.config.agent_direction = saved_direction
 

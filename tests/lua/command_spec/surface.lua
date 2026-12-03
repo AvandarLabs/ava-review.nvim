@@ -1,4 +1,5 @@
 return function(root)
+    local helpers = dofile(root .. "/tests/lua/support/helpers.lua")
     local jpr = require("jpr")
     local commands_schema = require("jpr.commands.schema")
 
@@ -75,7 +76,8 @@ jpr.setup({ worktree_cmd = "wt pr {n}" })
 assert(jpr.config.worktree_cmd == "wt pr {n}", "setup takes options")
 assert(jpr.config.binary == nil, "setup keeps nil default binary so bundled target/release/jpr-review is used")
 assert(jpr.binary_path() == root .. "/target/release/jpr-review", "binary_path resolves bundled release binary")
-assert(jpr.config.keys.palette == "<leader>J", "setup keeps default palette key")
+assert(jpr.config.keys.palette == "<leader>a", "setup keeps default palette key")
+assert(jpr.config.keys.toggle_agent == "<leader>A", "setup keeps default toggle_agent key")
 assert(jpr.config.keys.comment == "gc", "setup keeps default keys")
 jpr.setup({ binary = "/tmp/custom" })
 assert(jpr.binary_path() == "/tmp/custom", "binary_path honors explicit setup override")
@@ -118,11 +120,12 @@ for _, plug in ipairs({ "<Plug>(jpr-comment)", "<Plug>(jpr-suggest-comment)" }) 
 end
 
 assert(
-    vim.fn.maparg("<leader>J", "n", false, true).rhs == "<Plug>(jpr-palette)",
-    "plugin/jpr.lua binds default <leader>J to <Plug>(jpr-palette)"
+    vim.fn.maparg("<leader>a", "n", false, true).rhs == "<Plug>(jpr-palette)",
+    "plugin/jpr.lua binds default <leader>a to <Plug>(jpr-palette)"
 )
+assert(vim.fn.maparg("<leader>J", "n", false, true).lhs == nil, "legacy <leader>J default is not bound")
 jpr.setup({ keys = { palette = false } })
-assert(vim.fn.maparg("<leader>J", "n", false, true).lhs == nil, "disabling palette key removes default <leader>J")
+assert(vim.fn.maparg("<leader>a", "n", false, true).lhs == nil, "disabling palette key removes default <leader>a")
 assert(
     vim.fn.maparg("<Plug>(jpr-palette)", "n", false, true).lhs == "<Plug>(jpr-palette)",
     "<Plug>(jpr-palette) remains defined when palette key is disabled"
@@ -132,11 +135,11 @@ assert(
     vim.fn.maparg("<leader>gj", "n", false, true).rhs == "<Plug>(jpr-palette)",
     "custom palette key binds to <Plug>(jpr-palette)"
 )
-assert(vim.fn.maparg("<leader>J", "n", false, true).lhs == nil, "old default palette key stays unbound")
+assert(vim.fn.maparg("<leader>a", "n", false, true).lhs == nil, "old default palette key stays unbound")
 jpr.setup({})
 assert(
-    vim.fn.maparg("<leader>J", "n", false, true).rhs == "<Plug>(jpr-palette)",
-    "default setup restores <leader>J mapping"
+    vim.fn.maparg("<leader>a", "n", false, true).rhs == "<Plug>(jpr-palette)",
+    "default setup restores <leader>a mapping"
 )
 assert(vim.fn.maparg("<leader>gj", "n", false, true).lhs == nil, "previous custom palette key is cleaned up")
 
@@ -166,6 +169,8 @@ assert(buf_has_map(key_buf, "n", "]t"), "]t bound in n")
 assert(buf_has_map(key_buf, "n", "[t"), "[t bound in n")
 assert(buf_has_map(key_buf, "n", "gp"), "gp bound to standalone PR comment")
 assert(buf_has_map(key_buf, "n", "gP"), "gP bound to panel toggle")
+assert(helpers.has_buf_map(key_buf, "n", "<leader>A"), "<leader>A bound to agent toggle")
+assert(not helpers.has_buf_map(key_buf, "n", "ga"), "legacy ga default stays unbound")
 vim.api.nvim_buf_delete(key_buf, { force = true })
 jpr.setup({})
 

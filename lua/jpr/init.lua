@@ -48,7 +48,7 @@ M.defaults = {
     -- Global (`palette`) and buffer-local keybindings; set any entry to false
     -- to disable it while keeping its `<Plug>(jpr-*)` mapping available.
     keys = {
-        palette = "<leader>J",
+        palette = "<leader>a",
         comment = "gc",
         suggest_comment = "gC",
         file_comment = "gf",
@@ -60,7 +60,7 @@ M.defaults = {
         prev_thread = "[t",
         send_agent = "gS",
         submit_review = "gs",
-        toggle_agent = "ga",
+        toggle_agent = "<leader>A",
         toggle_panel = "gP",
     },
 }
@@ -79,7 +79,7 @@ function M.define_highlights()
     require("jpr.highlights").define_highlights()
 end
 
---- Binds the configured global `<Plug>(jpr-palette)` shortcut (default `<leader>J`),
+--- Binds the configured global `<Plug>(jpr-palette)` shortcut (default `<leader>a`),
 --- removing any previous plugin-owned palette mapping when changed or disabled.
 function M.bind_global_keys()
     keymaps.bind_global_keys(M.config)

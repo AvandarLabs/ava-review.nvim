@@ -1,7 +1,7 @@
 -- Global, review-session, and tab-aware keymap binding helpers for `jpr`.
 local M = {}
 
-local bound_palette_key = "<leader>J"
+local bound_palette_key = "<leader>a"
 
 local function bind_plug_key(buf, modes, lhs, plug, desc)
     if type(lhs) == "string" and lhs ~= "" then
@@ -27,7 +27,7 @@ local function bind_tab_aware_key(buf, key_lhs, plug_rhs, desc)
     end, { buffer = buf, expr = true, remap = true, silent = true, nowait = true, desc = desc })
 end
 
---- Binds the configured global `<Plug>(jpr-palette)` shortcut (default `<leader>J`),
+--- Binds the configured global `<Plug>(jpr-palette)` shortcut (default `<leader>a`),
 --- removing any previous plugin-owned palette mapping when changed or disabled.
 function M.bind_global_keys(config)
     if type(bound_palette_key) == "string" and bound_palette_key ~= "" then
