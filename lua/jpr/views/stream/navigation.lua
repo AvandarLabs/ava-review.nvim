@@ -6,6 +6,9 @@ local render = require("jpr.render.stream")
 
 local M = {}
 
+local LEFT_MOTION = vim.api.nvim_replace_termcodes("<Left>", true, false, true)
+local RIGHT_MOTION = vim.api.nvim_replace_termcodes("<Right>", true, false, true)
+
 --- What `line` of the current window opens: its own target or, inside a
 --- closed fold, its file header's, since the hidden line under the cursor is
 --- not what the reviewer sees.
@@ -127,6 +130,32 @@ local function handle_double_click(stream_mod, session)
     stream_mod.open_target(session)
 end
 
+local function run_horizontal_motion(motion)
+    vim.cmd("silent! normal! " .. vim.v.count1 .. motion)
+end
+
+local function handle_left(stream_mod, session, fallback_motion)
+    local line = vim.api.nvim_win_get_cursor(0)[1]
+    if vim.fn.foldclosed(line) ~= -1 then
+        return
+    end
+    local layout = session.stream and session.stream.layout
+    if layout and render.is_file_header_line(layout, line) and vim.fn.foldlevel(line) > 0 then
+        return stream_mod.toggle_fold(session, "zc")
+    end
+    run_horizontal_motion(fallback_motion)
+end
+
+local function handle_right(stream_mod, session, fallback_motion)
+    local line = vim.api.nvim_win_get_cursor(0)[1]
+    local closed_start = vim.fn.foldclosed(line)
+    if closed_start ~= -1 then
+        pcall(vim.api.nvim_win_set_cursor, 0, { closed_start, 0 })
+        return stream_mod.toggle_fold(session, "zo")
+    end
+    run_horizontal_motion(fallback_motion)
+end
+
 --- The stream's keys on `buf`.
 local function map_keys(stream_mod, session, buf)
     local function map(lhs, action, desc)
@@ -143,6 +172,10 @@ local function map_keys(stream_mod, session, buf)
     map("[f", function(current_session) stream_mod.jump(current_session, "files", -1) end, "Previous file")
     map("]h", function(current_session) stream_mod.jump(current_session, "hunks", 1) end, "Next hunk")
     map("[h", function(current_session) stream_mod.jump(current_session, "hunks", -1) end, "Previous hunk")
+    map("h", function(current_session) handle_left(stream_mod, current_session, "h") end, "Collapse file diff on file header or move left")
+    map("<Left>", function(current_session) handle_left(stream_mod, current_session, LEFT_MOTION) end, "Collapse file diff on file header or move left")
+    map("l", function(current_session) handle_right(stream_mod, current_session, "l") end, "Expand collapsed file diff or move right")
+    map("<Right>", function(current_session) handle_right(stream_mod, current_session, RIGHT_MOTION) end, "Expand collapsed file diff or move right")
     map("zo", function(current_session) stream_mod.toggle_fold(current_session, "zo") end, "Open folded file diff")
     map("zc", function(current_session) stream_mod.toggle_fold(current_session, "zc") end, "Close file diff fold")
     map("za", function(current_session) stream_mod.toggle_fold(current_session, "za") end, "Toggle file diff fold")
