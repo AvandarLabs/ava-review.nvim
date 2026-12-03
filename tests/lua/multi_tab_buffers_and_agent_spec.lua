@@ -56,7 +56,9 @@ local function create_two_tab_review(mode)
         return tab1.ready == true and tab1.view.pr ~= nil and tab1.panel ~= nil and tab1.stream ~= nil and tab1.stream.layout ~= nil
     end), "tab1 initialized")
 
-    vim.cmd("tabnew")
+    require("jpr.session.clone").with_internal_tabnew(function()
+        vim.cmd("tabnew")
+    end)
     local tab2_handle = vim.api.nvim_get_current_tabpage()
     vim.cmd.tcd(vim.fn.fnameescape(worktree))
     local tab2 = session.attach_tab_session(tab1.core, tab2_handle, { is_cloned = true, stream_opened = true })

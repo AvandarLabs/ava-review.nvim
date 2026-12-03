@@ -213,19 +213,34 @@ local function is_free(session, win)
     return vim.api.nvim_buf_get_name(buf) == "" and not vim.bo[buf].modified
 end
 
+--- Draws the cached stream immediately into `win` when `session.last_stream`
+--- matches the current view and mode, otherwise fetches via `M.show`.
+function M.clone_into_window(session, win, opts)
+    local options = vim.tbl_extend("force", type(opts) == "table" and opts or {}, { win = win })
+    local mode = view_mode.get()
+    local expected_key = build_stream_key(session, mode)
+    local cached = session.last_stream
+    if type(cached) == "table" and cached.key == expected_key and type(cached.data) == "table" then
+        return M.draw(session, cached.data, vim.tbl_extend("force", options, { key = expected_key }))
+    end
+    return M.show(session, options)
+end
+
 --- Draws `stream` into its buffers and, unless `opts.only_if_free` finds the
 --- main window taken, into the windows beside the panel. `opts.key` is the
 --- view and mode it was fetched for (the current view in the stream's own
---- mode when left out), and
---- `opts.after_draw(layout)` runs once it is on screen. An answer that
+--- mode when left out), `opts.win` targets a specific editor window when given,
+--- and `opts.after_draw(layout)` runs once it is on screen. An answer that
 --- arrives after the review closed, or its tab went away, is dropped.
 function M.draw(session, stream, opts)
     if session.closing or not vim.api.nvim_tabpage_is_valid(session.tab) then
         return
     end
+    local options = type(opts) == "table" and opts or {}
     local state = M.state(session)
     local layout = render.create_layout_from_stream(stream, { expanded = session.threads_expanded == true })
-    state.layout, state.key = layout, opts.key or build_stream_key(session, stream.mode or view_mode.get())
+    state.layout, state.key = layout, options.key or build_stream_key(session, stream.mode or view_mode.get())
+    session.last_stream = { key = state.key, data = stream }
     local main_buf = get_or_create_stream_buffer(session, "main")
     local buffers = #layout.columns == 2 and { get_or_create_stream_buffer(session, "left"), main_buf } or { main_buf }
     local fill_opts = { worktree = session.worktree }
@@ -233,24 +248,25 @@ function M.draw(session, stream, opts)
         M.fill(buffers[index], column, fill_opts)
     end
     release_left_window(session)
-    if opts.only_if_free and not is_free(session, find_stream_window(session)) then
+    local explicit_win = (options.win and vim.api.nvim_win_is_valid(options.win)) and options.win or nil
+    if options.only_if_free and not is_free(session, explicit_win or find_stream_window(session)) then
         if session.loading then
             require("jpr.views.loading").close(session)
         end
         return
     end
-    local wins = M.place(session, buffers)
+    local wins = M.place(session, buffers, explicit_win)
     if session.loading then
         require("jpr.views.loading").close(session)
     end
     for _, win in ipairs(wins) do
         M.set_folds(win, layout.folds)
     end
-    if opts.focus then
+    if options.focus then
         vim.api.nvim_set_current_win(wins[#wins])
     end
-    if opts.after_draw then
-        opts.after_draw(layout)
+    if options.after_draw then
+        options.after_draw(layout)
     end
 end
 
@@ -277,11 +293,11 @@ local function style_window(win, is_bound)
 end
 
 --- Shows `buffers` (the main one last) beside the panel: the main buffer in
---- the main window and, when split, the left buffer in a bound window on its
---- left. Returns the windows, left to right.
-function M.place(session, buffers)
+--- `target_win` (or the main window) and, when split, the left buffer in a
+--- bound window on its left. Returns the windows, left to right.
+function M.place(session, buffers, target_win)
     local state = M.state(session)
-    local main_win = find_stream_window(session)
+    local main_win = (target_win and vim.api.nvim_win_is_valid(target_win)) and target_win or find_stream_window(session)
     -- Cleared first: a base window's diffoff would undo the stream's options.
     require("jpr.views.diff").clear(session, main_win)
     vim.api.nvim_win_set_buf(main_win, buffers[#buffers])

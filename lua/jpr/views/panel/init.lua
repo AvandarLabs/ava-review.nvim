@@ -98,9 +98,15 @@ function M.is_open(session)
 end
 
 --- Opens the panel on the left of `session`'s tab (or focuses it if already open).
-function M.open(session)
+--- Optional `opts` accepts `{ width?: integer, focus?: boolean }`.
+function M.open(session, opts)
+    local options = type(opts) == "table" and opts or {}
+    local should_focus = options.focus ~= false
+    local origin_win = vim.api.nvim_get_current_win()
     if M.is_open(session) then
-        vim.api.nvim_set_current_win(session.panel.win)
+        if should_focus then
+            vim.api.nvim_set_current_win(session.panel.win)
+        end
         require("jpr.views.layout").reconcile(session, { force = true })
         return
     end
@@ -122,18 +128,26 @@ function M.open(session)
     vim.cmd("topleft vsplit")
     local win = vim.api.nvim_get_current_win()
     vim.api.nvim_win_set_buf(win, buf)
-    vim.api.nvim_win_set_width(win, require("jpr").config.panel_width)
+    local target_width = type(options.width) == "number" and options.width > 0 and options.width
+        or require("jpr").config.panel_width
+    vim.api.nvim_win_set_width(win, target_width)
     style_window(win)
     session.panel_collapsed_dirs = collapsed_dirs
     session.panel = { buf = buf, win = win, paths = {}, rows = {}, selectable_lines = {}, collapsed_dirs = collapsed_dirs }
     keymaps.bind_all(M, session, buf)
     M.render(session, session.view or {})
-    require("jpr.views.layout").reconcile(session, { force = true })
+    if not should_focus and vim.api.nvim_win_is_valid(origin_win) then
+        pcall(vim.api.nvim_set_current_win, origin_win)
+    end
+    if options.skip_reconcile ~= true then
+        require("jpr.views.layout").reconcile(session, { force = true })
+    end
 end
 
 --- Toggles `session`'s diff sidebar panel, preserving collapsed directories and
 --- refusing to close the last window in the tab.
 function M.toggle(session)
+    require("jpr.views.layout").clear_pending_clone_widths(session)
     if M.is_open(session) then
         if count_non_floating_windows(session.tab) <= 1 then
             require("jpr").error("cannot close the last window in the tab")

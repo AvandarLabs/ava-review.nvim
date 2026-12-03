@@ -161,6 +161,23 @@ local function apply_layout_plan(info, plan)
     end
 end
 
+--- Clears one-shot cloned width overrides on `session` so future topology
+--- changes return to configured default side widths.
+function M.clear_pending_clone_widths(session)
+    if type(session) == "table" then
+        session.pending_clone_widths = nil
+    end
+end
+
+local function resolve_target_widths(session, config)
+    local pending = session.pending_clone_widths
+    local panel_width = (type(pending) == "table" and type(pending.panel) == "number") and pending.panel
+        or config.panel_width
+    local agent_width = (type(pending) == "table" and type(pending.agent) == "number") and pending.agent
+        or agent_window.get_vertical_width(config, vim.o.columns)
+    return panel_width, agent_width
+end
+
 --- Reconciles sidebar and vertical agent window widths in `session.tab` when
 --- the tab's window topology or terminal width changed (or when `opts.force`
 --- is true). Returns whether widths were applied.
@@ -178,17 +195,22 @@ function M.reconcile(session, opts)
     end
     session.layout_topology_key = info.topology_key
     local config = require("jpr").config
+    local panel_target, agent_target = resolve_target_widths(session, config)
     local plan = M.compute_layout_widths({
         has_panel = info.panel_win ~= nil,
         has_editor = info.has_editor,
         has_agent = info.agent_win ~= nil,
         total_columns = vim.o.columns,
-        panel_width = config.panel_width,
-        agent_width = agent_window.get_vertical_width(config, vim.o.columns),
+        panel_width = panel_target,
+        agent_width = agent_target,
     })
     session.layout_reconciling = true
     apply_layout_plan(info, plan)
     session.layout_reconciling = false
+    local pending = session.pending_clone_widths
+    if type(pending) == "table" and (pending.awaiting_agent ~= true or info.agent_win ~= nil) then
+        session.pending_clone_widths = nil
+    end
     return true
 end
 

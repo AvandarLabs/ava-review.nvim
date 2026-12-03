@@ -76,7 +76,11 @@ local function open_float_window(buf, kind, config)
 end
 
 local function open_tab_window(buf)
-    local ok = pcall(vim.cmd, "tabnew")
+    local ok = pcall(function()
+        require("jpr.session.clone").with_internal_tabnew(function()
+            vim.cmd("tabnew")
+        end)
+    end)
     if not ok then
         return nil
     end

@@ -134,7 +134,9 @@ end
 local function start_local_session(info, hooks)
     jpr().define_highlights()
     hooks.setup_session_autocmds()
-    vim.cmd("tabnew")
+    require("jpr.session.clone").with_internal_tabnew(function()
+        vim.cmd("tabnew")
+    end)
     local tab = vim.api.nvim_get_current_tabpage()
     local placeholder_buf = vim.api.nvim_get_current_buf()
     local core = core_mod.create_core({

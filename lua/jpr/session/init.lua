@@ -1,5 +1,6 @@
 -- Pull-request and local worktree review sessions: one shared `ReviewCore`
 -- engine per review, with lightweight per-tab `TabSession` facades in `by_tab`.
+local clone = require("jpr.session.clone")
 local core_mod = require("jpr.session.core")
 local crash = require("jpr.session.crash")
 local engine = require("jpr.session.engine")
@@ -233,6 +234,7 @@ local function setup_session_autocmds()
         group = augroup,
         callback = stop_unique_clients_on_exit,
     })
+    clone.attach(M, augroup)
     return augroup
 end
 
@@ -258,7 +260,9 @@ local function prepare_session_tab(info, pending_session)
             return nil
         end
     else
-        vim.cmd("tabnew")
+        clone.with_internal_tabnew(function()
+            vim.cmd("tabnew")
+        end)
         tab = vim.api.nvim_get_current_tabpage()
         placeholder_buf = vim.api.nvim_get_current_buf()
     end
