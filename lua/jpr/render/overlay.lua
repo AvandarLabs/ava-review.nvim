@@ -105,10 +105,10 @@ local function sort_syntax_spans(syntax_spans)
     return indexed
 end
 
-local function pick_active_syntax_fg(active_spans, segment_start, fallback_fg)
+local function pick_active_syntax_foreground(active_spans, segment_start, fallback_foreground)
     local write_index = 1
     local best_order = -1
-    local resolved_fg = fallback_fg
+    local resolved_foreground = fallback_foreground
     for read_index = 1, #active_spans do
         local span = active_spans[read_index]
         if span.col_end > segment_start then
@@ -116,20 +116,20 @@ local function pick_active_syntax_fg(active_spans, segment_start, fallback_fg)
             write_index = write_index + 1
             if span.order > best_order then
                 best_order = span.order
-                resolved_fg = span.hl_group
+                resolved_foreground = span.hl_group
             end
         end
     end
     for clear_index = write_index, #active_spans do
         active_spans[clear_index] = nil
     end
-    return resolved_fg
+    return resolved_foreground
 end
 
-local function append_styled_removed_chunks(removed, opts, add_chunk)
-    local boundaries = collect_sorted_boundaries(#removed.text, removed.words, opts.syntax_spans)
+local function append_styled_removed_chunks(removed, options, add_chunk)
+    local boundaries = collect_sorted_boundaries(#removed.text, removed.words, options.syntax_spans)
     local sorted_words = sort_words_by_start(removed.words)
-    local sorted_spans = sort_syntax_spans(opts.syntax_spans)
+    local sorted_spans = sort_syntax_spans(options.syntax_spans)
     local word_index, span_index, active_spans = 1, 1, {}
     for index = 1, #boundaries - 1 do
         local segment_start = boundaries[index]
@@ -146,28 +146,28 @@ local function append_styled_removed_chunks(removed, opts, add_chunk)
                 end
                 span_index = span_index + 1
             end
-            local bg_group = is_changed_word and "JprDiffDeleteText" or "JprDiffDelete"
-            local resolved_fg = pick_active_syntax_fg(active_spans, segment_start, opts.fg_group)
-            local highlight = resolved_fg and { bg_group, resolved_fg } or bg_group
+            local background_group = is_changed_word and "JprDiffDeleteText" or "JprDiffDelete"
+            local resolved_foreground = pick_active_syntax_foreground(active_spans, segment_start, options.fg_group)
+            local highlight = resolved_foreground and { background_group, resolved_foreground } or background_group
             add_chunk(removed.text:sub(segment_start + 1, segment_end), highlight)
         end
     end
 end
 
 --- One removed line as virtual-text chunks: the line in the removed color,
---- its changed words in the stronger one, padded to `opts.width` so the color
---- spans the window. opts: { width, tabstop, fg_group?, syntax_spans? }.
-function M.removed_line_to_chunks(removed, opts)
+--- its changed words in the stronger one, padded to `options.width` so the color
+--- spans the window. options: { width, tabstop, fg_group?, syntax_spans? }.
+function M.removed_line_to_chunks(removed, options)
     local chunks, column = {}, 0
     local function add_chunk(text, group)
         if text ~= "" then
             local expanded
-            expanded, column = expand_tabs(text, opts.tabstop, column)
+            expanded, column = expand_tabs(text, options.tabstop, column)
             chunks[#chunks + 1] = { expanded, group }
         end
     end
-    if opts.fg_group or (opts.syntax_spans and #opts.syntax_spans > 0) then
-        append_styled_removed_chunks(removed, opts, add_chunk)
+    if options.fg_group or (options.syntax_spans and #options.syntax_spans > 0) then
+        append_styled_removed_chunks(removed, options, add_chunk)
     else
         local position = 1
         for _, word in ipairs(removed.words or {}) do
@@ -177,8 +177,8 @@ function M.removed_line_to_chunks(removed, opts)
         end
         add_chunk(removed.text:sub(position), "JprDiffDelete")
     end
-    if column < opts.width then
-        chunks[#chunks + 1] = { (" "):rep(opts.width - column), "JprDiffDelete" }
+    if column < options.width then
+        chunks[#chunks + 1] = { (" "):rep(options.width - column), "JprDiffDelete" }
     end
     if #chunks == 0 then
         chunks[1] = { "", "JprDiffDelete" }
@@ -187,11 +187,11 @@ function M.removed_line_to_chunks(removed, opts)
 end
 
 --- The extmarks that draw `diff` on a buffer of `line_count` lines, as
---- { line, col, opts } with 0-based lines and byte columns. opts: { width,
+--- { line, col, opts } with 0-based lines and byte columns. options: { width,
 --- tabstop, removed_fg_group?, removed_syntax_by_block? } of the window, for
 --- the removed lines. An added line past the end (the buffer was shortened
 --- since its last save) is left out.
-function M.create_extmarks_from_diff(diff, line_count, opts)
+function M.create_extmarks_from_diff(diff, line_count, options)
     local marks = {}
     for _, added in ipairs(diff.added or {}) do
         local line = added.line - 1
@@ -203,18 +203,18 @@ function M.create_extmarks_from_diff(diff, line_count, opts)
             end
         end
     end
-    local syntax_by_block = opts.removed_syntax_by_block or {}
+    local syntax_by_block = options.removed_syntax_by_block or {}
     for block_index, block in ipairs(diff.removed or {}) do
         local block_spans = syntax_by_block[block_index] or {}
         local virt_lines = {}
         for line_index, removed in ipairs(block.lines) do
-            local line_opts = {
-                width = opts.width,
-                tabstop = opts.tabstop,
-                fg_group = opts.removed_fg_group,
+            local line_options = {
+                width = options.width,
+                tabstop = options.tabstop,
+                fg_group = options.removed_fg_group,
                 syntax_spans = block_spans[line_index],
             }
-            virt_lines[#virt_lines + 1] = M.removed_line_to_chunks(removed, line_opts)
+            virt_lines[#virt_lines + 1] = M.removed_line_to_chunks(removed, line_options)
         end
         local is_past_end = block.above > line_count
         marks[#marks + 1] = {

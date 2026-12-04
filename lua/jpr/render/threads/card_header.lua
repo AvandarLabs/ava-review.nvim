@@ -45,11 +45,11 @@ function M.is_edited_message(message)
 end
 
 --- Creates `{ text, spans }` for `message`'s card header, where each span is
---- `{ col_start, col_end, group }` in 0-based bytes. `opts.is_reply` adds the
---- reply marker and `opts.local_tags` (a local thread's root card) appends
+--- `{ col_start, col_end, group }` in 0-based bytes. `options.is_reply` adds the
+--- reply marker and `options.local_tags` (a local thread's root card) appends
 --- tags such as `local · unsent` and `promoted`.
-function M.create_card_header_from_message(message, opts)
-    local options = opts or {}
+function M.create_card_header_from_message(message, options)
+    options = options or {}
     local header = { text = "", spans = {} }
     if options.is_reply then
         append_span(header, M.REPLY_MARKER, "JprCommentReplyRail")

@@ -14,8 +14,8 @@ local CARD_PRIORITY = 10
 local INLINE_PRIORITY = 0
 local RECOVER_NOTE = "concurrent edit on GitHub won; press e to recover your offline text"
 
-local function add_extmark(layout, line_number, opts)
-    layout.extmarks[#layout.extmarks + 1] = { line = line_number - 1, col = 0, opts = opts }
+local function add_extmark(layout, line_number, extmark_options)
+    layout.extmarks[#layout.extmarks + 1] = { line = line_number - 1, col = 0, opts = extmark_options }
 end
 
 local function add_card_line(layout, card, text, part, note_chunk)
@@ -74,9 +74,9 @@ local function append_body(layout, card, message)
     end
 end
 
-local function append_closing_lines(threads_mod, layout, card, message)
+local function append_closing_lines(threads_module, layout, card, message)
     add_card_line(layout, card, "", "inner")
-    local reaction_text = threads_mod.build_reactions_line(message.reactions)
+    local reaction_text = threads_module.build_reactions_line(message.reactions)
     if reaction_text ~= "" then
         add_card_line(layout, card, "", "inner", { reaction_text, "JprReactionActive" })
     end
@@ -86,12 +86,12 @@ end
 
 --- Appends `message` from `thread` to `layout` as one comment card and records
 --- its message range from the header line through the bottom edge.
---- `opts.is_reply` makes it a reply card (its rail nested two cells right, its
---- text at the root text column), `opts.local_tags` adds header tags, and
---- `opts.rule_width` is how many cells the top and bottom rules run before the
---- window clips them.
-function M.append_card(threads_mod, layout, thread, message, opts)
-    local options = opts or {}
+--- `options.is_reply` makes it a reply card (its rail nested two cells right,
+--- its text at the root text column), `options.local_tags` adds header tags,
+--- and `options.rule_width` is how many cells the top and bottom rules run
+--- before the window clips them.
+function M.append_card(threads_module, layout, thread, message, options)
+    options = options or {}
     local is_reply = options.is_reply == true
     local card = {
         is_reply = is_reply,
@@ -103,7 +103,7 @@ function M.append_card(threads_mod, layout, thread, message, opts)
     append_header(layout, card, message)
     append_notes(layout, card, message)
     append_body(layout, card, message)
-    append_closing_lines(threads_mod, layout, card, message)
+    append_closing_lines(threads_module, layout, card, message)
     popup_layout.add_message_range(layout, thread, message, first_line)
 end
 

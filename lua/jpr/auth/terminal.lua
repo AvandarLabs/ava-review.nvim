@@ -6,14 +6,6 @@ local M = {}
 local TERMINAL_TITLE = " GitHub CLI Login (gh auth login) "
 local TERMINAL_FOOTER = " Complete sign-in in terminal · resumes automatically when done "
 
-local function get_terminal_dimensions()
-    local max_width = math.max(24, vim.o.columns - 4)
-    local max_height = math.max(10, vim.o.lines - 4)
-    local width = math.min(max_width, math.max(math.min(64, max_width), math.floor(vim.o.columns * 0.8)))
-    local height = math.min(max_height, math.max(math.min(18, max_height), math.floor(vim.o.lines * 0.75)))
-    return width, height
-end
-
 local function close_terminal_handles(state)
     if vim.fn.mode(1):sub(1, 1) == "t" then
         pcall(vim.cmd, "stopinsert")
@@ -62,7 +54,7 @@ function M.open(on_finished)
     require("jpr").define_highlights()
     local buffer_id = vim.api.nvim_create_buf(false, true)
     vim.bo[buffer_id].bufhidden = "wipe"
-    local width, height = get_terminal_dimensions()
+    local width, height = window.get_terminal_float_dimensions(64)
     local window_id = vim.api.nvim_open_win(
         buffer_id,
         true,

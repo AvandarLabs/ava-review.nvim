@@ -4,7 +4,7 @@
 local M = {}
 
 local active_candidates = {}
-local candidates_by_buf = {}
+local candidates_by_buffer = {}
 
 --- Finds the 0-based byte index of `@` before the cursor on `line_to_cursor`,
 --- or -1 when the cursor is not completing a mention.
@@ -52,25 +52,25 @@ end
 --- Global omnifunc entry point (`v:lua.require'jpr.comments.mentions'.omnifunc`).
 function M.omnifunc(findstart, base)
     if findstart == 1 then
-        local col = vim.api.nvim_win_get_cursor(0)[2]
-        local line = vim.api.nvim_get_current_line():sub(1, col)
+        local cursor_column = vim.api.nvim_win_get_cursor(0)[2]
+        local line = vim.api.nvim_get_current_line():sub(1, cursor_column)
         return M.find_start(line)
     end
-    local buf = vim.api.nvim_get_current_buf()
-    local candidates = candidates_by_buf[buf] or active_candidates
+    local buffer = vim.api.nvim_get_current_buf()
+    local candidates = candidates_by_buffer[buffer] or active_candidates
     return M.create_items_from_candidates(candidates, base)
 end
 
-local cmp_registered = false
+local did_register_cmp = false
 
 local function create_cmp_items_from_line(line_before_cursor)
-    local start_col = M.find_start(line_before_cursor)
-    if start_col < 0 then
+    local start_column = M.find_start(line_before_cursor)
+    if start_column < 0 then
         return {}
     end
-    local prefix = line_before_cursor:sub(start_col + 1)
-    local buf = vim.api.nvim_get_current_buf()
-    local candidates = candidates_by_buf[buf] or active_candidates
+    local prefix = line_before_cursor:sub(start_column + 1)
+    local buffer = vim.api.nvim_get_current_buf()
+    local candidates = candidates_by_buffer[buffer] or active_candidates
     local cmp_items = {}
     for index, item in ipairs(M.create_items_from_candidates(candidates, prefix)) do
         cmp_items[#cmp_items + 1] = {
@@ -83,14 +83,14 @@ local function create_cmp_items_from_line(line_before_cursor)
 end
 
 local function maybe_register_cmp()
-    if cmp_registered then
+    if did_register_cmp then
         return
     end
-    local ok, cmp = pcall(require, "cmp")
-    if not ok or type(cmp.register_source) ~= "function" then
+    local is_loaded, cmp = pcall(require, "cmp")
+    if not is_loaded or type(cmp.register_source) ~= "function" then
         return
     end
-    cmp_registered = true
+    did_register_cmp = true
     cmp.register_source("jpr_mentions", {
         is_available = function()
             return vim.b.jpr_compose == true
@@ -105,18 +105,18 @@ local function maybe_register_cmp()
     })
 end
 
---- Attaches `@mention` completion to compose buffer `buf` for `session`.
-function M.attach(session, buf)
-    if not vim.api.nvim_buf_is_valid(buf) then
+--- Attaches `@mention` completion to compose `buffer` for `session`.
+function M.attach(session, buffer)
+    if not vim.api.nvim_buf_is_valid(buffer) then
         return
     end
-    vim.b[buf].jpr_compose = true
-    vim.bo[buf].omnifunc = "v:lua.require'jpr.comments.mentions'.omnifunc"
+    vim.b[buffer].jpr_compose = true
+    vim.bo[buffer].omnifunc = "v:lua.require'jpr.comments.mentions'.omnifunc"
     vim.api.nvim_create_autocmd("BufWipeout", {
-        buffer = buf,
+        buffer = buffer,
         once = true,
         callback = function()
-            candidates_by_buf[buf] = nil
+            candidates_by_buffer[buffer] = nil
         end,
     })
     maybe_register_cmp()
@@ -124,11 +124,11 @@ function M.attach(session, buf)
         return
     end
     require("jpr.session").request(session, "mentions", nil, function(result)
-        if session.closing or not vim.api.nvim_buf_is_valid(buf) then
+        if session.closing or not vim.api.nvim_buf_is_valid(buffer) then
             return
         end
         local candidates = (result and result.candidates) or {}
-        candidates_by_buf[buf] = candidates
+        candidates_by_buffer[buffer] = candidates
         active_candidates = candidates
     end, function() end)
 end

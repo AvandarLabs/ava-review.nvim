@@ -15,29 +15,29 @@ end
 --- @return string|nil
 --- @return string|nil
 function M.classify_comment_kind(location, request)
-    local loc = type(location) == "table" and location or {}
+    local target_location = type(location) == "table" and location or {}
     if request == "pr" then
         return "pr"
     end
     if request == "suggest" then
-        if loc.is_on_diff_line == true then
+        if target_location.is_on_diff_line == true then
             return "line"
         end
         return nil, "cannot anchor a suggestion on this line"
     end
     if request == "file" then
-        if has_file(loc) then
+        if has_file(target_location) then
             return "file"
         end
         return nil, "move to a changed file to add a file-level comment"
     end
-    if loc.is_on_diff_line == true then
+    if target_location.is_on_diff_line == true then
         return "line"
     end
-    if has_file(loc) then
+    if has_file(target_location) then
         return "file"
     end
-    if loc.is_pr_surface == true then
+    if target_location.is_pr_surface == true then
         return "pr"
     end
     return nil, "move to a changed file, Diff summary, or Conversation to comment"

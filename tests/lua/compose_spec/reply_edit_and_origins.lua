@@ -221,7 +221,7 @@ return function(ctx)
 
     -- 6f. Docked two-pane reply modal: read-only thread history above reply box, pane switching, shared cancel/submit/wipeout, and small-terminal geometry.
     local reply_history = require("jpr.comments.reply_history")
-    local small_geometry = reply_history.compute_stacked_geometry(20, 80, 30)
+    local small_geometry = reply_history.create_stacked_geometry(20, 80, 30)
     assert(small_geometry.history_height >= 4 and small_geometry.reply_height >= 4, vim.inspect(small_geometry))
     assert(small_geometry.history_row >= 1, vim.inspect(small_geometry))
     assert(small_geometry.reply_row == small_geometry.history_row + small_geometry.history_height + 2, vim.inspect(small_geometry))

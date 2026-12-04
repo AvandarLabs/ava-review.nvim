@@ -42,10 +42,10 @@ end
 
 --- Builds the 'statuscolumn' format string for one screen row. `card_line` is
 --- `{ part = "top"|"inner"|"bottom", is_reply }`, or nil outside a card.
---- `opts.virtnum` is `v:virtnum` (positive on wrapped rows, negative on virtual
---- lines) and `opts.is_cursor_line` draws the cursor line's rail heavy.
-function M.build_gutter_text(card_line, opts)
-    local options = opts or {}
+--- `options.virtnum` is `v:virtnum` (positive on wrapped rows, negative on
+--- virtual lines) and `options.is_cursor_line` draws the cursor line's rail heavy.
+function M.build_gutter_text(card_line, options)
+    options = options or {}
     local virtnum = tonumber(options.virtnum) or 0
     local part = card_line and pick_row_part(card_line.part, virtnum) or nil
     if part == nil then

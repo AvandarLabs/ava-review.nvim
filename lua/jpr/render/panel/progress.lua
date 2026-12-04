@@ -118,12 +118,12 @@ function M.add_comment_mode_pill_line(content, active_mode, toggle_key, is_unlin
 end
 
 --- Appends the clickable unviewed-filter pill line to `content` and returns its 1-based line number.
-function M.add_filter_pill_line(content, hide_viewed)
-    local pill = hide_viewed and FILTER_UNVIEWED_PILL or FILTER_ALL_PILL
+function M.add_filter_pill_line(content, should_hide_viewed)
+    local pill = should_hide_viewed and FILTER_UNVIEWED_PILL or FILTER_ALL_PILL
     local text = FILTER_PREFIX .. pill
     content.add_line(text)
     local line_index = #content.lines - 1
-    if hide_viewed then
+    if should_hide_viewed then
         content.highlights[#content.highlights + 1] = {
             line = line_index,
             col_start = 0,

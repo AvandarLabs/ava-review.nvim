@@ -61,11 +61,11 @@ local function append_body(layout, add, body_lines)
 end
 
 --- Builds the `:Jpr submit` modal lines, highlights, and click-target maps
---- from `preview`, `selected_event`, `body_lines`, and optional `opts`
+--- from `preview`, `selected_event`, `body_lines`, and optional `options`
 --- (`{ is_submitting = boolean }`).
 --- @return table { lines: string[], highlights: table[], draft_anchors: table<integer, table>, event_lines: table<integer, string>, summary_lines: table<integer, boolean>, footer_line: integer }
-function M.build(preview, selected_event, body_lines, opts)
-    local is_submitting = type(opts) == "table" and opts.is_submitting == true
+function M.build(preview, selected_event, body_lines, options)
+    local is_submitting = type(options) == "table" and options.is_submitting == true
     local layout = {
         lines = {},
         highlights = {},

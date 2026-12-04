@@ -39,7 +39,8 @@ function M.is_left_thread(thread)
         and thread.anchor.side == "LEFT"
 end
 
---- Splits `threads` into `{ left_threads, right_threads }` by diff side.
+--- Splits `threads` by diff side and returns two lists,
+--- `left_threads, right_threads`, for split-view diff rendering.
 function M.partition_threads_by_side(threads)
     local left_threads, right_threads = {}, {}
     for _, thread in ipairs(threads or {}) do
@@ -108,8 +109,8 @@ function M.create_expanded_virt_lines_from_threads(threads, is_above_first)
 end
 
 --- Turns `threads` on a file buffer (`line_count` lines) into extmark specs.
-function M.create_extmarks_from_threads(threads, line_count, opts)
-    return extmarks.create_extmarks_from_threads(M, threads, line_count, opts)
+function M.create_extmarks_from_threads(threads, line_count, options)
+    return extmarks.create_extmarks_from_threads(M, threads, line_count, options)
 end
 
 M.create_message_layout = popup_layout.create_message_layout
@@ -120,13 +121,13 @@ function M.append_formatted_message(layout, thread, message)
 end
 
 --- Appends `message` from `thread` to `layout` as one conversation comment card.
-function M.append_card_message(layout, thread, message, opts)
-    return card_layout.append_card(M, layout, thread, message, opts)
+function M.append_card_message(layout, thread, message, options)
+    return card_layout.append_card(M, layout, thread, message, options)
 end
 
 --- Creates the lines, highlights, and cursor-to-message ranges for the thread popup.
-function M.create_popup_layout_from_threads(threads, opts)
-    return popup_layout.create_popup_layout_from_threads(M, threads, opts)
+function M.create_popup_layout_from_threads(threads, options)
+    return popup_layout.create_popup_layout_from_threads(M, threads, options)
 end
 
 M.find_message_at_line = popup_layout.find_message_at_line

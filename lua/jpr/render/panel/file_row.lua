@@ -16,7 +16,7 @@ local function split_directory_and_name(path)
     return "", path
 end
 
-local function build_renamed_label(file, shown_name)
+local function create_renamed_label(file, shown_name)
     local previous_path = type(file.previousPath) == "string" and file.previousPath ~= "" and header.one_line(file.previousPath) or nil
     if not previous_path then
         return { prefix_icon = "↪", name_text = shown_name }
@@ -39,7 +39,7 @@ local function build_renamed_label(file, shown_name)
     }
 end
 
-local function build_file_stats_info(file)
+local function create_file_stats_info(file)
     if file.status == "deleted" then
         return { kind = "deleted", text = "✕ deleted" }
     end
@@ -121,16 +121,16 @@ local function append_file_line_highlights(content, line, parts)
 end
 
 --- Appends one file row and its highlights onto `content`.
-function M.add_file_line(content, file, name, indent, depth, parent_dir, is_unlinked_local)
+function M.add_file_line(content, file, name, indent, depth, parent_directory, is_unlinked_local)
     local mark = VIEWED_MARK[file.viewed] or " "
     local modified_icon = file.isModified == true and "✎" or nil
     local modified_prefix = modified_icon and (modified_icon .. " ") or ""
     local shown_name = header.one_line(name)
-    local renamed_label = file.status == "renamed" and build_renamed_label(file, shown_name) or nil
+    local renamed_label = file.status == "renamed" and create_renamed_label(file, shown_name) or nil
     local move_prefix = (renamed_label and renamed_label.prefix_icon) and (renamed_label.prefix_icon .. " ") or ""
     local display_name = renamed_label and renamed_label.name_text or shown_name
     local hint_suffix = (renamed_label and renamed_label.hint_text) and ("  " .. renamed_label.hint_text) or ""
-    local stats_info = build_file_stats_info(file)
+    local stats_info = create_file_stats_info(file)
     local stats_suffix = stats_info.text ~= "" and ("  " .. stats_info.text) or ""
     local threads_badge = header.build_threads_badge_from_file(file)
     local threads_suffix = threads_badge and (" " .. threads_badge) or ""
@@ -139,7 +139,7 @@ function M.add_file_line(content, file, name, indent, depth, parent_dir, is_unli
     content.add_line(("%s%s %s%s%s%s%s%s%s"):format(indent, mark, modified_prefix, move_prefix, display_name, hint_suffix, stats_suffix, threads_suffix, local_suffix))
     local line_1based = #content.lines
     content.paths[line_1based] = file.path
-    content.rows[line_1based] = { kind = "file", path = file.path, depth = depth, parent_dir = parent_dir }
+    content.rows[line_1based] = { kind = "file", path = file.path, depth = depth, parent_dir = parent_directory }
     content.selectable_lines[#content.selectable_lines + 1] = line_1based
     append_file_line_highlights(content, line_1based - 1, {
         indent = indent,

@@ -49,6 +49,19 @@ function M.get_modal_height_from_lines(line_count, min_height)
     return math.min(math.max(floor_height, tonumber(line_count) or floor_height), max_viewport_height)
 end
 
+--- Returns clamped `(width, height)` dimensions for a centered floating
+--- terminal window (~80%x75% of the viewport), honoring `min_preferred_width`.
+--- @param min_preferred_width integer|nil
+--- @return integer width, integer height
+function M.get_terminal_float_dimensions(min_preferred_width)
+    local max_width = math.max(24, vim.o.columns - 4)
+    local max_height = math.max(10, vim.o.lines - 4)
+    local preferred_width = tonumber(min_preferred_width) or 64
+    local width = math.min(max_width, math.max(math.min(preferred_width, max_width), math.floor(vim.o.columns * 0.8)))
+    local height = math.min(max_height, math.max(math.min(18, max_height), math.floor(vim.o.lines * 0.75)))
+    return width, height
+end
+
 --- Creates centered rounded floating window options for `nvim_open_win`.
 --- @param width integer
 --- @param height integer
