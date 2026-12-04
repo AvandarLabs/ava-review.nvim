@@ -4,9 +4,9 @@ local comment_mode = require("jpr.comments.mode")
 
 local M = {}
 
-local function inspect_stream_cursor(current_session, win)
-    local line = vim.api.nvim_win_get_cursor(win)[1]
-    local anchor = require("jpr.views.stream").anchor_at_range(current_session, win, line, line)
+local function inspect_stream_cursor(current_session, window)
+    local line = vim.api.nvim_win_get_cursor(window)[1]
+    local anchor = require("jpr.views.stream").anchor_at_range(current_session, window, line, line)
     local is_on_diff_line = anchor ~= nil and (anchor.kind == "line" or anchor.kind == "range")
     local layout = current_session.stream and current_session.stream.layout
     local can_comment_file = (anchor ~= nil and anchor.kind == "file")
@@ -36,14 +36,14 @@ local function inspect_cursor_view_context(current_session)
             is_in_changed_worktree_file = false,
         }
     end
-    local win = vim.api.nvim_get_current_win()
-    local buf = vim.api.nvim_win_get_buf(win)
+    local window = vim.api.nvim_get_current_win()
+    local buffer = vim.api.nvim_win_get_buf(window)
     local panel = current_session.panel
-    if panel ~= nil and buf == panel.buf then
+    if panel ~= nil and buffer == panel.buf then
         return inspect_panel_cursor(current_session)
     end
     local conversation = current_session.conversation
-    if conversation ~= nil and buf == conversation.buf then
+    if conversation ~= nil and buffer == conversation.buf then
         return {
             is_on_diff_line = false,
             can_comment_file = false,
@@ -51,13 +51,13 @@ local function inspect_cursor_view_context(current_session)
         }
     end
     local buffers = current_session.stream and current_session.stream.buffers
-    if buffers ~= nil and (buf == buffers.main or buf == buffers.left) then
-        return inspect_stream_cursor(current_session, win)
+    if buffers ~= nil and (buffer == buffers.main or buffer == buffers.left) then
+        return inspect_stream_cursor(current_session, window)
     end
-    local is_base_diff_buf = type(vim.b[buf].jpr_base_path) == "string" and vim.b[buf].jpr_base_path ~= ""
-    local is_changed_worktree_file = not is_base_diff_buf
-        and require("jpr.views.diff").buffer_to_changed_path(current_session, buf) ~= nil
-    local is_commentable_diff = is_base_diff_buf or is_changed_worktree_file
+    local is_base_diff_buffer = type(vim.b[buffer].jpr_base_path) == "string" and vim.b[buffer].jpr_base_path ~= ""
+    local is_changed_worktree_file = not is_base_diff_buffer
+        and require("jpr.views.diff").buffer_to_changed_path(current_session, buffer) ~= nil
+    local is_commentable_diff = is_base_diff_buffer or is_changed_worktree_file
     return {
         is_on_diff_line = is_commentable_diff,
         can_comment_file = is_commentable_diff,
@@ -94,12 +94,12 @@ local function read_agent_state(current_session)
     return is_agent_open, has_live_agent
 end
 
---- Builds the runtime TUI context snapshot for `session` and `cmd_opts`, used
+--- Builds the runtime TUI context snapshot for `session` and `command_options`, used
 --- by the Command Palette and steppers to filter commands and preselect defaults.
 --- @param session table
---- @param cmd_opts table|nil
+--- @param command_options table|nil
 --- @return table
-function M.create_context_from_session(session, cmd_opts)
+function M.create_context_from_session(session, command_options)
     local current_session = type(session.current) == "function" and session.current() or nil
     local current_tab = vim.api.nvim_get_current_tabpage()
     local has_pending_tab = current_session == nil
@@ -114,7 +114,7 @@ function M.create_context_from_session(session, cmd_opts)
     local is_stream_visible = current_session ~= nil
         and require("jpr.views.stream").is_visible(current_session) == true
     return {
-        cmd_opts = cmd_opts,
+        cmd_opts = command_options,
         has_session = current_session ~= nil,
         has_pending_tab = has_pending_tab,
         is_read_only = current_session ~= nil and current_session.is_read_only == true,

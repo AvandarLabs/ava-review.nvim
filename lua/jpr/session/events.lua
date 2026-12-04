@@ -1,6 +1,6 @@
 -- Handles engine JSON-RPC notifications (`event`, `protocolError`) for an
 -- active pull-request review session, including worktree status and head moves.
-local core_mod = require("jpr.session.core")
+local session_core = require("jpr.session.core")
 local crash = require("jpr.session.crash")
 local panel = require("jpr.views.panel")
 
@@ -59,7 +59,7 @@ local function prompt_conflict_resolution(session, raw_paths, fallback_detail)
     local choices = { "Resolve myself", "Ask agent to resolve" }
     local prompt = ("PR #%d fast-forwarded with conflicts in %d file(s):"):format(session.number, #safe_paths)
     vim.ui.select(choices, { prompt = prompt }, function(choice)
-        local target_session = core_mod.find_preferred_tab(session)
+        local target_session = session_core.find_preferred_tab(session)
         if not target_session or target_session.closing or not vim.api.nvim_tabpage_is_valid(target_session.tab) then
             return
         end
@@ -76,7 +76,7 @@ local function refresh_worktree_views_after_head_move(session, did_commits_chang
     if session.is_read_only or not (session.view and session.view.pr) then
         return
     end
-    for _, tab_session in ipairs(core_mod.list_tabs(session)) do
+    for _, tab_session in ipairs(session_core.list_tabs(session)) do
         if not did_commits_change then
             require("jpr.views.diff").redraw_all(tab_session)
         end
@@ -86,10 +86,10 @@ local function refresh_worktree_views_after_head_move(session, did_commits_chang
     end
 end
 
-local function handle_head_moved(session, params, show_session)
+local function on_head_moved(session, params, show_session)
     local previous_view = session.view
     local previous_stream_ids = {}
-    for _, tab_session in ipairs(core_mod.list_tabs(session)) do
+    for _, tab_session in ipairs(session_core.list_tabs(session)) do
         previous_stream_ids[tab_session] = tab_session.stream and tab_session.stream.request_id
     end
     local did_commits_change = type(params.view) == "table"
@@ -120,17 +120,9 @@ local function handle_head_moved(session, params, show_session)
     end
 end
 
-local function build_sync_auth_key(session)
-    local core = core_mod.get_core(session)
-    if core ~= nil then
-        return "sync:core-" .. tostring(core.id)
-    end
-    return "sync:" .. tostring(session.tab)
-end
-
-local function handle_sync_failed(session, params)
+local function on_sync_failed(session, params)
     session.view.sync = { state = "failed", at = os.time(), message = params.message }
-    for _, tab_session in ipairs(core_mod.list_tabs(session)) do
+    for _, tab_session in ipairs(session_core.list_tabs(session)) do
         panel.render(tab_session, tab_session.view)
         if tab_session.loading then
             require("jpr.views.loading").close(tab_session)
@@ -138,10 +130,10 @@ local function handle_sync_failed(session, params)
     end
     if params.authRequired == true then
         require("jpr.auth").prompt_and_resume({
-            key = build_sync_auth_key(session),
+            key = session_core.build_sync_auth_key(session),
             is_background = params.isBackground == true,
             on_authenticated = function()
-                local live = core_mod.find_preferred_tab(session)
+                local live = session_core.find_preferred_tab(session)
                 if live and not live.closing and live.client then
                     require("jpr.session").sync(live)
                 end
@@ -205,7 +197,7 @@ function M.build_agent_reply_message(params)
 end
 
 local function render_panels_across_tabs(session)
-    for _, tab_session in ipairs(core_mod.list_tabs(session)) do
+    for _, tab_session in ipairs(session_core.list_tabs(session)) do
         panel.render(tab_session, tab_session.view)
     end
 end
@@ -213,7 +205,7 @@ end
 local function refresh_open_thread_views(session, target_thread_id)
     local conversation = package.loaded["jpr.views.conversation"]
     local popup = package.loaded["jpr.comments.popup"]
-    for _, tab_session in ipairs(core_mod.list_tabs(session)) do
+    for _, tab_session in ipairs(session_core.list_tabs(session)) do
         if conversation and conversation.refresh then
             conversation.refresh(tab_session)
         end
@@ -223,7 +215,7 @@ local function refresh_open_thread_views(session, target_thread_id)
     end
 end
 
-local function handle_synced_notification(session, params, show_session)
+local function on_synced_notification(session, params, show_session)
     show_session(session, params.view)
     local delta = type(params.delta) == "table" and params.delta or nil
     if not delta then
@@ -234,7 +226,7 @@ local function handle_synced_notification(session, params, show_session)
         or (tonumber(delta.updatedComments) or 0) > 0
         or (tonumber(delta.resolvedThreads) or 0) > 0
         or (tonumber(delta.reopenedThreads) or 0) > 0
-    for _, tab_session in ipairs(core_mod.list_tabs(session)) do
+    for _, tab_session in ipairs(session_core.list_tabs(session)) do
         if has_file_changes then
             require("jpr.views.diff").redraw_all(tab_session)
         end
@@ -255,7 +247,7 @@ local function handle_synced_notification(session, params, show_session)
 end
 
 local function refresh_threads_across_tabs(session, should_refresh_open_views)
-    for _, tab_session in ipairs(core_mod.list_tabs(session)) do
+    for _, tab_session in ipairs(session_core.list_tabs(session)) do
         panel.render(tab_session, tab_session.view)
         require("jpr.views.diff").redraw_threads(tab_session)
         require("jpr.views.stream").refresh(tab_session, true)
@@ -268,16 +260,16 @@ end
 local function refresh_files_across_tabs(session)
     -- Guarded with pcall: Ex checktime errors inside the command-line window (`q:`).
     pcall(vim.cmd, "silent! checktime")
-    for _, tab_session in ipairs(core_mod.list_tabs(session)) do
+    for _, tab_session in ipairs(session_core.list_tabs(session)) do
         panel.render(tab_session, tab_session.view)
         require("jpr.views.diff").redraw_all(tab_session)
         require("jpr.views.stream").refresh(tab_session, true)
     end
 end
 
-local function handle_event_notification(session, params, show_session)
+local function dispatch_event_notification(session, params, show_session)
     if params.type == "synced" then
-        handle_synced_notification(session, params, show_session)
+        on_synced_notification(session, params, show_session)
     elseif params.type == "viewedChanged" then
         show_session(session, params.view)
     elseif params.type == "threadsChanged" then
@@ -305,13 +297,13 @@ local function handle_event_notification(session, params, show_session)
         apply_session_view(session, params.view)
         render_panels_across_tabs(session)
     elseif params.type == "headMoved" then
-        handle_head_moved(session, params, show_session)
+        on_head_moved(session, params, show_session)
     elseif params.type == "syncFailed" then
-        handle_sync_failed(session, params)
+        on_sync_failed(session, params)
     end
 end
 
-local function handle_stream_progress(session, params)
+local function on_stream_progress(session, params)
     if type(params) ~= "table" then
         return
     end
@@ -349,9 +341,9 @@ end
 --- Updates `session`'s views and error reporting in response to engine notifications.
 function M.on_notification(session, method, params, show_session)
     if method == "event" and params then
-        handle_event_notification(session, params, show_session)
+        dispatch_event_notification(session, params, show_session)
     elseif method == "streamProgress" then
-        handle_stream_progress(session, params)
+        on_stream_progress(session, params)
     elseif method == "protocolError" then
         jpr().error(crash.build_clean_text_from_raw(params and params.message))
     end

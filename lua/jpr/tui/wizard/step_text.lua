@@ -4,29 +4,11 @@ local window = require("jpr.tui.wizard.window")
 
 local M = {}
 
-local function read_text_step_value(buf)
-    if not buf or not vim.api.nvim_buf_is_valid(buf) then
+local function read_text_step_value(buffer_id)
+    if not buffer_id or not vim.api.nvim_buf_is_valid(buffer_id) then
         return ""
     end
-    return vim.api.nvim_buf_get_lines(buf, 0, 1, false)[1] or ""
-end
-
-local function ensure_text_insert_mode(controller, state, target_win)
-    if vim.fn.mode(1):sub(1, 1) == "i" then
-        return
-    end
-    vim.schedule(function()
-        if not controller.is_active(state) or state.win ~= target_win then
-            return
-        end
-        if not target_win or not vim.api.nvim_win_is_valid(target_win) then
-            return
-        end
-        if vim.api.nvim_get_current_win() ~= target_win then
-            return
-        end
-        pcall(vim.cmd, "startinsert!")
-    end)
+    return vim.api.nvim_buf_get_lines(buffer_id, 0, 1, false)[1] or ""
 end
 
 local function bind_text_step_keys(controller, state, step)
@@ -36,20 +18,20 @@ local function bind_text_step_keys(controller, state, step)
             local width = window.get_modal_width()
             local virt_lines = render.create_virt_lines_from_text_step(step, error_message, width)
             window.paint_text_virt_lines(state.buf, state.win, virt_lines, width)
-            ensure_text_insert_mode(controller, state, state.win)
+            controller.ensure_insert_mode(state, state.win, "win")
         end)
     end
     local go_back = function()
         local draft_value = read_text_step_value(state.buf)
         controller.step_back_from_step(state, step, draft_value, true)
     end
-    local map_opts = { buffer = state.buf, nowait = true, silent = true }
+    local keymap_options = { buffer = state.buf, nowait = true, silent = true }
     for _, lhs in ipairs({ "<CR>", "<Tab>" }) do
-        vim.keymap.set({ "i", "n" }, lhs, submit, map_opts)
+        vim.keymap.set({ "i", "n" }, lhs, submit, keymap_options)
     end
-    vim.keymap.set({ "i", "n" }, "<S-Tab>", go_back, map_opts)
+    vim.keymap.set({ "i", "n" }, "<S-Tab>", go_back, keymap_options)
     for _, lhs in ipairs({ "q", "<Esc>" }) do
-        vim.keymap.set("n", lhs, controller.close, map_opts)
+        vim.keymap.set("n", lhs, controller.close, keymap_options)
     end
 end
 
@@ -70,7 +52,7 @@ function M.open(controller, state, step)
     state.buf, state.win = window.create_text_window(title, footer, initial_text, virt_lines, width)
     controller.register_cleanup_guards(state, state.buf, state.win)
     bind_text_step_keys(controller, state, step)
-    ensure_text_insert_mode(controller, state, state.win)
+    controller.ensure_insert_mode(state, state.win, "win")
 end
 
 return M

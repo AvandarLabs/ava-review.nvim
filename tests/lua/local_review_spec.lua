@@ -202,7 +202,7 @@ helpers.eq(crash.build_session_label(local_session), "local review (feat/x)", "l
 clear_notifications()
 local tab = vim.api.nvim_get_current_tabpage()
 session.by_tab[tab] = local_session
-session.handle_local_probe_result({ mode = "local", worktree = "/tmp/wt-local", branch = "feat/x", baseRef = "HEAD", baseSha = "abc" })
+session.open_from_local_probe_result({ mode = "local", worktree = "/tmp/wt-local", branch = "feat/x", baseRef = "HEAD", baseSha = "abc" })
 helpers.eq(has_notification("run :Jpr close to switch"), true, "mismatch notice emitted on baseRef mismatch")
 session.by_tab[tab] = nil
 
