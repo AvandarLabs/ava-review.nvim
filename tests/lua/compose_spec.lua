@@ -48,7 +48,7 @@ local context = {
     captured = captured,
     original_client_request = review.client.request,
     line_anchor = { file = "README.md", kind = "line", side = "RIGHT", start = 2, ["end"] = 2 },
-    find_compose_win = function()
+    find_compose_window = function()
         return helpers.find_floating_window("[github]")
     end,
 }

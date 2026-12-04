@@ -1,184 +1,175 @@
 -- Automatic width reconciliation across panel/editor/agent transitions and
 -- `:Jpr panel` / `gP` toggling.
-return function(context)
-    local helpers = context.helpers
-    local jpr = context.jpr
-    local layout = context.layout
-    local panel_view = context.panel_view
-    local session = context.session
-
-    local function test_create_layout_widths_from_state_respects_panel_main_and_agent_bounds()
-        local all_three = layout.create_layout_widths_from_state({
-            has_panel = true,
-            has_editor = true,
-            has_agent = true,
+local function assert_wide_topology_widths(layout)
+    local cases = {
+        { label = "all three", has_panel = true, has_editor = true, has_agent = true, panel = 44, fix_panel = true, agent = 60, fix_agent = true },
+        { label = "panel+agent", has_panel = true, has_editor = false, has_agent = true, panel = 44, fix_panel = true, agent = nil, fix_agent = false },
+        { label = "editor+agent", has_panel = false, has_editor = true, has_agent = true, panel = nil, fix_panel = false, agent = 60, fix_agent = true },
+        { label = "panel+editor", has_panel = true, has_editor = true, has_agent = false, panel = 44, fix_panel = true, agent = nil, fix_agent = false },
+        { label = "panel only", has_panel = true, has_editor = false, has_agent = false, panel = nil, fix_panel = false, agent = nil, fix_agent = false },
+    }
+    for _, case in ipairs(cases) do
+        local result = layout.create_layout_widths_from_state({
+            has_panel = case.has_panel,
+            has_editor = case.has_editor,
+            has_agent = case.has_agent,
             total_columns = 180,
             panel_width = 44,
             agent_width = 60,
         })
-        assert(all_three.panel_width == 44 and all_three.should_fix_panel_width == true, "all three: panel fixed at 44")
-        assert(all_three.agent_width == 60 and all_three.should_fix_agent_width == true, "all three: agent fixed at 60")
-
-        local panel_and_agent = layout.create_layout_widths_from_state({
-            has_panel = true,
-            has_editor = false,
-            has_agent = true,
-            total_columns = 180,
-            panel_width = 44,
-            agent_width = 60,
-        })
-        assert(panel_and_agent.panel_width == 44 and panel_and_agent.should_fix_panel_width == true, "panel+agent: panel fixed at 44")
-        assert(panel_and_agent.agent_width == nil and panel_and_agent.should_fix_agent_width == false, "panel+agent: agent expands to main width")
-
-        local editor_and_agent = layout.create_layout_widths_from_state({
-            has_panel = false,
-            has_editor = true,
-            has_agent = true,
-            total_columns = 180,
-            panel_width = 44,
-            agent_width = 60,
-        })
-        assert(editor_and_agent.panel_width == nil and editor_and_agent.should_fix_panel_width == false, "editor+agent: no panel")
-        assert(editor_and_agent.agent_width == 60 and editor_and_agent.should_fix_agent_width == true, "editor+agent: agent fixed at 60")
-
-        local panel_and_editor = layout.create_layout_widths_from_state({
-            has_panel = true,
-            has_editor = true,
-            has_agent = false,
-            total_columns = 180,
-            panel_width = 44,
-            agent_width = 60,
-        })
-        assert(panel_and_editor.panel_width == 44 and panel_and_editor.should_fix_panel_width == true, "panel+editor: panel fixed at 44")
-        assert(panel_and_editor.agent_width == nil and panel_and_editor.should_fix_agent_width == false, "panel+editor: no agent")
-
-        local panel_only = layout.create_layout_widths_from_state({
-            has_panel = true,
-            has_editor = false,
-            has_agent = false,
-            total_columns = 180,
-            panel_width = 44,
-            agent_width = 60,
-        })
-        assert(panel_only.panel_width == nil and panel_only.should_fix_panel_width == false, "panel only: unfixed")
-
-        local narrow = layout.create_layout_widths_from_state({
-            has_panel = true,
-            has_editor = true,
-            has_agent = true,
-            total_columns = 75,
-            panel_width = 44,
-            agent_width = 40,
-        })
-        assert(narrow.panel_width >= 15 and narrow.agent_width >= 15, "narrow: side widths stay usable")
-        assert(75 - narrow.panel_width - narrow.agent_width - 2 >= 20, "narrow: editor keeps >= 20 cols")
+        assert(result.panel_width == case.panel and result.should_fix_panel_width == case.fix_panel, case.label .. ": panel")
+        assert(result.agent_width == case.agent and result.should_fix_agent_width == case.fix_agent, case.label .. ": agent")
     end
+end
 
-    local function test_layout_transitions_resize_windows_and_toggle_panel_cleanly()
-        local review = context.setup_session()
-        local main_window = require("jpr.views.main_window")
+local function test_create_layout_widths_from_state_respects_panel_main_and_agent_bounds(layout)
+    assert_wide_topology_widths(layout)
+    local narrow = layout.create_layout_widths_from_state({
+        has_panel = true,
+        has_editor = true,
+        has_agent = true,
+        total_columns = 75,
+        panel_width = 44,
+        agent_width = 40,
+    })
+    assert(narrow.panel_width >= 15 and narrow.agent_width >= 15, "narrow: side widths stay usable")
+    assert(75 - narrow.panel_width - narrow.agent_width - 2 >= 20, "narrow: editor keeps >= 20 cols")
+end
 
-        -- 1. Close main window -> panel expands; reopen file from panel -> panel snaps back to 40.
-        local main_win = main_window.find(review)
-        vim.api.nvim_win_close(main_win, true)
-        assert(vim.wait(1000, function()
-            return vim.api.nvim_win_get_width(review.panel.win) > 100
-        end), "panel expands when main window closes")
-
-        local file_line = nil
-        for line, path in pairs(review.panel.paths) do
-            if path == "README.md" then
-                file_line = line
-                break
-            end
+local function find_panel_file_line(review, target_path)
+    for line, path in pairs(review.panel.paths) do
+        if path == target_path then
+            return line
         end
-        assert(file_line ~= nil, "README.md found in panel")
-        vim.api.nvim_set_current_win(review.panel.win)
-        vim.api.nvim_win_set_cursor(review.panel.win, { file_line, 0 })
-        panel_view.open_file_under_cursor(review)
-        assert(vim.wait(1000, function()
-            return vim.api.nvim_win_get_width(review.panel.win) == 40
-        end), "panel snaps back to 40 when file opens, got " .. tostring(vim.api.nvim_win_get_width(review.panel.win)))
-
-        -- 2. Open vertical AI agent alongside sidebar + editor -> both at side widths.
-        local agent_win, agent_buf = context.attach_fake_agent(review, "vertical")
-        assert(vim.api.nvim_win_get_width(review.panel.win) == 40, "sidebar width 40 with all 3 open")
-        assert(vim.api.nvim_win_get_width(agent_win) == 50, "agent width 50 with all 3 open")
-        assert(vim.api.nvim_get_option_value("winfixwidth", { win = agent_win, scope = "local" }) == true, "agent winfixwidth true with editor open")
-
-        -- 3. Close editor while sidebar + AI are open -> sidebar stays 40, AI takes main width (~139).
-        local editor_win = main_window.find(review)
-        vim.api.nvim_win_close(editor_win, true)
-        assert(vim.wait(1000, function()
-            return vim.api.nvim_win_get_width(review.panel.win) == 40
-                and vim.api.nvim_win_get_width(agent_win) >= 120
-                and vim.api.nvim_get_option_value("winfixwidth", { win = agent_win, scope = "local" }) == false
-        end), "closing editor lets AI take main width while sidebar stays 40")
-
-        -- 4. Reopen file from panel -> editor returns in middle, sidebar=40, AI=50.
-        vim.api.nvim_set_current_win(review.panel.win)
-        vim.api.nvim_win_set_cursor(review.panel.win, { file_line, 0 })
-        panel_view.open_file_under_cursor(review)
-        assert(vim.wait(1000, function()
-            return vim.api.nvim_win_get_width(review.panel.win) == 40
-                and vim.api.nvim_win_get_width(agent_win) == 50
-                and vim.api.nvim_get_option_value("winfixwidth", { win = agent_win, scope = "local" }) == true
-        end), "reopening file restores sidebar=40 and agent=50")
-
-        -- 5. Manual resize is preserved while topology stays unchanged.
-        vim.api.nvim_win_set_width(review.panel.win, 54)
-        layout.reconcile(review)
-        assert(vim.api.nvim_win_get_width(review.panel.win) == 54, "manual resize preserved when topology unchanged")
-
-        -- 6. Toggle sidebar closed with `:Jpr panel` -> editor takes main width, AI stays 50.
-        review.view.collapsedDirs = { "src" }
-        panel_view.render(review, review.view)
-        session.panel_current()
-        assert(not panel_view.is_open(review), "panel closed by :Jpr panel")
-        assert(vim.wait(1000, function()
-            local active_editor = main_window.find(review)
-            return vim.api.nvim_win_get_width(agent_win) == 50 and vim.api.nvim_win_get_width(active_editor) >= 120
-        end), "editor takes main width and AI stays 50 when sidebar closed")
-
-        -- 7. Reopen sidebar via `gP` -> returns on far left at 40, preserving collapsed_dirs.
-        local active_editor = main_window.find(review)
-        vim.api.nvim_set_current_win(active_editor)
-        helpers.press_key("gP")
-        assert(vim.wait(1000, function()
-            return panel_view.is_open(review) and vim.api.nvim_win_get_width(review.panel.win) == 40
-        end), "gP reopens sidebar at width 40")
-        assert(review.panel.collapsed_dirs["src"] == true, "collapsed_dirs preserved across close/reopen")
-        assert(vim.api.nvim_win_get_width(agent_win) == 50, "agent stays 50 after sidebar reopens")
-
-        session.panel_current()
-        assert(not panel_view.is_open(review), "sidebar closed before a sync")
-        local expanded = vim.deepcopy(review.view)
-        expanded.collapsedDirs = nil
-        require("jpr.session").show(review, expanded)
-        helpers.press_key("gP")
-        assert(vim.wait(1000, function()
-            return panel_view.is_open(review) and review.panel.collapsed_dirs["src"] == nil
-        end), "a sync while the sidebar is closed expands src on reopen")
-
-        -- 8. Cannot close sidebar when it is the only window in the tab.
-        context.close_fake_agent(review, agent_win, agent_buf)
-        vim.api.nvim_win_close(active_editor, true)
-        local errors = {}
-        local jpr_notify = require("jpr.notify")
-        jpr_notify.set_listener(function(kind, msg)
-            if kind == "error" then
-                errors[#errors + 1] = msg
-            end
-        end)
-        session.panel_current()
-        jpr_notify.set_listener(nil)
-        assert(panel_view.is_open(review), "panel stays open when it is the last window")
-        assert(#errors >= 1, "closing last window reports an error")
-
-        session.close_current()
-        jpr.setup({})
     end
+    return nil
+end
 
-    test_create_layout_widths_from_state_respects_panel_main_and_agent_bounds()
-    test_layout_transitions_resize_windows_and_toggle_panel_cleanly()
+local function test_panel_and_agent_resize_automatically_across_window_open_and_close_transitions(context)
+    local review = context.setup_session()
+    local main_window, panel_view = require("jpr.views.main_window"), context.panel_view
+
+    local initial_editor_window = main_window.find(review)
+    vim.api.nvim_win_close(initial_editor_window, true)
+    assert(vim.wait(1000, function()
+        return vim.api.nvim_win_get_width(review.panel.win) > 100
+    end), "panel expands when main window closes")
+
+    local file_line = find_panel_file_line(review, "README.md")
+    assert(file_line ~= nil, "README.md found in panel")
+    vim.api.nvim_set_current_win(review.panel.win)
+    vim.api.nvim_win_set_cursor(review.panel.win, { file_line, 0 })
+    panel_view.open_file_under_cursor(review)
+    assert(vim.wait(1000, function()
+        return vim.api.nvim_win_get_width(review.panel.win) == 40
+    end), "panel snaps back to 40 when file opens")
+
+    local agent_window, agent_buffer = context.attach_fake_agent(review, "vertical")
+    assert(vim.api.nvim_win_get_width(review.panel.win) == 40 and vim.api.nvim_win_get_width(agent_window) == 50)
+    assert(vim.api.nvim_get_option_value("winfixwidth", { win = agent_window, scope = "local" }) == true)
+
+    local editor_window = main_window.find(review)
+    vim.api.nvim_win_close(editor_window, true)
+    assert(vim.wait(1000, function()
+        return vim.api.nvim_win_get_width(review.panel.win) == 40
+            and vim.api.nvim_win_get_width(agent_window) >= 120
+            and vim.api.nvim_get_option_value("winfixwidth", { win = agent_window, scope = "local" }) == false
+    end), "closing editor lets AI take main width while sidebar stays 40")
+
+    vim.api.nvim_set_current_win(review.panel.win)
+    vim.api.nvim_win_set_cursor(review.panel.win, { file_line, 0 })
+    panel_view.open_file_under_cursor(review)
+    assert(vim.wait(1000, function()
+        return vim.api.nvim_win_get_width(review.panel.win) == 40
+            and vim.api.nvim_win_get_width(agent_window) == 50
+            and vim.api.nvim_get_option_value("winfixwidth", { win = agent_window, scope = "local" }) == true
+    end), "reopening file restores sidebar=40 and agent=50")
+
+    context.close_fake_agent(review, agent_window, agent_buffer)
+    context.session.close_current()
+    context.jpr.setup({})
+end
+
+local function test_manual_panel_resize_persists_when_tab_topology_is_unchanged(context)
+    local review = context.setup_session()
+    vim.api.nvim_win_set_width(review.panel.win, 54)
+    context.layout.reconcile(review)
+    assert(vim.api.nvim_win_get_width(review.panel.win) == 54, "manual resize preserved when topology unchanged")
+    context.session.close_current()
+    context.jpr.setup({})
+end
+
+local function read_panel_text(review)
+    return table.concat(vim.api.nvim_buf_get_lines(review.panel.buf, 0, -1, false), "\n")
+end
+
+local function test_panel_toggle_preserves_collapsed_dirs_and_applies_sync_updates_on_reopen(context)
+    local review = context.setup_session()
+    local helpers, panel_view, session = context.helpers, context.panel_view, context.session
+    local main_window = require("jpr.views.main_window")
+    local agent_window, agent_buffer = context.attach_fake_agent(review, "vertical")
+
+    review.view.files = {
+        { path = "README.md", additions = 1, deletions = 0, viewed = "UNVIEWED", threads = 0 },
+        { path = "src/main.lua", additions = 1, deletions = 0, viewed = "UNVIEWED", threads = 0 },
+    }
+    review.view.tree = { { depth = 0, name = "README.md", file = 0 }, { depth = 0, name = "src/" }, { depth = 1, name = "main.lua", file = 1 } }
+    review.view.collapsedDirs = { "src" }
+    panel_view.render(review, review.view)
+    assert(read_panel_text(review):find("main.lua", 1, true) == nil, "main.lua hidden while src is collapsed")
+
+    session.panel_current()
+    assert(not panel_view.is_open(review), "panel closed by :Jpr panel")
+    assert(vim.wait(1000, function()
+        return vim.api.nvim_win_get_width(agent_window) == 50 and vim.api.nvim_win_get_width(main_window.find(review)) >= 120
+    end), "editor takes main width and AI stays 50 when sidebar closed")
+
+    vim.api.nvim_set_current_win(main_window.find(review))
+    helpers.press_key("gP")
+    assert(vim.wait(1000, function()
+        return panel_view.is_open(review) and vim.api.nvim_win_get_width(review.panel.win) == 40
+    end), "gP reopens sidebar at width 40")
+    assert(read_panel_text(review):find("main.lua", 1, true) == nil and vim.api.nvim_win_get_width(agent_window) == 50)
+
+    session.panel_current()
+    local expanded = vim.deepcopy(review.view)
+    expanded.collapsedDirs = nil
+    session.show(review, expanded)
+    helpers.press_key("gP")
+    assert(vim.wait(1000, function()
+        return panel_view.is_open(review) and read_panel_text(review):find("main.lua", 1, true) ~= nil
+    end), "a sync while sidebar is closed expands src and shows main.lua on reopen")
+
+    context.close_fake_agent(review, agent_window, agent_buffer)
+    session.close_current()
+    context.jpr.setup({})
+end
+
+local function test_panel_toggle_reports_error_and_keeps_panel_open_when_sole_window(context)
+    local review = context.setup_session()
+    local main_window, panel_view, session = require("jpr.views.main_window"), context.panel_view, context.session
+
+    vim.api.nvim_win_close(main_window.find(review), true)
+    local errors = {}
+    local jpr_notify = require("jpr.notify")
+    jpr_notify.set_listener(function(kind, message)
+        if kind == "error" then
+            errors[#errors + 1] = message
+        end
+    end)
+    session.panel_current()
+    jpr_notify.set_listener(nil)
+    assert(panel_view.is_open(review), "panel stays open when it is the last window")
+    assert(#errors >= 1, "closing last window reports an error")
+
+    session.close_current()
+    context.jpr.setup({})
+end
+
+return function(context)
+    test_create_layout_widths_from_state_respects_panel_main_and_agent_bounds(context.layout)
+    test_panel_and_agent_resize_automatically_across_window_open_and_close_transitions(context)
+    test_manual_panel_resize_persists_when_tab_topology_is_unchanged(context)
+    test_panel_toggle_preserves_collapsed_dirs_and_applies_sync_updates_on_reopen(context)
+    test_panel_toggle_reports_error_and_keeps_panel_open_when_sole_window(context)
 end

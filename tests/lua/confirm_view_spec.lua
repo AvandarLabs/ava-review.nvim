@@ -17,6 +17,19 @@ local function has_highlight(layout, line_number, expected_group)
     return false
 end
 
+local function open_tracked_confirm(options)
+    local callback_counts = { confirms = 0, cancels = 0 }
+    local state = confirm.open(vim.tbl_extend("force", options, {
+        on_confirm = function()
+            callback_counts.confirms = callback_counts.confirms + 1
+        end,
+        on_cancel = function()
+            callback_counts.cancels = callback_counts.cancels + 1
+        end,
+    }))
+    return state, callback_counts
+end
+
 local function test_layout_renders_headline_items_selection_and_hover_help()
     local spec = {
         title = " Send to Coding Agent ",
@@ -55,122 +68,112 @@ local function test_layout_renders_headline_items_selection_and_hover_help()
     assert(second_layout.item_for_line[second_layout.cursor_line] == 2, "cursor_line maps to option 2")
 end
 
-local function test_confirm_modal_fires_callbacks_on_confirm_cancel_close_and_winclosed()
-    local confirms, cancels = 0, 0
-    local state = confirm.open({
+local function test_confirm_modal_invokes_on_confirm_on_enter_and_closes()
+    local state, callback_counts = open_tracked_confirm({
         title = " Send to Coding Agent ",
         headline = "Send 2 local review threads to Claude?",
         confirm_label = "Send 2 Threads to Claude",
         confirm_badge = "[send]",
         confirm_help = "Dispatch threads.",
-        on_confirm = function()
-            confirms = confirms + 1
-        end,
-        on_cancel = function()
-            cancels = cancels + 1
-        end,
     })
     assert(confirm.is_open(state) == true, "modal is open")
-    local float_win = helpers.find_floating_window("Send to Coding Agent")
-    assert(float_win ~= nil and float_win == state.win, "rounded floating modal opened")
-    local win_cfg = vim.api.nvim_win_get_config(float_win)
-    assert(vim.deep_equal(win_cfg.border, { "╭", "─", "╮", "│", "╯", "─", "╰", "│" }), "rounded border")
+    local float_window = helpers.find_floating_window("Send to Coding Agent")
+    assert(float_window ~= nil and float_window == state.win, "rounded floating modal opened")
+    local window_config = vim.api.nvim_win_get_config(float_window)
+    assert(vim.deep_equal(window_config.border, { "╭", "─", "╮", "│", "╯", "─", "╰", "│" }), "rounded border")
 
     helpers.press_key("<CR>")
-    assert(confirms == 1 and cancels == 0, "CR on option 1 invokes on_confirm once")
+    assert(callback_counts.confirms == 1 and callback_counts.cancels == 0, "CR on option 1 invokes on_confirm once")
     assert(confirm.is_open(state) == false, "modal closed after confirm")
+end
 
-    -- Move down to Cancel and press <CR>.
-    confirms, cancels = 0, 0
-    local cancel_enter_state = confirm.open({
+local function test_confirm_modal_invokes_on_cancel_on_cancel_option_q_and_esc()
+    local cancel_enter_state, enter_counts = open_tracked_confirm({
         title = " Send to Coding Agent ",
         headline = "Send 1 thread?",
         confirm_label = "Send",
-        on_confirm = function() confirms = confirms + 1 end,
-        on_cancel = function() cancels = cancels + 1 end,
     })
     helpers.press_key("j")
     helpers.press_key("<CR>")
-    assert(confirms == 0 and cancels == 1, "j + CR invokes on_cancel once")
+    assert(enter_counts.confirms == 0 and enter_counts.cancels == 1, "j + CR invokes on_cancel once")
     assert(confirm.is_open(cancel_enter_state) == false, "modal closed after cancel")
 
-    -- Cancel via q and <Esc>.
     for _, key in ipairs({ "q", "<Esc>" }) do
-        confirms, cancels = 0, 0
-        local key_state = confirm.open({
+        local key_state, key_counts = open_tracked_confirm({
             title = " Confirm Action ",
             headline = "Proceed?",
             confirm_label = "Yes",
-            on_confirm = function() confirms = confirms + 1 end,
-            on_cancel = function() cancels = cancels + 1 end,
         })
         helpers.press_key(key)
-        assert(confirms == 0 and cancels == 1, key .. " invokes on_cancel once")
+        assert(key_counts.confirms == 0 and key_counts.cancels == 1, key .. " invokes on_cancel once")
         assert(confirm.is_open(key_state) == false, key .. " closes modal")
     end
+end
 
-    -- External WinClosed fires on_cancel exactly once.
-    confirms, cancels = 0, 0
-    local winclosed_state = confirm.open({
+local function test_confirm_modal_invokes_on_cancel_once_on_external_winclosed()
+    local winclosed_state, callback_counts = open_tracked_confirm({
         title = " External Close ",
         headline = "Proceed?",
         confirm_label = "Yes",
-        on_confirm = function() confirms = confirms + 1 end,
-        on_cancel = function() cancels = cancels + 1 end,
     })
     vim.api.nvim_win_close(winclosed_state.win, true)
-    assert(vim.wait(1000, function() return cancels == 1 end), "external WinClosed fires on_cancel once")
-    assert(confirms == 0 and cancels == 1, "WinClosed does not invoke on_confirm")
+    assert(vim.wait(1000, function()
+        return callback_counts.cancels == 1
+    end), "external WinClosed fires on_cancel once")
+    assert(callback_counts.confirms == 0 and callback_counts.cancels == 1, "WinClosed does not invoke on_confirm")
+end
 
-    -- Programmatic confirm.close(state) never triggers on_cancel.
-    confirms, cancels = 0, 0
-    local programmatic_state = confirm.open({
+local function test_confirm_close_closes_modal_without_invoking_callbacks()
+    local programmatic_state, callback_counts = open_tracked_confirm({
         title = " Programmatic Close ",
         headline = "Proceed?",
         confirm_label = "Yes",
-        on_confirm = function() confirms = confirms + 1 end,
-        on_cancel = function() cancels = cancels + 1 end,
     })
     confirm.close(programmatic_state)
-    vim.wait(50, function() return false end)
+    vim.wait(50, function()
+        return false
+    end)
     assert(confirm.is_open(programmatic_state) == false, "confirm.close closes modal")
-    assert(confirms == 0 and cancels == 0, "confirm.close never invokes on_cancel")
+    assert(callback_counts.confirms == 0 and callback_counts.cancels == 0, "confirm.close never invokes callbacks")
+end
 
-    -- Mouse clicks: footer [q/Esc] cancel and outside click both invoke on_cancel once.
+local function test_confirm_modal_invokes_on_cancel_on_footer_and_outside_mouse_clicks()
     local original_getmousepos = vim.fn.getmousepos
     local is_mouse_ok, mouse_error = pcall(function()
-        confirms, cancels = 0, 0
-        local footer_state = confirm.open({
+        local footer_state, footer_counts = open_tracked_confirm({
             title = " Footer Cancel ",
             headline = "Proceed?",
             confirm_label = "Yes",
-            on_confirm = function() confirms = confirms + 1 end,
-            on_cancel = function() cancels = cancels + 1 end,
         })
         local footer_lines = helpers.current_lines()
-        local cancel_col = footer_lines[#footer_lines]:find("[q/Esc] cancel", 1, true)
-        assert(cancel_col ~= nil, "found [q/Esc] cancel in confirm footer")
-        vim.fn.getmousepos = function() return { winid = footer_state.win, line = #footer_lines, column = cancel_col + 2 } end
+        local cancel_column = footer_lines[#footer_lines]:find("[q/Esc] cancel", 1, true)
+        assert(cancel_column ~= nil, "found [q/Esc] cancel in confirm footer")
+        vim.fn.getmousepos = function()
+            return { winid = footer_state.win, line = #footer_lines, column = cancel_column + 2 }
+        end
         helpers.press_key("<LeftMouse>")
-        assert(confirms == 0 and cancels == 1 and confirm.is_open(footer_state) == false, "footer cancel click cancels modal")
+        assert(footer_counts.confirms == 0 and footer_counts.cancels == 1 and confirm.is_open(footer_state) == false, "footer cancel click cancels modal")
 
-        confirms, cancels = 0, 0
-        local outside_state = confirm.open({
+        local outside_state, outside_counts = open_tracked_confirm({
             title = " Outside Cancel ",
             headline = "Proceed?",
             confirm_label = "Yes",
-            on_confirm = function() confirms = confirms + 1 end,
-            on_cancel = function() cancels = cancels + 1 end,
         })
-        vim.fn.getmousepos = function() return { winid = 999999, line = 1, column = 1 } end
+        vim.fn.getmousepos = function()
+            return { winid = 999999, line = 1, column = 1 }
+        end
         helpers.press_key("<LeftMouse>")
-        assert(confirms == 0 and cancels == 1 and confirm.is_open(outside_state) == false, "outside click cancels confirm modal")
+        assert(outside_counts.confirms == 0 and outside_counts.cancels == 1 and confirm.is_open(outside_state) == false, "outside click cancels confirm modal")
     end)
     vim.fn.getmousepos = original_getmousepos
     assert(is_mouse_ok, tostring(mouse_error))
 end
 
 test_layout_renders_headline_items_selection_and_hover_help()
-test_confirm_modal_fires_callbacks_on_confirm_cancel_close_and_winclosed()
+test_confirm_modal_invokes_on_confirm_on_enter_and_closes()
+test_confirm_modal_invokes_on_cancel_on_cancel_option_q_and_esc()
+test_confirm_modal_invokes_on_cancel_once_on_external_winclosed()
+test_confirm_close_closes_modal_without_invoking_callbacks()
+test_confirm_modal_invokes_on_cancel_on_footer_and_outside_mouse_clicks()
 
 print("confirm_view_spec: ok")

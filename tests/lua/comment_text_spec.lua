@@ -52,8 +52,8 @@ assert(render_body("use `<img alt=\"x\">` here") == "use `<img alt=\"x\">` here"
 
 -- Link reference definitions no link in the body uses are hidden (GitHub never
 -- shows them); referenced ones stay so render-markdown can resolve the link.
-local vercel_def = "[vc]: #FkEctZ2B8oAOoLAA7XWEDfavqi4kEPmNp0fwCfaG3/M=:eyJpc01vbm9yZXBvIjp0cnVlLCJ0eXBlIjoiZ2l0aHViIn0="
-local vercel = render_body(vercel_def .. "\n**The latest updates on your projects**. Learn more.")
+local vercel_definition = "[vc]: #FkEctZ2B8oAOoLAA7XWEDfavqi4kEPmNp0fwCfaG3/M=:eyJpc01vbm9yZXBvIjp0cnVlLCJ0eXBlIjoiZ2l0aHViIn0="
+local vercel = render_body(vercel_definition .. "\n**The latest updates on your projects**. Learn more.")
 assert(vercel == "**The latest updates on your projects**. Learn more.", vercel)
 local supabase = render_body("[supa]:frbelerytsmadmmdwgcl\n\nUpdates to Preview Branch")
 assert(supabase == "Updates to Preview Branch", supabase)
@@ -182,17 +182,17 @@ threads.append_formatted_message(plain, { threadId = "T" }, {
 })
 assert(table.concat(plain.lines, "\n"):find("[docs](https://example.com)", 1, true) ~= nil, table.concat(plain.lines, "\n"))
 
-local virt = threads.create_expanded_virt_lines_from_threads({
+local virtual_lines = threads.create_expanded_virt_lines_from_threads({
     {
         messages = {
             { author = "bot", body = '<a href="https://react.doctor">React Doctor</a>' },
         },
     },
 }, false)
-local virt_text = table.concat(vim.tbl_map(function(row)
+local virtual_text = table.concat(vim.tbl_map(function(row)
     return row[1][1]
-end, virt), "\n")
-assert(virt_text:find("[React Doctor](https://react.doctor)", 1, true) ~= nil, virt_text)
-assert(virt_text:find("<a ", 1, true) == nil, virt_text)
+end, virtual_lines), "\n")
+assert(virtual_text:find("[React Doctor](https://react.doctor)", 1, true) ~= nil, virtual_text)
+assert(virtual_text:find("<a ", 1, true) == nil, virtual_text)
 
 print("comment_text_spec: ok")

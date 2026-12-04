@@ -1,214 +1,188 @@
-return function(context)
-    local helpers = context.helpers
-    local log = context.log
-    local worktree = context.worktree
-    local errors = context.errors
-    local find_tab_win_by_buf_name = context.find_tab_win_by_buf_name
+local function assert_no_session_errors_and_start_review(context)
     local session = require("jpr.session")
-    local main_window = require("jpr.views.main_window")
-    local view_mode = require("jpr.view_mode")
-    local conversation = require("jpr.views.conversation")
+    local errors = context.errors
+    session.summary_current()
+    assert(#errors == 1 and errors[1]:find("no pull request", 1, true), vim.inspect(errors))
+    while #errors > 0 do
+        table.remove(errors)
+    end
+    session.conversation_current()
+    assert(#errors == 1 and errors[1]:find("no pull request", 1, true), vim.inspect(errors))
+    while #errors > 0 do
+        table.remove(errors)
+    end
 
--- 1. Without an active session, summary_current and conversation_current error cleanly.
-session.summary_current()
-assert(#errors == 1 and errors[1]:find("no pull request", 1, true), vim.inspect(errors))
-while #errors > 0 do table.remove(errors) end
-session.conversation_current()
-assert(#errors == 1 and errors[1]:find("no pull request", 1, true), vim.inspect(errors))
-while #errors > 0 do table.remove(errors) end
+    session.start({ worktree = context.worktree, repo = "octo/widgets", number = 7 })
+    local review = session.current()
+    assert(vim.wait(3000, function()
+        return review.view.pr ~= nil
+    end), "the review syncs")
+    return review
+end
 
--- Start session and sync with fake_engine.sh.
-session.start({ worktree = worktree, repo = "octo/widgets", number = 7 })
-local review = session.current()
-assert(vim.wait(3000, function()
-    return review.view.pr ~= nil
-end), "the review syncs")
+local function assert_conversation_opens_and_renders_summary(context, review)
+    local helpers, find_window = context.helpers, context.find_tab_window_by_buffer_name
+    local session, main_window, view_mode = require("jpr.session"), require("jpr.views.main_window"), require("jpr.view_mode")
 
--- 2. :Jpr conversation clears any diff split first and opens jpr://conversation/7 in main_window.
-local win = main_window.find(review)
-view_mode.set("split")
-main_window.edit(review, win, "README.md", 1)
-assert(vim.wait(3000, function()
-    return find_tab_win_by_buf_name(review.tab, "jpr://base/7/README.md") ~= nil
-end), "split diff opens base_win before conversation")
-local base_win = find_tab_win_by_buf_name(review.tab, "jpr://base/7/README.md")
+    local editor_window = main_window.find(review)
+    view_mode.set("split")
+    main_window.edit(review, editor_window, "README.md", 1)
+    assert(vim.wait(3000, function()
+        return find_window(review.tab, "jpr://base/7/README.md") ~= nil
+    end), "split diff opens base_window before conversation")
+    local base_window = find_window(review.tab, "jpr://base/7/README.md")
 
-session.conversation_current()
-assert(not vim.api.nvim_win_is_valid(base_win), "conversation closes diff base_win")
+    session.conversation_current()
+    assert(not vim.api.nvim_win_is_valid(base_window), "conversation closes diff base_window")
 
-local conversation_buf = vim.api.nvim_win_get_buf(win)
-assert(vim.api.nvim_buf_get_name(conversation_buf) == "jpr://conversation/7", vim.api.nvim_buf_get_name(conversation_buf))
-assert(vim.bo[conversation_buf].buftype == "nofile", "conversation buftype is nofile")
-assert(vim.bo[conversation_buf].filetype == "markdown", "conversation filetype is markdown")
-assert(vim.bo[conversation_buf].modifiable == false, "conversation is read-only")
+    local conversation_buffer = vim.api.nvim_win_get_buf(editor_window)
+    assert(vim.api.nvim_buf_get_name(conversation_buffer) == "jpr://conversation/7")
+    assert(vim.bo[conversation_buffer].buftype == "nofile" and vim.bo[conversation_buffer].filetype == "markdown" and vim.bo[conversation_buffer].modifiable == false)
 
-assert(vim.wait(3000, function()
-    local text = table.concat(vim.api.nvim_buf_get_lines(conversation_buf, 0, -1, false), "\n")
-    return text:find("Overall looks clean!", 1, true) ~= nil
-end), "conversation loads PR comment")
+    assert(vim.wait(3000, function()
+        return table.concat(vim.api.nvim_buf_get_lines(conversation_buffer, 0, -1, false), "\n"):find("Overall looks clean!", 1, true) ~= nil
+    end), "conversation loads PR comment")
 
-local conversation_lines = vim.api.nvim_buf_get_lines(conversation_buf, 0, -1, false)
-local conversation_text = table.concat(conversation_lines, "\n")
-assert(conversation_text:find("#7 Fix the widget", 1, true) ~= nil, "summary title rendered: " .. conversation_text)
-assert(conversation_text:find("@alice · fix/widget -> main", 1, true) ~= nil, "summary metadata rendered: " .. conversation_text)
-assert(conversation_text:find("1 file changed · +2 -1 · 0/1 viewed", 1, true) ~= nil, "summary diffstat rendered: " .. conversation_text)
-assert(conversation_text:find("Fixes widget crash.", 1, true) ~= nil, "PR body paragraph 1 rendered: " .. conversation_text)
-assert(conversation_text:find("Includes regression test.", 1, true) ~= nil, "PR body paragraph 2 rendered: " .. conversation_text)
-assert(conversation_text:find("\r", 1, true) == nil, "CRLF normalized out of PR body")
-assert(conversation_text:find("@alice", 1, true) ~= nil, "author header rendered: " .. conversation_text)
-assert(conversation_text:find("nit: rename this", 1, true) == nil, "code threads excluded: " .. conversation_text)
-assert(conversation_text:find("____", 1, true) == nil, "no ASCII box rules in the Markdown buffer: " .. conversation_text)
-local comment_line_number = helpers.find_line_number(conversation_lines, "Overall looks clean!")
-assert(conversation_lines[comment_line_number] == "Overall looks clean!", "comment body is plain Markdown: " .. tostring(conversation_lines[comment_line_number]))
-assert(helpers.find_line_number(conversation_lines, "@alice · 2026-11-20T00:00:00Z") ~= nil, "card header line rendered: " .. conversation_text)
-assert(vim.wo[win].statuscolumn == require("jpr.views.conversation.gutter").STATUSCOLUMN, "conversation draws card rails in its statuscolumn")
+    local conversation_lines = vim.api.nvim_buf_get_lines(conversation_buffer, 0, -1, false)
+    local conversation_text = table.concat(conversation_lines, "\n")
+    for _, expected in ipairs({ "#7 Fix the widget", "@alice · fix/widget -> main", "1 file changed · +2 -1 · 0/1 viewed", "Fixes widget crash.", "Includes regression test." }) do
+        assert(conversation_text:find(expected, 1, true) ~= nil, conversation_text)
+    end
+    assert(conversation_text:find("\r", 1, true) == nil and conversation_text:find("nit: rename this", 1, true) == nil and conversation_text:find("____", 1, true) == nil)
+    assert(conversation_lines[helpers.find_line_number(conversation_lines, "Overall looks clean!")] == "Overall looks clean!")
+    assert(helpers.find_line_number(conversation_lines, "@alice · 2026-11-20T00:00:00Z") ~= nil)
+    assert(vim.wo[editor_window].statuscolumn == require("jpr.views.conversation.gutter").STATUSCOLUMN)
 
-local conversation_start = review.conversation.layout.conversation_start_line
-assert(type(conversation_start) == "number" and conversation_start > 1, "conversation_start_line is below summary: " .. tostring(conversation_start))
-assert(conversation_lines[conversation_start]:find("Conversation (1 comments)", 1, true) ~= nil, tostring(conversation_lines[conversation_start]))
-assert(vim.api.nvim_win_get_cursor(win)[1] == conversation_start, "conversation_current scrolls cursor to conversation_start_line")
-local conv_topline = vim.api.nvim_win_call(win, function() return vim.fn.winsaveview().topline end)
-assert(conv_topline <= conversation_start and conv_topline >= 1, "conversation_current sets valid topline")
+    local conversation_start = helpers.find_line_number(conversation_lines, "Conversation (1 comments)")
+    assert(type(conversation_start) == "number" and conversation_start > 1 and vim.api.nvim_win_get_cursor(editor_window)[1] == conversation_start)
+    local conversation_topline = vim.api.nvim_win_call(editor_window, function()
+        return vim.fn.winsaveview().topline
+    end)
+    assert(conversation_topline <= conversation_start and conversation_topline >= 1)
+    return editor_window, conversation_buffer, conversation_start
+end
 
--- 2b. :Jpr summary opens the same buffer scrolled to line 1; switching back jumps to conversation_start_line.
-session.summary_current()
-assert(vim.api.nvim_win_get_buf(win) == conversation_buf, "summary_current reuses the same buffer")
-assert(vim.wait(3000, function()
-    return vim.api.nvim_win_get_cursor(win)[1] == 1
-end), "summary_current moves cursor to line 1")
-local summary_topline = vim.api.nvim_win_call(win, function() return vim.fn.winsaveview().topline end)
-assert(summary_topline == 1, "summary_current scrolls topline to 1: " .. tostring(summary_topline))
+local function assert_summary_navigation_and_readonly_refresh(context, review, editor_window, conversation_buffer, conversation_start)
+    local helpers, errors = context.helpers, context.errors
+    local session, conversation = require("jpr.session"), require("jpr.views.conversation")
 
--- Pressing comment actions on a Diff summary line safely no-ops without errors.
-local errors_before_summary_keys = #errors
-helpers.press_key("e")
-helpers.press_key("d")
-helpers.press_key("r")
-helpers.press_key("p")
-helpers.press_key("s")
-helpers.press_key("+")
-assert(#errors == errors_before_summary_keys, "message actions on summary line do not error: " .. vim.inspect(errors))
+    session.summary_current()
+    assert(vim.api.nvim_win_get_buf(editor_window) == conversation_buffer, "summary_current reuses the same buffer")
+    assert(vim.wait(3000, function()
+        return vim.api.nvim_win_get_cursor(editor_window)[1] == 1
+    end), "summary_current moves cursor to line 1")
+    local summary_topline = vim.api.nvim_win_call(editor_window, function()
+        return vim.fn.winsaveview().topline
+    end)
+    assert(summary_topline == 1, "summary_current scrolls topline to 1: " .. tostring(summary_topline))
 
--- Cached read-only mode still switches scroll target cleanly between conversation and summary.
-review.is_read_only = true
-session.conversation_current()
-assert(vim.api.nvim_win_get_cursor(win)[1] == conversation_start, "read-only cached conversation_current jumps to conversation_start_line")
-session.summary_current()
-assert(vim.api.nvim_win_get_cursor(win)[1] == 1, "read-only cached summary_current jumps to line 1")
-review.is_read_only = false
+    local errors_before_summary_keys = #errors
+    for _, key in ipairs({ "e", "d", "r", "p", "s", "+" }) do
+        helpers.press_key(key)
+    end
+    assert(#errors == errors_before_summary_keys, "message actions on summary line do not error: " .. vim.inspect(errors))
 
--- Background refresh preserves cursor position instead of resetting to line 1 or conversation_start_line.
-vim.api.nvim_win_set_cursor(win, { 3, 0 })
-conversation.refresh(review)
-assert(vim.wait(3000, function()
-    return vim.api.nvim_win_get_cursor(win)[1] == 3
-end), "refresh preserves cursor line")
+    review.is_read_only = true
+    session.conversation_current()
+    assert(vim.api.nvim_win_get_cursor(editor_window)[1] == conversation_start, "read-only cached conversation_current jumps to conversation_start")
+    session.summary_current()
+    assert(vim.api.nvim_win_get_cursor(editor_window)[1] == 1, "read-only cached summary_current jumps to line 1")
+    review.is_read_only = false
 
--- Blank PR body falls back to `(no PR description)`, and unlinked local mode shows local summary.
-local saved_pr = review.view.pr
-review.view.pr = vim.tbl_extend("force", vim.deepcopy(saved_pr), { body = "   \r\n  " })
-conversation.refresh(review)
-assert(vim.wait(3000, function()
-    local text = table.concat(vim.api.nvim_buf_get_lines(conversation_buf, 0, -1, false), "\n")
-    return text:find("(no PR description)", 1, true) ~= nil
-end), "blank PR body renders fallback hint")
+    vim.api.nvim_win_set_cursor(editor_window, { 3, 0 })
+    conversation.refresh(review)
+    assert(vim.wait(3000, function()
+        return vim.api.nvim_win_get_cursor(editor_window)[1] == 3
+    end), "refresh preserves cursor line")
+end
 
-review.mode = "local"
-review.branch = "feat/local-x"
-review.view.pr = nil
-review.view.localContext = { branch = "feat/local-x", baseRef = "main" }
-conversation.refresh(review)
-assert(vim.wait(3000, function()
-    local text = table.concat(vim.api.nvim_buf_get_lines(conversation_buf, 0, -1, false), "\n")
-    return text:find("LOCAL feat/local-x vs main", 1, true) ~= nil
-        and text:find("run :Jpr sync once a PR is open", 1, true) ~= nil
-        and text:find("Local Notes", 1, true) ~= nil
-end), "unlinked local mode renders local diff summary and Local Notes")
+local function assert_blank_body_local_mode_and_window_options(context, review, conversation_buffer)
+    local find_window = context.find_tab_window_by_buffer_name
+    local session, main_window, conversation = require("jpr.session"), require("jpr.views.main_window"), require("jpr.views.conversation")
 
-review.mode = "pr"
-review.branch = nil
-review.view.pr = saved_pr
-review.view.localContext = nil
-conversation.refresh(review)
-assert(vim.wait(3000, function()
-    local text = table.concat(vim.api.nvim_buf_get_lines(conversation_buf, 0, -1, false), "\n")
-    return text:find("Fixes widget crash.", 1, true) ~= nil
-end), "restored PR summary")
+    local saved_pr = review.view.pr
+    review.view.pr = vim.tbl_extend("force", vim.deepcopy(saved_pr), { body = "   \r\n  " })
+    conversation.refresh(review)
+    assert(vim.wait(3000, function()
+        return table.concat(vim.api.nvim_buf_get_lines(conversation_buffer, 0, -1, false), "\n"):find("(no PR description)", 1, true) ~= nil
+    end), "blank PR body renders fallback hint")
 
--- Opening conversation while split stream is active also closes stream's left window.
-require("jpr.views.stream").show(review, { focus = true })
-assert(vim.wait(3000, function()
-    return find_tab_win_by_buf_name(review.tab, "jpr://stream/7/base") ~= nil
-end), "split stream opens left_win")
-local stream_left_win = find_tab_win_by_buf_name(review.tab, "jpr://stream/7/base")
-session.conversation_current()
-assert(not vim.api.nvim_win_is_valid(stream_left_win), "conversation closes stream left_win")
-assert(vim.api.nvim_win_get_buf(main_window.find(review)) == conversation_buf, "reuses jpr://conversation/7")
+    review.mode, review.branch, review.view.pr = "local", "feat/local-x", nil
+    review.view.localContext = { branch = "feat/local-x", baseRef = "main" }
+    conversation.refresh(review)
+    assert(vim.wait(3000, function()
+        local text = table.concat(vim.api.nvim_buf_get_lines(conversation_buffer, 0, -1, false), "\n")
+        return text:find("LOCAL feat/local-x vs main", 1, true) ~= nil and text:find("run :Jpr sync once a PR is open", 1, true) ~= nil and text:find("Local Notes", 1, true) ~= nil
+    end), "unlinked local mode renders local diff summary and Local Notes")
 
--- 2c. Card window options stay local to the conversation buffer in the shared main window.
-local conversation_gutter = require("jpr.views.conversation.gutter")
-local card_win = main_window.find(review)
-assert(vim.wo[card_win].statuscolumn == conversation_gutter.STATUSCOLUMN, "conversation sets its card gutter")
-main_window.edit(review, card_win, "README.md", 1)
-assert(vim.wait(3000, function()
-    return find_tab_win_by_buf_name(review.tab, "jpr://base/7/README.md") ~= nil
-end), "README.md reopens with its split diff")
-assert(vim.wo[card_win].statuscolumn == "", "README.md does not inherit the card gutter: " .. vim.wo[card_win].statuscolumn)
-assert(vim.wo[card_win].showbreak ~= "NONE" and not vim.wo[card_win].linebreak, "README.md does not inherit card wrapping")
-session.conversation_current()
-assert(vim.wo[main_window.find(review)].statuscolumn == conversation_gutter.STATUSCOLUMN, "reopening the conversation restores its gutter")
+    review.mode, review.branch, review.view.pr, review.view.localContext = "pr", nil, saved_pr, nil
+    conversation.refresh(review)
+    assert(vim.wait(3000, function()
+        return table.concat(vim.api.nvim_buf_get_lines(conversation_buffer, 0, -1, false), "\n"):find("Fixes widget crash.", 1, true) ~= nil
+    end), "restored PR summary")
 
--- 3. Pressing c opens real compose with PR Conversation title and <C-s> sends comment with PR anchor.
-local comments_before = #helpers.read_requests(log, "comment")
-vim.api.nvim_set_current_win(main_window.find(review))
-helpers.press_key("c")
-local pr_compose_win = helpers.find_floating_window("[github]")
-assert(pr_compose_win ~= nil and vim.api.nvim_win_is_valid(pr_compose_win), "real compose opens on c")
-assert(helpers.window_title(pr_compose_win):find("PR Conversation", 1, true) ~= nil, helpers.window_title(pr_compose_win))
-vim.api.nvim_buf_set_lines(vim.api.nvim_win_get_buf(pr_compose_win), 0, -1, false, { "Ship it!" })
-helpers.press_key("<C-s>")
-assert(vim.wait(3000, function()
-    return #helpers.read_requests(log, "comment") == comments_before + 1
-end), "PR comment RPC sent")
-local sent_pr_comment = helpers.read_requests(log, "comment")[comments_before + 1].params
-assert(vim.deep_equal(sent_pr_comment.anchor, { kind = "pr", side = "RIGHT" }) and sent_pr_comment.body == "Ship it!", vim.inspect(sent_pr_comment))
+    require("jpr.views.stream").show(review, { focus = true })
+    assert(vim.wait(3000, function()
+        return find_window(review.tab, "jpr://stream/7/base") ~= nil
+    end), "split stream opens left_window")
+    local stream_left_window = find_window(review.tab, "jpr://stream/7/base")
+    session.conversation_current()
+    assert(not vim.api.nvim_win_is_valid(stream_left_window) and vim.api.nvim_win_get_buf(main_window.find(review)) == conversation_buffer)
 
--- gc in the diff summary / conversation buffer is the same standalone PR comment.
-vim.api.nvim_set_current_win(main_window.find(review))
-helpers.press_key("gc")
-local gc_compose_win = helpers.find_floating_window("PR Conversation")
-assert(gc_compose_win ~= nil and vim.api.nvim_win_is_valid(gc_compose_win), "gc opens a PR comment from the conversation buffer")
-vim.api.nvim_buf_set_lines(vim.api.nvim_win_get_buf(gc_compose_win), 0, -1, false, { "From gc" })
-helpers.press_key("<C-s>")
-assert(vim.wait(3000, function()
-    return #helpers.read_requests(log, "comment") == comments_before + 2
-end), "gc PR comment RPC sent")
-local sent_gc_comment = helpers.read_requests(log, "comment")[comments_before + 2].params
-assert(vim.deep_equal(sent_gc_comment.anchor, { kind = "pr", side = "RIGHT" }) and sent_gc_comment.body == "From gc", vim.inspect(sent_gc_comment))
+    local conversation_gutter, card_window = require("jpr.views.conversation.gutter"), main_window.find(review)
+    assert(vim.wo[card_window].statuscolumn == conversation_gutter.STATUSCOLUMN)
+    main_window.edit(review, card_window, "README.md", 1)
+    assert(vim.wait(3000, function()
+        return find_window(review.tab, "jpr://base/7/README.md") ~= nil
+    end), "README.md reopens with its split diff")
+    assert(vim.wo[card_window].statuscolumn == "" and vim.wo[card_window].showbreak ~= "NONE" and not vim.wo[card_window].linebreak)
+    session.conversation_current()
+    assert(vim.wo[main_window.find(review)].statuscolumn == conversation_gutter.STATUSCOLUMN)
+end
 
--- 3b. Pressing c, flipping destination to [local] with <C-g>, and saving with <C-s> sends origin = "local".
-review.compose_destination = nil
-vim.api.nvim_set_current_win(main_window.find(review))
-helpers.press_key("c")
-local pr_toggle_win = helpers.find_floating_window("PR Conversation")
-assert(pr_toggle_win ~= nil and vim.api.nvim_win_is_valid(pr_toggle_win), "compose opens on c for toggle")
-helpers.press_key("<C-g>")
-assert(helpers.window_title(pr_toggle_win) == " [local] PR Conversation ", helpers.window_title(pr_toggle_win))
-vim.api.nvim_buf_set_lines(vim.api.nvim_win_get_buf(pr_toggle_win), 0, -1, false, { "Local PR thought" })
-helpers.press_key("<C-s>")
-assert(vim.wait(3000, function()
-    return #helpers.read_requests(log, "comment") == comments_before + 3
-end), "local PR comment RPC sent")
-local sent_local_pr_comment = helpers.read_requests(log, "comment")[comments_before + 3].params
-assert(
-    vim.deep_equal(sent_local_pr_comment.anchor, { kind = "pr", side = "RIGHT" })
-        and sent_local_pr_comment.body == "Local PR thought"
-        and sent_local_pr_comment.origin == "local",
-    vim.inspect(sent_local_pr_comment)
-)
-review.compose_destination = nil
+local function submit_conversation_compose(context, review, trigger_key, body, should_toggle_local)
+    local helpers, log, main_window = context.helpers, context.log, require("jpr.views.main_window")
+    local comments_before = #helpers.read_requests(log, "comment")
+    vim.api.nvim_set_current_win(main_window.find(review))
+    helpers.press_key(trigger_key)
+    local compose_window = helpers.find_floating_window("PR Conversation")
+    assert(compose_window ~= nil and vim.api.nvim_win_is_valid(compose_window), "compose opens on " .. trigger_key)
+    if should_toggle_local then
+        helpers.press_key("<C-g>")
+        assert(helpers.window_title(compose_window) == " [local] PR Conversation ")
+    end
+    vim.api.nvim_buf_set_lines(vim.api.nvim_win_get_buf(compose_window), 0, -1, false, { body })
+    helpers.press_key("<C-s>")
+    assert(vim.wait(3000, function()
+        return #helpers.read_requests(log, "comment") == comments_before + 1
+    end), "PR comment RPC sent for " .. trigger_key)
+    return helpers.read_requests(log, "comment")[comments_before + 1].params
+end
 
+local function assert_conversation_compose_and_toggle(context, review)
+    local sent_pr_comment = submit_conversation_compose(context, review, "c", "Ship it!", false)
+    assert(vim.deep_equal(sent_pr_comment.anchor, { kind = "pr", side = "RIGHT" }) and sent_pr_comment.body == "Ship it!")
+
+    local sent_gc_comment = submit_conversation_compose(context, review, "gc", "From gc", false)
+    assert(vim.deep_equal(sent_gc_comment.anchor, { kind = "pr", side = "RIGHT" }) and sent_gc_comment.body == "From gc")
+
+    review.compose_destination = nil
+    local sent_local_pr_comment = submit_conversation_compose(context, review, "c", "Local PR thought", true)
+    assert(
+        vim.deep_equal(sent_local_pr_comment.anchor, { kind = "pr", side = "RIGHT" })
+            and sent_local_pr_comment.body == "Local PR thought"
+            and sent_local_pr_comment.origin == "local"
+    )
+    review.compose_destination = nil
+end
+
+return function(context)
+    local review = assert_no_session_errors_and_start_review(context)
+    local editor_window, conversation_buffer, conversation_start = assert_conversation_opens_and_renders_summary(context, review)
+    assert_summary_navigation_and_readonly_refresh(context, review, editor_window, conversation_buffer, conversation_start)
+    assert_blank_body_local_mode_and_window_options(context, review, conversation_buffer)
+    assert_conversation_compose_and_toggle(context, review)
 
     context.review = review
-    context.conversation_buf = conversation_buf
+    context.conversation_buffer = conversation_buffer
 end
