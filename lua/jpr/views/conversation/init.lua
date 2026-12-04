@@ -3,7 +3,7 @@
 local actions = require("jpr.views.conversation.actions")
 local gutter = require("jpr.views.conversation.gutter")
 local diff_view = require("jpr.views.diff")
-local layout_mod = require("jpr.views.conversation.layout")
+local conversation_layout = require("jpr.views.conversation.layout")
 local main_window = require("jpr.views.main_window")
 local stream_view = require("jpr.views.stream")
 
@@ -19,10 +19,10 @@ end
 
 local function draw_threads(session, state, threads)
     local previous_layout = state.layout
-    local layout = layout_mod.create_layout_from_threads(session, threads, { rule_width = vim.o.columns })
+    local layout = conversation_layout.create_layout_from_threads(session, threads, { rule_width = vim.o.columns })
     state.threads = threads
     state.layout = layout
-    layout_mod.paint_buffer(state.buf, layout, previous_layout)
+    conversation_layout.paint_buffer(state.buf, layout, previous_layout)
 end
 
 --- Redraws the cached threads when the terminal width ('columns') grew past
@@ -69,40 +69,40 @@ local function get_or_create_state(session)
     if existing and existing.buf and vim.api.nvim_buf_is_valid(existing.buf) then
         return existing
     end
-    local buf = vim.api.nvim_create_buf(false, true)
-    local buf_key = require("jpr.session").buf_key(session)
-    pcall(vim.api.nvim_buf_set_name, buf, "jpr://conversation/" .. buf_key)
-    vim.bo[buf].buftype = "nofile"
-    vim.bo[buf].filetype = "markdown"
-    vim.bo[buf].modifiable = true
-    vim.api.nvim_buf_set_lines(buf, 0, -1, false, { "Loading PR conversation..." })
-    vim.bo[buf].modifiable = false
-    local state = { buf = buf, request_id = 0 }
+    local buffer_id = vim.api.nvim_create_buf(false, true)
+    local buffer_key = require("jpr.session").buf_key(session)
+    pcall(vim.api.nvim_buf_set_name, buffer_id, "jpr://conversation/" .. buffer_key)
+    vim.bo[buffer_id].buftype = "nofile"
+    vim.bo[buffer_id].filetype = "markdown"
+    vim.bo[buffer_id].modifiable = true
+    vim.api.nvim_buf_set_lines(buffer_id, 0, -1, false, { "Loading PR conversation..." })
+    vim.bo[buffer_id].modifiable = false
+    local state = { buf = buffer_id, request_id = 0 }
     session.conversation = state
     local width_group = watch_terminal_width(session, state)
     vim.api.nvim_create_autocmd("BufWipeout", {
-        buffer = buf,
+        buffer = buffer_id,
         once = true,
         callback = function()
-            gutter.detach(buf)
+            gutter.detach(buffer_id)
             pcall(vim.api.nvim_del_augroup_by_id, width_group)
             if session.conversation == state then
                 session.conversation = nil
             end
         end,
     })
-    actions.bind_keys(M, session, buf)
+    actions.bind_keys(M, session, buffer_id)
     return state
 end
 
-local function scroll_to_target(buf, layout, target)
-    if not layout or #(layout.lines or {}) == 0 or not vim.api.nvim_buf_is_valid(buf) then
+local function scroll_to_target(buffer_id, layout, target)
+    if not layout or #(layout.lines or {}) == 0 or not vim.api.nvim_buf_is_valid(buffer_id) then
         return
     end
     local raw_line = target == "summary" and 1 or (layout.conversation_start_line or 1)
     local target_line = math.max(1, math.min(raw_line, #layout.lines))
-    for _, win in ipairs(vim.fn.win_findbuf(buf)) do
-        pcall(vim.api.nvim_win_call, win, function()
+    for _, window_id in ipairs(vim.fn.win_findbuf(buffer_id)) do
+        pcall(vim.api.nvim_win_call, window_id, function()
             vim.fn.winrestview({ lnum = target_line, col = 0, topline = target_line })
         end)
     end
@@ -111,19 +111,19 @@ end
 local function fetch_and_draw(session, state)
     state.request_id = (state.request_id or 0) + 1
     local request_id = state.request_id
-    local buf = state.buf
+    local buffer_id = state.buf
     require("jpr.session").request(session, "threads", nil, function(result)
         if session.closing or session.conversation ~= state or state.request_id ~= request_id then
             return
         end
-        if not vim.api.nvim_buf_is_valid(buf) then
+        if not vim.api.nvim_buf_is_valid(buffer_id) then
             return
         end
         draw_threads(session, state, (result and result.threads) or {})
         if state.pending_target then
             local target = state.pending_target
             state.pending_target = nil
-            scroll_to_target(buf, state.layout, target)
+            scroll_to_target(buffer_id, state.layout, target)
         end
     end)
 end
@@ -133,46 +133,46 @@ local function has_cached_buffer(session)
     return existing ~= nil and existing.buf ~= nil and vim.api.nvim_buf_is_valid(existing.buf)
 end
 
-local function is_showing_stream_main(session, win)
-    local stream_buf = session.stream and session.stream.buffers and session.stream.buffers.main
-    return stream_buf ~= nil and vim.api.nvim_win_is_valid(win) and vim.api.nvim_win_get_buf(win) == stream_buf
+local function is_showing_stream_main(session, window_id)
+    local stream_buffer = session.stream and session.stream.buffers and session.stream.buffers.main
+    return stream_buffer ~= nil and vim.api.nvim_win_is_valid(window_id) and vim.api.nvim_win_get_buf(window_id) == stream_buffer
 end
 
 --- Opens or focuses the unified Diff summary + PR conversation buffer
---- (`jpr://conversation/<buf_key>`) in `session`'s main window (or `opts.win`).
---- `opts.target` selects the initial scroll position: `"summary"` opens at
+--- (`jpr://conversation/<buf_key>`) in `session`'s main window (or `options.win`).
+--- `options.target` selects the initial scroll position: `"summary"` opens at
 --- line 1 and `"conversation"` (default) opens at the Conversation heading.
---- Optional `opts.initial_threads`, `opts.restore_view`, and `opts.focus`
+--- Optional `options.initial_threads`, `options.restore_view`, and `options.focus`
 --- support flicker-free tab cloning.
-function M.show(session, opts)
+function M.show(session, options)
     if not session or session.closing then
         return
     end
     if session.is_read_only and not has_cached_buffer(session) then
         return require("jpr.session").report_read_only(session)
     end
-    local options = type(opts) == "table" and opts or {}
-    local target = options.target == "summary" and "summary" or "conversation"
+    local show_options = type(options) == "table" and options or {}
+    local target = show_options.target == "summary" and "summary" or "conversation"
     local state = get_or_create_state(session)
-    local has_restore_view = type(options.restore_view) == "table"
+    local has_restore_view = type(show_options.restore_view) == "table"
     state.pending_target = has_restore_view and nil or target
-    local target_win = (options.win and vim.api.nvim_win_is_valid(options.win)) and options.win
+    local target_window = (show_options.win and vim.api.nvim_win_is_valid(show_options.win)) and show_options.win
         or main_window.find(session)
-    diff_view.clear(session, target_win)
-    if is_showing_stream_main(session, target_win) then
+    diff_view.clear(session, target_window)
+    if is_showing_stream_main(session, target_window) then
         stream_view.close_left_window(session)
     end
-    if type(options.initial_threads) == "table" and not state.layout then
-        draw_threads(session, state, options.initial_threads)
+    if type(show_options.initial_threads) == "table" and not state.layout then
+        draw_threads(session, state, show_options.initial_threads)
     end
-    vim.api.nvim_win_set_buf(target_win, state.buf)
-    gutter.apply_window_options(target_win)
-    if options.focus ~= false then
-        vim.api.nvim_set_current_win(target_win)
+    vim.api.nvim_win_set_buf(target_window, state.buf)
+    gutter.apply_window_options(target_window)
+    if show_options.focus ~= false then
+        vim.api.nvim_set_current_win(target_window)
     end
     if has_restore_view then
-        pcall(vim.api.nvim_win_call, target_win, function()
-            vim.fn.winrestview(options.restore_view)
+        pcall(vim.api.nvim_win_call, target_window, function()
+            vim.fn.winrestview(show_options.restore_view)
         end)
     elseif state.layout then
         scroll_to_target(state.buf, state.layout, target)

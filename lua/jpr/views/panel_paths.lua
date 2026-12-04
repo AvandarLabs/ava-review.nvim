@@ -7,7 +7,7 @@ local function strip_trailing_slashes(path)
     return (path:gsub("/+$", ""))
 end
 
-local function parent_dir_of(relative_path)
+local function parent_directory_of(relative_path)
     local clean = strip_trailing_slashes(relative_path or "")
     local parent = clean:match("^(.+)/[^/]+$")
     return parent or ""
@@ -24,7 +24,7 @@ function M.create_rename_context_from_row(worktree, row)
     return {
         mode = "rename",
         worktree = worktree,
-        current_dir = parent_dir_of(target_path),
+        current_dir = parent_directory_of(target_path),
         target_path = target_path,
         initial_text = basename_of(target_path),
         is_directory = row.kind == "dir",
@@ -33,16 +33,16 @@ end
 
 --- Builds the context table for an inline create input from a sidebar `row`.
 function M.create_create_context_from_row(worktree, row)
-    local current_dir = ""
+    local current_directory = ""
     if row ~= nil and row.kind == "dir" then
-        current_dir = strip_trailing_slashes(row.path or "")
+        current_directory = strip_trailing_slashes(row.path or "")
     elseif row ~= nil and row.kind == "file" then
-        current_dir = parent_dir_of(row.path or "")
+        current_directory = parent_directory_of(row.path or "")
     end
     return {
         mode = "create",
         worktree = worktree,
-        current_dir = current_dir,
+        current_dir = current_directory,
     }
 end
 
@@ -65,10 +65,10 @@ local function has_git_segment(relative_path)
     return false
 end
 
-local function normalize_segments(base_dir, body, mode)
+local function normalize_segments(base_directory, body, mode)
     local stack = {}
-    if mode ~= "project_root" and base_dir ~= "" then
-        for _, segment in ipairs(vim.split(base_dir, "/", { plain = true, trimempty = true })) do
+    if mode ~= "project_root" and base_directory ~= "" then
+        for _, segment in ipairs(vim.split(base_directory, "/", { plain = true, trimempty = true })) do
             stack[#stack + 1] = segment
         end
     end
@@ -140,18 +140,20 @@ end
 
 --- Resolves `raw_input` against `context` (`mode`, `worktree`, `current_dir`,
 --- optional `target_path` and `is_directory`), enforcing worktree boundaries.
+--- Returns `{ ok = true, relative_path, absolute_path, is_directory, mode, hint }`
+--- on success, or `{ ok = false, error, mode }` when validation fails.
 function M.parse_input_from_context(raw_input, context)
-    local parsed, input_err, err_mode = validate_raw_input(raw_input, context)
+    local parsed, input_error, error_mode = validate_raw_input(raw_input, context)
     if not parsed then
-        return { ok = false, error = input_err, mode = err_mode }
+        return { ok = false, error = input_error, mode = error_mode }
     end
-    local relative_path, segment_err = normalize_segments(context.current_dir or "", parsed.body, parsed.mode)
+    local relative_path, segment_error = normalize_segments(context.current_dir or "", parsed.body, parsed.mode)
     if not relative_path then
-        return { ok = false, error = segment_err, mode = parsed.mode }
+        return { ok = false, error = segment_error, mode = parsed.mode }
     end
-    local rename_err = validate_rename_target(relative_path, context)
-    if rename_err then
-        return { ok = false, error = rename_err, mode = parsed.mode }
+    local rename_error = validate_rename_target(relative_path, context)
+    if rename_error then
+        return { ok = false, error = rename_error, mode = parsed.mode }
     end
     local worktree_clean = strip_trailing_slashes(context.worktree or "")
     local absolute_path = worktree_clean .. "/" .. relative_path

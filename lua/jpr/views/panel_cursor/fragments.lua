@@ -66,7 +66,7 @@ end
 --- Returns adjusted copies of `fragments` with contrast-boosted foreground RGB
 --- values for the active sidebar row over `background_rgb`. Fragments without a
 --- numeric foreground keep their group and gain no `fg`.
-function M.adjust_fragment_foregrounds(fragments, fg_by_group, background_rgb)
+function M.adjust_fragment_foregrounds(fragments, foregrounds_by_group, background_rgb)
     local adjusted = {}
     for _, fragment in ipairs(fragments or {}) do
         local next_fragment = {
@@ -75,7 +75,7 @@ function M.adjust_fragment_foregrounds(fragments, fg_by_group, background_rgb)
             col_end = fragment.col_end,
             text = fragment.text,
         }
-        local foreground = type(fg_by_group) == "table" and fg_by_group[fragment.group] or nil
+        local foreground = type(foregrounds_by_group) == "table" and foregrounds_by_group[fragment.group] or nil
         local boosted_foreground = M.boost_selection_foreground(foreground, background_rgb)
         if type(boosted_foreground) == "number" then
             next_fragment.fg = boosted_foreground
@@ -88,7 +88,7 @@ end
 --- Decides how a clipped file or directory name is revealed. A line that fits
 --- in the sidebar returns nil. One that fits on the screen extends. Otherwise
 --- the full path is shown in a tooltip.
-function M.plan_overflow(row, display_width, window_width, screen_col, screen_columns)
+function M.plan_overflow(row, display_width, window_width, screen_column, screen_columns)
     if type(row) ~= "table" or (row.kind ~= "file" and row.kind ~= "dir") then
         return nil
     end
@@ -97,7 +97,7 @@ function M.plan_overflow(row, display_width, window_width, screen_col, screen_co
     if line_width <= panel_width then
         return nil
     end
-    local origin = math.max(0, tonumber(screen_col) or 0)
+    local origin = math.max(0, tonumber(screen_column) or 0)
     local columns = math.max(0, tonumber(screen_columns) or 0)
     local available = columns - origin
     if available > 0 and line_width <= available then
@@ -141,8 +141,8 @@ function M.get_highlight_foreground(group)
     if type(group) ~= "string" or group == "" then
         return nil
     end
-    local ok, highlight = pcall(vim.api.nvim_get_hl, 0, { name = group, link = false })
-    if ok and type(highlight.fg) == "number" then
+    local is_ok, highlight = pcall(vim.api.nvim_get_hl, 0, { name = group, link = false })
+    if is_ok and type(highlight.fg) == "number" then
         return highlight.fg
     end
     return nil
@@ -150,17 +150,17 @@ end
 
 --- Collects resolved numeric foregrounds keyed by group for `fragments`.
 function M.foregrounds_for_fragments(fragments)
-    local fg_by_group = {}
+    local foregrounds_by_group = {}
     for _, fragment in ipairs(fragments) do
-        if fg_by_group[fragment.group] == nil then
-            fg_by_group[fragment.group] = M.get_highlight_foreground(fragment.group) or false
+        if foregrounds_by_group[fragment.group] == nil then
+            foregrounds_by_group[fragment.group] = M.get_highlight_foreground(fragment.group) or false
         end
     end
-    return fg_by_group
+    return foregrounds_by_group
 end
 
 --- Returns the numeric RGB background of `CursorLine`, falling back to `Normal`.
-function M.get_cursorline_bg()
+function M.get_cursorline_background()
     local cursorline = vim.api.nvim_get_hl(0, { name = "CursorLine", link = false })
     if type(cursorline.bg) == "number" then
         return cursorline.bg
@@ -188,18 +188,18 @@ local function parse_winhighlight(value)
     return entries
 end
 
-local function write_winhighlight(win, entries)
+local function write_winhighlight(window, entries)
     local parts = {}
     for _, entry in ipairs(entries) do
         parts[#parts + 1] = entry.key .. ":" .. entry.group
     end
-    vim.api.nvim_set_option_value("winhighlight", table.concat(parts, ","), { win = win, scope = "local" })
+    vim.api.nvim_set_option_value("winhighlight", table.concat(parts, ","), { win = window, scope = "local" })
 end
 
---- Updates `Cursor` and `CursorLine` entries in `win`'s local `winhighlight`.
-function M.set_managed_winhighlight(win, updates)
+--- Updates `Cursor` and `CursorLine` entries in `window`'s local `winhighlight`.
+function M.set_managed_winhighlight(window, updates)
     local entries = {}
-    for _, entry in ipairs(parse_winhighlight(vim.api.nvim_get_option_value("winhighlight", { win = win, scope = "local" }))) do
+    for _, entry in ipairs(parse_winhighlight(vim.api.nvim_get_option_value("winhighlight", { win = window, scope = "local" }))) do
         if updates[entry.key] == nil then
             entries[#entries + 1] = entry
         end
@@ -209,7 +209,7 @@ function M.set_managed_winhighlight(win, updates)
             entries[#entries + 1] = { key = key, group = updates[key] }
         end
     end
-    write_winhighlight(win, entries)
+    write_winhighlight(window, entries)
 end
 
 local function foreground_group(rgb)
@@ -218,11 +218,11 @@ local function foreground_group(rgb)
     return name
 end
 
---- Paints contrast-adjusted `fragments` onto `buf` at 0-based `line_index`.
-function M.paint_fragments(buf, selection_namespace, line_index, fragments)
+--- Paints contrast-adjusted `fragments` onto `buffer` at 0-based `line_index`.
+function M.paint_fragments(buffer, selection_namespace, line_index, fragments)
     for _, fragment in ipairs(fragments) do
         if type(fragment.fg) == "number" and fragment.col_end > fragment.col_start then
-            vim.api.nvim_buf_set_extmark(buf, selection_namespace, line_index, fragment.col_start, {
+            vim.api.nvim_buf_set_extmark(buffer, selection_namespace, line_index, fragment.col_start, {
                 end_col = fragment.col_end,
                 hl_group = foreground_group(fragment.fg),
                 priority = SELECTION_PRIORITY,
@@ -231,11 +231,11 @@ function M.paint_fragments(buf, selection_namespace, line_index, fragments)
     end
 end
 
---- Brightens the cursorline background for `win` and returns the brightened RGB value.
-function M.apply_selection_background(win)
-    local bright = contrast.brighten_background(M.get_cursorline_bg(), BACKGROUND_BRIGHTEN)
+--- Brightens the cursorline background for `window` and returns the brightened RGB value.
+function M.apply_selection_background(window)
+    local bright = contrast.brighten_background(M.get_cursorline_background(), BACKGROUND_BRIGHTEN)
     vim.api.nvim_set_hl(0, "JprPanelCursorLine", { bg = bright, ctermbg = M.cterm_color(bright) })
-    M.set_managed_winhighlight(win, { CursorLine = "JprPanelCursorLine", Cursor = "JprPanelHiddenCursor" })
+    M.set_managed_winhighlight(window, { CursorLine = "JprPanelCursorLine", Cursor = "JprPanelHiddenCursor" })
     return bright
 end
 

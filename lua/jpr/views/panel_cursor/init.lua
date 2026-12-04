@@ -1,7 +1,7 @@
 -- Sidebar selection: hide the cursor block, brighten the current row, raise each
 -- fragment's contrast against that row, and reveal clipped file or directory
 -- names past the panel.
-local fragments_mod = require("jpr.views.panel_cursor.fragments")
+local panel_fragments = require("jpr.views.panel_cursor.fragments")
 local overflow = require("jpr.views.panel_cursor.overflow")
 
 local M = {}
@@ -11,11 +11,11 @@ local selection_namespace = vim.api.nvim_create_namespace("jpr-panel-selection")
 local saved_guicursor = nil
 local is_syncing = false
 
-M.build_line_fragments = fragments_mod.build_line_fragments
-M.boost_selection_foreground = fragments_mod.boost_selection_foreground
-M.adjust_fragment_foregrounds = fragments_mod.adjust_fragment_foregrounds
-M.plan_overflow = fragments_mod.plan_overflow
-M.build_tooltip_lines = fragments_mod.build_tooltip_lines
+M.build_line_fragments = panel_fragments.build_line_fragments
+M.boost_selection_foreground = panel_fragments.boost_selection_foreground
+M.adjust_fragment_foregrounds = panel_fragments.adjust_fragment_foregrounds
+M.plan_overflow = panel_fragments.plan_overflow
+M.build_tooltip_lines = panel_fragments.build_tooltip_lines
 
 local function conceal_cursor()
     vim.api.nvim_set_hl(0, "JprPanelHiddenCursor", { blend = 100, nocombine = true })
@@ -45,17 +45,17 @@ end
 local function selection_fragments(panel, line_number, background)
     local line_index = line_number - 1
     local text = vim.api.nvim_buf_get_lines(panel.buf, line_index, line_number, false)[1] or ""
-    local fragments = fragments_mod.build_line_fragments(text, fragments_mod.spans_on_line(panel.highlights, line_index), "Normal")
-    return text, fragments_mod.adjust_fragment_foregrounds(fragments, fragments_mod.foregrounds_for_fragments(fragments), background)
+    local fragments = panel_fragments.build_line_fragments(text, panel_fragments.spans_on_line(panel.highlights, line_index), "Normal")
+    return text, panel_fragments.adjust_fragment_foregrounds(fragments, panel_fragments.foregrounds_for_fragments(fragments), background)
 end
 
 local function refresh_focused_panel(panel)
     conceal_cursor()
-    local background = fragments_mod.apply_selection_background(panel.win)
+    local background = panel_fragments.apply_selection_background(panel.win)
     local line_number = vim.api.nvim_win_get_cursor(panel.win)[1]
     local text, fragments = selection_fragments(panel, line_number, background)
     vim.api.nvim_buf_clear_namespace(panel.buf, selection_namespace, 0, -1)
-    fragments_mod.paint_fragments(panel.buf, selection_namespace, line_number - 1, fragments)
+    panel_fragments.paint_fragments(panel.buf, selection_namespace, line_number - 1, fragments)
     overflow.show(panel, selection_namespace, line_number, text, fragments, background)
 end
 
@@ -69,10 +69,10 @@ function M.sync(panel)
         return M.clear(panel)
     end
     is_syncing = true
-    local ok, err = pcall(refresh_focused_panel, panel)
+    local is_ok, sync_error = pcall(refresh_focused_panel, panel)
     is_syncing = false
-    if not ok then
-        error(err, 0)
+    if not is_ok then
+        error(sync_error, 0)
     end
 end
 
@@ -83,7 +83,7 @@ function M.clear(panel)
         return
     end
     if type(panel.win) == "number" and vim.api.nvim_win_is_valid(panel.win) then
-        fragments_mod.set_managed_winhighlight(panel.win, { Cursor = false, CursorLine = false })
+        panel_fragments.set_managed_winhighlight(panel.win, { Cursor = false, CursorLine = false })
         overflow.close(panel.win)
     elseif type(panel.win) == "number" then
         overflow.close(panel.win)

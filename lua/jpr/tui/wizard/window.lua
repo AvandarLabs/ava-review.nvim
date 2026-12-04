@@ -99,13 +99,19 @@ function M.close_handle(window_id, buffer_id)
     end
 end
 
-local function apply_layout_to_buffer(buffer_id, layout)
+--- Replaces `buffer_id`'s lines with `layout.lines` and applies its byte-range
+--- highlights inside `target_namespace` (defaulting to the wizard namespace).
+--- @param buffer_id integer
+--- @param layout table
+--- @param target_namespace integer|nil
+function M.apply_layout_to_buffer(buffer_id, layout, target_namespace)
+    local active_namespace = target_namespace or namespace
     vim.bo[buffer_id].modifiable = true
     vim.api.nvim_buf_set_lines(buffer_id, 0, -1, false, layout.lines)
     vim.bo[buffer_id].modifiable = false
-    vim.api.nvim_buf_clear_namespace(buffer_id, namespace, 0, -1)
+    vim.api.nvim_buf_clear_namespace(buffer_id, active_namespace, 0, -1)
     for _, highlight in ipairs(layout.highlights or {}) do
-        vim.api.nvim_buf_set_extmark(buffer_id, namespace, highlight.line, highlight.col_start, {
+        vim.api.nvim_buf_set_extmark(buffer_id, active_namespace, highlight.line, highlight.col_start, {
             end_col = highlight.col_end,
             hl_group = highlight.group,
             strict = false,
@@ -136,7 +142,7 @@ function M.create_menu_window(title, layout, width)
     vim.bo[buffer_id].buftype = "nofile"
     vim.bo[buffer_id].bufhidden = "wipe"
     vim.bo[buffer_id].filetype = "jpr-tui"
-    apply_layout_to_buffer(buffer_id, layout)
+    M.apply_layout_to_buffer(buffer_id, layout)
 
     local height = M.get_modal_height_from_lines(#layout.lines, 6)
     local window_id = open_floating_window_or_cleanup(buffer_id, M.create_window_config(width, height, title, nil))
@@ -156,7 +162,7 @@ function M.paint_menu_window(buffer_id, window_id, layout, width)
     if not buffer_id or not vim.api.nvim_buf_is_valid(buffer_id) then
         return
     end
-    apply_layout_to_buffer(buffer_id, layout)
+    M.apply_layout_to_buffer(buffer_id, layout)
     local height = M.get_modal_height_from_lines(#layout.lines, 6)
     resize_centered_window(window_id, width, height)
     if window_id and vim.api.nvim_win_is_valid(window_id) then
@@ -280,7 +286,7 @@ function M.create_palette_windows(title, layout, width)
     vim.bo[results_buffer].buftype = "nofile"
     vim.bo[results_buffer].bufhidden = "wipe"
     vim.bo[results_buffer].filetype = "jpr-tui"
-    apply_layout_to_buffer(results_buffer, layout)
+    M.apply_layout_to_buffer(results_buffer, layout)
 
     local results_config = create_stacked_window_config(geometry.results_row, geometry.col, width, geometry.results_height, nil)
     local results_window = open_floating_window_or_cleanup(results_buffer, results_config, false)
@@ -318,7 +324,7 @@ function M.paint_palette_results(results_buffer, results_window, prompt_window, 
     if not results_buffer or not vim.api.nvim_buf_is_valid(results_buffer) then
         return
     end
-    apply_layout_to_buffer(results_buffer, layout)
+    M.apply_layout_to_buffer(results_buffer, layout)
     local geometry = create_palette_stack_geometry(#layout.lines, width)
     if prompt_window and vim.api.nvim_win_is_valid(prompt_window) then
         pcall(vim.api.nvim_win_set_config, prompt_window, {

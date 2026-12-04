@@ -22,11 +22,11 @@ local function current_entry(session)
     if not state or not state.layout or not state.buf then
         return nil
     end
-    local win = vim.api.nvim_get_current_win()
-    if vim.api.nvim_win_get_buf(win) ~= state.buf then
+    local current_window = vim.api.nvim_get_current_win()
+    if vim.api.nvim_win_get_buf(current_window) ~= state.buf then
         return nil
     end
-    local cursor_line = vim.api.nvim_win_get_cursor(win)[1]
+    local cursor_line = vim.api.nvim_win_get_cursor(current_window)[1]
     if cursor_line < (state.layout.conversation_start_line or 1) then
         return nil
     end
@@ -142,7 +142,7 @@ local function retry_comment(session)
     require("jpr.session").request(session, "retryMessage", { messageId = entry.message_id }, function() end)
 end
 
-local function build_footer_handlers(conversation_mod)
+local function create_footer_handlers(conversation_view)
     return {
         comment = function(session)
             require("jpr.comments.compose").open_new(session, { kind = "pr", side = "RIGHT" })
@@ -155,12 +155,12 @@ local function build_footer_handlers(conversation_mod)
         react = react_to_comment,
         retry = retry_comment,
         close = function(session)
-            conversation_mod.close(session)
+            conversation_view.close(session)
         end,
     }
 end
 
-local function handle_conversation_click(conversation_mod, session)
+local function on_conversation_click(conversation_view, session)
     local state = session and session.conversation
     local click = mouse.get_click()
     if not state or not click then
@@ -177,7 +177,7 @@ local function handle_conversation_click(conversation_mod, session)
     local lines = state.layout and state.layout.lines or {}
     if click.line == #lines then
         local action = mouse.hit_test_footer_line(lines, CONVERSATION_FOOTER_SPECS, click)
-        local handler = action and build_footer_handlers(conversation_mod)[action]
+        local handler = action and create_footer_handlers(conversation_view)[action]
         if handler then
             handler(session)
         end
@@ -186,10 +186,10 @@ local function handle_conversation_click(conversation_mod, session)
     mouse.set_cursor_from_click(click.winid, click)
 end
 
---- Binds comment, mouse, and session keymaps onto the conversation buffer `buf`.
-function M.bind_keys(conversation_mod, session, buf)
-    local map = function(lhs, handler, desc)
-        vim.keymap.set("n", lhs, handler, { buffer = buf, nowait = true, silent = true, desc = desc })
+--- Binds comment, mouse, and session keymaps onto the conversation buffer `buffer_id`.
+function M.bind_keys(conversation_view, session, buffer_id)
+    local map = function(lhs, handler, description)
+        vim.keymap.set("n", lhs, handler, { buffer = buffer_id, nowait = true, silent = true, desc = description })
     end
     map("c", function()
         require("jpr.comments.compose").open_new(session, { kind = "pr", side = "RIGHT" })
@@ -201,14 +201,14 @@ function M.bind_keys(conversation_mod, session, buf)
     map("s", function() send_comment_thread(session) end, "Send local PR thread to agent")
     map("+", function() react_to_comment(session) end, "Toggle reaction on PR comment")
     map("X", function() retry_comment(session) end, "Retry failed PR comment")
-    map("q", function() conversation_mod.close(session) end, "Close PR conversation")
+    map("q", function() conversation_view.close(session) end, "Close PR conversation")
     map("?", function() require("jpr.views.cheatsheet").open() end, "Show Jpr keyboard shortcuts")
-    map("<LeftMouse>", function() handle_conversation_click(conversation_mod, session) end, "Select comment or click conversation footer action")
+    map("<LeftMouse>", function() on_conversation_click(conversation_view, session) end, "Select comment or click conversation footer action")
     local jpr = require("jpr")
-    jpr.bind_session_keys(buf)
+    jpr.bind_session_keys(buffer_id)
     local full_diff_key = jpr.config.keys and jpr.config.keys.full_diff
     if type(full_diff_key) == "string" and full_diff_key ~= "" then
-        vim.keymap.set("n", full_diff_key, "<Plug>(jpr-full-diff)", { buffer = buf, remap = true, silent = true, nowait = true, desc = "Switch to the full branch diff view" })
+        vim.keymap.set("n", full_diff_key, "<Plug>(jpr-full-diff)", { buffer = buffer_id, remap = true, silent = true, nowait = true, desc = "Switch to the full branch diff view" })
     end
 end
 

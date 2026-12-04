@@ -5,6 +5,7 @@ local confirm = require("jpr.views.confirm")
 local main_window = require("jpr.views.main_window")
 local mouse = require("jpr.mouse")
 local render = require("jpr.render.submit")
+local window_helper = require("jpr.tui.wizard.window")
 
 local M = {}
 
@@ -45,12 +46,7 @@ local function close_editor(state)
         return
     end
     state.editor = nil
-    if editor.win and vim.api.nvim_win_is_valid(editor.win) then
-        pcall(vim.api.nvim_win_close, editor.win, true)
-    end
-    if editor.buf and vim.api.nvim_buf_is_valid(editor.buf) then
-        pcall(vim.api.nvim_buf_delete, editor.buf, { force = true })
-    end
+    window_helper.close_handle(editor.win, editor.buf)
 end
 
 local function close_active_submit(session)
@@ -61,12 +57,7 @@ local function close_active_submit(session)
     session.submit = nil
     close_confirm(state)
     close_editor(state)
-    if state.win and vim.api.nvim_win_is_valid(state.win) then
-        pcall(vim.api.nvim_win_close, state.win, true)
-    end
-    if state.buf and vim.api.nvim_buf_is_valid(state.buf) then
-        pcall(vim.api.nvim_buf_delete, state.buf, { force = true })
-    end
+    window_helper.close_handle(state.win, state.buf)
 end
 
 --- Closes the active review submission modal and any open summary editor for `session`.
@@ -83,7 +74,7 @@ local function paint_modal(state)
         return
     end
     local rendered = render.build(state.preview, state.event, state.body_lines, {
-        is_submitting = state.in_flight == true,
+        is_submitting = state.is_submitting == true,
     })
     state.rendered = rendered
     vim.bo[state.buf].modifiable = true
@@ -106,7 +97,7 @@ local function paint_modal(state)
 end
 
 local function select_event(state, event)
-    if state.in_flight or confirm.is_open(state.confirm) then
+    if state.is_submitting or confirm.is_open(state.confirm) then
         return
     end
     if event ~= "COMMENT" and not state.preview.canApproveOrRequestChanges then
@@ -131,22 +122,22 @@ local function build_submit_confirm_headline(event, draft_count, body)
 end
 
 local function execute_submit_review(session, state, event, body)
-    if state.in_flight or session.closing or session.submit ~= state then
+    if state.is_submitting or session.closing or session.submit ~= state then
         return
     end
-    state.in_flight = true
+    state.is_submitting = true
     paint_modal(state)
     require("jpr.session").request(session, "submitReview", {
         event = event,
         body = body,
     }, function()
-        state.in_flight = false
+        state.is_submitting = false
         if session.closing or session.submit ~= state then
             return
         end
         M.close(session)
     end, function()
-        state.in_flight = false
+        state.is_submitting = false
         if session.submit == state then
             paint_modal(state)
             if state.win and vim.api.nvim_win_is_valid(state.win) then
@@ -159,7 +150,7 @@ local function execute_submit_review(session, state, event, body)
 end
 
 local function submit_review(session, state)
-    if state.in_flight or confirm.is_open(state.confirm) then
+    if state.is_submitting or confirm.is_open(state.confirm) then
         return
     end
     local blocked_reason = state.preview.blockedReason
@@ -248,36 +239,24 @@ local function bind_editor_keys(session, state, editor)
 end
 
 local function open_summary_editor(session, state)
-    if state.in_flight or confirm.is_open(state.confirm) then
+    if state.is_submitting or confirm.is_open(state.confirm) then
         return
     end
     close_editor(state)
-    local buf = vim.api.nvim_create_buf(false, true)
-    vim.bo[buf].buftype = "nofile"
-    vim.bo[buf].bufhidden = "wipe"
-    vim.bo[buf].filetype = "markdown"
+    local buffer = vim.api.nvim_create_buf(false, true)
+    vim.bo[buffer].buftype = "nofile"
+    vim.bo[buffer].bufhidden = "wipe"
+    vim.bo[buffer].filetype = "markdown"
     local initial_lines = (state.body_lines and #state.body_lines > 0) and state.body_lines or { "" }
-    vim.api.nvim_buf_set_lines(buf, 0, -1, false, initial_lines)
+    vim.api.nvim_buf_set_lines(buffer, 0, -1, false, initial_lines)
     local width = math.min(82, math.max(52, vim.o.columns - 14))
-    local height = 10
-    local win = vim.api.nvim_open_win(buf, true, {
-        relative = "editor",
-        row = math.max(1, math.floor((vim.o.lines - height) / 2) - 1),
-        col = math.max(2, math.floor((vim.o.columns - width) / 2)),
-        width = width,
-        height = height,
-        style = "minimal",
-        border = "rounded",
-        title = " Review Summary ",
-        title_pos = "center",
-        footer = " <C-s> save · q cancel ",
-        footer_pos = "center",
-    })
-    vim.api.nvim_set_option_value("wrap", true, { win = win, scope = "local" })
-    local editor = { buf = buf, win = win }
+    local config = window_helper.create_window_config(width, 10, " Review Summary ", " <C-s> save · q cancel ")
+    local window = vim.api.nvim_open_win(buffer, true, config)
+    vim.api.nvim_set_option_value("wrap", true, { win = window, scope = "local" })
+    local editor = { buf = buffer, win = window }
     state.editor = editor
     vim.api.nvim_create_autocmd("BufWipeout", {
-        buffer = buf,
+        buffer = buffer,
         once = true,
         callback = function()
             if state.editor == editor then
@@ -288,7 +267,7 @@ local function open_summary_editor(session, state)
     bind_editor_keys(session, state, editor)
 end
 
-local function handle_modal_click(session, state)
+local function on_modal_click(session, state)
     local click = mouse.get_click()
     if not click then
         return
@@ -322,8 +301,8 @@ local function handle_modal_click(session, state)
 end
 
 local function bind_modal_keys(session, state)
-    local map = function(lhs, handler, desc)
-        vim.keymap.set("n", lhs, handler, { buffer = state.buf, nowait = true, silent = true, desc = desc })
+    local map = function(lhs, handler, description)
+        vim.keymap.set("n", lhs, handler, { buffer = state.buf, nowait = true, silent = true, desc = description })
     end
     map("1", function() select_event(state, "COMMENT") end, "Select Comment review action")
     map("2", function() select_event(state, "APPROVE") end, "Select Approve review action")
@@ -333,40 +312,31 @@ local function bind_modal_keys(session, state)
     map("<C-s>", function() submit_review(session, state) end, "Submit review")
     map("q", function() M.close(session) end, "Close submit modal")
     map("<Esc>", function() M.close(session) end, "Close submit modal")
-    map("<LeftMouse>", function() handle_modal_click(session, state) end, "Click submit modal item or action")
+    map("<LeftMouse>", function() on_modal_click(session, state) end, "Click submit modal item or action")
 end
 
 local function open_modal(session, preview)
     close_active_submit(session)
-    local buf = vim.api.nvim_create_buf(false, true)
-    vim.bo[buf].buftype = "nofile"
-    vim.bo[buf].bufhidden = "wipe"
-    vim.bo[buf].filetype = "markdown"
+    local buffer = vim.api.nvim_create_buf(false, true)
+    vim.bo[buffer].buftype = "nofile"
+    vim.bo[buffer].bufhidden = "wipe"
+    vim.bo[buffer].filetype = "markdown"
     local state = {
-        buf = buf,
+        buf = buffer,
         preview = preview,
         event = "COMMENT",
         body_lines = {},
-        in_flight = false,
+        is_submitting = false,
     }
     paint_modal(state)
     local width = math.min(88, math.max(58, vim.o.columns - 10))
     local height = math.min(26, math.max(10, #state.rendered.lines))
-    state.win = vim.api.nvim_open_win(buf, true, {
-        relative = "editor",
-        row = math.max(1, math.floor((vim.o.lines - height) / 2) - 1),
-        col = math.max(2, math.floor((vim.o.columns - width) / 2)),
-        width = width,
-        height = height,
-        style = "minimal",
-        border = "rounded",
-        title = " Submit Review ",
-        title_pos = "center",
-    })
+    local config = window_helper.create_window_config(width, height, " Submit Review ", nil)
+    state.win = vim.api.nvim_open_win(buffer, true, config)
     vim.api.nvim_set_option_value("wrap", true, { win = state.win, scope = "local" })
     session.submit = state
     vim.api.nvim_create_autocmd("BufWipeout", {
-        buffer = buf,
+        buffer = buffer,
         once = true,
         callback = function()
             if session.submit == state then

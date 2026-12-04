@@ -29,9 +29,9 @@ end
 
 --- Pure width calculator for a review tab's vertical layout.
 --- `state`: `{ has_panel, has_editor, has_agent, total_columns, panel_width, agent_width }`.
---- Returns `{ panel_width, agent_width, panel_fixwidth, agent_fixwidth }` where a
---- `nil` width means that pane expands to fill the remaining main width.
-function M.compute_layout_widths(state)
+--- Returns `{ panel_width, agent_width, should_fix_panel_width, should_fix_agent_width }`
+--- where a `nil` width means that pane expands to fill the remaining main width.
+function M.create_layout_widths_from_state(state)
     local total_columns = math.max(40, math.floor(tonumber(state.total_columns) or vim.o.columns))
     local panel_target = math.max(MIN_SIDE_WIDTH, math.floor(tonumber(state.panel_width) or 44))
     local agent_target = math.max(MIN_SIDE_WIDTH, math.floor(tonumber(state.agent_width) or 60))
@@ -41,90 +41,82 @@ function M.compute_layout_widths(state)
         return {
             panel_width = panel_width,
             agent_width = agent_width,
-            panel_fixwidth = true,
-            agent_fixwidth = true,
+            should_fix_panel_width = true,
+            should_fix_agent_width = true,
         }
     end
     if state.has_panel and not state.has_editor and state.has_agent then
         return {
             panel_width = clamp_single_side(panel_target, total_columns),
             agent_width = nil,
-            panel_fixwidth = true,
-            agent_fixwidth = false,
+            should_fix_panel_width = true,
+            should_fix_agent_width = false,
         }
     end
     if not state.has_panel and state.has_editor and state.has_agent then
         return {
             panel_width = nil,
             agent_width = clamp_single_side(agent_target, total_columns),
-            panel_fixwidth = false,
-            agent_fixwidth = true,
+            should_fix_panel_width = false,
+            should_fix_agent_width = true,
         }
     end
     if state.has_panel and state.has_editor and not state.has_agent then
         return {
             panel_width = clamp_single_side(panel_target, total_columns),
             agent_width = nil,
-            panel_fixwidth = true,
-            agent_fixwidth = false,
+            should_fix_panel_width = true,
+            should_fix_agent_width = false,
         }
     end
     return {
         panel_width = nil,
         agent_width = nil,
-        panel_fixwidth = false,
-        agent_fixwidth = false,
+        should_fix_panel_width = false,
+        should_fix_agent_width = false,
     }
 end
 
-local function is_floating_window(win)
-    local config = vim.api.nvim_win_get_config(win)
+local function is_floating_window(window)
+    local config = vim.api.nvim_win_get_config(window)
     return type(config.relative) == "string" and config.relative ~= ""
 end
 
-local function is_panel_window(session, win)
+local function is_panel_window(session, window)
     local panel = session.panel
     return panel ~= nil
-        and win == panel.win
+        and window == panel.win
         and panel.buf ~= nil
         and vim.api.nvim_buf_is_valid(panel.buf)
-        and vim.api.nvim_win_get_buf(win) == panel.buf
+        and vim.api.nvim_win_get_buf(window) == panel.buf
 end
 
-local function is_agent_window_with_flag(session, win, flag_name)
+local function is_agent_window_with_flag(session, window, flag_name)
     local agent = session.agent
     if not agent or not agent.buf or not vim.api.nvim_buf_is_valid(agent.buf) then
         return false
     end
-    if vim.api.nvim_win_get_buf(win) ~= agent.buf then
+    if vim.api.nvim_win_get_buf(window) ~= agent.buf then
         return false
     end
-    return vim.w[win][flag_name] == true
-end
-
-local function is_vertical_agent_window(session, win)
-    return is_agent_window_with_flag(session, win, "jpr_agent_vertical")
-end
-
-local function is_horizontal_agent_window(session, win)
-    return is_agent_window_with_flag(session, win, "jpr_agent_horizontal")
+    return vim.w[window][flag_name] == true
 end
 
 --- Inspects non-floating windows in `session.tab` and classifies the diff
 --- sidebar, vertical and horizontal agent splits, and whether an editor window
 --- is open.
 function M.classify_tab_windows(session)
-    local panel_win, agent_win, horizontal_agent_win = nil, nil, nil
+    local panel_window, vertical_agent_window, horizontal_agent_window = nil, nil, nil
     local has_editor = false
     if session and session.tab and vim.api.nvim_tabpage_is_valid(session.tab) then
-        for _, win in ipairs(vim.api.nvim_tabpage_list_wins(session.tab)) do
-            if not is_floating_window(win) then
-                if not panel_win and is_panel_window(session, win) then
-                    panel_win = win
-                elseif not agent_win and is_vertical_agent_window(session, win) then
-                    agent_win = win
-                elseif not horizontal_agent_win and is_horizontal_agent_window(session, win) then
-                    horizontal_agent_win = win
+        for _, window in ipairs(vim.api.nvim_tabpage_list_wins(session.tab)) do
+            if not is_floating_window(window) then
+                if not panel_window and is_panel_window(session, window) then
+                    panel_window = window
+                elseif not vertical_agent_window and is_agent_window_with_flag(session, window, "jpr_agent_vertical") then
+                    vertical_agent_window = window
+                elseif not horizontal_agent_window and is_agent_window_with_flag(session, window, "jpr_agent_horizontal") then
+                    horizontal_agent_window = window
                 else
                     has_editor = true
                 end
@@ -132,33 +124,33 @@ function M.classify_tab_windows(session)
         end
     end
     local topology_key = ("%s:%s:%s:%s:%d"):format(
-        tostring(panel_win or 0),
-        tostring(agent_win or 0),
-        tostring(horizontal_agent_win or 0),
+        tostring(panel_window or 0),
+        tostring(vertical_agent_window or 0),
+        tostring(horizontal_agent_window or 0),
         tostring(has_editor),
         vim.o.columns
     )
     return {
-        panel_win = panel_win,
-        agent_win = agent_win,
-        horizontal_agent_win = horizontal_agent_win,
+        panel_win = panel_window,
+        agent_win = vertical_agent_window,
+        horizontal_agent_win = horizontal_agent_window,
         has_editor = has_editor,
         topology_key = topology_key,
     }
 end
 
-local function set_local_win_option(win, option_name, enabled)
-    if win and vim.api.nvim_win_is_valid(win) then
-        pcall(vim.api.nvim_set_option_value, option_name, enabled, { win = win, scope = "local" })
+local function set_local_window_option(window, option_name, is_enabled)
+    if window and vim.api.nvim_win_is_valid(window) then
+        pcall(vim.api.nvim_set_option_value, option_name, is_enabled, { win = window, scope = "local" })
     end
 end
 
 local function apply_layout_plan(info, plan)
-    if info.panel_win and not plan.panel_fixwidth then
-        set_local_win_option(info.panel_win, "winfixwidth", false)
+    if info.panel_win and not plan.should_fix_panel_width then
+        set_local_window_option(info.panel_win, "winfixwidth", false)
     end
-    if info.agent_win and not plan.agent_fixwidth then
-        set_local_win_option(info.agent_win, "winfixwidth", false)
+    if info.agent_win and not plan.should_fix_agent_width then
+        set_local_window_option(info.agent_win, "winfixwidth", false)
     end
     if info.panel_win and plan.panel_width then
         pcall(vim.api.nvim_win_set_width, info.panel_win, plan.panel_width)
@@ -166,11 +158,11 @@ local function apply_layout_plan(info, plan)
     if info.agent_win and plan.agent_width then
         pcall(vim.api.nvim_win_set_width, info.agent_win, plan.agent_width)
     end
-    if info.panel_win and plan.panel_fixwidth then
-        set_local_win_option(info.panel_win, "winfixwidth", true)
+    if info.panel_win and plan.should_fix_panel_width then
+        set_local_window_option(info.panel_win, "winfixwidth", true)
     end
-    if info.agent_win and plan.agent_fixwidth then
-        set_local_win_option(info.agent_win, "winfixwidth", true)
+    if info.agent_win and plan.should_fix_agent_width then
+        set_local_window_option(info.agent_win, "winfixwidth", true)
     end
 end
 
@@ -182,9 +174,9 @@ local function apply_horizontal_agent_height(info)
     if has_other_windows then
         local target_height = agent_window.get_horizontal_height(vim.o.lines)
         pcall(vim.api.nvim_win_set_height, info.horizontal_agent_win, target_height)
-        set_local_win_option(info.horizontal_agent_win, "winfixheight", true)
+        set_local_window_option(info.horizontal_agent_win, "winfixheight", true)
     else
-        set_local_win_option(info.horizontal_agent_win, "winfixheight", false)
+        set_local_window_option(info.horizontal_agent_win, "winfixheight", false)
     end
 end
 
@@ -200,7 +192,7 @@ end
 local function create_layout_plan_from_info(info, session)
     local config = require("jpr").config
     local panel_target, agent_target = get_target_widths_from_session(session, config)
-    return M.compute_layout_widths({
+    return M.create_layout_widths_from_state({
         has_panel = info.panel_win ~= nil,
         has_editor = info.has_editor,
         has_agent = info.agent_win ~= nil,
@@ -228,9 +220,9 @@ function M.clear_pending_clone_widths(session)
 end
 
 --- Reconciles sidebar and vertical agent window widths in `session.tab` when
---- the tab's window topology or terminal width changed (or when `opts.force`
+--- the tab's window topology or terminal width changed (or when `options.force`
 --- is true). Returns whether widths were applied.
-function M.reconcile(session, opts)
+function M.reconcile(session, options)
     if not session or session.closing or session.layout_reconciling then
         return false
     end
@@ -238,7 +230,7 @@ function M.reconcile(session, opts)
         return false
     end
     local info = M.classify_tab_windows(session)
-    local is_forced = type(opts) == "table" and opts.force == true
+    local is_forced = type(options) == "table" and options.force == true
     if not is_forced and session.layout_topology_key == info.topology_key then
         return false
     end

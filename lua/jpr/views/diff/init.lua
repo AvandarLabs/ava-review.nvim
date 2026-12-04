@@ -2,7 +2,7 @@
 -- (unified), or Neovim's diff mode beside a read-only base buffer (split).
 -- The engine computes every diff; this only draws it and manages the base
 -- windows.
-local core_mod = require("jpr.session.core")
+local session_core = require("jpr.session.core")
 local diff_contrast = require("jpr.views.diff.contrast")
 local diff_threads = require("jpr.views.diff.threads")
 local highlights = require("jpr.highlights")
@@ -14,69 +14,69 @@ local M = {}
 
 local namespace = vim.api.nvim_create_namespace("jpr-diff")
 
---- Whether `record` is still what `win` should draw: the session lives and
+--- Whether `record` is still what `window` should draw: the session lives and
 --- the window still shows the buffer the request was made for.
-local function is_current(session, win, record)
+local function is_current(session, window, record)
     return session.diff ~= nil
-        and session.diff.applied[win] == record
-        and vim.api.nvim_win_is_valid(win)
-        and vim.api.nvim_win_get_buf(win) == record.buf
+        and session.diff.applied[window] == record
+        and vim.api.nvim_win_is_valid(window)
+        and vim.api.nvim_win_get_buf(window) == record.buf
 end
 
---- Gives up on `win`'s diff after the `fileDiff` for `path` failed: the
+--- Gives up on `window`'s diff after the `fileDiff` for `path` failed: the
 --- window is no longer marked drawn, and `path` is not asked for again until
 --- `redraw_all` (a toggle or moved commits), so a lasting error does not send
 --- a request on every BufEnter. A stale request's failure changes nothing.
-local function give_up(session, win, record, path)
-    if is_current(session, win, record) then
-        session.diff.applied[win] = nil
+local function give_up(session, window, record, path)
+    if is_current(session, window, record) then
+        session.diff.applied[window] = nil
         session.diff.failed[path] = true
     end
 end
 
---- Shows the file in `win` as a diff in the current mode, unless it already
+--- Shows the file in `window` as a diff in the current mode, unless it already
 --- does or its last `fileDiff` failed.
-function M.apply(session, win)
-    local buf = vim.api.nvim_win_get_buf(win)
-    local path = M.buffer_to_changed_path(session, buf)
+function M.apply(session, window)
+    local buffer = vim.api.nvim_win_get_buf(window)
+    local path = M.buffer_to_changed_path(session, buffer)
     local mode = view_mode.get()
-    local applied = session.diff.applied[win]
-    local is_drawn = applied and applied.buf == buf and applied.mode == mode
+    local applied = session.diff.applied[window]
+    local is_drawn = applied and applied.buf == buffer and applied.mode == mode
     if not path or not session.client or is_drawn or session.diff.failed[path] then
         return
     end
-    local record = { buf = buf, mode = mode }
-    session.diff.applied[win] = record
-    require("jpr").bind_buffer_keys(buf)
+    local record = { buf = buffer, mode = mode }
+    session.diff.applied[window] = record
+    require("jpr").bind_buffer_keys(buffer)
     require("jpr.session").request(session, "fileDiff", { path = path }, function(diff)
-        if not is_current(session, win, record) then
+        if not is_current(session, window, record) then
             return
         end
         if type(diff) ~= "table" then
-            give_up(session, win, record, path)
+            give_up(session, window, record, path)
             return require("jpr").error(("the engine sent no diff for %s"):format(path))
         end
-        require("jpr").bind_buffer_keys(buf)
+        require("jpr").bind_buffer_keys(buffer)
         if diff.isDeleted == true then
-            vim.bo[buf].modifiable = false
-            vim.bo[buf].readonly = true
-            vim.b[buf].jpr_deleted_readonly = true
-        elseif vim.b[buf].jpr_deleted_readonly == true and vim.b[buf].jpr_deleted_path == nil then
-            vim.bo[buf].modifiable = true
-            vim.bo[buf].readonly = false
-            vim.b[buf].jpr_deleted_readonly = nil
+            vim.bo[buffer].modifiable = false
+            vim.bo[buffer].readonly = true
+            vim.b[buffer].jpr_deleted_readonly = true
+        elseif vim.b[buffer].jpr_deleted_readonly == true and vim.b[buffer].jpr_deleted_path == nil then
+            vim.bo[buffer].modifiable = true
+            vim.bo[buffer].readonly = false
+            vim.b[buffer].jpr_deleted_readonly = nil
         end
         if diff.binary then
             return require("jpr").info(("%s is a binary file; it has no diff"):format(path))
         end
         if mode == "unified" then
-            M.draw_overlay(buf, diff, win)
-            diff_threads.draw_unified_threads(session, win, buf, diff)
+            M.draw_overlay(buffer, diff, window)
+            diff_threads.draw_unified_threads(session, window, buffer, diff)
         else
-            M.open_base(session, win, buf, diff)
+            M.open_base(session, window, buffer, diff)
         end
     end, function()
-        give_up(session, win, record, path)
+        give_up(session, window, record, path)
     end)
 end
 
@@ -91,15 +91,15 @@ local function count_lines_above_first(marks)
     return line_count
 end
 
---- Scrolls every window showing the top of `buf` up to the `line_count` virtual
---- lines above its first line, which Neovim otherwise keeps hidden until the
---- user scrolls up (a deleted header, or all of a deleted file).
-local function reveal_lines_above_first(buf, line_count)
+--- Scrolls every window showing the top of `buffer` up to the `line_count`
+--- virtual lines above its first line, which Neovim otherwise keeps hidden
+--- until the user scrolls up (a deleted header, or all of a deleted file).
+local function reveal_lines_above_first(buffer, line_count)
     if line_count == 0 then
         return
     end
-    for _, win in ipairs(vim.fn.win_findbuf(buf)) do
-        vim.api.nvim_win_call(win, function()
+    for _, window in ipairs(vim.fn.win_findbuf(buffer)) do
+        vim.api.nvim_win_call(window, function()
             local view = vim.fn.winsaveview()
             if view.topline == 1 then
                 view.topfill = line_count
@@ -109,23 +109,23 @@ local function reveal_lines_above_first(buf, line_count)
     end
 end
 
---- Draws `diff` on `buf` as extmarks: added lines, changed words, and the
+--- Draws `diff` on `buffer` as extmarks: added lines, changed words, and the
 --- removed lines as virtual lines, and attaches viewport foreground contrast.
-function M.draw_overlay(buf, diff, win)
-    vim.api.nvim_buf_clear_namespace(buf, namespace, 0, -1)
-    local line_count = vim.api.nvim_buf_line_count(buf)
-    local normal_delete_fg = highlights.get_contrast_group("Normal", "delete")
-    local opts = {
-        width = vim.api.nvim_win_get_width(win),
-        tabstop = vim.bo[buf].tabstop,
-        removed_fg_group = normal_delete_fg ~= "Normal" and normal_delete_fg or nil,
-        removed_syntax_by_block = diff_contrast.build_removed_syntax_by_block(buf, diff),
+function M.draw_overlay(buffer, diff, window)
+    vim.api.nvim_buf_clear_namespace(buffer, namespace, 0, -1)
+    local line_count = vim.api.nvim_buf_line_count(buffer)
+    local normal_delete_foreground = highlights.get_contrast_group("Normal", "delete")
+    local overlay_options = {
+        width = vim.api.nvim_win_get_width(window),
+        tabstop = vim.bo[buffer].tabstop,
+        removed_fg_group = normal_delete_foreground ~= "Normal" and normal_delete_foreground or nil,
+        removed_syntax_by_block = diff_contrast.create_removed_syntax_by_block(buffer, diff),
     }
-    local marks = overlay.create_extmarks_from_diff(diff, line_count, opts)
+    local marks = overlay.create_extmarks_from_diff(diff, line_count, overlay_options)
     for _, mark in ipairs(marks) do
         -- A buffer edited since its last save can be shorter than the diff.
-        local mark_opts = vim.tbl_extend("force", mark.opts, { strict = false })
-        pcall(vim.api.nvim_buf_set_extmark, buf, namespace, mark.line, mark.col, mark_opts)
+        local mark_options = vim.tbl_extend("force", mark.opts, { strict = false })
+        pcall(vim.api.nvim_buf_set_extmark, buffer, namespace, mark.line, mark.col, mark_options)
     end
     local added_lines = {}
     for _, added in ipairs(diff.added or {}) do
@@ -134,8 +134,8 @@ function M.draw_overlay(buf, diff, win)
             added_lines[row] = "add"
         end
     end
-    diff_contrast.attach_unified(win, buf, added_lines)
-    reveal_lines_above_first(buf, count_lines_above_first(marks))
+    diff_contrast.attach_unified(window, buffer, added_lines)
+    reveal_lines_above_first(buffer, count_lines_above_first(marks))
 end
 
 local SPLIT_DIFF_WINHIGHLIGHT = "DiffAdd:JprDiffAdd,DiffChange:JprDiffAdd,DiffDelete:JprDiffDelete,DiffText:JprDiffAddText"
@@ -156,48 +156,48 @@ local function build_split_winhighlight_from_existing(existing)
     return table.concat(preserved, ",")
 end
 
---- Opens `diff`'s base in a read-only window left of `win`, and turns on
+--- Opens `diff`'s base in a read-only window left of `window`, and turns on
 --- diff mode in both.
-function M.open_base(session, win, buf, diff)
-    local base_buf = vim.api.nvim_create_buf(false, true)
+function M.open_base(session, window, buffer, diff)
+    local base_buffer = vim.api.nvim_create_buf(false, true)
     -- A second window on the same file makes a second base; the name is only
     -- for display, so a clash is harmless.
-    local buf_key = require("jpr.session").buf_key(session)
-    pcall(vim.api.nvim_buf_set_name, base_buf, ("jpr://base/%s/%s"):format(buf_key, diff.path))
-    vim.api.nvim_buf_set_lines(base_buf, 0, -1, false, overlay.text_to_lines(diff.baseText))
-    vim.bo[base_buf].bufhidden = "wipe"
-    vim.bo[base_buf].modifiable = false
-    vim.bo[base_buf].filetype = vim.bo[buf].filetype
-    vim.b[base_buf].jpr_base_path = diff.path
-    require("jpr").bind_buffer_keys(base_buf)
-    local base_win = vim.api.nvim_open_win(base_buf, false, { split = "left", win = win })
-    vim.w[base_win].jpr_side = true
-    local saved_winhighlight = vim.api.nvim_get_option_value("winhighlight", { win = win, scope = "local" })
-    session.diff.splits[win] = {
-        base_win = base_win,
-        base_buf = base_buf,
+    local buffer_key = require("jpr.session").buf_key(session)
+    pcall(vim.api.nvim_buf_set_name, base_buffer, ("jpr://base/%s/%s"):format(buffer_key, diff.path))
+    vim.api.nvim_buf_set_lines(base_buffer, 0, -1, false, overlay.text_to_lines(diff.baseText))
+    vim.bo[base_buffer].bufhidden = "wipe"
+    vim.bo[base_buffer].modifiable = false
+    vim.bo[base_buffer].filetype = vim.bo[buffer].filetype
+    vim.b[base_buffer].jpr_base_path = diff.path
+    require("jpr").bind_buffer_keys(base_buffer)
+    local base_window = vim.api.nvim_open_win(base_buffer, false, { split = "left", win = window })
+    vim.w[base_window].jpr_side = true
+    local saved_winhighlight = vim.api.nvim_get_option_value("winhighlight", { win = window, scope = "local" })
+    session.diff.splits[window] = {
+        base_win = base_window,
+        base_buf = base_buffer,
         saved_winhighlight = saved_winhighlight,
     }
-    for _, diff_win in ipairs({ base_win, win }) do
-        local current_winhighlight = vim.api.nvim_get_option_value("winhighlight", { win = diff_win, scope = "local" })
+    for _, diff_window in ipairs({ base_window, window }) do
+        local current_winhighlight = vim.api.nvim_get_option_value("winhighlight", { win = diff_window, scope = "local" })
         vim.api.nvim_set_option_value("winhighlight", build_split_winhighlight_from_existing(current_winhighlight), {
-            win = diff_win,
+            win = diff_window,
             scope = "local",
         })
-        vim.api.nvim_win_call(diff_win, function()
+        vim.api.nvim_win_call(diff_window, function()
             vim.cmd("diffthis")
         end)
-        diff_contrast.attach_split(diff_win)
+        diff_contrast.attach_split(diff_window)
     end
-    diff_threads.draw_split_threads(session, base_win, win, base_buf, buf, diff)
+    diff_threads.draw_split_threads(session, base_window, window, base_buffer, buffer, diff)
 end
 
---- Whether any window across `session`'s review tabs still has a diff drawn for `buf`.
-local function is_buffer_drawn(session, buf)
-    for _, tab_session in ipairs(core_mod.list_tabs(session)) do
+--- Whether any window across `session`'s review tabs still has a diff drawn for `buffer`.
+local function is_buffer_drawn(session, buffer)
+    for _, tab_session in ipairs(session_core.list_tabs(session)) do
         if tab_session.diff then
             for _, applied in pairs(tab_session.diff.applied) do
-                if applied.buf == buf then
+                if applied.buf == buffer then
                     return true
                 end
             end
@@ -206,19 +206,19 @@ local function is_buffer_drawn(session, buf)
     return false
 end
 
---- Stops showing `win`'s file as a diff: clears the overlay (unless another
+--- Stops showing `window`'s file as a diff: clears the overlay (unless another
 --- window still shows it: extmarks belong to the buffer), closes the base
 --- window and turns diff mode off.
-function M.clear(session, win)
+function M.clear(session, window)
     if not session.diff then
         return
     end
     local threads = require("jpr.views.threads")
-    local applied = session.diff.applied[win]
-    session.diff.applied[win] = nil
-    diff_contrast.detach_window(win)
-    diff_threads.set_window_signcolumn(session, win, false)
-    session.diff.saved_signcolumn[win] = nil
+    local applied = session.diff.applied[window]
+    session.diff.applied[window] = nil
+    diff_contrast.detach_window(window)
+    diff_threads.set_window_signcolumn(session, window, false)
+    session.diff.saved_signcolumn[window] = nil
     if applied and not is_buffer_drawn(session, applied.buf) then
         if vim.api.nvim_buf_is_valid(applied.buf) then
             vim.api.nvim_buf_clear_namespace(applied.buf, namespace, 0, -1)
@@ -226,8 +226,8 @@ function M.clear(session, win)
         diff_contrast.clear_buffer(applied.buf)
         threads.clear_buffer(session, applied.buf)
     end
-    local base_split = session.diff.splits[win]
-    session.diff.splits[win] = nil
+    local base_split = session.diff.splits[window]
+    session.diff.splits[window] = nil
     if not base_split then
         return
     end
@@ -240,12 +240,12 @@ function M.clear(session, win)
     if vim.api.nvim_win_is_valid(base_split.base_win) then
         pcall(vim.api.nvim_win_close, base_split.base_win, true)
     end
-    if vim.api.nvim_win_is_valid(win) then
-        vim.api.nvim_win_call(win, function()
+    if vim.api.nvim_win_is_valid(window) then
+        vim.api.nvim_win_call(window, function()
             vim.cmd("diffoff")
         end)
         vim.api.nvim_set_option_value("winhighlight", base_split.saved_winhighlight or "", {
-            win = win,
+            win = window,
             scope = "local",
         })
     end
@@ -258,23 +258,23 @@ function M.reconcile(session)
     if not session.diff then
         return
     end
-    for win, applied in pairs(session.diff.applied) do
-        if not vim.api.nvim_win_is_valid(win) or vim.api.nvim_win_get_buf(win) ~= applied.buf then
-            M.clear(session, win)
+    for window, applied in pairs(session.diff.applied) do
+        if not vim.api.nvim_win_is_valid(window) or vim.api.nvim_win_get_buf(window) ~= applied.buf then
+            M.clear(session, window)
         end
     end
     if not vim.api.nvim_tabpage_is_valid(session.tab) then
         return
     end
-    for _, win in ipairs(vim.api.nvim_tabpage_list_wins(session.tab)) do
-        local buf = vim.api.nvim_win_get_buf(win)
-        if M.buffer_to_changed_path(session, buf) then
-            M.apply(session, win)
-        elseif vim.bo[buf].buftype == "" and vim.api.nvim_buf_get_name(buf) ~= "" then
-            require("jpr").bind_tab_aware_full_diff_key(buf)
-            require("jpr").bind_tab_aware_pr_comment_key(buf)
-            require("jpr").bind_tab_aware_comment_mode_key(buf)
-            require("jpr").bind_tab_aware_toggle_panel_key(buf)
+    for _, window in ipairs(vim.api.nvim_tabpage_list_wins(session.tab)) do
+        local buffer = vim.api.nvim_win_get_buf(window)
+        if M.buffer_to_changed_path(session, buffer) then
+            M.apply(session, window)
+        elseif vim.bo[buffer].buftype == "" and vim.api.nvim_buf_get_name(buffer) ~= "" then
+            require("jpr").bind_tab_aware_full_diff_key(buffer)
+            require("jpr").bind_tab_aware_pr_comment_key(buffer)
+            require("jpr").bind_tab_aware_comment_mode_key(buffer)
+            require("jpr").bind_tab_aware_toggle_panel_key(buffer)
         end
     end
 end
@@ -287,18 +287,18 @@ function M.redraw_all(session)
     end
     -- Clearing a field while traversing is allowed; adding one is not, so
     -- the redraw happens after the loop.
-    for win in pairs(session.diff.applied) do
-        M.clear(session, win)
+    for window in pairs(session.diff.applied) do
+        M.clear(session, window)
     end
     -- A new mode or new commits is worth asking again for a failed diff.
     session.diff.failed = {}
     M.reconcile(session)
 end
 
---- Redraws `buf`'s unified overlays across all sibling review tabs after a save
+--- Redraws `buffer`'s unified overlays across all sibling review tabs after a save
 --- changed it on disk.
-function M.refresh_buffer(session, buf)
-    write_hook.refresh_buffer_across_tabs(M, session, buf)
+function M.refresh_buffer(session, buffer)
+    write_hook.refresh_buffer_across_tabs(M, session, buffer)
 end
 
 --- Removes the shared `BufWritePost` augroup owned by `core` when the last tab closes.
@@ -322,14 +322,14 @@ function M.attach(session)
             end)
         end,
     })
-    local core = core_mod.get_core(session)
+    local core = session_core.get_core(session)
     if core then
         write_hook.attach_core(M, core)
     else
         vim.api.nvim_create_autocmd("BufWritePost", {
             group = group,
             callback = function(event)
-                write_hook.handle_buf_write(M, session, event.buf)
+                write_hook.on_buffer_write(M, session, event.buf)
             end,
         })
     end
@@ -341,8 +341,8 @@ function M.detach(session)
         return
     end
     pcall(vim.api.nvim_del_augroup_by_id, session.diff.group)
-    for win in pairs(session.diff.applied) do
-        M.clear(session, win)
+    for window in pairs(session.diff.applied) do
+        M.clear(session, window)
     end
     session.diff = nil
 end

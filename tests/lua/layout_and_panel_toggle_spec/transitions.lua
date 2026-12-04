@@ -7,8 +7,8 @@ return function(context)
     local panel_view = context.panel_view
     local session = context.session
 
-    local function test_compute_layout_widths_respects_panel_main_and_agent_bounds()
-        local all_three = layout.compute_layout_widths({
+    local function test_create_layout_widths_from_state_respects_panel_main_and_agent_bounds()
+        local all_three = layout.create_layout_widths_from_state({
             has_panel = true,
             has_editor = true,
             has_agent = true,
@@ -16,10 +16,10 @@ return function(context)
             panel_width = 44,
             agent_width = 60,
         })
-        assert(all_three.panel_width == 44 and all_three.panel_fixwidth == true, "all three: panel fixed at 44")
-        assert(all_three.agent_width == 60 and all_three.agent_fixwidth == true, "all three: agent fixed at 60")
+        assert(all_three.panel_width == 44 and all_three.should_fix_panel_width == true, "all three: panel fixed at 44")
+        assert(all_three.agent_width == 60 and all_three.should_fix_agent_width == true, "all three: agent fixed at 60")
 
-        local panel_and_agent = layout.compute_layout_widths({
+        local panel_and_agent = layout.create_layout_widths_from_state({
             has_panel = true,
             has_editor = false,
             has_agent = true,
@@ -27,10 +27,10 @@ return function(context)
             panel_width = 44,
             agent_width = 60,
         })
-        assert(panel_and_agent.panel_width == 44 and panel_and_agent.panel_fixwidth == true, "panel+agent: panel fixed at 44")
-        assert(panel_and_agent.agent_width == nil and panel_and_agent.agent_fixwidth == false, "panel+agent: agent expands to main width")
+        assert(panel_and_agent.panel_width == 44 and panel_and_agent.should_fix_panel_width == true, "panel+agent: panel fixed at 44")
+        assert(panel_and_agent.agent_width == nil and panel_and_agent.should_fix_agent_width == false, "panel+agent: agent expands to main width")
 
-        local editor_and_agent = layout.compute_layout_widths({
+        local editor_and_agent = layout.create_layout_widths_from_state({
             has_panel = false,
             has_editor = true,
             has_agent = true,
@@ -38,10 +38,10 @@ return function(context)
             panel_width = 44,
             agent_width = 60,
         })
-        assert(editor_and_agent.panel_width == nil and editor_and_agent.panel_fixwidth == false, "editor+agent: no panel")
-        assert(editor_and_agent.agent_width == 60 and editor_and_agent.agent_fixwidth == true, "editor+agent: agent fixed at 60")
+        assert(editor_and_agent.panel_width == nil and editor_and_agent.should_fix_panel_width == false, "editor+agent: no panel")
+        assert(editor_and_agent.agent_width == 60 and editor_and_agent.should_fix_agent_width == true, "editor+agent: agent fixed at 60")
 
-        local panel_and_editor = layout.compute_layout_widths({
+        local panel_and_editor = layout.create_layout_widths_from_state({
             has_panel = true,
             has_editor = true,
             has_agent = false,
@@ -49,10 +49,10 @@ return function(context)
             panel_width = 44,
             agent_width = 60,
         })
-        assert(panel_and_editor.panel_width == 44 and panel_and_editor.panel_fixwidth == true, "panel+editor: panel fixed at 44")
-        assert(panel_and_editor.agent_width == nil and panel_and_editor.agent_fixwidth == false, "panel+editor: no agent")
+        assert(panel_and_editor.panel_width == 44 and panel_and_editor.should_fix_panel_width == true, "panel+editor: panel fixed at 44")
+        assert(panel_and_editor.agent_width == nil and panel_and_editor.should_fix_agent_width == false, "panel+editor: no agent")
 
-        local panel_only = layout.compute_layout_widths({
+        local panel_only = layout.create_layout_widths_from_state({
             has_panel = true,
             has_editor = false,
             has_agent = false,
@@ -60,9 +60,9 @@ return function(context)
             panel_width = 44,
             agent_width = 60,
         })
-        assert(panel_only.panel_width == nil and panel_only.panel_fixwidth == false, "panel only: unfixed")
+        assert(panel_only.panel_width == nil and panel_only.should_fix_panel_width == false, "panel only: unfixed")
 
-        local narrow = layout.compute_layout_widths({
+        local narrow = layout.create_layout_widths_from_state({
             has_panel = true,
             has_editor = true,
             has_agent = true,
@@ -179,6 +179,6 @@ return function(context)
         jpr.setup({})
     end
 
-    test_compute_layout_widths_respects_panel_main_and_agent_bounds()
+    test_create_layout_widths_from_state_respects_panel_main_and_agent_bounds()
     test_layout_transitions_resize_windows_and_toggle_panel_cleanly()
 end
