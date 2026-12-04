@@ -258,8 +258,8 @@ local function test_last_editor_tracking_gv_from_split_and_base_win_and_custom_k
     close_all_review_tabs()
 
     local custom_tab = setup_multi_file_review({ mode = "unified", keys = { panel_open_tab = "T", panel_open_split = false } })
-    assert(helpers.has_buf_map(custom_tab.panel.buf, "n", "T") and not helpers.has_buf_map(custom_tab.panel.buf, "n", "<C-t>"), "custom panel_open_tab bound")
-    assert(not helpers.has_buf_map(custom_tab.panel.buf, "n", "<C-x>"), "disabled panel_open_split unbound")
+    assert(helpers.has_buffer_map(custom_tab.panel.buf, "n", "T") and not helpers.has_buffer_map(custom_tab.panel.buf, "n", "<C-t>"), "custom panel_open_tab bound")
+    assert(not helpers.has_buffer_map(custom_tab.panel.buf, "n", "<C-x>"), "disabled panel_open_split unbound")
     close_all_review_tabs()
 end
 

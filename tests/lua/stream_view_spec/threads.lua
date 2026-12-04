@@ -25,7 +25,7 @@ return function(context)
 
     local main_buf = threaded_session.stream.buffers.main
     for _, lhs in ipairs({ "]t", "[t", "gc", "gC", "gf", "gt" }) do
-        assert(helpers.has_buf_map(main_buf, "n", lhs), "expected buffer key " .. lhs .. " on stream buffer")
+        assert(helpers.has_buffer_map(main_buf, "n", lhs), "expected buffer key " .. lhs .. " on stream buffer")
     end
 
     local file_thread = {
@@ -163,7 +163,7 @@ return function(context)
     local split_main_win = vim.fn.win_findbuf(threaded_session.stream.buffers.main)[1]
     assert(split_left_win and vim.api.nvim_win_is_valid(split_left_win), "split left_win opened")
     for _, lhs in ipairs({ "]t", "[t", "gc", "gC", "gf", "gt" }) do
-        assert(helpers.has_buf_map(threaded_session.stream.buffers.left, "n", lhs), "expected buffer key " .. lhs .. " on split left stream buffer")
+        assert(helpers.has_buffer_map(threaded_session.stream.buffers.left, "n", lhs), "expected buffer key " .. lhs .. " on split left stream buffer")
     end
     assert(#get_eol_marks(threaded_session.stream.buffers.left) == 1, "split left buffer gets LEFT eol mark")
     assert(#get_eol_marks(threaded_session.stream.buffers.main) == 1, "split main buffer gets RIGHT eol mark")

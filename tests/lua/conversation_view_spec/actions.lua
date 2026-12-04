@@ -133,7 +133,7 @@ end), "refresh redraws visible conversation")
 
 local rendered_lines = vim.api.nvim_buf_get_lines(conversation_buf, 0, -1, false)
 local rendered_text = table.concat(rendered_lines, "\n")
-local rendered_virt_text = helpers.collect_virt_text(conversation_buf)
+local rendered_virt_text = helpers.collect_virtual_text(conversation_buf)
 assert(rendered_text:find("should not appear in conversation", 1, true) == nil, rendered_text)
 assert(rendered_virt_text:find(render_threads.REACTION_EMOJI.THUMBS_UP .. " 2*", 1, true) ~= nil, "reactions rendered: " .. rendered_virt_text)
 assert(rendered_text:find("@pablo · 2026-11-20T01:00:00Z · failed", 1, true) ~= nil, "failed tag rendered: " .. rendered_text)
@@ -172,12 +172,12 @@ assert(#helpers.read_requests(log, "retryMessage") == retry_before, "non-failed 
 while #infos > 0 do table.remove(infos) end
 helpers.press_key("r")
 assert(#infos == 1 and infos[1]:find("only local threads support replies", 1, true), vim.inspect(infos))
-assert(helpers.find_floating_win("Reply") == nil, "r on non-local thread does not open reply compose")
+assert(helpers.find_floating_window("Reply") == nil, "r on non-local thread does not open reply compose")
 
 while #infos > 0 do table.remove(infos) end
 helpers.press_key("p")
 assert(#infos == 1 and infos[1]:find("only local threads can be promoted", 1, true), vim.inspect(infos))
-assert(helpers.find_floating_win("Promote") == nil, "p on non-local thread does not open promote compose")
+assert(helpers.find_floating_window("Promote") == nil, "p on non-local thread does not open promote compose")
 
 local sent_agent_threads = {}
 local original_agent_module = package.loaded["jpr.agent"]
@@ -209,9 +209,9 @@ assert(sent_react.messageId == "M_PR_OTHER" and sent_react.content == "ROCKET", 
 vim.api.nvim_win_set_cursor(conversation_win, { own_message_line, 0 })
 local edit_before = #helpers.read_requests(log, "editMessage")
 helpers.press_key("e")
-local edit_win = helpers.find_floating_win("[github] Edit")
+local edit_win = helpers.find_floating_window("[github] Edit")
 assert(edit_win ~= nil and vim.api.nvim_win_is_valid(edit_win), "e opens real compose window")
-assert(helpers.win_title(edit_win) == " [github] Edit ", helpers.win_title(edit_win))
+assert(helpers.window_title(edit_win) == " [github] Edit ", helpers.window_title(edit_win))
 local edit_lines = vim.api.nvim_buf_get_lines(vim.api.nvim_win_get_buf(edit_win), 0, -1, false)
 assert(table.concat(edit_lines, "\n") == "Recovered body", vim.inspect(edit_lines))
 helpers.press_key("<C-s>")
@@ -253,9 +253,9 @@ vim.api.nvim_win_set_cursor(conversation_win, { local_message_line, 0 })
 
 local replies_before = #helpers.read_requests(log, "reply")
 helpers.press_key("r")
-local local_reply_win = helpers.find_floating_win("[local] Reply")
+local local_reply_win = helpers.find_floating_window("[local] Reply")
 assert(local_reply_win ~= nil and vim.api.nvim_win_is_valid(local_reply_win), "r opens [local] Reply compose")
-assert(helpers.win_title(local_reply_win) == " [local] Reply ", helpers.win_title(local_reply_win))
+assert(helpers.window_title(local_reply_win) == " [local] Reply ", helpers.window_title(local_reply_win))
 vim.api.nvim_buf_set_lines(vim.api.nvim_win_get_buf(local_reply_win), 0, -1, false, { "Follow up locally" })
 helpers.press_key("<C-s>")
 assert(vim.wait(3000, function()
@@ -267,9 +267,9 @@ vim.api.nvim_set_current_win(conversation_win)
 vim.api.nvim_win_set_cursor(conversation_win, { local_message_line, 0 })
 local promotes_before = #helpers.read_requests(log, "promoteThread")
 helpers.press_key("p")
-local promote_win = helpers.find_floating_win("Promote")
+local promote_win = helpers.find_floating_window("Promote")
 assert(promote_win ~= nil and vim.api.nvim_win_is_valid(promote_win), "p opens [github] Promote compose")
-assert(helpers.win_title(promote_win) == " [github] Promote · PR Conversation ", helpers.win_title(promote_win))
+assert(helpers.window_title(promote_win) == " [github] Promote · PR Conversation ", helpers.window_title(promote_win))
 assert(table.concat(vim.api.nvim_buf_get_lines(vim.api.nvim_win_get_buf(promote_win), 0, -1, false), "\n") == "Local PR note")
 helpers.press_key("<C-s>")
 assert(vim.wait(3000, function()
@@ -325,7 +325,7 @@ vim.api.nvim_win_set_cursor(conversation_win, { promoted_line, 0 })
 while #infos > 0 do table.remove(infos) end
 helpers.press_key("p")
 assert(#infos == 1 and infos[1]:find("already promoted", 1, true) ~= nil, vim.inspect(infos))
-assert(helpers.find_floating_win("Promote") == nil, "p on already-promoted local thread does not open compose")
+assert(helpers.find_floating_window("Promote") == nil, "p on already-promoted local thread does not open compose")
 pr_threads_fixture[4].promotedTo = nil
 
 -- Stale threads request_id guard.

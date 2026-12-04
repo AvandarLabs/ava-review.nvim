@@ -14,7 +14,7 @@ local conversation_view = require("jpr.views.conversation")
 
 local function assert_session_maps(buf, label, expected)
     for lhs, expected_rhs in pairs(expected) do
-        local mapping = helpers.find_buf_map(buf, "n", lhs)
+        local mapping = helpers.find_buffer_map(buf, "n", lhs)
         if expected_rhs == false then
             assert(mapping == nil, label .. " should not map " .. lhs)
         else

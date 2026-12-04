@@ -27,13 +27,13 @@ return function(context)
     vim.api.nvim_win_set_cursor(win, { 1, 0 })
     context.clear_messages()
     session.popup_current()
-    assert(helpers.find_floating_win() == nil, "no popup opens on a threadless line")
+    assert(helpers.find_floating_window() == nil, "no popup opens on a threadless line")
     assert(#infos == 1 and infos[1]:find("no review thread", 1, true), vim.inspect(infos))
 
     -- 2. Pressing gt on line 2 opens a floating window with messages, footer, and expected buffer options.
     vim.api.nvim_win_set_cursor(win, { 2, 0 })
     helpers.press_key("gt")
-    local popup_win = helpers.find_floating_win()
+    local popup_win = helpers.find_floating_window()
     assert(popup_win ~= nil and vim.api.nvim_win_is_valid(popup_win), "gt opens floating popup")
     local popup_buf = vim.api.nvim_win_get_buf(popup_win)
     local window_config = vim.api.nvim_win_get_config(popup_win)
@@ -79,7 +79,7 @@ return function(context)
             },
         },
     })
-    popup_win = helpers.find_floating_win()
+    popup_win = helpers.find_floating_window()
     popup_buf = vim.api.nvim_win_get_buf(popup_win)
     assert(table.concat(win_lines(popup_win), "\n"):find("Thread (Resolved)", 1, true) ~= nil, "resolved popup opens")
 
@@ -135,7 +135,7 @@ return function(context)
     assert(not vim.api.nvim_buf_is_valid(popup_buf), "q wipes popup buffer")
 
     session.popup_current()
-    local second_popup_win = helpers.find_floating_win()
+    local second_popup_win = helpers.find_floating_window()
     assert(second_popup_win ~= nil and vim.api.nvim_win_is_valid(second_popup_win), "popup reopens")
     helpers.press_key("<Esc>")
     assert(not vim.api.nvim_win_is_valid(second_popup_win), "<Esc> closes floating window")

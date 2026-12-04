@@ -42,7 +42,7 @@ return function(context)
         assert(comment_col ~= nil, "found [c]omment in conversation footer")
         vim.fn.getmousepos = function() return { winid = reopened_win, line = #conversation_lines, column = comment_col + 2 } end
         helpers.press_key("<LeftMouse>")
-        local compose_win = helpers.find_floating_win("PR Conversation")
+        local compose_win = helpers.find_floating_window("PR Conversation")
         assert(compose_win ~= nil, "clicking [c]omment in footer opens compose float")
         helpers.press_key("q")
         assert(not vim.api.nvim_win_is_valid(compose_win), "closed compose float")

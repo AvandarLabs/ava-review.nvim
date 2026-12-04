@@ -107,7 +107,7 @@ end, function()
 
     helpers.press_key("<CR>")
     assert(wizard.is_open(), "picking repo opens global command palette")
-    local title = helpers.win_title(helpers.current_float_win())
+    local title = helpers.window_title(helpers.current_floating_window())
     assert(title:find("pablo/notes", 1, true) ~= nil, "palette title includes chosen repo: " .. title)
     local palette_text = helpers.palette_results_text()
     assert(palette_text:find("[S-Tab] repos", 1, true) ~= nil, "palette footer hints [S-Tab] repos: " .. palette_text)
@@ -196,7 +196,7 @@ end, function()
         "acme repos loaded with [archived] badge"
     )
     helpers.press_key("<CR>")
-    assert(helpers.win_title(helpers.current_float_win()):find("acme/widgets", 1, true) ~= nil, "palette scoped to acme/widgets")
+    assert(helpers.window_title(helpers.current_floating_window()):find("acme/widgets", 1, true) ~= nil, "palette scoped to acme/widgets")
 
     -- Outside git repo without a session, repo-scoped palette hides [local] and session commands (only open + keys appear).
     local scoped_palette_text = helpers.palette_results_text()
@@ -217,7 +217,7 @@ end, function()
     helpers.press_key("jj<CR>")
     assert(vim.wait(2000, function() return helpers.current_text():find("acme/widgets", 1, true) ~= nil end))
     helpers.press_key("<CR>")
-    assert(helpers.win_title(helpers.current_float_win()):find("acme/widgets", 1, true) ~= nil, "palette opened for acme/widgets")
+    assert(helpers.window_title(helpers.current_floating_window()):find("acme/widgets", 1, true) ~= nil, "palette opened for acme/widgets")
     helpers.press_key("h")
     assert(
         vim.wait(2000, function()
@@ -288,7 +288,7 @@ do
         assert(prompted == 1 and owner_attempts == 2, "auth prompted once and owners retried")
         helpers.press_key("<CR>")
         assert(
-            helpers.win_title(helpers.current_float_win()):find("pablo/app", 1, true) ~= nil,
+            helpers.window_title(helpers.current_floating_window()):find("pablo/app", 1, true) ~= nil,
             "selecting resumed repo opens repo-scoped palette"
         )
     end)

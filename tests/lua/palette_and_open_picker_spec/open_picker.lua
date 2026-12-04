@@ -93,7 +93,7 @@ return function(context)
             assert(wizard.is_open() and helpers.current_text():find("Pull Request Source", 1, true) ~= nil, "h steps back to Step 1")
 
             helpers.press_key("j<CR>")
-            assert(helpers.win_title(helpers.current_float_win()):find("Pull Request Number or URL", 1, true) ~= nil, "manual step opened")
+            assert(helpers.window_title(helpers.current_floating_window()):find("Pull Request Number or URL", 1, true) ~= nil, "manual step opened")
 
             helpers.press_key("i#99<CR>")
             assert(wizard.is_open() == false, "submitting #99 closes manual step")

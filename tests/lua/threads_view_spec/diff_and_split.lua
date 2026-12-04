@@ -16,7 +16,7 @@ local function test_unified_mode_places_signs_and_jumps_between_threads(context)
     assert(vim.wo[win].signcolumn == "yes", "signcolumn is enabled on diff window with threads")
 
     for _, lhs in ipairs({ "]t", "[t", "gc", "gC", "gf", "gt" }) do
-        assert(context.helpers.has_buf_map(buf, "n", lhs), "expected buffer key " .. lhs .. " on diff buffer")
+        assert(context.helpers.has_buffer_map(buf, "n", lhs), "expected buffer key " .. lhs .. " on diff buffer")
     end
 
     vim.api.nvim_set_current_win(win)
@@ -78,7 +78,7 @@ local function open_split_base_window(context)
     local initial_base_signcolumn = vim.api.nvim_get_option_value("signcolumn", { win = base_win, scope = "local" })
     assert(vim.b[base_buf].jpr_base_path == "README.md", "base buffer records jpr_base_path")
     for _, lhs in ipairs({ "]t", "[t", "gc", "gC", "gf", "gt" }) do
-        assert(context.helpers.has_buf_map(base_buf, "n", lhs), "expected buffer key " .. lhs .. " on base buffer")
+        assert(context.helpers.has_buffer_map(base_buf, "n", lhs), "expected buffer key " .. lhs .. " on base buffer")
     end
     assert(#context.get_thread_marks(context.buf) == 1 and context.get_thread_marks(context.buf)[1][2] == 1, "RIGHT thread stays on file buffer")
     assert(#context.get_thread_marks(base_buf) == 0, "no LEFT threads on base buffer for RIGHT-only fixture")

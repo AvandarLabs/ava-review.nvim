@@ -49,7 +49,7 @@ return function(ctx)
         vim.deep_equal(code_window_config.border, { "╭", "─", "╮", "│", "╯", "─", "╰", "│" }),
         "compose window has rounded border: " .. vim.inspect(code_window_config.border)
     )
-    assert(helpers.win_title(compose_win) == " [github] README.md:2 ", helpers.win_title(compose_win))
+    assert(helpers.window_title(compose_win) == " [github] README.md:2 ", helpers.window_title(compose_win))
     assert(vim.bo[compose_buf].buftype == "nofile", "compose buftype is nofile")
     assert(vim.bo[compose_buf].filetype == "markdown", "compose filetype is markdown")
     assert(vim.bo[compose_buf].omnifunc == "v:lua.require'jpr.comments.mentions'.omnifunc", "compose sets omnifunc")
@@ -79,7 +79,7 @@ return function(ctx)
     compose.open_new(review, pr_anchor, { suggest = false })
     local pr_compose_win = find_compose_win()
     assert(pr_compose_win ~= nil, "PR compose window opened")
-    assert(helpers.win_title(pr_compose_win) == " [github] PR Conversation ", helpers.win_title(pr_compose_win))
+    assert(helpers.window_title(pr_compose_win) == " [github] PR Conversation ", helpers.window_title(pr_compose_win))
 
     -- 3. q / <Esc> unmodified closes without confirm; modified invokes confirm; BufWipeout cleans up.
     local original_confirm = vim.fn.confirm

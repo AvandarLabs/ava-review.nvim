@@ -157,16 +157,16 @@ popup.open(review, {
         messages = { { id = "M1", author = "alice", body = "hi", sync = "published" } },
     },
 })
-local popup_win = assert(helpers.find_floating_win("Review Thread"), "popup window opens")
+local popup_win = assert(helpers.find_floating_window("Review Thread"), "popup window opens")
 
 compose.open_new(review, { kind = "pr", side = "RIGHT" })
-local compose_win = assert(helpers.find_floating_win("PR Conversation"), "compose window opens")
+local compose_win = assert(helpers.find_floating_window("PR Conversation"), "compose window opens")
 
 submit.open(review)
 assert(vim.wait(3000, function()
-    return helpers.find_floating_win("Submit Review") ~= nil
+    return helpers.find_floating_window("Submit Review") ~= nil
 end), "submit modal window opens")
-local submit_win = helpers.find_floating_win("Submit Review")
+local submit_win = helpers.find_floating_window("Submit Review")
 
 local tabs = #vim.api.nvim_list_tabpages()
 session.close_current()

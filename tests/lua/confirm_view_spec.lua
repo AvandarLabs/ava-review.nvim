@@ -71,7 +71,7 @@ local function test_confirm_modal_fires_callbacks_on_confirm_cancel_close_and_wi
         end,
     })
     assert(confirm.is_open(state) == true, "modal is open")
-    local float_win = helpers.find_floating_win("Send to Coding Agent")
+    local float_win = helpers.find_floating_window("Send to Coding Agent")
     assert(float_win ~= nil and float_win == state.win, "rounded floating modal opened")
     local win_cfg = vim.api.nvim_win_get_config(float_win)
     assert(vim.deep_equal(win_cfg.border, { "╭", "─", "╮", "│", "╯", "─", "╰", "│" }), "rounded border")

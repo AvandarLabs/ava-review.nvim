@@ -20,15 +20,15 @@ vim.fn.mkdir(worktree, "p")
 vim.fn.writefile({ "hello", "new", "line three", "line four", "line five" }, worktree .. "/README.md")
 
 local function find_submit_win()
-    return helpers.find_floating_win("Submit Review")
+    return helpers.find_floating_window("Submit Review")
 end
 
 local function find_summary_editor_win()
-    return helpers.find_floating_win("Review Summary")
+    return helpers.find_floating_window("Review Summary")
 end
 
 local function find_submit_confirm_win()
-    return helpers.find_floating_win("Confirm GitHub Review Submission")
+    return helpers.find_floating_window("Confirm GitHub Review Submission")
 end
 
 local function win_lines(win)

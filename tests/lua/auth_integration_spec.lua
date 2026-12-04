@@ -16,25 +16,25 @@ end)
 local function with_auth_stub(behavior, callback)
     local original_prompt = auth.prompt_and_resume
     local prompt_calls = {}
-    auth.prompt_and_resume = function(opts)
-        prompt_calls[#prompt_calls + 1] = opts
+    auth.prompt_and_resume = function(options)
+        prompt_calls[#prompt_calls + 1] = options
         if behavior == "authenticate" then
-            if type(opts.on_authenticated) == "function" then
-                opts.on_authenticated()
+            if type(options.on_authenticated) == "function" then
+                options.on_authenticated()
             end
         elseif behavior == "cancel" then
-            if type(opts.on_cancel) == "function" then
-                opts.on_cancel("declined")
+            if type(options.on_cancel) == "function" then
+                options.on_cancel("declined")
             end
         elseif type(behavior) == "function" then
-            behavior(opts, prompt_calls)
+            behavior(options, prompt_calls)
         end
     end
-    local is_ok, err = pcall(callback, prompt_calls)
+    local is_ok, callback_error = pcall(callback, prompt_calls)
     auth.prompt_and_resume = original_prompt
     auth.reset()
     if not is_ok then
-        error(err, 0)
+        error(callback_error, 0)
     end
 end
 
@@ -44,8 +44,8 @@ do
     local original_system = vim.system
     local original_executable = vim.fn.executable
     vim.fn.executable = function() return 1 end
-    vim.system = function(cmd, _opts, on_exit)
-        calls[#calls + 1] = cmd
+    vim.system = function(command, _options, on_exit)
+        calls[#calls + 1] = command
         local exit_result = #calls == 1
                 and { code = 3, stdout = "", stderr = "gh auth login required" }
             or { code = 0, stdout = '[{"number":9,"title":"Hi","author":"a","headRef":"b","isDraft":false,"updatedAt":"2026-11-24T00:00:00Z"}]', stderr = "" }
@@ -54,13 +54,13 @@ do
         end)
     end
     local got_prs = nil
-    local reopened = false
-    local is_ok, err = pcall(function()
+    local did_reopen = false
+    local is_ok, test_error = pcall(function()
         with_auth_stub("authenticate", function(prompt_calls)
             session.list_open_prs(function(prs)
                 got_prs = prs
-            end, function(err_msg)
-                error("unexpected error: " .. tostring(err_msg))
+            end, function(error_message)
+                error("unexpected error: " .. tostring(error_message))
             end, {
                 repo = "octo/widgets",
             })
@@ -74,19 +74,19 @@ do
         with_auth_stub("authenticate", function(prompt_calls)
             session.list_open_prs(function()
                 error("on_reopen caller must not receive direct result")
-            end, function(err_msg)
-                error("unexpected error: " .. tostring(err_msg))
+            end, function(error_message)
+                error("unexpected error: " .. tostring(error_message))
             end, {
                 repo = "octo/widgets",
-                on_reopen = function() reopened = true end,
+                on_reopen = function() did_reopen = true end,
             })
-            assert(vim.wait(2000, function() return reopened end), "list_open_prs invoked on_reopen after auth")
+            assert(vim.wait(2000, function() return did_reopen end), "list_open_prs invoked on_reopen after auth")
             assert(#prompt_calls == 1 and #calls == 1, "called on_reopen once without direct second spawn")
         end)
     end)
     vim.system = original_system
     vim.fn.executable = original_executable
-    if not is_ok then error(err, 0) end
+    if not is_ok then error(test_error, 0) end
 end
 
 -- 2. session.request replays exact RPC method/params after -32001 auth succeeds.
@@ -98,13 +98,13 @@ do
         number = 7,
         repo = "octo/widgets",
         client = {
-            request = function(_, method, params, cb)
+            request = function(_, method, params, callback)
                 sent_count = sent_count + 1
                 assert(method == "comment" and params.body == "hello", "preserves method and params")
                 if sent_count == 1 then
-                    cb({ code = -32001, message = "gh auth login" }, nil)
+                    callback({ code = -32001, message = "gh auth login" }, nil)
                 else
-                    cb(nil, { ok = true })
+                    callback(nil, { ok = true })
                 end
             end,
         },
@@ -125,11 +125,11 @@ do
     local original_system = vim.system
     local sync_calls = 0
     vim.fn.executable = function() return 1 end
-    vim.fn.jobstart = function(_cmd, opts)
-        vim.defer_fn(function() opts.on_exit(91, 0, "exit") end, 10)
+    vim.fn.jobstart = function(_command, options)
+        vim.defer_fn(function() options.on_exit(91, 0, "exit") end, 10)
         return 91
     end
-    vim.system = function(_cmd, _opts, on_exit)
+    vim.system = function(_command, _options, on_exit)
         vim.defer_fn(function() on_exit({ code = 0, stdout = "ok", stderr = "" }) end, 10)
     end
     auth.reset()
@@ -140,7 +140,7 @@ do
         repo = "octo/widgets",
         view = { sync = { state = "never" } },
         client = {
-            request = function(_, method, _params, cb)
+            request = function(_, method, _params, callback)
                 if method == "sync" then
                     sync_calls = sync_calls + 1
                     if sync_calls == 1 then
@@ -150,9 +150,9 @@ do
                             authRequired = true,
                             isBackground = false,
                         }, function() end)
-                        cb({ code = -32001, message = "gh auth login" }, nil)
+                        callback({ code = -32001, message = "gh auth login" }, nil)
                     else
-                        cb(nil, { pr = { number = 7 }, sync = { state = "synced", at = 1 } })
+                        callback(nil, { pr = { number = 7 }, sync = { state = "synced", at = 1 } })
                     end
                 end
             end,
@@ -160,7 +160,7 @@ do
     }
     local original_show = session.show
     session.show = function() end
-    local is_ok, err = pcall(function()
+    local is_ok, test_error = pcall(function()
         session.sync(fake_session)
         assert(auth.is_active(), "auth modal opened once for sync + syncFailed")
         helpers.press_key("<CR>")
@@ -173,7 +173,7 @@ do
     vim.fn.executable = original_executable
     vim.fn.jobstart = original_jobstart
     vim.system = original_system
-    if not is_ok then error(err, 0) end
+    if not is_ok then error(test_error, 0) end
 end
 
 -- 4. Background syncFailed stays suppressed after decline; foreground syncFailed (setViewed / push) clears suppression.
@@ -182,7 +182,7 @@ do
     vim.fn.executable = function() return 1 end
     auth.reset()
     local fake_session = { tab = 88, number = 7, repo = "octo/widgets", view = {} }
-    local is_ok, err = pcall(function()
+    local is_ok, test_error = pcall(function()
         events.on_notification(fake_session, "event", {
             type = "syncFailed",
             message = "gh auth login",
@@ -211,7 +211,7 @@ do
     end)
     auth.reset()
     vim.fn.executable = original_executable
-    if not is_ok then error(err, 0) end
+    if not is_ok then error(test_error, 0) end
 end
 
 -- 5. Cancelling auth after submitting compose comment reopens compose prefilled with unsent draft.
@@ -222,8 +222,8 @@ do
         repo = "octo/widgets",
         view = { pr = { number = 7 }, files = { { path = "src/a.rs", isLocalOnly = false } } },
         client = {
-            request = function(_, _method, _params, cb)
-                cb({ code = -32001, message = "gh auth login" }, nil)
+            request = function(_, _method, _params, callback)
+                callback({ code = -32001, message = "gh auth login" }, nil)
             end,
         },
     }
@@ -246,13 +246,13 @@ do
     local tab1 = vim.api.nvim_get_current_tabpage()
     vim.cmd("tabnew")
     local tab2 = vim.api.nvim_get_current_tabpage()
-    local s1 = { tab = tab1, number = 7, repo = "org-a/widgets" }
-    local s2 = { tab = tab2, number = 7, repo = "org-b/widgets" }
-    session.by_tab = { [tab1] = s1 }
-    local key1 = session.buf_key(s1)
+    local first_session = { tab = tab1, number = 7, repo = "org-a/widgets" }
+    local second_session = { tab = tab2, number = 7, repo = "org-b/widgets" }
+    session.by_tab = { [tab1] = first_session }
+    local key1 = session.buf_key(first_session)
     assert(key1 == "7", "first PR #7 keeps canonical key '7': " .. tostring(key1))
-    session.by_tab[tab2] = s2
-    local key2 = session.buf_key(s2)
+    session.by_tab[tab2] = second_session
+    local key2 = session.buf_key(second_session)
     assert(key2 ~= key1, "second PR #7 in another repo gets distinct buf_key: " .. tostring(key2))
     assert(session.open_tab_numbers("org-a/widgets")[7] == true, "open_tab_numbers matches org-a/widgets")
     assert(session.open_tab_numbers("org-c/widgets")[7] == nil, "open_tab_numbers does not match unrelated repo")
@@ -265,18 +265,18 @@ do
     local original_by_tab = session.by_tab
     local original_system = vim.system
     local original_executable = vim.fn.executable
-    local spawned_cmds = {}
+    local spawned_commands = {}
     vim.fn.executable = function() return 1 end
-    vim.system = function(cmd, _opts, _on_exit)
-        spawned_cmds[#spawned_cmds + 1] = cmd
+    vim.system = function(command, _options, _on_exit)
+        spawned_commands[#spawned_commands + 1] = command
         return { kill = function() end }
     end
     local local_tab = vim.api.nvim_get_current_tabpage()
     session.by_tab = { [local_tab] = { tab = local_tab, mode = "local", number = nil, repo = nil } }
-    local is_ok, err = pcall(function()
+    local is_ok, test_error = pcall(function()
         session.open(7, "org-a/widgets")
         session.open(7, "org-b/widgets")
-        assert(#spawned_cmds == 2, "spawned checkout for both repos without nil-repo crash")
+        assert(#spawned_commands == 2, "spawned checkout for both repos without nil-repo crash")
         assert(vim.fn.bufnr("^jpr://loading/7$") ~= -1, "first checkout claimed jpr://loading/7")
         assert(
             vim.fn.bufnr("^jpr://loading/org-b-widgets-7$") ~= -1,
@@ -292,67 +292,75 @@ do
     vim.system = original_system
     vim.fn.executable = original_executable
     pcall(vim.cmd, "tabonly!")
-    if not is_ok then error(err, 0) end
+    if not is_ok then error(test_error, 0) end
 end
 
--- 8. session.open checkout exit code 3 closes loading tab, prompts auth, and retries; session.open_local exit code 3 prompts auth and retries (or aborts on cancel).
-do
-    local original_system = vim.system
-    local original_executable = vim.fn.executable
-    local original_start = session.start
-    local original_start_local = session.start_local
-    local checkout_attempts = 0
-    local local_attempts = 0
-    local started_pr = nil
-    local started_local = nil
+local function with_cli_auth_retry_stubs(callback)
+    local original_system, original_executable = vim.system, vim.fn.executable
+    local original_start, original_start_local = session.start, session.start_local
+    local state = { checkout_attempts = 0, local_attempts = 0, started_pr = nil, started_local = nil }
     vim.fn.executable = function() return 1 end
-    session.start = function(info) started_pr = info end
-    session.start_local = function(info) started_local = info end
-    vim.system = function(cmd, _opts, on_exit)
-        if cmd[2] == "checkout" then
-            checkout_attempts = checkout_attempts + 1
-            local result = checkout_attempts == 1
+    session.start = function(info) state.started_pr = info end
+    session.start_local = function(info) state.started_local = info end
+    vim.system = function(command, _options, on_exit)
+        if command[2] == "checkout" then
+            state.checkout_attempts = state.checkout_attempts + 1
+            local result = state.checkout_attempts == 1
                     and { code = 3, stdout = "", stderr = "gh auth login" }
                 or { code = 0, stdout = '{"number":15,"repo":"acme/widgets","worktree":"/tmp/wt-15"}\n', stderr = "" }
             vim.schedule(function() on_exit(result) end)
-        elseif cmd[2] == "local" then
-            local_attempts = local_attempts + 1
-            local result = local_attempts == 1
+        elseif command[2] == "local" then
+            state.local_attempts = state.local_attempts + 1
+            local result = state.local_attempts == 1
                     and { code = 3, stdout = "", stderr = "gh auth login" }
                 or { code = 0, stdout = '{"mode":"local","worktree":"/tmp/local-wt","baseRef":"main"}\n', stderr = "" }
             vim.schedule(function() on_exit(result) end)
         end
         return { kill = function() end }
     end
-    local is_ok, err = pcall(function()
-        with_auth_stub("authenticate", function(prompt_calls)
-            session.open(15, "acme/widgets")
-            assert(vim.wait(2000, function() return started_pr ~= nil end), "checkout retried after exit code 3")
-            assert(#prompt_calls == 1 and checkout_attempts == 2, "checkout prompted auth once and retried")
-            assert(started_pr.number == 15 and started_pr.repo == "acme/widgets", "started checked-out PR")
-        end)
+    local is_ok, test_error = pcall(callback, state)
+    session.start, session.start_local = original_start, original_start_local
+    vim.system, vim.fn.executable = original_system, original_executable
+    pcall(vim.cmd, "tabonly!")
+    if not is_ok then error(test_error, 0) end
+end
 
+local function test_session_open_checkout_auth_error_closes_loading_tab_and_retries()
+    with_cli_auth_retry_stubs(function(state)
+        local tabs_before = #vim.api.nvim_list_tabpages()
+        local tabs_when_prompted = nil
+        with_auth_stub(function(options)
+            tabs_when_prompted = #vim.api.nvim_list_tabpages()
+            options.on_authenticated()
+        end, function(prompt_calls)
+            session.open(15, "acme/widgets")
+            assert(vim.wait(2000, function() return state.started_pr ~= nil end), "checkout retried after exit code 3")
+            assert(tabs_when_prompted == tabs_before, "loading tab closed before prompting auth")
+            assert(#prompt_calls == 1 and state.checkout_attempts == 2, "checkout prompted auth once and retried")
+            assert(state.started_pr.number == 15 and state.started_pr.repo == "acme/widgets", "started checked-out PR")
+        end)
+    end)
+end
+
+local function test_session_open_local_auth_error_retries_or_aborts_on_cancel()
+    with_cli_auth_retry_stubs(function(state)
         with_auth_stub("authenticate", function(prompt_calls)
             session.open_local(nil)
-            assert(vim.wait(2000, function() return started_local ~= nil end), "open_local retried after exit code 3")
-            assert(#prompt_calls == 1 and local_attempts == 2, "open_local prompted auth once and retried")
+            assert(vim.wait(2000, function() return state.started_local ~= nil end), "open_local retried after exit code 3")
+            assert(#prompt_calls == 1 and state.local_attempts == 2, "open_local prompted auth once and retried")
         end)
 
-        local_attempts = 0
-        started_local = nil
+        state.local_attempts, state.started_local = 0, nil
         with_auth_stub("cancel", function(prompt_calls)
             session.open_local(nil)
             assert(vim.wait(2000, function() return #prompt_calls == 1 end), "open_local prompted auth before cancel")
             vim.wait(30, function() return false end)
-            assert(started_local == nil and local_attempts == 1, "open_local aborts cleanly when auth is canceled")
+            assert(state.started_local == nil and state.local_attempts == 1, "open_local aborts cleanly when auth is canceled")
         end)
     end)
-    session.start = original_start
-    session.start_local = original_start_local
-    vim.system = original_system
-    vim.fn.executable = original_executable
-    pcall(vim.cmd, "tabonly!")
-    if not is_ok then error(err, 0) end
 end
+
+test_session_open_checkout_auth_error_closes_loading_tab_and_retries()
+test_session_open_local_auth_error_retries_or_aborts_on_cancel()
 
 print("auth_integration_spec: ok")

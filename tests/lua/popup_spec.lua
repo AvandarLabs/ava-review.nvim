@@ -106,7 +106,7 @@ local function test_non_local_thread_rejects_promote_and_send_keeping_popup_open
     vim.api.nvim_set_current_win(main_win)
     vim.api.nvim_win_set_cursor(main_win, { 2, 0 })
     session.popup_current()
-    local popup_win = helpers.find_floating_win()
+    local popup_win = helpers.find_floating_window()
     assert(popup_win ~= nil and vim.api.nvim_win_is_valid(popup_win), "github popup opens for guard checks")
 
     local sent_calls = {}
@@ -134,7 +134,7 @@ local function test_local_thread_promotes_refreshes_badge_and_blocks_repromote()
     local popup_module = require("jpr.comments.popup")
     local local_thread = build_local_preview()
     popup_module.open(review, { local_thread })
-    local popup_win = helpers.find_floating_win()
+    local popup_win = helpers.find_floating_window()
     assert(popup_win ~= nil and vim.api.nvim_win_is_valid(popup_win), "local popup opens")
     local text = table.concat(vim.api.nvim_buf_get_lines(vim.api.nvim_win_get_buf(popup_win), 0, -1, false), "\n")
     assert(text:find("[local · unsent]", 1, true) ~= nil, text)
@@ -143,7 +143,7 @@ local function test_local_thread_promotes_refreshes_badge_and_blocks_repromote()
     local promotes_before = #helpers.read_requests(log, "promoteThread")
     helpers.press_key("p")
     assert(not vim.api.nvim_win_is_valid(popup_win), "p closes popup window")
-    local promote_win = helpers.find_floating_win("Promote")
+    local promote_win = helpers.find_floating_window("Promote")
     assert(promote_win ~= nil and vim.api.nvim_win_is_valid(promote_win), "p opens promote compose")
     local promote_lines = vim.api.nvim_buf_get_lines(vim.api.nvim_win_get_buf(promote_win), 0, -1, false)
     assert(table.concat(promote_lines, "\n") == "Check edge case", vim.inspect(promote_lines))
@@ -155,7 +155,7 @@ local function test_local_thread_promotes_refreshes_badge_and_blocks_repromote()
     assert(sent_promote.threadId == "loc-1" and sent_promote.body == "Check edge case", vim.inspect(sent_promote))
 
     popup_module.open(review, { build_local_preview() })
-    local refresh_win = helpers.find_floating_win()
+    local refresh_win = helpers.find_floating_window()
     popup_module.refresh_from_thread(review, {
         id = "loc-1",
         origin = "local",
@@ -172,7 +172,7 @@ local function test_local_thread_promotes_refreshes_badge_and_blocks_repromote()
     helpers.press_key("p")
     assert(#infos == 1 and infos[1]:find("already promoted", 1, true) ~= nil, vim.inspect(infos))
     assert(vim.api.nvim_win_is_valid(refresh_win), "already-promoted p keeps popup open")
-    assert(helpers.find_floating_win("Promote") == nil, "already-promoted p does not open compose")
+    assert(helpers.find_floating_window("Promote") == nil, "already-promoted p does not open compose")
     popup_module.close(review)
 end
 
@@ -186,14 +186,14 @@ local function test_local_thread_dispatches_agent_send_and_rejects_reactions()
         end,
     }
     popup_module.open(review, { build_local_preview() })
-    local send_win = helpers.find_floating_win()
+    local send_win = helpers.find_floating_window()
     helpers.press_key("s")
     assert(not vim.api.nvim_win_is_valid(send_win), "s closes popup window")
     assert(#sent_calls == 1 and sent_calls[1].session == review and sent_calls[1].thread_id == "loc-1", vim.inspect(sent_calls))
     package.loaded["jpr.agent"] = original_agent
 
     popup_module.open(review, { build_local_preview() })
-    local react_win = helpers.find_floating_win()
+    local react_win = helpers.find_floating_window()
     context.clear_messages()
     local react_before = #helpers.read_requests(log, "toggleReaction")
     helpers.press_key("+")
@@ -206,13 +206,13 @@ end
 local function test_local_thread_opens_reply_with_history_and_deletes_without_authorship()
     local popup_module = require("jpr.comments.popup")
     popup_module.open(review, { build_local_preview() })
-    local reply_popup = helpers.find_floating_win()
+    local reply_popup = helpers.find_floating_window()
     local replies_before = #helpers.read_requests(log, "reply")
     helpers.press_key("r")
     assert(not vim.api.nvim_win_is_valid(reply_popup), "r on local thread closes popup")
-    local reply_win = helpers.find_floating_win("[local] Reply")
+    local reply_win = helpers.find_floating_window("[local] Reply")
     assert(reply_win ~= nil and vim.api.nvim_win_is_valid(reply_win), "r on local thread opens [local] Reply")
-    assert(helpers.win_title(reply_win) == " [local] Reply ", helpers.win_title(reply_win))
+    assert(helpers.window_title(reply_win) == " [local] Reply ", helpers.window_title(reply_win))
     local history_win = review.compose and review.compose.history_win
     assert(history_win ~= nil and vim.api.nvim_win_is_valid(history_win), "r on local thread docks history pane")
     vim.api.nvim_buf_set_lines(vim.api.nvim_win_get_buf(reply_win), 0, -1, false, { "Local popup reply" })
@@ -224,7 +224,7 @@ local function test_local_thread_opens_reply_with_history_and_deletes_without_au
     assert(helpers.read_requests(log, "reply")[replies_before + 1].params.threadId == "loc-1")
 
     popup_module.open(review, { build_local_preview() })
-    local delete_win = helpers.find_floating_win()
+    local delete_win = helpers.find_floating_window()
     local original_confirm = vim.fn.confirm
     vim.fn.confirm = function()
         return 1
