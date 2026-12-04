@@ -151,6 +151,7 @@ local function create_sections_from_config(config)
                 { key = "h/<Left>/<S-Tab>", desc = "Back" },
                 { key = "gg / G", desc = "First / last item (<Home> / <End>)" },
                 { key = "<LeftMouse>", desc = "Click command, option, or footer hint (click outside to close)" },
+                { key = "<C-c>", desc = "Close command palette immediately (Insert or Normal)" },
                 { key = "q / <Esc>", desc = "Close (<Esc> drops to Normal first in palette/text)" },
             },
         },

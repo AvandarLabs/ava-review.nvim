@@ -12,7 +12,7 @@ local PALETTE_FOOTER_SPECS = {
     { token = "[S-Tab] repos", action = "back" },
     { token = "[C-u] clear", action = "clear" },
     { token = "[Enter] select", action = "confirm" },
-    { token = "[Esc] normal/close", action = "close" },
+    { token = "[C-c/Esc] close", action = "close" },
 }
 
 local function is_non_blank(text)
@@ -226,11 +226,11 @@ local function bind_normal_palette_keys(buf, actions, on_close, on_click)
     if actions.go_back then
         for _, lhs in ipairs({ "h", "<Left>", "<S-Tab>" }) do map(lhs, actions.go_back) end
     end
-    for _, lhs in ipairs({ "q", "<Esc>" }) do map(lhs, on_close) end
+    for _, lhs in ipairs({ "q", "<Esc>", "<C-c>" }) do map(lhs, on_close) end
     map("<LeftMouse>", on_click)
 end
 
-local function bind_insert_palette_keys(prompt_buf, actions, on_click)
+local function bind_insert_palette_keys(prompt_buf, actions, on_close, on_click)
     local map = function(lhs, handler)
         vim.keymap.set("i", lhs, handler, { buffer = prompt_buf, nowait = true, silent = true })
     end
@@ -241,6 +241,7 @@ local function bind_insert_palette_keys(prompt_buf, actions, on_click)
     if actions.go_back then
         map("<S-Tab>", actions.go_back)
     end
+    map("<C-c>", on_close)
     map("<LeftMouse>", on_click)
 end
 
@@ -316,7 +317,7 @@ function M.open_at(controller, commands, context, initial_index, preserved_origi
     local on_click = function() handle_palette_click(controller, state, actions) end
     bind_normal_palette_keys(state.prompt_buf, actions, controller.close, on_click)
     bind_normal_palette_keys(state.buf, actions, controller.close, on_click)
-    bind_insert_palette_keys(state.prompt_buf, actions, on_click)
+    bind_insert_palette_keys(state.prompt_buf, actions, controller.close, on_click)
     register_prompt_filter_autocmds(controller, state)
     ensure_palette_insert_mode(controller, state, state.prompt_win)
 end

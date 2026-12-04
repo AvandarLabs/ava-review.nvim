@@ -272,9 +272,19 @@ return function(context)
         end
     end
 
+    local function test_leader_a_palette_closes_immediately_on_ctrl_c()
+        local origin_win = vim.api.nvim_get_current_win()
+        helpers.press_key("<leader>a")
+        assert(wizard.is_open() == true, "<leader>a opens floating Command Palette")
+        helpers.press_key("i<C-c>")
+        assert(wizard.is_open() == false, "<C-c> immediately closes palette opened via <leader>a")
+        assert(vim.api.nvim_get_current_win() == origin_win, "<C-c> restores focus to original window")
+    end
+
     test_command_specs_validate_and_match_jpr_subcommands()
     test_format_pr_updated_date_extracts_iso_date_or_falls_back_to_unknown()
     test_bare_jpr_opens_palette_with_only_executable_commands_outside_session()
+    test_leader_a_palette_closes_immediately_on_ctrl_c()
     test_palette_multi_step_commands_preselect_and_dispatch_smart_defaults()
     test_direct_subcommand_args_bypass_modal_and_reject_invalid_values()
     test_comment_smart_default_preselects_line_on_diff_line()

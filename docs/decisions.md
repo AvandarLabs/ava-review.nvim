@@ -1093,7 +1093,8 @@ the palette renders as a stacked two-window floating modal (a 1-line editable
 prompt window on top in Insert mode plus a read-only scrollable results window
 below) where `<C-j>`/`<Down>` and `<C-k>`/`<Up>` move selection, `<C-u>` clears
 the entire filter line regardless of Insert-start position, `<CR>`/`<Tab>`
-confirm, and `<Esc>` drops to Normal mode before `<Esc>` or `q` closes. In
+confirm, `<C-c>` closes the palette immediately from Insert or Normal mode,
+and `<Esc>` drops to Normal mode before `<Esc>` or `q` closes. In
 `cli-tui`, `KeyMode::Palette` routes printable typing to `PaletteState`'s filter
 query, `Ctrl+j`/`Ctrl+k` to list navigation, and `Ctrl+u` to `KeyAction::ClearLine`.
 

@@ -7,8 +7,8 @@ local M = {}
 local SELECTED_PREFIX = "▸ "
 local UNSELECTED_PREFIX = "  "
 local HELP_INDENT = "    "
-local PALETTE_FOOTER = "[type] filter  [C-j/k] move  [C-u] clear  [Enter] select  [Esc] normal/close"
-local PALETTE_FOOTER_WITH_BACK = "[type] filter  [C-j/k] move  [S-Tab] repos  [C-u] clear  [Enter] select  [Esc] normal/close"
+local PALETTE_FOOTER = "[type] filter  [C-j/k] move  [C-u] clear  [Enter] select  [C-c/Esc] close"
+local PALETTE_FOOTER_WITH_BACK = "[type] filter  [C-j/k] move  [S-Tab] repos  [C-u] clear  [Enter] select  [C-c/Esc] close"
 
 --- Folds line breaks in `text` into single spaces for safe single-line display.
 --- @param text any

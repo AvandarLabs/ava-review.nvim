@@ -45,9 +45,10 @@
      - Command Palette (type-to-filter): opens ready to type to fuzzy-filter
        commands by label or `[id]`, `<C-j>`/`<Down>` and `<C-k>`/`<Up>` move
        selection, `<C-u>` clears the entire filter input, `<CR>`/`<Tab>`
-       confirm, `<S-Tab>` Back (when applicable), `<Esc>` drops to Normal mode
-       in Neovim (where `j`/`k`/`gg`/`G`/`l`/`h`/`q`/`<Esc>` work) and closes
-       in CLI.
+       confirm, `<S-Tab>` Back (when applicable), `<C-c>` closes immediately
+       from Insert or Normal mode in Neovim (and in CLI), and `<Esc>` drops to
+       Normal mode in Neovim (where `j`/`k`/`gg`/`G`/`l`/`h`/`q`/`<Esc>`/`<C-c>`
+       work) and closes in CLI.
      - Normal-mode stepper menus and toggles: `j`/`k`/`<Down>`/`<Up>` move,
        `h`/`<Left>`/`<S-Tab>` Back, `l`/`<Right>`/`<Tab>`/`<CR>` Confirm or
        Forward, `gg`/`<Home>` first item, `G`/`<End>` last item, `q`/`<Esc>`

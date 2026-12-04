@@ -121,6 +121,8 @@ local EXPECTED_DEFAULT_ITEMS = {
     "Command Palette & Steppers",
     "<C-j> / <C-k>",
     "<C-u>",
+    "<C-c>",
+    "Close command palette immediately (Insert or Normal)",
     "<leader>a",
     ":Jpr",
     ":Jpr keys",

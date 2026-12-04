@@ -195,6 +195,51 @@ return function(context)
         wizard.close()
     end
 
+    local function test_palette_closes_immediately_on_ctrl_c_from_insert_and_normal_modes()
+        local executed_calls = {}
+        local commands = create_palette_commands(executed_calls)
+        local origin_win = vim.api.nvim_get_current_win()
+        local origin_buf = vim.api.nvim_create_buf(false, true)
+        local previous_buf = vim.api.nvim_win_get_buf(origin_win)
+        vim.api.nvim_buf_set_lines(origin_buf, 0, -1, false, { "hello" })
+        vim.api.nvim_win_set_buf(origin_win, origin_buf)
+
+        local is_ok, test_error = pcall(function()
+            -- Insert-mode <C-c> closes the palette immediately and leaves Insert mode before the next keystroke.
+            wizard.open_palette(commands, { has_session = true })
+            local prompt_win = helpers.current_float_win()
+            local results_win = helpers.palette_results_win()
+            helpers.press_key("icls<C-c>x")
+            assert(wizard.is_open() == false, "Insert-mode <C-c> closes palette immediately")
+            assert(not vim.api.nvim_win_is_valid(prompt_win) and not vim.api.nvim_win_is_valid(results_win), "<C-c> tears down both palette windows")
+            assert(vim.api.nvim_get_current_win() == origin_win, "<C-c> restores origin window")
+            assert(vim.fn.mode(1):sub(1, 1) == "n", "<C-c> returns editor to Normal mode")
+            assert(vim.api.nvim_buf_get_lines(origin_buf, 0, -1, false)[1] == "ello", "Insert mode exited before subsequent keystroke")
+            assert(#executed_calls == 0, "<C-c> does not execute any command")
+
+            -- Normal-mode <C-c> on the prompt buffer closes immediately.
+            wizard.open_palette(commands, { has_session = true })
+            helpers.press_key("isyn<Esc>")
+            assert(wizard.is_open() == true, "Insert <Esc> still drops to Normal mode without closing")
+            helpers.press_key("<C-c>")
+            assert(wizard.is_open() == false, "Normal-mode <C-c> on prompt closes palette")
+            assert(vim.api.nvim_get_current_win() == origin_win, "Normal-mode <C-c> on prompt restores origin window")
+
+            -- Normal-mode <C-c> on the results buffer also closes immediately.
+            wizard.open_palette(commands, { has_session = true })
+            vim.api.nvim_set_current_win(helpers.palette_results_win())
+            helpers.press_key("<C-c>")
+            assert(wizard.is_open() == false, "Normal-mode <C-c> on results closes palette")
+            assert(vim.api.nvim_get_current_win() == origin_win, "Normal-mode <C-c> on results restores origin window")
+            assert(#executed_calls == 0, "closing with <C-c> never executes commands")
+        end)
+
+        wizard.close()
+        vim.api.nvim_win_set_buf(origin_win, previous_buf)
+        pcall(vim.api.nvim_buf_delete, origin_buf, { force = true })
+        assert(is_ok, tostring(test_error))
+    end
+
     local function test_palette_syncs_selection_on_cursor_moved_and_cancels_on_q_or_esc()
         local executed_calls = {}
         local commands = create_palette_commands(executed_calls)
@@ -302,11 +347,11 @@ return function(context)
 
             lines = helpers.palette_results_lines()
             footer_line = #lines
-            local escape_col = lines[footer_line]:find("[Esc] normal/close", 1, true)
-            assert(escape_col ~= nil, "found [Esc] normal/close token in palette footer")
-            vim.fn.getmousepos = function() return { winid = results_win, line = footer_line, column = escape_col + 1 } end
+            local close_col = lines[footer_line]:find("[C-c/Esc] close", 1, true)
+            assert(close_col ~= nil, "found [C-c/Esc] close token in palette footer")
+            vim.fn.getmousepos = function() return { winid = results_win, line = footer_line, column = close_col + 1 } end
             helpers.press_key("<LeftMouse>")
-            assert(wizard.is_open() == false, "clicking [Esc] normal/close closes palette")
+            assert(wizard.is_open() == false, "clicking [C-c/Esc] close closes palette")
 
             wizard.open_palette(commands, { has_session = true })
             vim.fn.getmousepos = function() return { winid = 999999, line = 1, column = 1 } end
@@ -384,6 +429,7 @@ return function(context)
     test_palette_folds_multiline_paste_and_closes_sibling_on_external_win_close()
     test_palette_omits_non_executable_commands_and_preserves_step_back()
     test_palette_shows_empty_placeholder_when_all_commands_are_filtered()
+    test_palette_closes_immediately_on_ctrl_c_from_insert_and_normal_modes()
     test_palette_syncs_selection_on_cursor_moved_and_cancels_on_q_or_esc()
     test_zero_step_command_executes_immediately_and_prunes_stale_answers()
     test_empty_palette_renders_placeholder_and_ignores_navigation()

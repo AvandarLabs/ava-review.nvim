@@ -109,7 +109,7 @@ assert(vim.tbl_contains(muted_no_session, "[open]"), "[open] muted")
 assert(vim.tbl_contains(muted_no_session, "[local]"), "[local] muted")
 assert(not vim.tbl_contains(muted_no_session, "Review Current Worktree"), "visible unselected command label is never muted")
 assert(
-    palette_no_session.lines[#palette_no_session.lines] == "[type] filter  [C-j/k] move  [C-u] clear  [Enter] select  [Esc] normal/close",
+    palette_no_session.lines[#palette_no_session.lines] == "[type] filter  [C-j/k] move  [C-u] clear  [Enter] select  [C-c/Esc] close",
     "palette footer rendered: " .. tostring(palette_no_session.lines[#palette_no_session.lines])
 )
 local palette_with_back = render.create_palette_layout_from_commands(
@@ -119,7 +119,7 @@ local palette_with_back = render.create_palette_layout_from_commands(
     { has_session = false, is_git_repo = true, on_back = function() end }
 )
 assert(
-    palette_with_back.lines[#palette_with_back.lines] == "[type] filter  [C-j/k] move  [S-Tab] repos  [C-u] clear  [Enter] select  [Esc] normal/close",
+    palette_with_back.lines[#palette_with_back.lines] == "[type] filter  [C-j/k] move  [S-Tab] repos  [C-u] clear  [Enter] select  [C-c/Esc] close",
     "palette with back footer rendered: " .. tostring(palette_with_back.lines[#palette_with_back.lines])
 )
 
