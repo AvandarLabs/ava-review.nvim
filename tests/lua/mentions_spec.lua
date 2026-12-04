@@ -48,31 +48,31 @@ assert(vim.wait(3000, function()
 end), "session syncs")
 
 -- 2. mentions.attach + mentions.omnifunc(1, "") and mentions.omnifunc(0, "@a").
-local omnifunc_buf = vim.api.nvim_create_buf(false, true)
-local omnifunc_win = vim.api.nvim_open_win(omnifunc_buf, true, {
+local omnifunc_buffer = vim.api.nvim_create_buf(false, true)
+local omnifunc_window = vim.api.nvim_open_win(omnifunc_buffer, true, {
     relative = "editor",
     row = 1,
     col = 1,
     width = 40,
     height = 5,
 })
-vim.api.nvim_buf_set_lines(omnifunc_buf, 0, -1, false, { "hello @a" })
-vim.api.nvim_win_set_cursor(omnifunc_win, { 1, 7 })
-mentions.attach(review, omnifunc_buf)
-assert(vim.bo[omnifunc_buf].omnifunc == "v:lua.require'jpr.comments.mentions'.omnifunc", "omnifunc wired")
+vim.api.nvim_buf_set_lines(omnifunc_buffer, 0, -1, false, { "hello @a" })
+vim.api.nvim_win_set_cursor(omnifunc_window, { 1, 7 })
+mentions.attach(review, omnifunc_buffer)
+assert(vim.bo[omnifunc_buffer].omnifunc == "v:lua.require'jpr.comments.mentions'.omnifunc", "omnifunc wired")
 assert(vim.wait(3000, function()
     local items = mentions.omnifunc(0, "@a")
     return #items == 1 and items[1].word == "@alice"
 end), "mentions.omnifunc(0, '@a') returns synced candidates after attach")
-vim.api.nvim_buf_set_lines(omnifunc_buf, 0, -1, false, { "hello @" })
-local start_col
+vim.api.nvim_buf_set_lines(omnifunc_buffer, 0, -1, false, { "hello @" })
+local start_column
 vim.keymap.set("i", "<F2>", function()
-    start_col = mentions.omnifunc(1, "")
-end, { buffer = omnifunc_buf })
+    start_column = mentions.omnifunc(1, "")
+end, { buffer = omnifunc_buffer })
 helpers.press_key("A<F2><Esc>")
-assert(start_col == 6, "mentions.omnifunc(1, '') returns @ column: " .. tostring(start_col))
-vim.api.nvim_win_close(omnifunc_win, true)
-vim.api.nvim_buf_delete(omnifunc_buf, { force = true })
+assert(start_column == 6, "mentions.omnifunc(1, '') returns @ column: " .. tostring(start_column))
+vim.api.nvim_win_close(omnifunc_window, true)
+vim.api.nvim_buf_delete(omnifunc_buffer, { force = true })
 
 -- 3. mentions.attach ignores stale/closing callbacks without erroring.
 local pending_mentions_callback
@@ -84,9 +84,9 @@ review.client.request = function(client_self, method, params, callback)
     end
     return original_client_request(client_self, method, params, callback)
 end
-local stale_omnifunc_buf = vim.api.nvim_create_buf(false, true)
-mentions.attach(review, stale_omnifunc_buf)
-vim.api.nvim_buf_delete(stale_omnifunc_buf, { force = true })
+local stale_omnifunc_buffer = vim.api.nvim_create_buf(false, true)
+mentions.attach(review, stale_omnifunc_buffer)
+vim.api.nvim_buf_delete(stale_omnifunc_buffer, { force = true })
 pending_mentions_callback(nil, { candidates = { { login = "ghost", isParticipant = false } } })
 assert(#mentions.omnifunc(0, "@g") == 0, "wiped buffer mentions callback does not clobber active candidates")
 review.client.request = original_client_request

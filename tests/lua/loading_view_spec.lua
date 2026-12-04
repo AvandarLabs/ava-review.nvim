@@ -1,21 +1,12 @@
 local root = vim.fs.dirname(vim.fs.dirname(vim.fs.dirname(vim.fn.fnamemodify(debug.getinfo(1, "S").source:sub(2), ":p"))))
 package.path = root .. "/lua/?.lua;" .. root .. "/lua/?/init.lua;" .. package.path
 
-local jpr = require("jpr")
-local loading = require("jpr.views.loading")
-local session = require("jpr.session")
-local stream_view = require("jpr.views.stream")
-local diff_view = require("jpr.views.diff")
-local events = require("jpr.session.events")
+local helpers = dofile(root .. "/tests/lua/support/helpers.lua")
 local fake_engine = root .. "/tests/lua/fixtures/fake_engine.sh"
 
 local function find_line(lines, needle)
-    for index, line in ipairs(lines) do
-        if line:find(needle, 1, true) then
-            return index, line
-        end
-    end
-    return nil, nil
+    local line_index = helpers.find_line_number(lines, needle)
+    return line_index, line_index and lines[line_index] or nil
 end
 
 local function has_highlight(highlights, line_0based, group)
@@ -26,7 +17,6 @@ local function has_highlight(highlights, line_0based, group)
     end
     return false
 end
-
 
 local context = {
     fake_engine = fake_engine,

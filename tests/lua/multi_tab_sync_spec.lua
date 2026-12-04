@@ -11,12 +11,26 @@ local main_window = require("jpr.views.main_window")
 local notify = require("jpr.notify")
 local panel_view = require("jpr.views.panel")
 local session = require("jpr.session")
+local stream_view = require("jpr.views.stream")
 local view_mode = require("jpr.view_mode")
 
 local fake_engine = root .. "/tests/lua/fixtures/fake_engine.sh"
 
 local function panel_text(tab_session)
     return table.concat(vim.api.nvim_buf_get_lines(tab_session.panel.buf, 0, -1, false), "\n")
+end
+
+local function has_virtual_line_text(buffer_id, needle)
+    for _, extmark in ipairs(vim.api.nvim_buf_get_extmarks(buffer_id, -1, 0, -1, { details = true })) do
+        for _, virtual_line in ipairs(extmark[4].virt_lines or {}) do
+            for _, chunk in ipairs(virtual_line) do
+                if type(chunk[1]) == "string" and chunk[1]:find(needle, 1, true) ~= nil then
+                    return true
+                end
+            end
+        end
+    end
+    return false
 end
 
 local function create_two_tab_review()
@@ -47,17 +61,26 @@ local function create_two_tab_review()
     return tab1, tab2, engine_log
 end
 
-local function assert_viewed_and_collapsed_sync(tab1, tab2, engine_log)
+local function test_sibling_tabs_share_engine_client_and_use_distinct_buf_keys()
+    local tab1, tab2 = create_two_tab_review()
+    assert(tab1.client == tab2.client, "sibling tabs share one engine client")
+    assert(session.buf_key(tab1) == "7", "first tab uses PR number as buf_key")
+    assert(session.buf_key(tab2) == "7-tab" .. tostring(tab2.tab), "second tab uses -tab<id> buf_key")
+    helpers.close_all_review_tabs(session)
+end
+
+local function test_viewed_and_collapsed_dirs_sync_without_auto_advancing_sibling_tab()
+    local tab1, tab2, engine_log = create_two_tab_review()
     vim.api.nvim_set_current_tabpage(tab1.tab)
     main_window.edit(tab1, main_window.find(tab1), "README.md")
-    local tab2_buf_before = vim.api.nvim_win_get_buf(main_window.find_existing(tab2))
+    local tab2_buffer_before = vim.api.nvim_win_get_buf(main_window.find_existing(tab2))
     session.request(tab1, "setViewed", { path = "README.md", viewed = true }, function(updated_view)
         panel_view.advance_after_viewed(tab1, updated_view, { "README.md" }, { focus_next = false })
     end)
     assert(vim.wait(2000, function()
         return panel_text(tab1):find("1/1", 1, true) ~= nil and panel_text(tab2):find("1/1", 1, true) ~= nil
     end), "viewed status synced to both panels")
-    assert(vim.api.nvim_win_get_buf(main_window.find_existing(tab2)) == tab2_buf_before, "Tab 2 open file does not auto-advance")
+    assert(vim.api.nvim_win_get_buf(main_window.find_existing(tab2)) == tab2_buffer_before, "Tab 2 open file does not auto-advance")
 
     local stream_before = #helpers.read_requests(engine_log, "stream")
     local tree_view = vim.deepcopy(tab1.view)
@@ -65,19 +88,16 @@ local function assert_viewed_and_collapsed_sync(tab1, tab2, engine_log)
         { path = "src/main.lua", additions = 1, deletions = 0, viewed = "UNVIEWED", threads = 0 },
         { path = "README.md", additions = 2, deletions = 1, viewed = "VIEWED", threads = 1 },
     }
-    tree_view.tree = {
-        { depth = 0, name = "src", dir = "src" },
-        { depth = 1, name = "main.lua", file = 0 },
-        { depth = 0, name = "README.md", file = 1 },
-    }
+    tree_view.tree = { { depth = 0, name = "src/" }, { depth = 1, name = "main.lua", file = 0 }, { depth = 0, name = "README.md", file = 1 } }
     tree_view.collapsedDirs = { "src" }
     session.show_panel_only(tab1, tree_view)
-    assert(tab1.panel.collapsed_dirs["src"] == true and tab2.panel.collapsed_dirs["src"] == true, "collapsedDirs synced")
-    assert(panel_text(tab1):find("main.lua", 1, true) == nil and panel_text(tab2):find("main.lua", 1, true) == nil, "collapsed dir hidden in both panels")
+    assert(panel_text(tab1):find("main.lua", 1, true) == nil and panel_text(tab2):find("main.lua", 1, true) == nil)
     assert(#helpers.read_requests(engine_log, "stream") == stream_before, "setCollapsed did not refresh stream")
+    helpers.close_all_review_tabs(session)
 end
 
-local function assert_comments_filter_expand_and_single_toast(tab1, tab2)
+local function test_local_comments_and_comment_mode_sync_across_sibling_tabs()
+    local tab1, tab2 = create_two_tab_review()
     session.request(tab1, "comment", {
         anchor = { file = "README.md", kind = "line", side = "RIGHT", start = 2, ["end"] = 2 },
         body = "check this",
@@ -87,6 +107,16 @@ local function assert_comments_filter_expand_and_single_toast(tab1, tab2)
         return panel_text(tab1):find("local unsent 1", 1, true) ~= nil and panel_text(tab2):find("local unsent 1", 1, true) ~= nil
     end), "threadsChanged synced localUnsentCount to both panels")
 
+    vim.api.nvim_set_current_tabpage(tab1.tab)
+    assert(session.toggle_comment_mode(tab1) == true, "toggle comment mode succeeds on Tab 1")
+    assert(panel_text(tab1):find("comments: [local] (gm)", 1, true) ~= nil and panel_text(tab2):find("comments: [local] (gm)", 1, true) ~= nil)
+    assert(session.set_comment_mode(tab2, "github") == true, "set comment mode succeeds on Tab 2")
+    assert(panel_text(tab1):find("comments: [github] (gm)", 1, true) ~= nil)
+    helpers.close_all_review_tabs(session)
+end
+
+local function test_panel_hide_viewed_filter_stays_tab_local()
+    local tab1, tab2 = create_two_tab_review()
     local mixed_view = vim.deepcopy(tab1.view)
     mixed_view.files = {
         { path = "README.md", additions = 2, deletions = 1, viewed = "VIEWED", threads = 1 },
@@ -97,15 +127,43 @@ local function assert_comments_filter_expand_and_single_toast(tab1, tab2)
     vim.api.nvim_set_current_tabpage(tab1.tab)
     vim.api.nvim_set_current_win(tab1.panel.win)
     helpers.press_key("u")
-    assert(tab1.panel_hide_viewed == true and tab2.panel_hide_viewed ~= true, "u filter stays tab-specific")
-    assert(panel_text(tab1):find("README.md", 1, true) == nil and panel_text(tab2):find("README.md", 1, true) ~= nil, "only Tab 1 hides viewed files")
+    assert(panel_text(tab1):find("filter: [u] unviewed only", 1, true) ~= nil and panel_text(tab2):find("filter: [u] all files", 1, true) ~= nil)
+    assert(panel_text(tab1):find("README.md", 1, true) == nil and panel_text(tab2):find("README.md", 1, true) ~= nil)
+    helpers.close_all_review_tabs(session)
+end
 
+local function test_expand_threads_expands_diff_extmarks_and_refreshes_sibling_stream()
+    local tab1, tab2, engine_log = create_two_tab_review()
+    vim.api.nvim_set_current_tabpage(tab1.tab)
+    main_window.edit(tab1, main_window.find(tab1), "README.md")
+    local readme_buffer = vim.api.nvim_get_current_buf()
+    local thread_namespace = vim.api.nvim_get_namespaces()["jpr-threads"]
+    assert(vim.wait(2000, function()
+        return #vim.api.nvim_buf_get_extmarks(readme_buffer, thread_namespace, 0, -1, {}) > 0
+    end), "collapsed thread marker drawn on README.md")
+    assert(not has_virtual_line_text(readme_buffer, "nit: rename this"), "thread starts collapsed")
+
+    vim.api.nvim_set_current_tabpage(tab2.tab)
+    stream_view.show(tab2, { focus = false })
+    assert(vim.wait(2000, function()
+        return stream_view.is_visible(tab2) and tab2.stream.layout ~= nil
+    end), "Tab 2 stream visible")
+    local stream_requests_before = #helpers.read_requests(engine_log, "stream")
+
+    vim.api.nvim_set_current_tabpage(tab1.tab)
     session.expand_current()
-    assert(tab1.threads_expanded == true and tab2.threads_expanded == true, "threads_expanded synced across tabs")
+    assert(vim.wait(2000, function()
+        return has_virtual_line_text(readme_buffer, "nit: rename this")
+            and #helpers.read_requests(engine_log, "stream") > stream_requests_before
+    end), "expand_current expands inline thread virtual lines and refreshes sibling Tab 2 stream")
+    helpers.close_all_review_tabs(session)
+end
 
+local function test_agent_replied_event_emits_single_toast_across_sibling_tabs()
+    local tab1 = create_two_tab_review()
     local toasts = {}
-    notify.set_listener(function(kind, msg)
-        toasts[#toasts + 1] = { kind = kind, msg = msg }
+    notify.set_listener(function(kind, message)
+        toasts[#toasts + 1] = { kind = kind, message = message }
     end)
     session.on_notification(tab1, "event", {
         type = "agentReplied",
@@ -117,12 +175,14 @@ local function assert_comments_filter_expand_and_single_toast(tab1, tab2)
     })
     notify.set_listener(nil)
     local reply_toasts = vim.tbl_filter(function(entry)
-        return entry.msg:find("claude replied on README.md:2", 1, true) ~= nil
+        return entry.message:find("claude replied on README.md:2", 1, true) ~= nil
     end, toasts)
     assert(#reply_toasts == 1, "agentReplied emits exactly one toast across sibling tabs")
+    helpers.close_all_review_tabs(session)
 end
 
-local function assert_open_reuse_and_refcounted_shutdown(tab1, tab2, engine_log)
+local function test_jpr_open_reuses_existing_pr_tab()
+    local tab1, tab2 = create_two_tab_review()
     vim.api.nvim_set_current_tabpage(tab2.tab)
     session.open(7, "octo/widgets")
     assert(vim.api.nvim_get_current_tabpage() == tab2.tab, ":Jpr open stays on current tab of PR #7")
@@ -134,12 +194,16 @@ local function assert_open_reuse_and_refcounted_shutdown(tab1, tab2, engine_log)
     local jumped_tab = vim.api.nvim_get_current_tabpage()
     assert(jumped_tab == tab1.tab or jumped_tab == tab2.tab, ":Jpr open jumps to an existing PR #7 tab")
     vim.cmd.tabclose(vim.api.nvim_tabpage_get_number(non_review_tab))
+    helpers.close_all_review_tabs(session)
+end
 
+local function test_shared_engine_stays_alive_until_last_review_tab_closes()
+    local tab1, tab2, engine_log = create_two_tab_review()
     local shared_client = tab2.client
     vim.api.nvim_set_current_tabpage(tab1.tab)
     session.close_current()
-    assert(not vim.api.nvim_tabpage_is_valid(tab1.tab) and vim.api.nvim_tabpage_is_valid(tab2.tab), ":Jpr close closes only current tab")
-    assert(#helpers.read_requests(engine_log, "shutdown") == 0 and not shared_client.is_exited, "engine stays alive while Tab 2 remains")
+    assert(not vim.api.nvim_tabpage_is_valid(tab1.tab) and vim.api.nvim_tabpage_is_valid(tab2.tab))
+    assert(#helpers.read_requests(engine_log, "shutdown") == 0 and not shared_client.is_exited)
 
     local sync_before = #helpers.read_requests(engine_log, "sync")
     vim.api.nvim_set_current_tabpage(tab2.tab)
@@ -155,33 +219,12 @@ local function assert_open_reuse_and_refcounted_shutdown(tab1, tab2, engine_log)
     assert(next(session.by_tab) == nil, "no sessions remain registered")
 end
 
-local function assert_comment_mode_sync(tab1, tab2)
-    vim.api.nvim_set_current_tabpage(tab1.tab)
-    assert(session.toggle_comment_mode(tab1) == true, "toggle comment mode succeeds on Tab 1")
-    assert(tab1.compose_destination == "local" and tab2.compose_destination == "local", "compose_destination shared across tabs")
-    assert(panel_text(tab1):find("comments: [local] (gm)", 1, true) ~= nil, "Tab 1 sidebar shows [local]")
-    assert(panel_text(tab2):find("comments: [local] (gm)", 1, true) ~= nil, "Tab 2 sidebar live-synced to [local]")
-    assert(session.set_comment_mode(tab2, "github") == true, "set comment mode succeeds on Tab 2")
-    assert(panel_text(tab1):find("comments: [github] (gm)", 1, true) ~= nil, "Tab 1 sidebar live-synced back to [github]")
-end
-
-local function test_sibling_tabs_share_engine_sync_state_and_refcount_shutdown()
-    local tab1, tab2, engine_log = create_two_tab_review()
-    assert(tab1.client == tab2.client, "sibling tabs share one engine client")
-    assert(session.buf_key(tab1) == "7", "first tab uses PR number as buf_key")
-    assert(session.buf_key(tab2) == "7-tab" .. tostring(tab2.tab), "second tab uses -tab<id> buf_key")
-    assert_viewed_and_collapsed_sync(tab1, tab2, engine_log)
-    assert_comments_filter_expand_and_single_toast(tab1, tab2)
-    assert_comment_mode_sync(tab1, tab2)
-    assert_open_reuse_and_refcounted_shutdown(tab1, tab2, engine_log)
-end
-
 local function test_crash_propagates_read_only_to_all_tabs_with_single_toast()
     local tab1, tab2 = create_two_tab_review()
     local errors = {}
-    notify.set_listener(function(kind, msg)
+    notify.set_listener(function(kind, message)
         if kind == "error" then
-            errors[#errors + 1] = msg
+            errors[#errors + 1] = message
         end
     end)
 
@@ -190,17 +233,19 @@ local function test_crash_propagates_read_only_to_all_tabs_with_single_toast()
     notify.set_listener(nil)
 
     assert(tab1.is_read_only == true and tab2.is_read_only == true, "both tabs enter read-only mode")
-    assert(panel_text(tab1):find("[read-only]", 1, true) ~= nil, "Tab 1 panel shows [read-only]")
-    assert(panel_text(tab2):find("[read-only]", 1, true) ~= nil, "Tab 2 panel shows [read-only]")
+    assert(panel_text(tab1):find("[read-only]", 1, true) ~= nil and panel_text(tab2):find("[read-only]", 1, true) ~= nil)
     assert(#errors == 1, "read-only crash emits exactly one error toast")
-
-    vim.api.nvim_set_current_tabpage(tab1.tab)
-    session.close_current()
-    vim.api.nvim_set_current_tabpage(tab2.tab)
-    session.close_current()
+    helpers.close_all_review_tabs(session)
 end
 
-test_sibling_tabs_share_engine_sync_state_and_refcount_shutdown()
+test_sibling_tabs_share_engine_client_and_use_distinct_buf_keys()
+test_viewed_and_collapsed_dirs_sync_without_auto_advancing_sibling_tab()
+test_local_comments_and_comment_mode_sync_across_sibling_tabs()
+test_panel_hide_viewed_filter_stays_tab_local()
+test_expand_threads_expands_diff_extmarks_and_refreshes_sibling_stream()
+test_agent_replied_event_emits_single_toast_across_sibling_tabs()
+test_jpr_open_reuses_existing_pr_tab()
+test_shared_engine_stays_alive_until_last_review_tab_closes()
 test_crash_propagates_read_only_to_all_tabs_with_single_toast()
 
 print("multi_tab_sync_spec: ok")

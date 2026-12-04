@@ -33,34 +33,34 @@ local expected_links = {
     JprNotifyProgressTitle = "DiagnosticInfo",
 }
 for group_name, expected_link in pairs(expected_links) do
-    local hl = vim.api.nvim_get_hl(0, { name = group_name, link = true })
-    assert_eq(hl.link, expected_link, "highlight link for " .. group_name)
+    local highlight = vim.api.nvim_get_hl(0, { name = group_name, link = true })
+    assert_eq(highlight.link, expected_link, "highlight link for " .. group_name)
 end
 
 -- 2. Top-right non-focusable floating window placement and zero vim.notify leakage
 reset()
-local vim_notify_called = false
+local was_vim_notify_called = false
 local original_vim_notify = vim.notify
 vim.notify = function()
-    vim_notify_called = true
+    was_vim_notify_called = true
 end
-local ok_test, test_err = pcall(function()
+local is_test_ok, test_error = pcall(function()
     jpr.error("something broke")
     local toasts = notify.get_toasts()
     assert_eq(#toasts, 1, "one error toast visible")
-    assert_eq(vim_notify_called, false, "jpr.notify must not call vim.notify")
+    assert_eq(was_vim_notify_called, false, "jpr.notify must not call vim.notify")
     local toast = toasts[1]
     assert_eq(toast.kind, "error", "toast kind")
     assert(vim.api.nvim_win_is_valid(toast.win), "toast window must be valid")
-    local win_cfg = vim.api.nvim_win_get_config(toast.win)
-    assert_eq(win_cfg.anchor, "NE", "top-right anchor")
-    assert_eq(win_cfg.focusable, false, "non-focusable")
-    local winhl = vim.api.nvim_get_option_value("winhighlight", { win = toast.win })
-    assert(winhl:find("FloatBorder:JprNotifyErrorBorder", 1, true) ~= nil, "red error border: " .. winhl)
-    assert(winhl:find("FloatTitle:JprNotifyErrorTitle", 1, true) ~= nil, "red error title: " .. winhl)
+    local window_config = vim.api.nvim_win_get_config(toast.win)
+    assert_eq(window_config.anchor, "NE", "top-right anchor")
+    assert_eq(window_config.focusable, false, "non-focusable")
+    local window_highlight = vim.api.nvim_get_option_value("winhighlight", { win = toast.win })
+    assert(window_highlight:find("FloatBorder:JprNotifyErrorBorder", 1, true) ~= nil, "red error border: " .. window_highlight)
+    assert(window_highlight:find("FloatTitle:JprNotifyErrorTitle", 1, true) ~= nil, "red error title: " .. window_highlight)
 end)
 vim.notify = original_vim_notify
-assert(ok_test, test_err)
+assert(is_test_ok, test_error)
 
 -- 3. Color coding for success (green), info (blue), warn (amber)
 reset()
@@ -101,12 +101,12 @@ assert_eq(#notify.get_toasts(), 6, "capped at 6 visible toasts")
 -- 5. Immediate progress lifecycle: update in place, transition to green/red
 reset()
 local handle = notify.progress("Submitting review to GitHub...")
-local prog_toasts = notify.get_toasts()
-assert_eq(#prog_toasts, 1, "immediate progress toast opens")
-local prog_win = prog_toasts[1].win
+local progress_toasts = notify.get_toasts()
+assert_eq(#progress_toasts, 1, "immediate progress toast opens")
+local progress_window = progress_toasts[1].win
 handle:update("Still submitting...")
 assert_eq(#notify.get_toasts(), 1, "update reuses same toast")
-assert_eq(notify.get_toasts()[1].win, prog_win, "same window reused")
+assert_eq(notify.get_toasts()[1].win, progress_window, "same window reused")
 local lines = vim.api.nvim_buf_get_lines(notify.get_toasts()[1].buf, 0, -1, false)
 assert(table.concat(lines, "\n"):find("Still submitting...", 1, true) ~= nil, "updated text shown")
 

@@ -5,33 +5,31 @@ package.path = root .. "/lua/?.lua;" .. root .. "/lua/?/init.lua;" .. package.pa
 local jpr = require("jpr")
 local lsp_files = require("jpr.lsp_files")
 
-assert(jpr.defaults.lsp_file_ops_timeout_ms == 30000, "default lsp_file_ops_timeout_ms is 30000")
-assert(jpr.defaults.lsp_attach_timeout_ms == 3000, "default lsp_attach_timeout_ms is 3000")
-
-local orig_get_clients = vim.lsp.get_clients
-local orig_ui_select = vim.ui.select
-local orig_notify = vim.notify
+local original_get_clients = vim.lsp.get_clients
+local original_ui_select = vim.ui.select
+local original_notify = vim.notify
 
 local context = {
+    jpr = jpr,
     lsp_files = lsp_files,
     create_temp_worktree = function()
-        local dir = vim.fn.tempname()
-        vim.fn.mkdir(dir, "p")
-        return vim.uv.fs_realpath(dir) or dir
+        local directory = vim.fn.tempname()
+        vim.fn.mkdir(directory, "p")
+        return vim.uv.fs_realpath(directory) or directory
     end,
     write_lines = function(path, lines)
         vim.fn.mkdir(vim.fs.dirname(path), "p")
         vim.fn.writefile(lines, path)
     end,
     open_buffer = function(path)
-        local buf = vim.fn.bufadd(path)
-        vim.fn.bufload(buf)
-        vim.bo[buf].modified = false
-        return buf
+        local buffer = vim.fn.bufadd(path)
+        vim.fn.bufload(buffer)
+        vim.bo[buffer].modified = false
+        return buffer
     end,
-    list_dir_entries = function(dir)
+    list_directory_entries = function(directory)
         local entries = {}
-        local handle = vim.uv.fs_scandir(dir)
+        local handle = vim.uv.fs_scandir(directory)
         if not handle then
             return entries
         end
@@ -45,10 +43,11 @@ local context = {
         return entries
     end,
     restore_stubs = function()
-        vim.lsp.get_clients = orig_get_clients
-        vim.ui.select = orig_ui_select
-        vim.notify = orig_notify
+        vim.lsp.get_clients = original_get_clients
+        vim.ui.select = original_ui_select
+        vim.notify = original_notify
         require("jpr.notify").set_listener(nil)
+        jpr.setup({})
     end,
 }
 
