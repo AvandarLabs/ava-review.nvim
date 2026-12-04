@@ -139,7 +139,7 @@ local function assert_open_reuse_and_refcounted_shutdown(tab1, tab2, engine_log)
     vim.api.nvim_set_current_tabpage(tab1.tab)
     session.close_current()
     assert(not vim.api.nvim_tabpage_is_valid(tab1.tab) and vim.api.nvim_tabpage_is_valid(tab2.tab), ":Jpr close closes only current tab")
-    assert(#helpers.read_requests(engine_log, "shutdown") == 0 and not shared_client.exited, "engine stays alive while Tab 2 remains")
+    assert(#helpers.read_requests(engine_log, "shutdown") == 0 and not shared_client.is_exited, "engine stays alive while Tab 2 remains")
 
     local sync_before = #helpers.read_requests(engine_log, "sync")
     vim.api.nvim_set_current_tabpage(tab2.tab)
@@ -150,7 +150,7 @@ local function assert_open_reuse_and_refcounted_shutdown(tab1, tab2, engine_log)
 
     session.close_current()
     assert(vim.wait(2000, function()
-        return shared_client.exited == true and tab2.core.closing == true
+        return shared_client.is_exited == true and tab2.core.closing == true
     end), "engine shuts down once the last review tab closes")
     assert(next(session.by_tab) == nil, "no sessions remain registered")
 end

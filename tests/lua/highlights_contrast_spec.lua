@@ -51,7 +51,7 @@ local dark_tokens = {
 for _, token in ipairs(dark_tokens) do
     local fg_lightness, _, fg_hue = contrast.rgb_to_oklch(token.rgb)
     for label, diff_bg in pairs({ add = dark_add_bg, delete = dark_delete_bg }) do
-        local adjusted = contrast.adjust_fg_for_diff_bg(token.rgb, onedark_bg, diff_bg, true)
+        local adjusted = contrast.adjust_foreground_for_diff_background(token.rgb, onedark_bg, diff_bg, true)
         local original_ratio = contrast.contrast_ratio(token.rgb, diff_bg)
         local adjusted_ratio = contrast.contrast_ratio(adjusted, diff_bg)
         assert(adjusted_ratio > original_ratio, ("%s contrast must increase on %s"):format(token.name, label))
@@ -67,7 +67,7 @@ end
 -- White and near-white foregrounds on dark themes never lose contrast.
 for _, bright_fg in ipairs({ 0xffffff, 0xf8f8f2 }) do
     for _, diff_bg in ipairs({ dark_add_bg, dark_delete_bg }) do
-        local adjusted = contrast.adjust_fg_for_diff_bg(bright_fg, onedark_bg, diff_bg, true)
+        local adjusted = contrast.adjust_foreground_for_diff_background(bright_fg, onedark_bg, diff_bg, true)
         assert(
             contrast.contrast_ratio(adjusted, diff_bg) >= contrast.contrast_ratio(bright_fg, diff_bg) - 1e-6,
             ("bright dark-theme fg #%06x must not lose contrast -> #%06x"):format(bright_fg, adjusted)
@@ -75,23 +75,23 @@ for _, bright_fg in ipairs({ 0xffffff, 0xf8f8f2 }) do
     end
 end
 
-local dark_comment_add = contrast.adjust_fg_for_diff_bg(0x5c6370, onedark_bg, dark_add_bg, true)
-local dark_normal_add = contrast.adjust_fg_for_diff_bg(0xabb2bf, onedark_bg, dark_add_bg, true)
+local dark_comment_add = contrast.adjust_foreground_for_diff_background(0x5c6370, onedark_bg, dark_add_bg, true)
+local dark_normal_add = contrast.adjust_foreground_for_diff_background(0xabb2bf, onedark_bg, dark_add_bg, true)
 assert(contrast.contrast_ratio(dark_comment_add, dark_add_bg) > 3.5, "dim comment lifts above 3.5:1 on dark add")
 assert(
     contrast.relative_luminance(dark_comment_add) < contrast.relative_luminance(dark_normal_add),
     "comment stays quieter than Normal on dark add"
 )
 
-local green_on_add = contrast.adjust_fg_for_diff_bg(0x98c379, onedark_bg, dark_add_bg, true)
-local green_on_delete = contrast.adjust_fg_for_diff_bg(0x98c379, onedark_bg, dark_delete_bg, true)
+local green_on_add = contrast.adjust_foreground_for_diff_background(0x98c379, onedark_bg, dark_add_bg, true)
+local green_on_delete = contrast.adjust_foreground_for_diff_background(0x98c379, onedark_bg, dark_delete_bg, true)
 assert(
     select(1, contrast.rgb_to_oklch(green_on_add)) > select(1, contrast.rgb_to_oklch(green_on_delete)),
     "same-hue green string lifts higher on green add bg than red delete bg"
 )
 
-local red_on_add = contrast.adjust_fg_for_diff_bg(0xe06c75, onedark_bg, dark_add_bg, true)
-local red_on_delete = contrast.adjust_fg_for_diff_bg(0xe06c75, onedark_bg, dark_delete_bg, true)
+local red_on_add = contrast.adjust_foreground_for_diff_background(0xe06c75, onedark_bg, dark_add_bg, true)
+local red_on_delete = contrast.adjust_foreground_for_diff_background(0xe06c75, onedark_bg, dark_delete_bg, true)
 assert(
     select(1, contrast.rgb_to_oklch(red_on_delete)) > select(1, contrast.rgb_to_oklch(red_on_add)),
     "same-hue red error lifts higher on red delete bg than green add bg"
@@ -104,22 +104,22 @@ local light_delete_bg = 0xf4ced1
 for _, rgb in ipairs({ 0x24292f, 0x6e7781, 0x116329, 0xcf222e }) do
     local fg_lightness = select(1, contrast.rgb_to_oklch(rgb))
     for _, diff_bg in ipairs({ light_add_bg, light_delete_bg }) do
-        local adjusted = contrast.adjust_fg_for_diff_bg(rgb, light_bg, diff_bg, false)
+        local adjusted = contrast.adjust_foreground_for_diff_background(rgb, light_bg, diff_bg, false)
         assert(contrast.contrast_ratio(adjusted, diff_bg) > contrast.contrast_ratio(rgb, diff_bg), "light contrast increases")
         assert(select(1, contrast.rgb_to_oklch(adjusted)) < fg_lightness, "light theme darkens foreground")
     end
 end
 -- Black foreground on light themes never loses contrast.
 for _, diff_bg in ipairs({ light_add_bg, light_delete_bg }) do
-    local adjusted_black = contrast.adjust_fg_for_diff_bg(0x000000, light_bg, diff_bg, false)
+    local adjusted_black = contrast.adjust_foreground_for_diff_background(0x000000, light_bg, diff_bg, false)
     assert(
         contrast.contrast_ratio(adjusted_black, diff_bg) >= contrast.contrast_ratio(0x000000, diff_bg) - 1e-6,
         ("black light-theme fg must not lose contrast -> #%06x"):format(adjusted_black)
     )
 end
 
-local light_green_add = contrast.adjust_fg_for_diff_bg(0x116329, light_bg, light_add_bg, false)
-local light_green_delete = contrast.adjust_fg_for_diff_bg(0x116329, light_bg, light_delete_bg, false)
+local light_green_add = contrast.adjust_foreground_for_diff_background(0x116329, light_bg, light_add_bg, false)
+local light_green_delete = contrast.adjust_foreground_for_diff_background(0x116329, light_bg, light_delete_bg, false)
 assert(
     select(1, contrast.rgb_to_oklch(light_green_add)) < select(1, contrast.rgb_to_oklch(light_green_delete)),
     "light green string darkens more on light green add bg than red delete bg"
@@ -132,7 +132,7 @@ for _, case in ipairs({
     { 0x808080, 0x000000, 0x000000, true },
     { 0x808080, 0xffffff, 0xffffff, false },
 }) do
-    local adjusted = contrast.adjust_fg_for_diff_bg(case[1], case[2], case[3], case[4])
+    local adjusted = contrast.adjust_foreground_for_diff_background(case[1], case[2], case[3], case[4])
     assert(type(adjusted) == "number" and adjusted == adjusted, "adjusted RGB is not NaN")
     assert(adjusted >= 0 and adjusted <= 0xffffff and adjusted == math.floor(adjusted), "valid 24-bit integer RGB")
 end
@@ -184,7 +184,7 @@ vim.api.nvim_set_hl(0, "JprDiffAdd", { bg = 0x3a6e4c })
 highlights.define_highlights()
 local custom_derived = highlights.get_contrast_group("TestTransient", "add")
 local custom_spec = vim.api.nvim_get_hl(0, { name = custom_derived, link = false })
-local expected_custom_fg = contrast.adjust_fg_for_diff_bg(0x61afef, onedark_bg, 0x3a6e4c, true)
+local expected_custom_fg = contrast.adjust_foreground_for_diff_background(0x61afef, onedark_bg, 0x3a6e4c, true)
 assert(custom_spec.fg == expected_custom_fg, "uses active custom JprDiffAdd.bg override")
 
 -- ColorScheme refresh updates registered derived groups in place and relinks groups that lose fg.

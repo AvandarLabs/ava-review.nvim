@@ -38,7 +38,8 @@ function M.is_suggest_executable(context)
     return M.is_live_linked_pr_session(context) and context.is_in_changed_worktree_file == true
 end
 
---- Returns `true` when `:Jpr conversation` can open live or cached conversation notes.
+--- Returns `true` when `:Jpr summary` and `:Jpr conversation` can open live or
+--- cached pull request notes.
 --- @param context table|nil
 --- @return boolean
 function M.is_conversation_executable(context)

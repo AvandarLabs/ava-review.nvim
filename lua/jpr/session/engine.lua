@@ -91,7 +91,7 @@ local function handshake(session_mod, session, client, forget)
             return
         end
         if init_error then
-            if client.exited then
+            if client.is_exited then
                 return
             end
             local clean_message = crash.build_clean_text_from_raw(init_error.message)

@@ -4,8 +4,8 @@ if vim.g.loaded_jpr then
 end
 vim.g.loaded_jpr = true
 
-vim.api.nvim_create_user_command("Jpr", function(opts)
-    require("jpr").command(opts.fargs, opts)
+vim.api.nvim_create_user_command("Jpr", function(command_options)
+    require("jpr").command(command_options.fargs, command_options)
 end, {
     nargs = "*",
     range = true,

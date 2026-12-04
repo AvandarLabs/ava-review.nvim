@@ -18,7 +18,7 @@ local active_terminal = nil
 local is_verifying = false
 local is_background_suppressed = false
 local has_failed_attempt = false
-local origin_win = nil
+local origin_window_id = nil
 local pending_queue = {}
 
 local function jpr()
@@ -41,8 +41,8 @@ function M.is_active()
 end
 
 local function restore_origin_window()
-    local target = origin_win
-    origin_win = nil
+    local target = origin_window_id
+    origin_window_id = nil
     if target and vim.api.nvim_win_is_valid(target) then
         if vim.api.nvim_win_get_tabpage(target) == vim.api.nvim_get_current_tabpage() then
             pcall(vim.api.nvim_set_current_win, target)
@@ -139,37 +139,37 @@ show_prompt = function(detail_message)
 end
 
 --- Prompts the user to authenticate with `gh auth login` (deduplicated across
---- overlapping callers) and invokes `opts.on_authenticated()` once `gh auth status`
---- succeeds, or `opts.on_cancel(reason)` when declined, incomplete, or missing `gh`.
-function M.prompt_and_resume(opts)
-    local options = opts or {}
+--- overlapping callers) and invokes `options.on_authenticated()` once `gh auth status`
+--- succeeds, or `options.on_cancel(reason)` when declined, incomplete, or missing `gh`.
+function M.prompt_and_resume(options)
+    local active_options = options or {}
     if vim.fn.executable("gh") ~= 1 then
         jpr().error("gh (GitHub CLI) is required on PATH; install it from https://cli.github.com")
-        if type(options.on_cancel) == "function" then
-            options.on_cancel("missing_gh")
+        if type(active_options.on_cancel) == "function" then
+            active_options.on_cancel("missing_gh")
         end
         return
     end
-    if options.is_background == true and is_background_suppressed then
-        if type(options.on_cancel) == "function" then
-            options.on_cancel("declined")
+    if active_options.is_background == true and is_background_suppressed then
+        if type(active_options.on_cancel) == "function" then
+            active_options.on_cancel("declined")
         end
         return
     end
-    if options.is_background ~= true then
+    if active_options.is_background ~= true then
         is_background_suppressed = false
     end
     enqueue_caller({
-        key = options.key,
-        on_authenticated = options.on_authenticated,
-        on_cancel = options.on_cancel,
+        key = active_options.key,
+        on_authenticated = active_options.on_authenticated,
+        on_cancel = active_options.on_cancel,
     })
     if M.is_active() then
         return
     end
-    local current_win = vim.api.nvim_get_current_win()
-    origin_win = vim.api.nvim_win_is_valid(current_win) and current_win or nil
-    show_prompt(options.detail)
+    local current_window_id = vim.api.nvim_get_current_win()
+    origin_window_id = vim.api.nvim_win_is_valid(current_window_id) and current_window_id or nil
+    show_prompt(active_options.detail)
 end
 
 --- Resets active auth modals, terminals, queued callbacks, and suppression flags (for tests).
@@ -177,7 +177,7 @@ function M.reset()
     is_verifying = false
     is_background_suppressed = false
     has_failed_attempt = false
-    origin_win = nil
+    origin_window_id = nil
     pending_queue = {}
     if active_modal then
         local current_modal = active_modal

@@ -34,15 +34,15 @@ function M.paint_toast(toast, spinner_index)
         return
     end
     local lines = layout.format_toast_lines(toast, spinner_index)
-    local width, height = layout.compute_toast_dimensions(lines)
+    local width, height = layout.build_toast_dimensions_from_lines(lines)
     toast.width = width
     toast.height = height
     vim.bo[toast.buf].modifiable = true
     vim.api.nvim_buf_set_lines(toast.buf, 0, -1, false, lines)
     vim.bo[toast.buf].modifiable = false
     if toast.win and vim.api.nvim_win_is_valid(toast.win) then
-        local winhl = layout.build_winhighlight_from_kind(toast.kind)
-        vim.api.nvim_set_option_value("winhighlight", winhl, { win = toast.win })
+        local winhighlight = layout.build_winhighlight_from_kind(toast.kind)
+        vim.api.nvim_set_option_value("winhighlight", winhighlight, { win = toast.win })
     end
 end
 
@@ -50,7 +50,7 @@ end
 function M.reflow_toasts(toasts)
     local next_row = 1
     local max_row = math.max(2, vim.o.lines - 3)
-    local anchor_col = math.max(1, vim.o.columns - 1)
+    local anchor_column = math.max(1, vim.o.columns - 1)
     for _, toast in ipairs(toasts) do
         if toast.win and vim.api.nvim_win_is_valid(toast.win) then
             local row = math.min(next_row, max_row)
@@ -59,7 +59,7 @@ function M.reflow_toasts(toasts)
                 relative = "editor",
                 anchor = "NE",
                 row = row,
-                col = anchor_col,
+                col = anchor_column,
                 width = toast.width,
                 height = toast.height,
                 border = "rounded",
@@ -72,16 +72,17 @@ function M.reflow_toasts(toasts)
     end
 end
 
---- Opens a non-focusable top-right floating window for `toast` and attaches it.
+--- Opens a non-focusable top-right floating window for `toast`, attaches its
+--- buffer and window handles, and returns whether the window opened.
 function M.open_toast_window(toast, spinner_index)
     local spec = layout.KIND_SPECS[toast.kind] or layout.KIND_SPECS.info
-    local buf = vim.api.nvim_create_buf(false, true)
-    vim.bo[buf].buftype = "nofile"
-    vim.bo[buf].bufhidden = "wipe"
-    vim.bo[buf].modifiable = false
-    toast.buf = buf
+    local buffer = vim.api.nvim_create_buf(false, true)
+    vim.bo[buffer].buftype = "nofile"
+    vim.bo[buffer].bufhidden = "wipe"
+    vim.bo[buffer].modifiable = false
+    toast.buf = buffer
     M.paint_toast(toast, spinner_index)
-    local is_opened, win = pcall(vim.api.nvim_open_win, buf, false, {
+    local is_opened, window = pcall(vim.api.nvim_open_win, buffer, false, {
         relative = "editor",
         anchor = "NE",
         row = 1,
@@ -96,15 +97,15 @@ function M.open_toast_window(toast, spinner_index)
         noautocmd = true,
         zindex = 250,
     })
-    if not is_opened or not win then
-        pcall(vim.api.nvim_buf_delete, buf, { force = true })
+    if not is_opened or not window then
+        pcall(vim.api.nvim_buf_delete, buffer, { force = true })
         toast.buf = nil
         return false
     end
-    toast.win = win
-    vim.w[win].jpr_side = true
-    local winhl = layout.build_winhighlight_from_kind(toast.kind)
-    vim.api.nvim_set_option_value("winhighlight", winhl, { win = win })
+    toast.win = window
+    vim.w[window].jpr_side = true
+    local winhighlight = layout.build_winhighlight_from_kind(toast.kind)
+    vim.api.nvim_set_option_value("winhighlight", winhighlight, { win = window })
     return true
 end
 

@@ -2,14 +2,14 @@
 -- helpers shared across jpr-nvim's interactive buffers and floating modals.
 local M = {}
 
---- Whether `mouse` (from `vim.fn.getmousepos()`) landed inside `win` on a valid line.
+--- Whether `mouse` (from `vim.fn.getmousepos()`) landed inside `window` on a valid line.
 --- @param mouse table|nil
---- @param win integer|nil
+--- @param window integer|nil
 --- @return boolean
-function M.is_click_in_window(mouse, win)
+function M.is_click_in_window(mouse, window)
     return type(mouse) == "table"
-        and win ~= nil
-        and mouse.winid == win
+        and window ~= nil
+        and mouse.winid == window
         and type(mouse.line) == "number"
         and mouse.line >= 1
 end
@@ -39,18 +39,18 @@ function M.parse_footer_actions(line_text, specs)
     return spans
 end
 
---- Returns the matched action id when `(line, col)` hits a parsed span on `footer_line`.
+--- Returns the matched action id when `(line, column)` hits a parsed span on `footer_line`.
 --- @param footer_line integer|nil
 --- @param spans { action: string, col_start: integer, col_end: integer }[]|nil
 --- @param line integer|nil
---- @param col integer|nil
+--- @param column integer|nil
 --- @return string|nil
-function M.hit_test_footer_action(footer_line, spans, line, col)
-    if type(footer_line) ~= "number" or line ~= footer_line or type(col) ~= "number" or col < 1 then
+function M.hit_test_footer_action(footer_line, spans, line, column)
+    if type(footer_line) ~= "number" or line ~= footer_line or type(column) ~= "number" or column < 1 then
         return nil
     end
     for _, span in ipairs(spans or {}) do
-        if col >= span.col_start and col <= span.col_end then
+        if column >= span.col_start and column <= span.col_end then
             return span.action
         end
     end
@@ -93,23 +93,23 @@ function M.passthrough(key)
     vim.api.nvim_feedkeys(vim.keycode(key or "<LeftMouse>"), "n", false)
 end
 
---- Moves `win`'s cursor to the clicked 1-based line and column, clamped to buffer bounds.
---- @param win integer|nil
+--- Moves `window`'s cursor to the clicked 1-based line and column, clamped to buffer bounds.
+--- @param window integer|nil
 --- @param mouse table|nil
-function M.set_cursor_from_click(win, mouse)
-    if not win or not vim.api.nvim_win_is_valid(win) or type(mouse) ~= "table" then
+function M.set_cursor_from_click(window, mouse)
+    if not window or not vim.api.nvim_win_is_valid(window) or type(mouse) ~= "table" then
         return
     end
-    local buf = vim.api.nvim_win_get_buf(win)
-    if not vim.api.nvim_buf_is_valid(buf) then
+    local buffer = vim.api.nvim_win_get_buf(window)
+    if not vim.api.nvim_buf_is_valid(buffer) then
         return
     end
-    local line_count = math.max(1, vim.api.nvim_buf_line_count(buf))
+    local line_count = math.max(1, vim.api.nvim_buf_line_count(buffer))
     local target_line = math.max(1, math.min(tonumber(mouse.line) or 1, line_count))
-    local line_text = vim.api.nvim_buf_get_lines(buf, target_line - 1, target_line, false)[1] or ""
-    local max_col = math.max(0, #line_text - 1)
-    local target_col = math.max(0, math.min((tonumber(mouse.column) or 1) - 1, max_col))
-    pcall(vim.api.nvim_win_set_cursor, win, { target_line, target_col })
+    local line_text = vim.api.nvim_buf_get_lines(buffer, target_line - 1, target_line, false)[1] or ""
+    local max_column = math.max(0, #line_text - 1)
+    local target_column = math.max(0, math.min((tonumber(mouse.column) or 1) - 1, max_column))
+    pcall(vim.api.nvim_win_set_cursor, window, { target_line, target_column })
 end
 
 return M

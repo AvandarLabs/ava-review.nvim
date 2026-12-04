@@ -75,10 +75,6 @@ function M.complete(subcommands, arglead, cmdline)
     return {}
 end
 
-local function build_tui_context(session, cmd_opts)
-    return require("jpr.tui.context").create_context_from_session(session, cmd_opts)
-end
-
 local function open_pr_picker_for_context(context)
     local open_spec = require("jpr.commands.schema").find_command_spec("open")
     return require("jpr.tui.wizard").open_command(open_spec, { source = "list" }, context, { start_step_id = "pr" })
@@ -112,9 +108,9 @@ local function dispatch_validated_arg(jpr, subcommand, argument, label, on_valid
     return jpr.error(("invalid %s %q; expected one of: %s"):format(label, tostring(argument), table.concat(valid_values, ", ")))
 end
 
-local function dispatch_comment_subcommand(jpr, session, argument, cmd_opts, context)
+local function dispatch_comment_subcommand(jpr, session, argument, command_options, context)
     if argument == nil or argument == "" then
-        return session.comment_current(cmd_opts)
+        return session.comment_current(command_options)
     end
     return dispatch_validated_arg(jpr, "comment", argument, "comment scope", function(kind)
         local comment_spec = require("jpr.commands.schema").find_command_spec("comment")
@@ -122,7 +118,7 @@ local function dispatch_comment_subcommand(jpr, session, argument, cmd_opts, con
     end)
 end
 
-local function dispatch_optional_arg_subcommand(jpr, session, subcommand, argument, cmd_opts, context)
+local function dispatch_optional_arg_subcommand(jpr, session, subcommand, argument, command_options, context)
     if subcommand == "open" then
         return dispatch_open_subcommand(jpr, session, argument, context)
     end
@@ -137,7 +133,7 @@ local function dispatch_optional_arg_subcommand(jpr, session, subcommand, argume
         return dispatch_validated_arg(jpr, "toggle", argument, "diff view", session.set_view_mode)
     end
     if subcommand == "comment" then
-        return dispatch_comment_subcommand(jpr, session, argument, cmd_opts, context)
+        return dispatch_comment_subcommand(jpr, session, argument, command_options, context)
     end
     if subcommand == "comment-mode" then
         if argument == nil or argument == "" then
@@ -161,7 +157,7 @@ local function is_numeric_pr_attempt(token)
     return tonumber(token) ~= nil or token:match("^#%-?%d") ~= nil
 end
 
-local function dispatch_direct_subcommand(jpr, session, args, cmd_opts, context)
+local function dispatch_direct_subcommand(jpr, session, args, command_options, context)
     local subcommand = args[1]
     if subcommand == "keys" then
         if #args > 1 then
@@ -173,7 +169,7 @@ local function dispatch_direct_subcommand(jpr, session, args, cmd_opts, context)
         if #args > 2 then
             return jpr.error(("too many arguments for :Jpr %s"):format(subcommand))
         end
-        return dispatch_optional_arg_subcommand(jpr, session, subcommand, args[2], cmd_opts, context)
+        return dispatch_optional_arg_subcommand(jpr, session, subcommand, args[2], command_options, context)
     end
     local method_name = ZERO_ARG_SESSION_METHODS[subcommand]
     if method_name then
@@ -231,20 +227,20 @@ local function open_palette_with_repo_picker(commands, context)
     return pick_and_open()
 end
 
---- Dispatches `:Jpr [subcommand [arg]]` with optional command options `cmd_opts` (such as range),
+--- Dispatches `:Jpr [subcommand [arg]]` with optional `command_options` (such as range),
 --- opening the interactive floating command palette when no subcommand is given.
-function M.command(jpr, fargs, cmd_opts)
+function M.command(jpr, fargs, command_options)
     local args = canonicalize_command_args(fargs or {})
     local session = require("jpr.session")
-    local context = build_tui_context(session, cmd_opts)
+    local context = require("jpr.tui.context").create_context_from_session(session, command_options)
     if #args == 0 then
         local commands = require("jpr.commands.schema").create_command_specs()
         return open_palette_with_repo_picker(commands, context)
     end
-    return dispatch_direct_subcommand(jpr, session, args, cmd_opts, context)
+    return dispatch_direct_subcommand(jpr, session, args, command_options, context)
 end
 
-local function visual_range_opts()
+local function create_visual_range_options()
     local mode = vim.fn.mode(1):sub(1, 1)
     if mode ~= "v" and mode ~= "V" and mode ~= "\22" then
         return nil
@@ -260,11 +256,11 @@ end
 function M.action(jpr, name)
     local session = require("jpr.session")
     if name == "comment" or name == "suggest_comment" then
-        local opts = visual_range_opts() or {}
+        local comment_options = create_visual_range_options() or {}
         if name == "suggest_comment" then
-            opts.suggest = true
+            comment_options.suggest = true
         end
-        return session.comment_current(opts)
+        return session.comment_current(comment_options)
     end
     local dispatch = {
         file_comment = function() session.comment_current({ file = true }) end,
