@@ -57,6 +57,7 @@ end
 
 local context = {
     root = root,
+    helpers = dofile(root .. "/tests/lua/support/helpers.lua"),
     review = review,
     worktree = worktree,
     log = log,

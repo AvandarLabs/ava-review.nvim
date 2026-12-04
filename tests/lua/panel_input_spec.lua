@@ -26,8 +26,8 @@ assert(vim.wait(3000, function()
     return review.panel ~= nil and review.stream ~= nil and review.stream.layout ~= nil and stream_view.is_visible(review)
 end), "review session starts with panel and stream")
 
-local panel_win = review.panel.win
-local panel_input_ns = vim.api.nvim_create_namespace("jpr-panel-input")
+local panel_window = review.panel.win
+local panel_input_namespace = vim.api.nvim_create_namespace("jpr-panel-input")
 
 local function build_tree_view(files, tree)
     return {
@@ -54,25 +54,25 @@ review.view = initial_view
 panel_view.render(review, initial_view)
 
 local function find_panel_input_window()
-    for _, win in ipairs(vim.api.nvim_list_wins()) do
-        local buf = vim.api.nvim_win_get_buf(win)
-        if vim.bo[buf].filetype == "jpr-panel-input" then
-            return win, buf
+    for _, window in ipairs(vim.api.nvim_list_wins()) do
+        local buffer = vim.api.nvim_win_get_buf(window)
+        if vim.bo[buffer].filetype == "jpr-panel-input" then
+            return window, buffer
         end
     end
     return nil, nil
 end
 
-local function read_virt_lines(buf)
-    local marks = vim.api.nvim_buf_get_extmarks(buf, panel_input_ns, 0, -1, { details = true })
+local function read_virtual_lines(buffer)
+    local marks = vim.api.nvim_buf_get_extmarks(buffer, panel_input_namespace, 0, -1, { details = true })
     local rendered = {}
     for _, mark in ipairs(marks) do
         local details = mark[4]
         if details and type(details.virt_lines) == "table" then
-            for _, vline in ipairs(details.virt_lines) do
+            for _, virtual_line in ipairs(details.virt_lines) do
                 local parts = {}
                 local groups = {}
-                for _, chunk in ipairs(vline) do
+                for _, chunk in ipairs(virtual_line) do
                     parts[#parts + 1] = chunk[1]
                     groups[#groups + 1] = chunk[2]
                 end
@@ -84,20 +84,20 @@ local function read_virt_lines(buf)
 end
 
 local function press_panel_key(lhs, line)
-    vim.api.nvim_set_current_win(panel_win)
-    vim.api.nvim_win_set_cursor(panel_win, { line, 0 })
+    vim.api.nvim_set_current_win(panel_window)
+    vim.api.nvim_win_set_cursor(panel_window, { line, 0 })
     local map = vim.fn.maparg(lhs, "n", false, true)
     assert(type(map) == "table" and type(map.callback) == "function", "panel must bind " .. lhs)
     map.callback()
 end
 
-local function set_input_text(buf, text)
-    vim.api.nvim_buf_set_lines(buf, 0, -1, false, { text })
-    vim.api.nvim_exec_autocmds("TextChangedI", { buffer = buf })
+local function set_input_text(buffer, text)
+    vim.api.nvim_buf_set_lines(buffer, 0, -1, false, { text })
+    vim.api.nvim_exec_autocmds("TextChangedI", { buffer = buffer })
 end
 
-local function trigger_input_map(buf, mode, lhs)
-    for _, map in ipairs(vim.api.nvim_buf_get_keymap(buf, mode)) do
+local function trigger_input_map(buffer, mode, lhs)
+    for _, map in ipairs(vim.api.nvim_buf_get_keymap(buffer, mode)) do
         if map.lhs == lhs and type(map.callback) == "function" then
             map.callback()
             return
@@ -125,54 +125,54 @@ assert(find_panel_input_window() == nil, "r on Conversation must not open float"
 local alpha_line = find_line_for_path("src/alpha.ts")
 assert(alpha_line ~= nil, "src/alpha.ts row present in panel")
 press_panel_key("r", alpha_line)
-local input_win, input_buf = find_panel_input_window()
-assert(input_win ~= nil and input_buf ~= nil, "r on file opens jpr-panel-input float")
-local win_cfg = vim.api.nvim_win_get_config(input_win)
-assert(win_cfg.relative == "win", "float is relative to win: " .. tostring(win_cfg.relative))
-assert(win_cfg.win == panel_win, "float anchors to panel.win")
-local topline = vim.api.nvim_win_call(panel_win, function()
+local input_window, input_buffer = find_panel_input_window()
+assert(input_window ~= nil and input_buffer ~= nil, "r on file opens jpr-panel-input float")
+local window_config = vim.api.nvim_win_get_config(input_window)
+assert(window_config.relative == "win", "float is relative to win: " .. tostring(window_config.relative))
+assert(window_config.win == panel_window, "float anchors to panel.win")
+local topline = vim.api.nvim_win_call(panel_window, function()
     return vim.fn.line("w0")
 end)
-assert(win_cfg.row == (alpha_line - topline) + 1, "float anchors directly below hovered row: " .. tostring(win_cfg.row))
-assert(vim.api.nvim_buf_get_lines(input_buf, 0, 1, false)[1] == "alpha.ts", "rename input prefilled with basename")
+assert(window_config.row == (alpha_line - topline) + 1, "float anchors directly below hovered row: " .. tostring(window_config.row))
+assert(vim.api.nvim_buf_get_lines(input_buffer, 0, 1, false)[1] == "alpha.ts", "rename input prefilled with basename")
 
 -- 3. Typing "some/new/module.ts" updates virtual hint line immediately to include project root notice.
-set_input_text(input_buf, "some/new/module.ts")
-local root_hints = read_virt_lines(input_buf)
+set_input_text(input_buffer, "some/new/module.ts")
+local root_hints = read_virtual_lines(input_buffer)
 assert(
     #root_hints >= 1 and root_hints[1].text:find("Path is relative to project root", 1, true) ~= nil,
     "project root hint rendered: " .. vim.inspect(root_hints)
 )
 
 -- 4. Typing "../sibling.ts" updates virtual hint line immediately to include current directory notice.
-set_input_text(input_buf, "../sibling.ts")
-local dir_hints = read_virt_lines(input_buf)
+set_input_text(input_buffer, "../sibling.ts")
+local directory_hints = read_virtual_lines(input_buffer)
 assert(
-    #dir_hints >= 1 and dir_hints[1].text:find("Path is relative to current directory", 1, true) ~= nil,
-    "current directory hint rendered: " .. vim.inspect(dir_hints)
+    #directory_hints >= 1 and directory_hints[1].text:find("Path is relative to current directory", 1, true) ~= nil,
+    "current directory hint rendered: " .. vim.inspect(directory_hints)
 )
 
 -- 5. Submitting invalid escaping path ("../../escape.ts") keeps float open and renders JprError virtual line.
-set_input_text(input_buf, "../../escape.ts")
-trigger_input_map(input_buf, "n", "<CR>")
+set_input_text(input_buffer, "../../escape.ts")
+trigger_input_map(input_buffer, "n", "<CR>")
 assert(panel_input.is_open() == true, "invalid path keeps float open")
-assert(find_panel_input_window() == input_win, "float window remains open on invalid submit")
-local err_hints = read_virt_lines(input_buf)
+assert(find_panel_input_window() == input_window, "float window remains open on invalid submit")
+local error_hints = read_virtual_lines(input_buffer)
 assert(
-    #err_hints >= 1 and err_hints[1].groups[1] == "JprError",
-    "invalid path renders JprError virtual line: " .. vim.inspect(err_hints)
+    #error_hints >= 1 and error_hints[1].groups[1] == "JprError",
+    "invalid path renders JprError virtual line: " .. vim.inspect(error_hints)
 )
 
 -- 6. Pressing q or <Esc> cancels and closes float cleanly without touching disk.
-trigger_input_map(input_buf, "n", "q")
+trigger_input_map(input_buffer, "n", "q")
 assert(panel_input.is_open() == false, "q closes float")
 assert(find_panel_input_window() == nil, "no float window remains after q")
 assert(vim.uv.fs_stat(worktree .. "/src/alpha.ts") ~= nil, "cancelled rename leaves file untouched")
 
 press_panel_key("r", alpha_line)
-local esc_win, esc_buf = find_panel_input_window()
-assert(esc_win ~= nil, "float reopens on r")
-trigger_input_map(esc_buf, "n", "<Esc>")
+local escape_window, escape_buffer = find_panel_input_window()
+assert(escape_window ~= nil, "float reopens on r")
+trigger_input_map(escape_buffer, "n", "<Esc>")
 assert(panel_input.is_open() == false and find_panel_input_window() == nil, "<Esc> closes float cleanly")
 
 -- 7. Submitting valid rename runs lsp_files.rename and sends refreshWorktree RPC with renames, updating sidebar.
@@ -181,9 +181,9 @@ local refresh_calls = {}
 review.client.request = function(self, method, params, callback)
     if method == "refreshWorktree" then
         refresh_calls[#refresh_calls + 1] = params
-        return original_client_request(self, method, params, function(err, _)
-            if err then
-                return callback(err, nil)
+        return original_client_request(self, method, params, function(request_error, _)
+            if request_error then
+                return callback(request_error, nil)
             end
             if type(params) == "table" and type(params.renames) == "table" and #params.renames > 0 then
                 local new_path = params.renames[1].newPath
@@ -203,9 +203,9 @@ review.client.request = function(self, method, params, callback)
 end
 
 press_panel_key("r", alpha_line)
-local _, rename_buf = find_panel_input_window()
-set_input_text(rename_buf, "beta.ts")
-trigger_input_map(rename_buf, "n", "<CR>")
+local _, rename_buffer = find_panel_input_window()
+set_input_text(rename_buffer, "beta.ts")
+trigger_input_map(rename_buffer, "n", "<CR>")
 assert(vim.wait(3000, function()
     return find_line_for_path("src/beta.ts") ~= nil
 end), "sidebar updates with renamed path src/beta.ts")
@@ -226,10 +226,10 @@ assert(#logged_rename_rpc >= 1, "engine received JSON-RPC refreshWorktree with n
 
 -- 8. Pressing a and submitting "src/nested/fresh.ts" creates file with intermediate dirs, sends refreshWorktree ({}), and opens in main_window.
 press_panel_key("a", review.panel.conversation_line)
-local _, create_buf = find_panel_input_window()
-assert(create_buf ~= nil, "a opens jpr-panel-input float")
-set_input_text(create_buf, "src/nested/fresh.ts")
-trigger_input_map(create_buf, "n", "<CR>")
+local _, create_buffer = find_panel_input_window()
+assert(create_buffer ~= nil, "a opens jpr-panel-input float")
+set_input_text(create_buffer, "src/nested/fresh.ts")
+trigger_input_map(create_buffer, "n", "<CR>")
 assert(vim.wait(3000, function()
     return #refresh_calls >= 2
 end), "refreshWorktree called after file creation")
@@ -238,24 +238,24 @@ assert(
     vim.fn.resolve(vim.api.nvim_buf_get_name(0)) == vim.fn.resolve(worktree .. "/src/nested/fresh.ts"),
     "newly created file opens in main_window: " .. vim.api.nvim_buf_get_name(0)
 )
-assert(vim.api.nvim_get_current_win() ~= panel_win, "main_window is focused after create")
+assert(vim.api.nvim_get_current_win() ~= panel_window, "main_window is focused after create")
 
 -- 9. Pressing a with "src/empty_dir/" creates directory and notifies cleanly.
 local infos = {}
 local original_info = jpr.info
-jpr.info = function(msg)
-    infos[#infos + 1] = msg
+jpr.info = function(message)
+    infos[#infos + 1] = message
 end
 press_panel_key("a", review.panel.conversation_line)
-local _, dir_buf = find_panel_input_window()
-set_input_text(dir_buf, "src/empty_dir/")
-trigger_input_map(dir_buf, "n", "<CR>")
+local _, directory_buffer = find_panel_input_window()
+set_input_text(directory_buffer, "src/empty_dir/")
+trigger_input_map(directory_buffer, "n", "<CR>")
 assert(vim.wait(3000, function()
     return #refresh_calls >= 3
 end), "refreshWorktree called after directory creation")
 jpr.info = original_info
-local dir_stat = vim.uv.fs_stat(worktree .. "/src/empty_dir")
-assert(dir_stat ~= nil and dir_stat.type == "directory", "created directory src/empty_dir")
+local directory_stat = vim.uv.fs_stat(worktree .. "/src/empty_dir")
+assert(directory_stat ~= nil and directory_stat.type == "directory", "created directory src/empty_dir")
 assert(
     #infos >= 1 and infos[#infos]:find("src/empty_dir", 1, true) ~= nil,
     "notifies cleanly after directory creation: " .. vim.inspect(infos)
@@ -264,19 +264,19 @@ assert(
 -- 10. Bottom-of-window flip anchors above hovered row using anchor = "SW" without occluding it.
 local readme_line = find_line_for_path("README.md")
 assert(readme_line ~= nil, "README.md row present in panel")
-local original_height = vim.api.nvim_win_get_height(panel_win)
-vim.api.nvim_win_set_height(panel_win, readme_line)
+local original_height = vim.api.nvim_win_get_height(panel_window)
+vim.api.nvim_win_set_height(panel_window, readme_line)
 press_panel_key("r", readme_line)
-local flip_win = find_panel_input_window()
-assert(flip_win ~= nil, "r opens float near bottom of panel")
-local flip_cfg = vim.api.nvim_win_get_config(flip_win)
-local flip_topline = vim.api.nvim_win_call(panel_win, function()
+local flip_window = find_panel_input_window()
+assert(flip_window ~= nil, "r opens float near bottom of panel")
+local flip_config = vim.api.nvim_win_get_config(flip_window)
+local flip_topline = vim.api.nvim_win_call(panel_window, function()
     return vim.fn.line("w0")
 end)
-assert(flip_cfg.anchor == "SW", "bottom-of-window float flips to SW anchor: " .. tostring(flip_cfg.anchor))
-assert(flip_cfg.row == (readme_line - flip_topline), "SW float places bottom edge above hovered row: " .. tostring(flip_cfg.row))
+assert(flip_config.anchor == "SW", "bottom-of-window float flips to SW anchor: " .. tostring(flip_config.anchor))
+assert(flip_config.row == (readme_line - flip_topline), "SW float places bottom edge above hovered row: " .. tostring(flip_config.row))
 panel_input.close(true)
-vim.api.nvim_win_set_height(panel_win, original_height)
+vim.api.nvim_win_set_height(panel_window, original_height)
 
 -- 11. Read-only session blocks both r and a without opening the float.
 review.is_read_only = true
