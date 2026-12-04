@@ -1,5 +1,15 @@
 //! Parsing `(owner, repo)` coordinates from Git remote URLs.
 
+use std::path::Path;
+
+/// Infers `owner/name` from `directory`'s `origin` git remote without network calls.
+#[must_use]
+pub fn infer_origin_repo(directory: &Path) -> Option<String> {
+    let url = crate::process::run("git", &["remote", "get-url", "origin"], directory).ok()?;
+    let (owner, name) = parse_owner_repo_from_remote_url(url.trim())?;
+    Some(format!("{owner}/{name}"))
+}
+
 /// Parses `(owner, repo)` from an HTTP(S), SSH, or Git remote URL, returning
 /// `None` for unsupported schemes, local paths, or malformed repository segments.
 ///

@@ -1,70 +1,35 @@
 //! Tests for deleted and renamed file status classification and deduplication.
 
-use review_model::{
-    ChangedFile, FileChangeKind, FileRow, SessionView, StreamRow, ViewMode, ViewedState,
-};
+use review_model::{ChangedFile, FileChangeKind, StreamRow, ViewMode, ViewedState};
 
-use super::super::test_support::{Fakes, create_snapshot};
-
-fn find_file_row<'a>(view: &'a SessionView, path: &str) -> &'a FileRow {
-    view.files
-        .iter()
-        .find(|row| row.path == path)
-        .unwrap_or_else(|| panic!("{path} should appear in view.files"))
-}
+use super::super::test_support::{Fakes, create_snapshot, find_file_row};
 
 #[test]
-fn deleted_and_renamed_files_report_status_previous_path_and_is_deleted() {
+fn deleted_file_reports_deleted_status_diff_flag_and_stream_row() {
     let fakes = Fakes::new(100);
     fakes
         .workspace
         .put_base("src/deleted.rs", "line 1\nline 2\n");
-    fakes.workspace.put_base("src/old.rs", "same\n");
-    fakes.workspace.put_disk("src/moved.rs", "same\n");
-    fakes.workspace.rename("src/old.rs", "src/moved.rs");
-
     let mut snapshot = create_snapshot();
-    snapshot.files = vec![
-        ChangedFile {
-            path: "src/deleted.rs".into(),
-            additions: 0,
-            deletions: 2,
-            viewed: ViewedState::Unviewed,
-            status: FileChangeKind::Deleted,
-            previous_path: None,
-        },
-        ChangedFile {
-            path: "src/moved.rs".into(),
-            additions: 0,
-            deletions: 0,
-            viewed: ViewedState::Unviewed,
-            status: FileChangeKind::Renamed,
-            previous_path: None,
-        },
-    ];
+    snapshot.files = vec![ChangedFile {
+        path: "src/deleted.rs".into(),
+        additions: 0,
+        deletions: 2,
+        viewed: ViewedState::Unviewed,
+        status: FileChangeKind::Deleted,
+        previous_path: None,
+    }];
     fakes.forge.set_snapshot(snapshot);
 
     let mut session = fakes.open_synced();
     let view = session.view();
-    assert!(
-        !view.files.iter().any(|row| row.path == "src/old.rs"),
-        "paired rename source must not duplicate as a separate deleted row"
-    );
-
     let deleted_row = find_file_row(&view, "src/deleted.rs");
     assert_eq!(deleted_row.status, FileChangeKind::Deleted);
     assert_eq!(deleted_row.previous_path, None);
 
-    let moved_row = find_file_row(&view, "src/moved.rs");
-    assert_eq!(moved_row.status, FileChangeKind::Renamed);
-    assert_eq!(moved_row.previous_path.as_deref(), Some("src/old.rs"));
-
     let deleted_diff = session.file_diff("src/deleted.rs").unwrap();
     assert!(deleted_diff.is_deleted);
     assert_eq!(deleted_diff.removed.len(), 1);
-
-    let moved_diff = session.file_diff("src/moved.rs").unwrap();
-    assert!(!moved_diff.is_deleted);
 
     let stream = session.stream(ViewMode::Unified).unwrap();
     assert!(stream.rows.iter().any(|row| matches!(
@@ -76,6 +41,37 @@ fn deleted_and_renamed_files_report_status_previous_path_and_is_deleted() {
             ..
         } if path == "src/deleted.rs"
     )));
+}
+
+#[test]
+fn renamed_file_deduplicates_old_path_and_reports_previous_path() {
+    let fakes = Fakes::new(100);
+    fakes.workspace.put_base("src/old.rs", "same\n");
+    fakes.workspace.put_disk("src/moved.rs", "same\n");
+    fakes.workspace.rename("src/old.rs", "src/moved.rs");
+    let mut snapshot = create_snapshot();
+    snapshot.files = vec![ChangedFile {
+        path: "src/moved.rs".into(),
+        additions: 0,
+        deletions: 0,
+        viewed: ViewedState::Unviewed,
+        status: FileChangeKind::Renamed,
+        previous_path: None,
+    }];
+    fakes.forge.set_snapshot(snapshot);
+
+    let mut session = fakes.open_synced();
+    let view = session.view();
+    assert!(
+        !view.files.iter().any(|row| row.path == "src/old.rs"),
+        "paired rename source must not duplicate as a separate deleted row"
+    );
+    let moved_row = find_file_row(&view, "src/moved.rs");
+    assert_eq!(moved_row.status, FileChangeKind::Renamed);
+    assert_eq!(moved_row.previous_path.as_deref(), Some("src/old.rs"));
+    assert!(!session.file_diff("src/moved.rs").unwrap().is_deleted);
+
+    let stream = session.stream(ViewMode::Unified).unwrap();
     assert!(stream.rows.iter().any(|row| matches!(
         row,
         StreamRow::File {

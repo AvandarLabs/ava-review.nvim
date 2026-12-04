@@ -43,9 +43,9 @@ fn anchored_lines_reads_left_from_merge_base_and_right_from_disk() {
 #[test]
 fn submit_review_publishes_all_drafts_and_blocks_self_approval() {
     let fakes = Fakes::new(100);
-    let mut snap = create_snapshot();
-    snap.viewer_login = Some("alice".into());
-    fakes.forge.set_snapshot(snap);
+    let mut snapshot = create_snapshot();
+    snapshot.viewer_login = Some("alice".into());
+    fakes.forge.set_snapshot(snapshot);
     let mut session = fakes.open_synced();
     session
         .comment(Anchor::line("src/a.rs", 1), "draft note")
@@ -114,9 +114,9 @@ fn submit_review_refuses_when_queued_or_failed_comment_exists() {
 #[test]
 fn submit_review_queues_on_transient_failure_and_records_agreed_bodies_on_flush() {
     let fakes = Fakes::new(100);
-    let mut snap = create_snapshot();
-    snap.viewer_login = Some("bob".into());
-    fakes.forge.set_snapshot(snap);
+    let mut snapshot = create_snapshot();
+    snapshot.viewer_login = Some("bob".into());
+    fakes.forge.set_snapshot(snapshot);
     let mut session = fakes.open_synced();
     let (draft_thread, _) = session
         .comment(Anchor::line("src/a.rs", 2), "draft note")
@@ -258,9 +258,9 @@ fn suggest_from_edit_anchors_draft_on_new_path_for_renamed_file() {
 #[test]
 fn submit_review_requires_body_for_zero_draft_comment_and_request_changes_but_not_approve() {
     let fakes = Fakes::new(100);
-    let mut snap = create_snapshot();
-    snap.viewer_login = Some("bob".into());
-    fakes.forge.set_snapshot(snap);
+    let mut snapshot = create_snapshot();
+    snapshot.viewer_login = Some("bob".into());
+    fakes.forge.set_snapshot(snapshot);
     let mut session = fakes.open_synced();
 
     assert!(session.submit_review(ReviewEvent::Comment, "   ").is_err());
@@ -277,9 +277,9 @@ fn submit_review_requires_body_for_zero_draft_comment_and_request_changes_but_no
 #[test]
 fn submit_review_blocks_when_submit_is_already_queued() {
     let fakes = Fakes::new(100);
-    let mut snap = create_snapshot();
-    snap.viewer_login = Some("bob".into());
-    fakes.forge.set_snapshot(snap);
+    let mut snapshot = create_snapshot();
+    snapshot.viewer_login = Some("bob".into());
+    fakes.forge.set_snapshot(snapshot);
     let mut session = fakes.open_synced();
 
     fakes.forge.fail_writes_with(Some("offline"));
@@ -305,9 +305,9 @@ fn submit_review_blocks_when_submit_is_already_queued() {
 #[test]
 fn submit_review_blocks_when_other_ops_are_queued() {
     let fakes = Fakes::new(100);
-    let mut snap = create_snapshot();
-    snap.viewer_login = Some("bob".into());
-    fakes.forge.set_snapshot(snap);
+    let mut snapshot = create_snapshot();
+    snapshot.viewer_login = Some("bob".into());
+    fakes.forge.set_snapshot(snapshot);
     let mut session = fakes.open_synced();
 
     fakes.forge.fail_writes_with(Some("offline"));

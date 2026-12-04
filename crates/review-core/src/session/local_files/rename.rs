@@ -29,6 +29,11 @@ pub fn rewrite_renamed_path(path: &str, rename: &PathRename) -> Option<String> {
     Some(format!("{}/{suffix}", rename.new_path))
 }
 
+/// Applies `renames` in order to `path`, returning `Some(updated_path)` if any
+/// rename matched or `None` when `path` is unaffected.
+///
+/// Called by `ReviewSession::migrate_renames` and
+/// `ReviewSession::rewrite_collapsed_directories`.
 pub(super) fn apply_renames_to_path(path: &str, renames: &[PathRename]) -> Option<String> {
     let mut current: Option<String> = None;
     for rename in renames {
@@ -40,6 +45,13 @@ pub(super) fn apply_renames_to_path(path: &str, renames: &[PathRename]) -> Optio
     current
 }
 
+/// Computes `(changed_paths, edited_paths)` for a worktree refresh from
+/// `previous_digests`, `current_digests`, and `renames`.
+///
+/// `changed_paths` lists every path whose digest changed (or the renamed paths
+/// when no baseline digests exist yet); `edited_paths` narrows that to paths
+/// already present in `previous_digests`. Called by
+/// `ReviewSession::refresh_worktree`.
 pub(super) fn collect_refresh_changed_paths(
     previous_digests: Option<&BTreeMap<String, u64>>,
     current_digests: &BTreeMap<String, u64>,
@@ -58,10 +70,11 @@ pub(super) fn collect_refresh_changed_paths(
 }
 
 fn collect_rename_paths(renames: &[PathRename]) -> Vec<String> {
-    let mut paths = BTreeSet::new();
-    for rename in renames {
-        paths.insert(rename.old_path.clone());
-        paths.insert(rename.new_path.clone());
-    }
-    paths.into_iter().collect()
+    renames
+        .iter()
+        .flat_map(|rename| [rename.old_path.as_str(), rename.new_path.as_str()])
+        .collect::<BTreeSet<_>>()
+        .into_iter()
+        .map(str::to_owned)
+        .collect()
 }

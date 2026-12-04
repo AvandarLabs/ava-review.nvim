@@ -52,6 +52,9 @@ mod tests {
     #[test]
     fn guide_states_classification_reply_commit_prepass_and_github_prohibition() {
         let guide = build_agent_guide();
+        assert!(guide.contains("**Question**"), "{guide}");
+        assert!(guide.contains("**Change Request**"), "{guide}");
+        assert!(guide.contains("local git commit"), "{guide}");
         assert!(
             guide.contains("jpr-review reply <thread-id> --body"),
             "{guide}"
@@ -60,8 +63,12 @@ mod tests {
         assert!(guide.contains("Never push"), "{guide}");
         assert!(guide.contains("Never touch GitHub"), "{guide}");
         assert!(guide.contains("jpr-review prepass-write"), "{guide}");
+    }
+
+    #[test]
+    fn guide_contains_no_em_dashes() {
         assert!(
-            !guide.contains('\u{2014}'),
+            !build_agent_guide().contains('\u{2014}'),
             "guide must not contain em dashes"
         );
     }

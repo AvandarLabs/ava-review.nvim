@@ -1,5 +1,6 @@
 use anyhow::{Context, Result, bail};
-use review_core::ports::{Clock, ReviewStore, StoreSnapshot, SystemClock};
+use review_core::agent::is_forbidden_github_thread_target;
+use review_core::ports::{Clock, ReviewStore, SystemClock};
 use review_model::{AgentThreadState, Message, Origin, Thread};
 use review_store_fs::FsStore;
 use serde_json::json;
@@ -52,50 +53,40 @@ fn get_body_from_flag_or_prompt(flag: Option<&str>, theme: Theme) -> Result<Stri
 }
 
 fn reply_via_store(store: &FsStore, thread_id: &str, body: &str) -> Result<serde_json::Value> {
-    let snapshot = store.load()?;
-    if is_forbidden_github_target(thread_id, &snapshot) {
+    let snapshot = store.load().context("loading review state for reply")?;
+    if is_forbidden_github_thread_target(
+        thread_id,
+        &snapshot.registry.id_map,
+        &snapshot.registry.threads,
+    ) {
         bail!(
             "refusing to reply to GitHub thread {thread_id}: agent replies are allowed only on local threads"
         );
     }
     let timestamp = format_unix_seconds_to_iso8601(SystemClock.now());
-    let updated: Thread = store.mutate_local_locked(|local| {
-        let Some(thread) = local
-            .threads
-            .iter_mut()
-            .find(|item| item.id == thread_id)
-        else {
-            bail!("unknown local thread {thread_id}");
-        };
-        if thread.origin != Origin::Local {
-            bail!(
-                "refusing to reply to GitHub thread {thread_id}: agent replies are allowed only on local threads"
-            );
-        }
-        local.next_local_id += 1;
-        let message_id = format!("loc-m-{}", local.next_local_id);
-        let mut message = Message::create_with_sync(&message_id, "agent", body, &timestamp, None);
-        message.viewer_did_author = false;
-        thread.messages.push(message);
-        thread.agent = Some(AgentThreadState::Answered);
-        Ok(thread.clone())
-    })?;
+    let updated: Thread = store
+        .mutate_local_locked(|local| {
+            let Some(thread) = local
+                .threads
+                .iter_mut()
+                .find(|item| item.id == thread_id)
+            else {
+                bail!("unknown local thread {thread_id}");
+            };
+            if thread.origin != Origin::Local {
+                bail!(
+                    "refusing to reply to GitHub thread {thread_id}: agent replies are allowed only on local threads"
+                );
+            }
+            local.next_local_id += 1;
+            let message_id = format!("loc-m-{}", local.next_local_id);
+            let mut message =
+                Message::create_with_sync(&message_id, "agent", body, &timestamp, None);
+            message.viewer_did_author = false;
+            thread.messages.push(message);
+            thread.agent = Some(AgentThreadState::Answered);
+            Ok(thread.clone())
+        })
+        .with_context(|| format!("recording agent reply to local thread {thread_id}"))?;
     Ok(json!({ "thread": updated }))
-}
-
-fn is_forbidden_github_target(thread_id: &str, snapshot: &StoreSnapshot) -> bool {
-    let canonical = snapshot
-        .registry
-        .id_map
-        .get(thread_id)
-        .map_or(thread_id, String::as_str);
-    thread_id.starts_with("PRRT_")
-        || thread_id.starts_with("IC_")
-        || thread_id.starts_with("PRRC_")
-        || thread_id.starts_with("tmp-")
-        || snapshot
-            .registry
-            .threads
-            .iter()
-            .any(|thread| thread.id == thread_id || thread.id == canonical)
 }

@@ -15,7 +15,7 @@ fn the_poller_syncs_in_the_background() {
     let output = Arc::new(Mutex::new(Vec::<u8>::new()));
     let watched = forge.clone();
     let reader = BufReader::new(EndsWhen {
-        done: move || watched.fetches() >= 2,
+        is_done: move || watched.fetches() >= 2,
         deadline: Instant::now() + Duration::from_secs(10),
     });
     serve(
@@ -42,7 +42,7 @@ fn the_poller_retries_a_refused_viewed_mark_between_syncs() {
     let output = Arc::new(Mutex::new(Vec::<u8>::new()));
     let watched = forge.clone();
     let reader = BufReader::new(EndsWhen {
-        done: move || !watched.viewed_calls().is_empty(),
+        is_done: move || !watched.viewed_calls().is_empty(),
         deadline: Instant::now() + Duration::from_secs(10),
     });
     let options = ServeOptions {
@@ -64,16 +64,16 @@ fn the_poller_retries_a_refused_viewed_mark_between_syncs() {
 fn the_poller_announces_each_sync_while_the_client_is_connected() {
     let forge = forge();
     let output = Arc::new(Mutex::new(Vec::<u8>::new()));
-    let announced_while_open = Arc::new(AtomicBool::new(false));
-    let (watched, written, announced) = (
+    let was_announced_while_open = Arc::new(AtomicBool::new(false));
+    let (watched, written, was_announced) = (
         forge.clone(),
         Arc::clone(&output),
-        Arc::clone(&announced_while_open),
+        Arc::clone(&was_announced_while_open),
     );
     // Once the first poll is announced the forge changes, and the reader
     // stays open until a later poll announces the change.
     let reader = BufReader::new(EndsWhen {
-        done: move || {
+        is_done: move || {
             let views = synced_views(&written);
             if views.is_empty() {
                 return false;
@@ -84,7 +84,7 @@ fn the_poller_announces_each_sync_while_the_client_is_connected() {
                     .as_array()
                     .is_some_and(|files| files.len() == 2)
             });
-            announced.store(has_changed, Ordering::SeqCst);
+            was_announced.store(has_changed, Ordering::SeqCst);
             has_changed
         },
         deadline: Instant::now() + Duration::from_secs(10),
@@ -97,7 +97,7 @@ fn the_poller_announces_each_sync_while_the_client_is_connected() {
     )
     .unwrap();
     assert!(
-        announced_while_open.load(Ordering::SeqCst),
+        was_announced_while_open.load(Ordering::SeqCst),
         "{:?}",
         messages(&output)
     );

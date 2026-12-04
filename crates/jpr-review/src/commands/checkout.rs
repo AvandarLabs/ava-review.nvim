@@ -24,26 +24,28 @@ use crate::theme::Theme;
 pub fn run(
     number: u64,
     expected_repo: Option<&str>,
-    worktree_cmd: Option<&str>,
+    worktree_command_template: Option<&str>,
     theme: Theme,
 ) -> Result<()> {
-    let cwd = env::current_dir().context("reading the current directory")?;
-    let (pr, checkout_root) = if main_repo_root(&cwd).is_ok() {
+    let current_directory = env::current_dir().context("reading the current directory")?;
+    let (pr, checkout_root) = if main_repo_root(&current_directory).is_ok() {
         super::narrate(theme, &format!("Looking up pull request #{number}..."));
-        let pr = GhForge::new(cwd.clone(), None).pull_request(number)?;
+        let pr = GhForge::new(current_directory.clone(), None)
+            .pull_request(number)
+            .with_context(|| format!("looking up pull request #{number}"))?;
         // Checked before any worktree exists, so a mismatch leaves nothing behind.
         ensure_expected_repo(&pr, expected_repo)?;
-        (pr, cwd)
+        (pr, current_directory)
     } else {
-        prepare_managed_checkout_root(&cwd, number, expected_repo, theme)?
+        prepare_managed_checkout_root(&current_directory, number, expected_repo, theme)?
     };
-    let worktree = checkout_in_root(&checkout_root, &pr, worktree_cmd, theme)?;
+    let worktree = checkout_in_root(&checkout_root, &pr, worktree_command_template, theme)?;
     println!("{}", output_line(&pr, &worktree));
     Ok(())
 }
 
 fn prepare_managed_checkout_root(
-    cwd: &Path,
+    current_directory: &Path,
     number: u64,
     expected_repo: Option<&str>,
     theme: Theme,
@@ -54,7 +56,9 @@ fn prepare_managed_checkout_root(
         theme,
         &format!("Looking up pull request #{number} in {slug}..."),
     );
-    let pr = GhForge::new(cwd.to_path_buf(), Some(slug)).pull_request(number)?;
+    let pr = GhForge::new(current_directory.to_path_buf(), Some(slug.clone()))
+        .pull_request(number)
+        .with_context(|| format!("looking up pull request #{number} in {slug}"))?;
     let home = env::var_os("HOME")
         .map(PathBuf::from)
         .context("HOME is not set")?;
@@ -65,21 +69,28 @@ fn prepare_managed_checkout_root(
         crate::STATE_APP,
         &pr.owner,
         &pr.repo,
-    )?;
+    )
+    .with_context(|| {
+        format!(
+            "building managed cache directory path for {}/{}",
+            pr.owner, pr.repo
+        )
+    })?;
     if !cache_directory.exists() {
         super::narrate(
             theme,
             &format!("Cloning {}/{} into cache...", pr.owner, pr.repo),
         );
     }
-    let root = ensure_managed_clone(&cache_directory, &pr.owner, &pr.repo)?;
+    let root = ensure_managed_clone(&cache_directory, &pr.owner, &pr.repo)
+        .with_context(|| format!("cloning {}/{} into managed cache", pr.owner, pr.repo))?;
     Ok((pr, root))
 }
 
 fn checkout_in_root(
     root: &Path,
     pr: &PullRequest,
-    worktree_cmd: Option<&str>,
+    worktree_command_template: Option<&str>,
     theme: Theme,
 ) -> Result<PathBuf> {
     let preferred_worktree = load_saved_worktree(pr);
@@ -100,10 +111,11 @@ fn checkout_in_root(
         theme,
         &format!("Checking out #{} ({})...", pr.number, pr.head_ref),
     );
-    let command = worktree_cmd.map_or(WorktreeCommand::Default, |template| {
+    let command = worktree_command_template.map_or(WorktreeCommand::Default, |template| {
         WorktreeCommand::Custom(template.to_owned())
     });
     checkout_pr(root, pr.number, &command)
+        .with_context(|| format!("checking out pull request #{}", pr.number))
 }
 
 /// Validates `--repo <owner/name>` when running `checkout` outside a git repo.
@@ -115,8 +127,8 @@ pub fn require_repo_outside_git(expected_repo: Option<&str>) -> Result<(String, 
 }
 
 fn load_saved_worktree(pr: &PullRequest) -> Option<PathBuf> {
-    let state_dir = super::state_dir(&pr.owner, &pr.repo, pr.number).ok()?;
-    let snapshot = FsStore::new(state_dir).load().ok()?;
+    let state_directory = super::state_directory(&pr.owner, &pr.repo, pr.number).ok()?;
+    let snapshot = FsStore::new(state_directory).load().ok()?;
     snapshot
         .session
         .worktree

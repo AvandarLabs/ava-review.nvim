@@ -14,24 +14,25 @@ impl ReviewSession {
     /// An unsafe path is rejected and the set is left unchanged. A request
     /// that does not change membership returns the current view without
     /// writing. A failed save restores the previous set.
-    pub fn set_collapsed(&mut self, path: &str, collapsed: bool) -> Result<SessionView> {
+    pub fn set_collapsed(&mut self, path: &str, is_collapsed: bool) -> Result<SessionView> {
         validate_safe_relative_path(path)?;
-        let updated_dirs = if collapsed {
-            let mut next_set = self.saved.local.collapsed_dirs.clone();
-            next_set.insert(path.to_owned());
-            next_set
+        let updated_directories = if is_collapsed {
+            let mut next_directories = self.saved.local.collapsed_dirs.clone();
+            next_directories.insert(path.to_owned());
+            next_directories
         } else {
             let effective = self.effective_files();
             let tree =
                 create_file_tree_from_paths(effective.iter().map(|(file, _)| file.path.as_str()));
             create_collapsed_dirs_after_expand(&self.saved.local.collapsed_dirs, path, &tree)
         };
-        if updated_dirs == self.saved.local.collapsed_dirs {
+        if updated_directories == self.saved.local.collapsed_dirs {
             return Ok(self.view());
         }
-        let previous = std::mem::replace(&mut self.saved.local.collapsed_dirs, updated_dirs);
+        let previous_directories =
+            std::mem::replace(&mut self.saved.local.collapsed_dirs, updated_directories);
         if let Err(error) = self.ports.store.save(&self.saved) {
-            self.saved.local.collapsed_dirs = previous;
+            self.saved.local.collapsed_dirs = previous_directories;
             return Err(error);
         }
         Ok(self.view())

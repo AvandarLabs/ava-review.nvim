@@ -9,27 +9,14 @@ use std::time::{Duration, Instant};
 use review_core::ReviewSession;
 use review_core::fakes::{
     FakeForge, FakeWorkspace, FixedClock, MemoryStore, changed_file, create_fake_ports,
-    github_thread, sample_pr,
+    github_thread,
 };
 use review_core::ports::ForgeSnapshot;
 use review_model::ViewedState;
 use review_rpc::{ServeOptions, serve};
 use serde_json::Value;
 
-/// A forge for the sample pull request with one thread and a viewed
-/// `src/a.rs`.
-pub fn forge() -> FakeForge {
-    FakeForge::new(
-        sample_pr(),
-        ForgeSnapshot {
-            head_sha: "abc123".into(),
-            has_pending_review: false,
-            threads: vec![github_thread("T1", "src/a.rs")],
-            files: vec![changed_file("src/a.rs", ViewedState::Viewed)],
-            ..ForgeSnapshot::default()
-        },
-    )
-}
+pub use crate::common::{build_request_with_params, forge, parse_json_lines, request, response};
 
 /// A checkout where `src/a.rs` gained a body since the merge base.
 fn create_workspace() -> FakeWorkspace {
@@ -64,24 +51,9 @@ pub fn options(poll_every: Option<Duration>) -> ServeOptions {
     }
 }
 
-/// A request line for `method` without params.
-pub fn request(id: u64, method: &str) -> String {
-    format!("{{\"jsonrpc\":\"2.0\",\"id\":{id},\"method\":\"{method}\"}}\n")
-}
-
-/// A request line for `method` with the JSON `params`.
-pub fn build_request_with_params(id: u64, method: &str, params: &str) -> String {
-    format!("{{\"jsonrpc\":\"2.0\",\"id\":{id},\"method\":\"{method}\",\"params\":{params}}}\n")
-}
-
 /// Every message written to `output` so far, parsed.
 pub fn messages(output: &Mutex<Vec<u8>>) -> Vec<Value> {
-    let bytes = output.lock().unwrap().clone();
-    String::from_utf8(bytes)
-        .unwrap()
-        .lines()
-        .map(|line| serde_json::from_str(line).unwrap())
-        .collect()
+    parse_json_lines(output.lock().unwrap().clone())
 }
 
 /// Serves `input` and returns everything written, events included: `serve`
@@ -98,14 +70,6 @@ pub fn run(input: &str, forge: &FakeForge) -> Vec<Value> {
     messages(&output)
 }
 
-/// The response to request `id` among `messages`.
-pub fn response(messages: &[Value], id: u64) -> &Value {
-    messages
-        .iter()
-        .find(|message| message["id"] == id)
-        .unwrap_or_else(|| panic!("no response {id} in {messages:?}"))
-}
-
 /// The first `event` notification among `messages`.
 pub fn event(messages: &[Value]) -> &Value {
     messages
@@ -114,16 +78,16 @@ pub fn event(messages: &[Value]) -> &Value {
         .unwrap_or_else(|| panic!("no event in {messages:?}"))
 }
 
-/// A reader that keeps the server running until `done` holds or `deadline`
+/// A reader that keeps the server running until `is_done` holds or `deadline`
 /// passes, so a test waits on what it expects instead of a fixed window.
 pub struct EndsWhen<F: Fn() -> bool> {
-    pub done: F,
+    pub is_done: F,
     pub deadline: Instant,
 }
 
 impl<F: Fn() -> bool> Read for EndsWhen<F> {
     fn read(&mut self, _buffer: &mut [u8]) -> std::io::Result<usize> {
-        while !(self.done)() && Instant::now() < self.deadline {
+        while !(self.is_done)() && Instant::now() < self.deadline {
             thread::sleep(Duration::from_millis(5));
         }
         Ok(0)

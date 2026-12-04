@@ -56,12 +56,16 @@ fn falls_back_to_trimmed_match_when_indentation_changes() {
 }
 
 #[test]
-fn picks_closest_duplicate_match_and_marks_deleted_snapshot_outdated() {
+fn reanchor_keeps_closest_match_when_snapshot_occurs_multiple_times() {
     let duplicate_text = "return Ok(());\nfn mid() {}\nreturn Ok(());\n";
     let mut thread = create_local_line_thread(3, 3, "return Ok(());");
     assert!(!reanchor_thread_in_text(&mut thread, duplicate_text));
     assert_eq!(thread.anchor.start, Some(3));
+}
 
+#[test]
+fn reanchor_marks_thread_outdated_once_when_snapshot_is_deleted() {
+    let mut thread = create_local_line_thread(3, 3, "return Ok(());");
     let removed_text = "fn mid() {}\n";
     assert!(reanchor_thread_in_text(&mut thread, removed_text));
     assert!(thread.outdated);
@@ -108,7 +112,7 @@ fn apply_anchor_update_keeps_outdated_when_lines_are_out_of_bounds() {
     thread.outdated = true;
     let short_disk = AnchorDiskState::Utf8("only one line\n".to_owned());
 
-    let changed = apply_anchor_update(
+    let did_change = apply_anchor_update(
         &mut thread,
         &LocalAnchorUpdate {
             thread_id: "loc-1".into(),
@@ -117,11 +121,11 @@ fn apply_anchor_update_keeps_outdated_when_lines_are_out_of_bounds() {
         },
         &short_disk,
     );
-    assert!(changed);
+    assert!(did_change);
     assert!(thread.outdated);
     assert_eq!(thread.anchor.snapshot, None);
 
-    let cleared = apply_anchor_update(
+    let did_clear_outdated = apply_anchor_update(
         &mut thread,
         &LocalAnchorUpdate {
             thread_id: "loc-1".into(),
@@ -130,7 +134,7 @@ fn apply_anchor_update_keeps_outdated_when_lines_are_out_of_bounds() {
         },
         &short_disk,
     );
-    assert!(cleared);
+    assert!(did_clear_outdated);
     assert!(!thread.outdated);
     assert_eq!(thread.anchor.snapshot.as_deref(), Some("only one line"));
 }

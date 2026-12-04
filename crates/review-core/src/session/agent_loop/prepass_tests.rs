@@ -4,6 +4,36 @@ use review_model::{
 
 use super::super::test_support::Fakes;
 
+fn sample_prepass_findings() -> Vec<PrepassFinding> {
+    vec![
+        PrepassFinding {
+            anchor: Anchor::line("src/a.rs", 2),
+            body: "[high] Unused binding.".into(),
+            author: None,
+        },
+        PrepassFinding {
+            anchor: Anchor::pr(),
+            body: "[nit] Clarify PR title.".into(),
+            author: Some(" claude ".into()),
+        },
+        PrepassFinding {
+            anchor: Anchor::pr(),
+            body: "   ".into(),
+            author: None,
+        },
+    ]
+}
+
+#[test]
+fn prepare_prepass_builds_prepass_round_prompt() {
+    let fakes = Fakes::new(100);
+    let session = fakes.open_synced();
+    let prepass = session.prepare_prepass(AgentKind::Claude).unwrap();
+    assert_eq!(prepass.kind, AgentRoundKind::Prepass);
+    assert_eq!(prepass.thread_ids, Vec::<String>::new());
+    assert!(prepass.prompt.contains("prepass-write"));
+}
+
 #[test]
 fn prepass_write_creates_answered_local_threads_with_snapshots() {
     let fakes = Fakes::new(100);
@@ -12,31 +42,8 @@ fn prepass_write_creates_answered_local_threads_with_snapshots() {
         .put_disk("src/a.rs", "fn f() {}\nlet x = 1;\n");
     let mut session = fakes.open_synced();
 
-    let prepass = session.prepare_prepass(AgentKind::Claude).unwrap();
-    assert_eq!(prepass.kind, AgentRoundKind::Prepass);
-    assert_eq!(prepass.thread_ids, Vec::<String>::new());
-    assert!(prepass.prompt.contains("prepass-write"));
-
     let events = session.subscribe();
-    let (created, view) = session
-        .prepass_write(vec![
-            PrepassFinding {
-                anchor: Anchor::line("src/a.rs", 2),
-                body: "[high] Unused binding.".into(),
-                author: None,
-            },
-            PrepassFinding {
-                anchor: Anchor::pr(),
-                body: "[nit] Clarify PR title.".into(),
-                author: Some(" claude ".into()),
-            },
-            PrepassFinding {
-                anchor: Anchor::pr(),
-                body: "   ".into(),
-                author: None,
-            },
-        ])
-        .unwrap();
+    let (created, view) = session.prepass_write(sample_prepass_findings()).unwrap();
     assert!(matches!(
         events.try_recv().expect("expected ThreadsChanged"),
         review_model::Event::ThreadsChanged { .. }
@@ -59,12 +66,17 @@ fn prepass_write_creates_answered_local_threads_with_snapshots() {
 }
 
 #[test]
-fn prepare_send_rejects_empty_and_prepass_rejects_unsafe_paths() {
+fn prepare_send_errors_when_no_unsent_local_comments_exist() {
+    let fakes = Fakes::new(100);
+    let session = fakes.open_synced();
+    let error = session.prepare_send(None, AgentKind::Claude).unwrap_err();
+    assert_eq!(error.to_string(), "no unsent local comments to send");
+}
+
+#[test]
+fn prepass_write_rejects_path_traversal_without_saving_threads() {
     let fakes = Fakes::new(100);
     let mut session = fakes.open_synced();
-    let err = session.prepare_send(None, AgentKind::Claude).unwrap_err();
-    assert_eq!(err.to_string(), "no unsent local comments to send");
-
     let traversal = session.prepass_write(vec![PrepassFinding {
         anchor: Anchor::line("../../etc/passwd", 1),
         body: "[high] Bad path".into(),
@@ -83,12 +95,12 @@ fn prepass_write_rejects_dot_git_and_zero_bounds() {
         Anchor::line("sub/.GIT/HEAD", 1),
         Anchor::line("src/a.rs", 0),
     ] {
-        let err = session.prepass_write(vec![PrepassFinding {
+        let write_result = session.prepass_write(vec![PrepassFinding {
             anchor: bad_anchor,
             body: "[high] bad".into(),
             author: None,
         }]);
-        assert!(err.is_err());
+        assert!(write_result.is_err());
     }
     assert_eq!(fakes.store.saved().local.threads, Vec::new());
 }

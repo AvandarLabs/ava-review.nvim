@@ -20,6 +20,12 @@ pub(super) fn char_to_byte_index(text: &str, char_index: usize) -> usize {
         .map_or(text.len(), |(byte_index, _)| byte_index)
 }
 
+fn remove_char_at(text: &mut String, char_index: usize) {
+    let start_byte = char_to_byte_index(text, char_index);
+    let end_byte = char_to_byte_index(text, char_index + 1);
+    text.replace_range(start_byte..end_byte, "");
+}
+
 /// Applies cursor-movement and UTF-8 character-edit actions to `text` and `cursor_char_index`.
 pub(super) fn apply_line_edit(
     text: &mut String,
@@ -51,16 +57,12 @@ pub(super) fn apply_line_edit(
             LineEditOutcome::TextChanged
         }
         KeyAction::Backspace if *cursor_char_index > 0 => {
-            let start_byte = char_to_byte_index(text, *cursor_char_index - 1);
-            let end_byte = char_to_byte_index(text, *cursor_char_index);
-            text.replace_range(start_byte..end_byte, "");
             *cursor_char_index -= 1;
+            remove_char_at(text, *cursor_char_index);
             LineEditOutcome::TextChanged
         }
         KeyAction::Delete if *cursor_char_index < char_count => {
-            let start_byte = char_to_byte_index(text, *cursor_char_index);
-            let end_byte = char_to_byte_index(text, *cursor_char_index + 1);
-            text.replace_range(start_byte..end_byte, "");
+            remove_char_at(text, *cursor_char_index);
             LineEditOutcome::TextChanged
         }
         KeyAction::Right | KeyAction::Backspace | KeyAction::Delete => LineEditOutcome::CursorOnly,

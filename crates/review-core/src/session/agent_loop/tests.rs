@@ -15,10 +15,9 @@ fn assert_rfc4122_v4_uuid(value: &str) {
         "expected RFC 4122 variant nibble in {value}"
     );
     assert!(
-        value
-            .chars()
-            .enumerate()
-            .all(|(index, ch)| [8, 13, 18, 23].contains(&index) || ch.is_ascii_hexdigit()),
+        value.chars().enumerate().all(|(index, character)| {
+            [8, 13, 18, 23].contains(&index) || character.is_ascii_hexdigit()
+        }),
         "expected hex digits in {value}"
     );
 }
@@ -100,14 +99,24 @@ fn prepare_agent_launch_fresh_allocates_distinct_uuids_without_touching_primary_
 fn prepare_agent_launch_fresh_rolls_back_on_save_failure() {
     let fakes = Fakes::new(100);
     let mut session = fakes.open_synced();
-    let initial_next_id = session.saved.local.next_local_id;
     fakes.store.fail_saves_with(Some("disk full"));
     assert!(
         session
             .prepare_agent_launch_fresh(AgentKind::Claude)
             .is_err()
     );
-    assert_eq!(session.saved.local.next_local_id, initial_next_id);
+    assert!(fakes.store.saved().session.agent_session_id.is_none());
+
+    fakes.store.fail_saves_with(None);
+    let (thread, _) = session
+        .comment_with_origin(Anchor::line("src/a.rs", 1), "Check", Origin::Local)
+        .unwrap();
+    assert_eq!(thread.id, "loc-1");
+    let plan = session
+        .prepare_agent_launch_fresh(AgentKind::Claude)
+        .unwrap();
+    assert!(!plan.is_resume);
+    assert_rfc4122_v4_uuid(&plan.session_id);
 }
 
 #[test]
@@ -154,7 +163,21 @@ fn two_phase_send_keeps_threads_unsent_until_confirm_send_records_round() {
 }
 
 #[test]
-fn prepare_agent_launch_and_confirm_send_roll_back_on_save_failure() {
+fn prepare_agent_launch_rolls_back_on_save_failure() {
+    let fakes = Fakes::new(100);
+    let mut session = fakes.open_synced();
+    fakes.store.fail_saves_with(Some("disk full"));
+    assert!(session.prepare_agent_launch(AgentKind::Claude).is_err());
+    assert!(fakes.store.saved().session.agent_session_id.is_none());
+
+    fakes.store.fail_saves_with(None);
+    let plan = session.prepare_agent_launch(AgentKind::Claude).unwrap();
+    assert!(!plan.is_resume);
+    assert_rfc4122_v4_uuid(&plan.session_id);
+}
+
+#[test]
+fn confirm_send_rolls_back_on_save_failure() {
     let fakes = Fakes::new(100);
     let mut session = fakes.open_synced();
     let (thread, _) = session
@@ -162,9 +185,6 @@ fn prepare_agent_launch_and_confirm_send_roll_back_on_save_failure() {
         .unwrap();
 
     fakes.store.fail_saves_with(Some("disk full"));
-    assert!(session.prepare_agent_launch(AgentKind::Claude).is_err());
-    assert!(session.saved.session.agent_session_id.is_none());
-
     assert!(
         session
             .confirm_send(
@@ -179,11 +199,19 @@ fn prepare_agent_launch_and_confirm_send_roll_back_on_save_failure() {
         session.threads().last().unwrap().agent,
         Some(AgentThreadState::Unsent)
     );
-    assert_eq!(session.saved.local.next_round, 0);
 
     fakes.store.fail_saves_with(None);
-    let plan = session.prepare_agent_launch(AgentKind::Claude).unwrap();
-    assert!(!plan.is_resume);
+    let dispatch = session.prepare_send(None, AgentKind::Claude).unwrap();
+    assert_eq!(dispatch.round, 1);
+    let (recorded, _) = session
+        .confirm_send(
+            dispatch.round,
+            AgentRoundKind::Send,
+            std::slice::from_ref(&thread.id),
+            "prompt",
+        )
+        .unwrap();
+    assert_eq!(recorded.round, 1);
 }
 
 #[test]

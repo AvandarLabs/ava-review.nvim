@@ -8,7 +8,7 @@ use crate::viewed::is_path_in_directory;
 
 /// Computes the persisted `collapsed_dirs` set after a GitHub pull.
 ///
-/// Called by `ReviewSession::apply_collapsed_dirs_after_pull` on a successful
+/// Called by `ReviewSession::apply_collapsed_directories_after_pull` on a successful
 /// sync. Expands a directory only when a file inside it newly changes to
 /// `Dismissed` on GitHub. When `should_prune_empty` is true, drops collapsed
 /// paths with no remaining PR or local-only file.
@@ -28,7 +28,8 @@ pub fn create_collapsed_dirs_after_pull(
         .collect();
     let mut remaining = create_collapsed_dirs_after_dismiss(collapsed, &dismissed_paths);
     if should_prune_empty {
-        remaining.retain(|dir| directory_contains_file(dir, reconciled, local_only_paths));
+        remaining
+            .retain(|directory| directory_contains_file(directory, reconciled, local_only_paths));
     }
     remaining
 }
@@ -44,11 +45,15 @@ pub fn create_collapsed_dirs_after_dismiss(
     collapsed: &BTreeSet<String>,
     dismissed_paths: &[String],
 ) -> BTreeSet<String> {
-    let mut remaining = collapsed.clone();
-    for path in dismissed_paths {
-        remaining.retain(|dir| !is_path_in_directory(path, dir));
-    }
-    remaining
+    collapsed
+        .iter()
+        .filter(|directory| {
+            dismissed_paths
+                .iter()
+                .all(|path| !is_path_in_directory(path, directory))
+        })
+        .cloned()
+        .collect()
 }
 
 /// Removes `path` from `collapsed` when expanding a sidebar directory, plus any
@@ -68,15 +73,21 @@ pub fn create_collapsed_dirs_after_expand(
     if tree.is_empty() {
         return remaining;
     }
-    let tree_dir_paths = collect_tree_dir_paths(tree);
-    if !tree_dir_paths.contains(path) {
+    let tree_directory_paths = collect_tree_directory_paths(tree);
+    if !tree_directory_paths.contains(path) {
         return remaining;
     }
-    remaining.retain(|dir| !is_path_in_directory(path, dir) || tree_dir_paths.contains(dir));
+    remaining.retain(|directory| {
+        !is_path_in_directory(path, directory) || tree_directory_paths.contains(directory)
+    });
     remaining
 }
 
-/// Path to viewed state, captured before a pull overwrites the files.
+/// Maps each file path in `files` to its current [`ViewedState`].
+///
+/// Called by `ReviewSession::reconcile_viewed_and_local_files` on both the
+/// saved files and incoming forge files so `create_collapsed_dirs_after_pull`
+/// can detect newly dismissed paths.
 #[must_use]
 pub fn viewed_states_from_files(files: &[ChangedFile]) -> BTreeMap<String, ViewedState> {
     files
@@ -96,20 +107,20 @@ fn file_became_dismissed_from_forge(
 }
 
 fn directory_contains_file(
-    dir: &str,
+    directory: &str,
     reconciled: &[ChangedFile],
     local_only_paths: &[String],
 ) -> bool {
     reconciled
         .iter()
-        .any(|file| is_path_in_directory(&file.path, dir))
+        .any(|file| is_path_in_directory(&file.path, directory))
         || local_only_paths
             .iter()
-            .any(|path| is_path_in_directory(path, dir))
+            .any(|path| is_path_in_directory(path, directory))
 }
 
-fn collect_tree_dir_paths(tree: &[TreeRow]) -> BTreeSet<String> {
-    let mut dir_paths = BTreeSet::new();
+fn collect_tree_directory_paths(tree: &[TreeRow]) -> BTreeSet<String> {
+    let mut directory_paths = BTreeSet::new();
     let mut stack: Vec<(usize, String)> = Vec::new();
     for row in tree {
         while stack.last().is_some_and(|(depth, _)| *depth >= row.depth) {
@@ -119,14 +130,14 @@ fn collect_tree_dir_paths(tree: &[TreeRow]) -> BTreeSet<String> {
             continue;
         }
         let segment = row.name.trim_end_matches('/');
-        let dir_path = stack.last().map_or_else(
+        let directory_path = stack.last().map_or_else(
             || segment.to_owned(),
             |(_, parent)| format!("{parent}/{segment}"),
         );
-        dir_paths.insert(dir_path.clone());
-        stack.push((row.depth, dir_path));
+        directory_paths.insert(directory_path.clone());
+        stack.push((row.depth, directory_path));
     }
-    dir_paths
+    directory_paths
 }
 
 #[cfg(test)]
@@ -145,7 +156,7 @@ mod tests {
             .collect()
     }
 
-    fn dirs(paths: &[&str]) -> BTreeSet<String> {
+    fn create_directory_set(paths: &[&str]) -> BTreeSet<String> {
         paths.iter().map(|path| (*path).to_owned()).collect()
     }
 
@@ -159,7 +170,7 @@ mod tests {
             changed_file("src/a.rs", ViewedState::Unviewed),
             changed_file("lib/c.rs", ViewedState::Unviewed),
         ];
-        let collapsed = dirs(&["src", "lib"]);
+        let collapsed = create_directory_set(&["src", "lib"]);
         assert_eq!(
             create_collapsed_dirs_after_pull(&collapsed, &previous, &previous, &files, &[], true),
             collapsed
@@ -182,14 +193,14 @@ mod tests {
         ];
         assert_eq!(
             create_collapsed_dirs_after_pull(
-                &dirs(&["src", "lib"]),
+                &create_directory_set(&["src", "lib"]),
                 &previous,
                 &forge,
                 &files,
                 &[],
                 true
             ),
-            dirs(&["lib"])
+            create_directory_set(&["lib"])
         );
     }
 
@@ -203,7 +214,7 @@ mod tests {
             changed_file("src/a.rs", ViewedState::Dismissed),
             changed_file("lib/c.rs", ViewedState::Viewed),
         ];
-        let collapsed = dirs(&["src", "lib"]);
+        let collapsed = create_directory_set(&["src", "lib"]);
         assert_eq!(
             create_collapsed_dirs_after_pull(&collapsed, &previous, &previous, &files, &[], true),
             collapsed
@@ -221,7 +232,7 @@ mod tests {
             changed_file("src/a.rs", ViewedState::Unviewed),
             changed_file("src/b.rs", ViewedState::Unviewed),
         ];
-        let collapsed = dirs(&["src"]);
+        let collapsed = create_directory_set(&["src"]);
         assert_eq!(
             create_collapsed_dirs_after_pull(&collapsed, &previous, &forge, &files, &[], true),
             collapsed
@@ -250,7 +261,7 @@ mod tests {
         ];
         assert_eq!(
             create_collapsed_dirs_after_pull(
-                &dirs(&[
+                &create_directory_set(&[
                     "apps",
                     "apps/cli",
                     "apps/cli/sub",
@@ -264,7 +275,7 @@ mod tests {
                 &[],
                 true
             ),
-            dirs(&["apps/cli/other", "apps/web", "lib"])
+            create_directory_set(&["apps/cli/other", "apps/web", "lib"])
         );
     }
 
@@ -273,7 +284,7 @@ mod tests {
         let previous = states(&[("src/a.rs", ViewedState::Viewed)]);
         let forge = states(&[("src/a.rs", ViewedState::Dismissed)]);
         let files = vec![changed_file("src/a.rs", ViewedState::Viewed)];
-        let collapsed = dirs(&["src"]);
+        let collapsed = create_directory_set(&["src"]);
         assert_eq!(
             create_collapsed_dirs_after_pull(&collapsed, &previous, &forge, &files, &[], true),
             collapsed
@@ -285,7 +296,7 @@ mod tests {
         let previous = states(&[("src/a.rs", ViewedState::Viewed)]);
         let forge = states(&[("src/a.rs", ViewedState::Viewed)]);
         let files = vec![changed_file("src/a.rs", ViewedState::Unviewed)];
-        let collapsed = dirs(&["src"]);
+        let collapsed = create_directory_set(&["src"]);
         assert_eq!(
             create_collapsed_dirs_after_pull(&collapsed, &previous, &forge, &files, &[], true),
             collapsed
@@ -293,28 +304,44 @@ mod tests {
     }
 
     #[test]
-    fn prefix_boundary_and_joined_directory() {
+    fn dismissed_file_in_similar_prefix_directory_keeps_sibling_directory_collapsed() {
         let forge = states(&[
             ("src/keep.rs", ViewedState::Viewed),
             ("src2/a.rs", ViewedState::Dismissed),
-            ("docs/x/y.md", ViewedState::Dismissed),
         ]);
         let previous = states(&[("src/keep.rs", ViewedState::Viewed)]);
         let files = vec![
             changed_file("src/keep.rs", ViewedState::Viewed),
             changed_file("src2/a.rs", ViewedState::Dismissed),
-            changed_file("docs/x/y.md", ViewedState::Dismissed),
         ];
         assert_eq!(
             create_collapsed_dirs_after_pull(
-                &dirs(&["src", "src2", "docs/x"]),
+                &create_directory_set(&["src", "src2"]),
                 &previous,
                 &forge,
                 &files,
                 &[],
                 true
             ),
-            dirs(&["src"])
+            create_directory_set(&["src"])
+        );
+    }
+
+    #[test]
+    fn dismissed_file_under_joined_directory_expands_collapsed_joined_directory() {
+        let forge = states(&[("docs/x/y.md", ViewedState::Dismissed)]);
+        let previous = BTreeMap::new();
+        let files = vec![changed_file("docs/x/y.md", ViewedState::Dismissed)];
+        assert_eq!(
+            create_collapsed_dirs_after_pull(
+                &create_directory_set(&["docs/x"]),
+                &previous,
+                &forge,
+                &files,
+                &[],
+                true
+            ),
+            BTreeSet::new()
         );
     }
 
@@ -322,14 +349,14 @@ mod tests {
     fn local_only_file_keeps_a_collapsed_directory_and_an_empty_path_is_pruned() {
         assert_eq!(
             create_collapsed_dirs_after_pull(
-                &dirs(&["notes", "gone"]),
+                &create_directory_set(&["notes", "gone"]),
                 &BTreeMap::new(),
                 &BTreeMap::new(),
                 &[],
                 &["notes/todo.rs".to_owned()],
                 true
             ),
-            dirs(&["notes"])
+            create_directory_set(&["notes"])
         );
     }
 
@@ -337,14 +364,14 @@ mod tests {
     fn skipping_prune_preserves_unscanned_local_only_directories() {
         assert_eq!(
             create_collapsed_dirs_after_pull(
-                &dirs(&["notes"]),
+                &create_directory_set(&["notes"]),
                 &BTreeMap::new(),
                 &BTreeMap::new(),
                 &[],
                 &[],
                 false
             ),
-            dirs(&["notes"])
+            create_directory_set(&["notes"])
         );
     }
 }

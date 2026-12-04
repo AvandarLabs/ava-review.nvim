@@ -2,20 +2,11 @@
 
 use std::collections::BTreeSet;
 
-use review_model::{
-    Anchor, Event, FileRow, Origin, PrepassFinding, SessionView, StreamRow, ViewMode, ViewedState,
-};
+use review_model::{Anchor, Event, Origin, PrepassFinding, StreamRow, ViewMode, ViewedState};
 
 use super::super::PathRename;
-use super::super::test_support::{Fakes, create_snapshot};
+use super::super::test_support::{Fakes, create_snapshot, find_file_row};
 use crate::fakes::changed_file;
-
-fn find_file_row<'a>(view: &'a SessionView, path: &str) -> &'a FileRow {
-    view.files
-        .iter()
-        .find(|row| row.path == path)
-        .unwrap_or_else(|| panic!("{path} should appear in view.files"))
-}
 
 fn assert_local_only_github_error<T: std::fmt::Debug>(result: anyhow::Result<T>) {
     let error = result.unwrap_err();
@@ -174,6 +165,14 @@ fn add_local_note(session: &mut super::super::ReviewSession, path: &str, body: &
         .id
 }
 
+fn thread_file<'a>(session: &'a super::super::ReviewSession, thread_id: &str) -> Option<&'a str> {
+    session
+        .threads()
+        .iter()
+        .find(|thread| thread.id == thread_id)
+        .and_then(|thread| thread.anchor.file.as_deref())
+}
+
 #[test]
 fn refresh_worktree_migrates_local_threads_and_local_viewed_with_prefix_boundary() {
     let fakes = Fakes::new(100);
@@ -197,22 +196,19 @@ fn refresh_worktree_migrates_local_threads_and_local_viewed_with_prefix_boundary
     };
     let view = session.refresh_worktree(&[rename]).unwrap();
 
-    let threads = session.threads();
-    let migrated = threads.iter().find(|t| t.id == api_thread_id).unwrap();
-    let untouched = threads.iter().find(|t| t.id == extra_thread_id).unwrap();
-    assert_eq!(migrated.anchor.file.as_deref(), Some("src/v2/api/u.rs"));
-    assert_eq!(untouched.anchor.file.as_deref(), Some("src/api-extra/x.rs"));
+    assert_eq!(
+        thread_file(&session, &api_thread_id),
+        Some("src/v2/api/u.rs")
+    );
+    assert_eq!(
+        thread_file(&session, &extra_thread_id),
+        Some("src/api-extra/x.rs")
+    );
 
-    let saved_local = fakes.store.saved().local;
-    assert!(!saved_local.local_viewed.contains_key("src/api/u.rs"));
-    assert_eq!(
-        saved_local.local_viewed.get("src/v2/api/u.rs"),
-        Some(&ViewedState::Viewed)
-    );
-    assert_eq!(
-        saved_local.local_viewed.get("src/api-extra/x.rs"),
-        Some(&ViewedState::Viewed)
-    );
+    let viewed = &fakes.store.saved().local.local_viewed;
+    assert!(!viewed.contains_key("src/api/u.rs"));
+    assert_eq!(viewed.get("src/v2/api/u.rs"), Some(&ViewedState::Viewed));
+    assert_eq!(viewed.get("src/api-extra/x.rs"), Some(&ViewedState::Viewed));
     assert_eq!(
         find_file_row(&view, "src/v2/api/u.rs").viewed,
         ViewedState::Viewed

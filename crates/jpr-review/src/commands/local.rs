@@ -82,41 +82,51 @@ impl LocalCommandOutput {
 
 /// Runs `jpr-review local`, inspecting the current worktree and probing GitHub
 /// for an open PR unless `--base` or `--no-pr` was supplied.
-pub fn run(base: Option<&str>, repo: Option<&str>, no_pr: bool, theme: Theme) -> Result<()> {
+pub fn run(
+    base: Option<&str>,
+    repo: Option<&str>,
+    should_skip_pr: bool,
+    theme: Theme,
+) -> Result<()> {
     if let Some(explicit_repo) = repo {
         let _ = super::parse_repo(explicit_repo)?;
     }
-    let cwd = env::current_dir().context("reading the current directory")?;
-    let info = inspect_local_worktree(&cwd, base)?;
-    let inferred_repo = super::socket_client::infer_repo_from_git_remote(&info.worktree);
+    let current_directory = env::current_dir().context("reading the current directory")?;
+    let worktree_info = inspect_local_worktree(&current_directory, base)
+        .context("inspecting local git worktree")?;
+    let inferred_repo = super::socket_client::infer_repo_from_git_remote(&worktree_info.worktree);
     // Pass ONLY explicit `--repo` to `GhForge` (never `origin`-inferred repo)
     // so forks resolve upstream PRs and non-GitHub remotes report `Ok(None)`.
-    let forge = GhForge::new(info.worktree.clone(), repo.map(str::to_owned));
+    let forge = GhForge::new(worktree_info.worktree.clone(), repo.map(str::to_owned));
     let output = create_local_command_output(
-        &info,
+        &worktree_info,
         base,
         repo,
         inferred_repo.as_deref(),
-        no_pr,
+        should_skip_pr,
         || forge.current_branch_pr(),
         |warning| super::narrate(theme, warning),
     )?;
-    println!("{}", serde_json::to_string(&output.to_json_value())?);
+    println!(
+        "{}",
+        serde_json::to_string(&output.to_json_value())
+            .context("serializing local review output")?
+    );
     Ok(())
 }
 
 /// Decides between attaching to an open PR or staying in local mode.
 pub fn create_local_command_output(
-    info: &LocalWorktreeInfo,
+    worktree_info: &LocalWorktreeInfo,
     base_override: Option<&str>,
     explicit_repo: Option<&str>,
     inferred_repo: Option<&str>,
-    no_pr: bool,
+    should_skip_pr: bool,
     probe_pr: impl FnOnce() -> Result<Option<PullRequest>>,
     warn: impl FnOnce(&str),
 ) -> Result<LocalCommandOutput> {
-    let worktree = info.worktree.to_string_lossy().into_owned();
-    if base_override.is_none() && !no_pr {
+    let worktree = worktree_info.worktree.to_string_lossy().into_owned();
+    if base_override.is_none() && !should_skip_pr {
         match probe_pr() {
             Ok(Some(pr)) => {
                 return Ok(LocalCommandOutput::Pr {
@@ -137,9 +147,9 @@ pub fn create_local_command_output(
     }
     Ok(LocalCommandOutput::Local {
         worktree,
-        branch: info.branch.clone(),
-        base_ref: info.base_ref.clone(),
-        base_sha: info.base_sha.clone(),
+        branch: worktree_info.branch.clone(),
+        base_ref: worktree_info.base_ref.clone(),
+        base_sha: worktree_info.base_sha.clone(),
         repo: explicit_repo.or(inferred_repo).map(str::to_owned),
     })
 }
@@ -165,23 +175,23 @@ mod tests {
 
     #[test]
     fn explicit_base_bypasses_pr_detection_even_when_open_pr_exists() {
-        let probed = AtomicBool::new(false);
-        let mut info = sample_info();
-        info.base_ref = "HEAD".into();
+        let was_probed = AtomicBool::new(false);
+        let mut worktree_info = sample_info();
+        worktree_info.base_ref = "HEAD".into();
         let output = create_local_command_output(
-            &info,
+            &worktree_info,
             Some("HEAD"),
             None,
             Some("fork-user/widgets"),
             false,
             || {
-                probed.store(true, Ordering::SeqCst);
+                was_probed.store(true, Ordering::SeqCst);
                 Ok(Some(sample_pr()))
             },
             |_| panic!("unexpected warning"),
         )
         .unwrap();
-        assert!(!probed.load(Ordering::SeqCst));
+        assert!(!was_probed.load(Ordering::SeqCst));
         assert_eq!(
             output,
             LocalCommandOutput::Local {
@@ -221,7 +231,7 @@ mod tests {
 
     #[test]
     fn bare_local_falls_back_to_local_with_warning_on_probe_error() {
-        let warned = AtomicBool::new(false);
+        let was_warned = AtomicBool::new(false);
         let output = create_local_command_output(
             &sample_info(),
             None,
@@ -231,11 +241,11 @@ mod tests {
             || Err(anyhow!("offline")),
             |message| {
                 assert!(message.contains("offline"));
-                warned.store(true, Ordering::SeqCst);
+                was_warned.store(true, Ordering::SeqCst);
             },
         )
         .unwrap();
-        assert!(warned.load(Ordering::SeqCst));
+        assert!(was_warned.load(Ordering::SeqCst));
         assert!(matches!(output, LocalCommandOutput::Local { .. }));
     }
 

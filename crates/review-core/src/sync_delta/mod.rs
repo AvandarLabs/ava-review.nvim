@@ -14,10 +14,10 @@ pub struct SyncComparisonSnapshot {
     pub threads: Vec<Thread>,
 }
 
-/// Computes external remote changes between `before` and `after`, excluding
-/// locally originated actions (own comments mapped via `id_map`, own viewed
-/// marks, and own pushes).
-pub fn compute_sync_delta(
+/// Builds a [`SyncDelta`] summarizing external remote changes between `before`
+/// and `after`, excluding locally originated actions (own comments mapped via
+/// `id_map`, own viewed marks, and own pushes).
+pub fn create_sync_delta_from_snapshots(
     before: &SyncComparisonSnapshot,
     after: &SyncComparisonSnapshot,
     id_map: &BTreeMap<String, String>,
@@ -26,7 +26,7 @@ pub fn compute_sync_delta(
     if !before.had_pr {
         return None;
     }
-    let head_moved = !was_own_push && before.head_sha != after.head_sha;
+    let did_head_move = !was_own_push && before.head_sha != after.head_sha;
     let files_changed = if was_own_push {
         0
     } else {
@@ -40,7 +40,7 @@ pub fn compute_sync_delta(
         updated_comments,
         resolved_threads,
         reopened_threads,
-        head_moved,
+        head_moved: did_head_move,
     };
     (!delta.is_empty()).then_some(delta)
 }
@@ -60,11 +60,11 @@ fn count_remote_file_changes(before_files: &[ChangedFile], after_files: &[Change
         match before_by_path.get(path) {
             None => changed_count += 1,
             Some(before_file) => {
-                let stats_changed = before_file.additions != after_file.additions
+                let did_stats_change = before_file.additions != after_file.additions
                     || before_file.deletions != after_file.deletions;
                 let was_dismissed = before_file.viewed == ViewedState::Viewed
                     && after_file.viewed == ViewedState::Dismissed;
-                if stats_changed || was_dismissed {
+                if did_stats_change || was_dismissed {
                     changed_count += 1;
                 }
             }

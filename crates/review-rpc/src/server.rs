@@ -88,19 +88,19 @@ fn handle_workspace_method(
     match method {
         "setViewed" => {
             let paths = get_viewed_paths_from_params(params)?;
-            let viewed = get_bool_from_params(params, "viewed")?;
+            let is_viewed = get_bool_from_params(params, "viewed")?;
             to_value(&engine_result_to_rpc(
-                lock(session)?.set_viewed_paths(&paths, viewed),
+                lock(session)?.set_viewed_paths(&paths, is_viewed),
             )?)
         }
         "setCollapsed" => {
             let path = get_string_from_params(params, "path")?;
-            let collapsed = get_bool_from_params(params, "collapsed")?;
+            let is_collapsed = get_bool_from_params(params, "collapsed")?;
             if let Err(error) = review_core::reanchor::validate_safe_relative_path(path) {
                 return Err(RpcError::new(RpcError::INVALID_PARAMS, error.to_string()));
             }
             to_value(&engine_result_to_rpc(
-                lock(session)?.set_collapsed(path, collapsed),
+                lock(session)?.set_collapsed(path, is_collapsed),
             )?)
         }
         "refreshWorktree" => {

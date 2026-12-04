@@ -49,19 +49,19 @@ pub fn remap_queued_ops(ops: &mut [QueuedCommentOp], from_id: &str, to_id: &str)
 /// `ReviewSession::apply_pull` so `reconcile_concurrent_edits` can detect
 /// remote edits.
 pub fn record_agreed_bodies(threads: &[Thread], agreed_bodies: &mut BTreeMap<String, String>) {
-    for thread in threads
-        .iter()
-        .filter(|thread| thread.origin == Origin::Github)
-    {
-        for message in &thread.messages {
-            if matches!(
-                message.sync,
-                Some(MessageSync::Published | MessageSync::Draft)
-            ) {
-                agreed_bodies.insert(message.id.clone(), message.body.clone());
-            }
-        }
-    }
+    agreed_bodies.extend(
+        threads
+            .iter()
+            .filter(|thread| thread.origin == Origin::Github)
+            .flat_map(|thread| &thread.messages)
+            .filter(|message| {
+                matches!(
+                    message.sync,
+                    Some(MessageSync::Published | MessageSync::Draft)
+                )
+            })
+            .map(|message| (message.id.clone(), message.body.clone())),
+    );
 }
 
 /// Drops queued `EditMessage` ops whose target message changed on the forge
@@ -93,9 +93,7 @@ pub fn reconcile_concurrent_edits(
         updated_agreed.push((message_id.clone(), remote_message.body.clone()));
         false
     });
-    for (message_id, remote_body) in updated_agreed {
-        agreed_bodies.insert(message_id, remote_body);
-    }
+    agreed_bodies.extend(updated_agreed);
 }
 
 /// Re-attaches optimistic threads and messages (`Pending`, `Queued`, or `Failed`)
@@ -161,10 +159,11 @@ fn merge_unflushed_messages(remote: &mut Thread, local_messages: &[Message]) {
     }
 }
 
-/// Optimistically toggles `content` in `reactions` and returns whether the
-/// viewer's reaction is now active (`true`) or removed (`false`), for example
-/// when `ReviewSession::toggle_reaction` or `FakeForge::set_reaction` updates
-/// a comment's reaction summary.
+/// Toggles `content` in `reactions` in place and returns whether the viewer's
+/// reaction is now active (`true`) or removed (`false`).
+///
+/// Use this whenever a comment's reaction summary must be updated locally, for
+/// example during an optimistic toggle or when rolling back a rejected write.
 pub fn toggle_reaction_in_list(reactions: &mut Vec<Reaction>, content: ReactionContent) -> bool {
     if let Some(index) = reactions.iter().position(|item| item.content == content) {
         if reactions[index].viewer_has_reacted {
@@ -185,6 +184,24 @@ pub fn toggle_reaction_in_list(reactions: &mut Vec<Reaction>, content: ReactionC
         viewer_has_reacted: true,
     });
     true
+}
+
+/// Ensures the viewer's `content` reaction in `reactions` matches `is_added`,
+/// toggling it in place only when the current viewer state differs.
+///
+/// Use this when applying an idempotent target reaction state, such as
+/// replaying a queued `SetReaction` operation or updating an in-memory fake.
+pub fn set_reaction_in_list(
+    reactions: &mut Vec<Reaction>,
+    content: ReactionContent,
+    is_added: bool,
+) {
+    let has_reacted = reactions
+        .iter()
+        .any(|reaction| reaction.content == content && reaction.viewer_has_reacted);
+    if is_added != has_reacted {
+        toggle_reaction_in_list(reactions, content);
+    }
 }
 
 /// Summarizes pending draft comments, self-review eligibility, and sync
@@ -254,7 +271,7 @@ pub fn find_message_mut<'a>(
 }
 
 /// Counts code-anchored review threads (excluding PR conversation comments)
-/// for `ReviewSession::session_view`.
+/// for `presenter::session_view` to populate `SessionView.thread_count`.
 #[must_use]
 pub fn count_code_threads(threads: &[Thread]) -> usize {
     threads

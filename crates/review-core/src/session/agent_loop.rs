@@ -53,9 +53,13 @@ impl ReviewSession {
         })
     }
 
-    /// Allocates a brand-new RFC 4122 v4 agent session UUID for `kind` with
-    /// `is_resume = false` without overwriting the persisted primary
-    /// `agent_session_id` or `agent_kind` in `session.json`.
+    /// Returns a fresh, non-resuming [`AgentLaunchPlan`] with a new RFC 4122 v4
+    /// session UUID for `kind`, leaving the persisted primary agent session
+    /// untouched.
+    ///
+    /// Use it when launching an isolated one-off agent run, such as a standalone
+    /// pre-pass or explicit fresh terminal, without replacing the resumable
+    /// primary session from [`Self::prepare_agent_launch`].
     pub fn prepare_agent_launch_fresh(&mut self, kind: AgentKind) -> Result<AgentLaunchPlan> {
         let mut updated_saved = self.saved.clone();
         updated_saved.local.next_local_id += 1;

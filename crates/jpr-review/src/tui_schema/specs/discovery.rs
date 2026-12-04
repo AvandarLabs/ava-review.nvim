@@ -66,21 +66,24 @@ fn create_local_pr_detection_steps() -> Vec<StepSpec> {
         .with_default("true")
         .with_when(|answers| has_answer_value(answers, "base_mode", "auto")),
     ];
-    for mut step in create_custom_repo_steps(
-        "Choose whether to probe a specific GitHub repository for an open PR.",
-        "Let gh resolve the repository from the current worktree's remotes.",
-        "Check a specific owner/name repository for an open PR.",
-    ) {
-        let existing_when = step.when.take();
-        step = step.with_when(move |answers| {
-            has_answer_value(answers, "base_mode", "auto")
-                && has_answer_value(answers, "detect_pr", "true")
-                && existing_when
-                    .as_ref()
-                    .is_none_or(|predicate| predicate(answers))
-        });
-        steps.push(step);
-    }
+    steps.extend(
+        create_custom_repo_steps(
+            "Choose whether to probe a specific GitHub repository for an open PR.",
+            "Let gh resolve the repository from the current worktree's remotes.",
+            "Check a specific owner/name repository for an open PR.",
+        )
+        .into_iter()
+        .map(|mut step| {
+            let existing_when = step.when.take();
+            step.with_when(move |answers| {
+                has_answer_value(answers, "base_mode", "auto")
+                    && has_answer_value(answers, "detect_pr", "true")
+                    && existing_when
+                        .as_ref()
+                        .is_none_or(|predicate| predicate(answers))
+            })
+        }),
+    );
     steps
 }
 

@@ -5,7 +5,6 @@ mod prepass;
 #[path = "agent_cli/support.rs"]
 mod support;
 
-use std::process::{Command, Stdio};
 use std::time::Duration;
 
 use review_core::fakes::github_thread;
@@ -33,7 +32,7 @@ fn guide_prints_the_agent_contract_to_stdout() {
 }
 
 #[test]
-fn offline_fallback_prepass_write_threads_and_reply_round_trip() {
+fn offline_prepass_write_and_reply_persist_local_threads_returned_by_threads_local() {
     let environment = TestEnvironment::create();
     let prepass = environment.run(
         &["prepass-write", "--pr", "7", "--repo", "octo/widgets"],
@@ -160,7 +159,7 @@ fn live_socket_threads_and_reply_route_through_daemon_via_jpr_socket_env() {
 }
 
 #[test]
-fn session_socket_discovery_and_explicit_pr_ignores_ambient_env() {
+fn threads_with_pr_flag_routes_through_socket_recorded_in_session_json() {
     let environment = TestEnvironment::create();
     let socket_path = environment.root.path().join("s.sock");
     let socket_text = socket_path.to_str().expect("utf8 path");
@@ -179,6 +178,15 @@ fn session_socket_discovery_and_explicit_pr_ignores_ambient_env() {
     assert_success(&via_session, "session.json socket discovery");
     let listed7: Value = serde_json::from_slice(&via_session.stdout).expect("threads7 JSON");
     assert_eq!(listed7["threads"][0]["id"], "loc-1");
+    shutdown_socket_daemon(stdin_sender, handle);
+}
+
+#[test]
+fn threads_with_explicit_pr_ignores_ambient_jpr_socket_env() {
+    let environment = TestEnvironment::create();
+    let socket_path = environment.root.path().join("s.sock");
+    let socket_text = socket_path.to_str().expect("utf8 path");
+    let (stdin_sender, _stdout_receiver, handle) = spawn_socket_daemon(&socket_path);
 
     let ignored_output = environment.run(
         &["threads", "--pr", "8", "--repo", "octo/widgets", "--local"],
@@ -237,28 +245,15 @@ fn explicit_repo_ignores_ambient_jpr_pr_while_inferred_repo_uses_it() {
         .save(&StoreSnapshot::default())
         .expect("init other");
 
-    let inferred = Command::new(env!("CARGO_BIN_EXE_jpr-review"))
-        .args(["threads"])
-        .current_dir(&worktree)
-        .env("HOME", &environment.home)
-        .env("XDG_STATE_HOME", &environment.state)
-        .env("JPR_PR", "7")
-        .env_remove("JPR_SOCKET")
-        .stdin(Stdio::null())
-        .output()
-        .expect("run threads");
+    let inferred = environment.run_in_directory(&worktree, &["threads"], None, &[("JPR_PR", "7")]);
     assert_success(&inferred, "inferred repo uses JPR_PR");
 
-    let explicit_repo = Command::new(env!("CARGO_BIN_EXE_jpr-review"))
-        .args(["threads", "--repo", "octo/other"])
-        .current_dir(&worktree)
-        .env("HOME", &environment.home)
-        .env("XDG_STATE_HOME", &environment.state)
-        .env("JPR_PR", "7")
-        .env_remove("JPR_SOCKET")
-        .stdin(Stdio::null())
-        .output()
-        .expect("run threads --repo");
+    let explicit_repo = environment.run_in_directory(
+        &worktree,
+        &["threads", "--repo", "octo/other"],
+        None,
+        &[("JPR_PR", "7")],
+    );
     assert!(
         !explicit_repo.status.success(),
         "explicit --repo without --pr must not read JPR_PR"

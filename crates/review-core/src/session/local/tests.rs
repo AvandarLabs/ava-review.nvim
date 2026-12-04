@@ -207,7 +207,7 @@ fn local_snapshot_captures_right_side_and_skips_missing_or_out_of_bounds() {
 }
 
 #[test]
-fn local_pr_anchor_is_normalized_and_oversized_disk_skips_snapshot() {
+fn oversized_disk_file_skips_local_line_snapshot() {
     let fakes = Fakes::new(100);
     fakes.workspace.put_disk(
         "src/a.rs",
@@ -217,7 +217,12 @@ fn local_pr_anchor_is_normalized_and_oversized_disk_skips_snapshot() {
 
     let oversized = create_local_comment(&mut session, "src/a.rs", 1, "Too big");
     assert!(oversized.anchor.snapshot.is_none());
+}
 
+#[test]
+fn local_pr_anchor_clears_stray_file_path() {
+    let fakes = Fakes::new(100);
+    let mut session = fakes.open_synced();
     let mut dirty_pr_anchor = Anchor::pr();
     dirty_pr_anchor.file = Some("src/a.rs".into());
     let (normalized, _) = session
@@ -227,31 +232,48 @@ fn local_pr_anchor_is_normalized_and_oversized_disk_skips_snapshot() {
 }
 
 #[test]
-fn local_edit_resolve_and_reaction_work_offline_without_forge() {
+fn local_edit_updates_body_offline_without_forge() {
+    let fakes = Fakes::new(100);
+    let mut session = fakes.open_synced();
+    let local = create_local_comment(&mut session, "src/a.rs", 1, "Initial");
+    fakes.forge.fail_with(Some("offline"));
+    let mut reopened = fakes.open();
+
+    let (edited, _) = reopened
+        .edit_message(&local.messages[0].id, "Edited")
+        .unwrap();
+    assert_eq!(edited.messages[0].body, "Edited");
+}
+
+#[test]
+fn local_toggle_reaction_marks_viewer_reacted_offline_without_forge() {
+    let fakes = Fakes::new(100);
+    let mut session = fakes.open_synced();
+    let local = create_local_comment(&mut session, "src/a.rs", 1, "Initial");
+    fakes.forge.fail_with(Some("offline"));
+    let mut reopened = fakes.open();
+
+    let (reacted, _) = reopened
+        .toggle_reaction(&local.messages[0].id, ReactionContent::ThumbsUp)
+        .unwrap();
+    assert!(reacted.messages[0].reactions[0].viewer_has_reacted);
+}
+
+#[test]
+fn local_set_resolved_toggles_line_thread_and_rejects_pr_thread_offline() {
     let fakes = Fakes::new(100);
     let mut session = fakes.open_synced();
     let local = create_local_comment(&mut session, "src/a.rs", 1, "Initial");
     let (conversation_thread, _) = session
         .comment_with_origin(Anchor::pr(), "PR note", Origin::Local)
         .unwrap();
-
     fakes.forge.fail_with(Some("offline"));
     let mut reopened = fakes.open();
-    let message_id = local.messages[0].id.clone();
-
-    let (edited, _) = reopened.edit_message(&message_id, "Edited").unwrap();
-    assert_eq!(edited.messages[0].body, "Edited");
-
-    let (reacted, _) = reopened
-        .toggle_reaction(&message_id, ReactionContent::ThumbsUp)
-        .unwrap();
-    assert!(reacted.messages[0].reactions[0].viewer_has_reacted);
 
     let (resolved, _) = reopened.set_resolved(&local.id, true).unwrap();
     assert_eq!(resolved.state, ThreadState::Resolved);
     let (reopened_thread, _) = reopened.set_resolved(&local.id, false).unwrap();
     assert_eq!(reopened_thread.state, ThreadState::Open);
-
     assert!(
         reopened
             .set_resolved(&conversation_thread.id, true)

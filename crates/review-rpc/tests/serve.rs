@@ -1,5 +1,6 @@
 //! The server end to end, over in-memory streams and the fake ports.
 
+mod common;
 #[path = "serve/poller.rs"]
 mod poller;
 #[path = "serve/support.rs"]

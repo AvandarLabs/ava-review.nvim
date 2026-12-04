@@ -120,13 +120,7 @@ fn answers_to_prs(answers: &Answers) -> Result<Command> {
     } else {
         None
     };
-    let raw_limit = answers.get("limit").map_or("50", String::as_str).trim();
-    let limit: u32 = raw_limit
-        .parse()
-        .with_context(|| format!("{raw_limit:?} is not a valid limit"))?;
-    if limit == 0 {
-        bail!("limit must be at least 1");
-    }
+    let limit = parse_positive_limit(answers, "50")?;
     Ok(Command::Prs { repo, limit })
 }
 
@@ -138,14 +132,22 @@ fn answers_to_repos(answers: &Answers) -> Result<Command> {
     } else {
         None
     };
-    let raw_limit = answers.get("limit").map_or("100", String::as_str).trim();
+    let limit = parse_positive_limit(answers, "100")?;
+    Ok(Command::Repos { owner, limit })
+}
+
+fn parse_positive_limit(answers: &Answers, default_limit: &str) -> Result<u32> {
+    let raw_limit = answers
+        .get("limit")
+        .map_or(default_limit, String::as_str)
+        .trim();
     let limit: u32 = raw_limit
         .parse()
         .with_context(|| format!("{raw_limit:?} is not a valid limit"))?;
     if limit == 0 {
         bail!("limit must be at least 1");
     }
-    Ok(Command::Repos { owner, limit })
+    Ok(limit)
 }
 
 fn answers_to_checkout(answers: &Answers) -> Result<Command> {
@@ -218,12 +220,12 @@ fn answers_to_local(answers: &Answers) -> Result<Command> {
             Ok(Command::Local {
                 base: Some(base),
                 repo: None,
-                no_pr: false,
+                should_skip_pr: false,
             })
         }
         Some("auto") | None => {
-            let no_pr = has_answer_value(answers, "detect_pr", "false");
-            let repo = if !no_pr && has_answer_value(answers, "custom_repo", "true") {
+            let should_skip_pr = has_answer_value(answers, "detect_pr", "false");
+            let repo = if !should_skip_pr && has_answer_value(answers, "custom_repo", "true") {
                 Some(parse_required_repo(answers, "repo")?)
             } else {
                 None
@@ -231,7 +233,7 @@ fn answers_to_local(answers: &Answers) -> Result<Command> {
             Ok(Command::Local {
                 base: None,
                 repo,
-                no_pr,
+                should_skip_pr,
             })
         }
         Some(other) => bail!("unknown local base mode {other:?}"),

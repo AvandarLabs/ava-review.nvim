@@ -26,7 +26,7 @@ fn sample_reply(socket: Option<&str>, body: Option<&str>) -> Command {
 }
 
 #[test]
-fn answers_to_command_builds_typed_commands_for_every_subcommand() {
+fn answers_to_command_builds_prs_checkout_and_agent_subcommands() {
     assert_converts(
         "prs",
         &[
@@ -69,10 +69,10 @@ fn answers_to_command_builds_typed_commands_for_every_subcommand() {
             is_local_only: true,
         },
     );
-    assert_converts_remaining_subcommands();
+    assert_converts_reply_and_prepass_subcommands();
 }
 
-fn assert_converts_remaining_subcommands() {
+fn assert_converts_reply_and_prepass_subcommands() {
     assert_converts(
         "reply",
         &[
@@ -106,17 +106,17 @@ fn assert_converts_remaining_subcommands() {
             socket: None,
         },
     );
-    assert_converts_state_and_daemon_subcommands();
 }
 
-fn assert_converts_state_and_daemon_subcommands() {
+#[test]
+fn answers_to_command_builds_local_and_state_path_subcommands() {
     assert_converts(
         "local",
         &[("base_mode", "custom"), ("base", "HEAD")],
         &Command::Local {
             base: Some("HEAD".into()),
             repo: None,
-            no_pr: false,
+            should_skip_pr: false,
         },
     );
     assert_converts(
@@ -125,7 +125,7 @@ fn assert_converts_state_and_daemon_subcommands() {
         &Command::Local {
             base: None,
             repo: None,
-            no_pr: true,
+            should_skip_pr: true,
         },
     );
     assert_converts(
@@ -150,6 +150,10 @@ fn assert_converts_state_and_daemon_subcommands() {
             repo: None,
         },
     );
+}
+
+#[test]
+fn answers_to_command_builds_serve_and_guide_subcommands() {
     assert_converts(
         "serve",
         &[

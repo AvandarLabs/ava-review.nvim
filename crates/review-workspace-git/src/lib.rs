@@ -28,7 +28,7 @@ pub use local_ref::{
     BranchProbe, LocalWorktreeInfo, find_default_base_branch, inspect_local_worktree,
     read_current_branch, validate_git_ref,
 };
-pub use remote_url::parse_owner_repo_from_remote_url;
+pub use remote_url::{infer_origin_repo, parse_owner_repo_from_remote_url};
 pub use repo::main_repo_root;
 pub use workspace::{FETCH_TIMEOUT, GitWorkspace};
 pub use worktree_reuse::{

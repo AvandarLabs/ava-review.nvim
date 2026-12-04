@@ -1,11 +1,30 @@
 //! Eligibility filtering and prompt builders for the interactive agent loop.
 
+use std::collections::BTreeMap;
 use std::fmt::Write;
 
 use review_model::{
     AgentThreadState, Anchor, AnchorKind, LocalReviewContext, Origin, PullRequest, Side, Thread,
     ThreadState,
 };
+
+/// Returns whether `thread_id` refers to a GitHub or temporary optimistic
+/// thread that agent automation must never reply to.
+#[must_use]
+pub fn is_forbidden_github_thread_target(
+    thread_id: &str,
+    id_map: &BTreeMap<String, String>,
+    threads: &[Thread],
+) -> bool {
+    let canonical = id_map.get(thread_id).map_or(thread_id, String::as_str);
+    thread_id.starts_with("PRRT_")
+        || thread_id.starts_with("IC_")
+        || thread_id.starts_with("PRRC_")
+        || thread_id.starts_with("tmp-")
+        || threads.iter().any(|thread| {
+            (thread.id == thread_id || thread.id == canonical) && thread.origin != Origin::Local
+        })
+}
 
 /// Whether `thread` should be sent on `:Jpr send`: local, open, `Unsent`, and
 /// ending with a reviewer-authored message.
@@ -74,26 +93,12 @@ pub fn build_anchor_label_from_anchor(anchor: &Anchor) -> String {
 /// Builds the single-item or numbered-batch prompt for `threads` on `pr`.
 #[must_use]
 pub fn build_send_prompt_from_threads(pr: &PullRequest, threads: &[&Thread]) -> String {
-    let mut output = String::new();
-    let thread_count = threads.len();
-    let noun = if thread_count == 1 {
-        "comment"
-    } else {
-        "comments"
-    };
-    let _ = writeln!(
-        output,
-        "Address {thread_count} local review {noun} on PR #{} ({}/{}).",
-        pr.number, pr.owner, pr.repo
-    );
-    output.push_str("First run `jpr-review guide` and follow every rule in that contract.\n\n");
-    for (index, thread) in threads.iter().enumerate() {
-        append_thread_item(&mut output, index + 1, thread);
-    }
-    output.push_str(
+    let target_description = format!("on PR #{} ({}/{})", pr.number, pr.owner, pr.repo);
+    build_send_prompt(
+        &target_description,
         "Reply to every item above with `jpr-review reply <thread-id> --body \"...\"`. Never push and never touch GitHub.",
-    );
-    output
+        threads,
+    )
 }
 
 /// Builds the single-item or numbered-batch prompt for `threads` in an unlinked
@@ -103,6 +108,19 @@ pub fn build_local_send_prompt_from_threads(
     context: &LocalReviewContext,
     threads: &[&Thread],
 ) -> String {
+    let short_sha = context.base_sha.get(..7).unwrap_or(&context.base_sha);
+    let target_description = format!(
+        "on local branch `{}` against `{}` (`{short_sha}`)",
+        context.branch, context.base_ref
+    );
+    build_send_prompt(
+        &target_description,
+        "Reply to every item above with `jpr-review reply <thread-id> --body \"...\"`. Keep edits unstaged in this worktree for the reviewer to stage and commit. Never commit, never push, and never touch GitHub.",
+        threads,
+    )
+}
+
+fn build_send_prompt(target_description: &str, footer: &str, threads: &[&Thread]) -> String {
     let mut output = String::new();
     let thread_count = threads.len();
     let noun = if thread_count == 1 {
@@ -110,19 +128,15 @@ pub fn build_local_send_prompt_from_threads(
     } else {
         "comments"
     };
-    let short_sha = context.base_sha.get(..7).unwrap_or(&context.base_sha);
     let _ = writeln!(
         output,
-        "Address {thread_count} local review {noun} on local branch `{}` against `{}` (`{short_sha}`).",
-        context.branch, context.base_ref
+        "Address {thread_count} local review {noun} {target_description}."
     );
     output.push_str("First run `jpr-review guide` and follow every rule in that contract.\n\n");
     for (index, thread) in threads.iter().enumerate() {
         append_thread_item(&mut output, index + 1, thread);
     }
-    output.push_str(
-        "Reply to every item above with `jpr-review reply <thread-id> --body \"...\"`. Keep edits unstaged in this worktree for the reviewer to stage and commit. Never commit, never push, and never touch GitHub.",
-    );
+    output.push_str(footer);
     output
 }
 

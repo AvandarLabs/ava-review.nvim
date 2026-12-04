@@ -13,6 +13,8 @@ use review_model::WorktreeStatus;
 use review_rpc::{RpcError, ServeOptions, serve};
 use serde_json::{Value, json};
 
+#[cfg(unix)]
+use crate::common::{connect_socket, create_temp_socket_path, socket_call};
 use crate::support::{
     EndsWhen, build_request_with_params, changed_snapshot, forge, messages, options, request,
     response, session,
@@ -145,40 +147,6 @@ fn prepare_conflict_resolution_and_confirm_send_round_trip_cleanly() {
 }
 
 #[cfg(unix)]
-struct TempSocketGuard(std::path::PathBuf);
-
-#[cfg(unix)]
-impl Drop for TempSocketGuard {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_file(&self.0);
-    }
-}
-
-#[cfg(unix)]
-fn create_temp_socket_path() -> TempSocketGuard {
-    use std::sync::atomic::AtomicU64;
-
-    static NEXT_SERVE_SOCKET_ID: AtomicU64 = AtomicU64::new(1);
-    let sequence = NEXT_SERVE_SOCKET_ID.fetch_add(1, Ordering::Relaxed);
-    TempSocketGuard(std::path::PathBuf::from(format!(
-        "/tmp/jpr-serve-v5-{}-{sequence}.sock",
-        std::process::id()
-    )))
-}
-
-#[cfg(unix)]
-fn connect_unix_socket(socket_path: &std::path::Path) -> std::os::unix::net::UnixStream {
-    let deadline = Instant::now() + Duration::from_secs(3);
-    loop {
-        if let Ok(connected) = std::os::unix::net::UnixStream::connect(socket_path) {
-            return connected;
-        }
-        assert!(Instant::now() < deadline, "timed out connecting to socket");
-        std::thread::sleep(Duration::from_millis(10));
-    }
-}
-
-#[cfg(unix)]
 fn spawn_socket_test_server(
     socket_path: std::path::PathBuf,
     is_done: &Arc<AtomicBool>,
@@ -191,7 +159,7 @@ fn spawn_socket_test_server(
     };
     std::thread::spawn(move || {
         let reader = BufReader::new(EndsWhen {
-            done: move || is_reader_done.load(Ordering::Acquire),
+            is_done: move || is_reader_done.load(Ordering::Acquire),
             deadline: Instant::now() + Duration::from_secs(5),
         });
         serve(
@@ -205,15 +173,7 @@ fn spawn_socket_test_server(
 
 #[cfg(unix)]
 fn assert_socket_refuses_method(stream: &mut std::os::unix::net::UnixStream, line: &str) {
-    use std::io::{BufRead, Write};
-
-    stream.write_all(line.as_bytes()).unwrap();
-    stream.flush().unwrap();
-    let mut raw_reply = String::new();
-    BufReader::new(stream.try_clone().unwrap())
-        .read_line(&mut raw_reply)
-        .unwrap();
-    let parsed: Value = serde_json::from_str(raw_reply.trim_end()).unwrap();
+    let parsed = socket_call(stream, line);
     assert_eq!(
         parsed["error"]["code"],
         RpcError::INVALID_REQUEST,
@@ -231,10 +191,10 @@ fn assert_socket_refuses_method(stream: &mut std::os::unix::net::UnixStream, lin
 #[cfg(unix)]
 #[test]
 fn unix_socket_refuses_push_and_prepare_conflict_resolution() {
-    let socket_guard = create_temp_socket_path();
+    let socket_guard = create_temp_socket_path("jpr-serve");
     let is_done = Arc::new(AtomicBool::new(false));
     let server_handle = spawn_socket_test_server(socket_guard.0.clone(), &is_done);
-    let mut stream = connect_unix_socket(&socket_guard.0);
+    let mut stream = connect_socket(&socket_guard.0);
     assert_socket_refuses_method(&mut stream, &request(1, "push"));
     assert_socket_refuses_method(
         &mut stream,

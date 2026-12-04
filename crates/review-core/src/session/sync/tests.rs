@@ -245,6 +245,32 @@ fn sync_expands_only_ancestors_of_dismissed_file_preserving_collapsed_siblings()
     );
 }
 
+fn create_remote_delta_snapshot(
+    existing_threads: &[review_model::Thread],
+) -> crate::ports::ForgeSnapshot {
+    let mut snapshot = create_snapshot();
+    snapshot.files.push(crate::fakes::changed_file(
+        "src/new.rs",
+        ViewedState::Unviewed,
+    ));
+    let mut external_thread = crate::fakes::github_thread("PRRT_EXT", "src/a.rs");
+    external_thread.messages[0].id = "PRRC_EXT".into();
+    external_thread.messages[0].body = "external feedback".into();
+    external_thread.messages[0].viewer_did_author = false;
+    snapshot.threads.push(external_thread);
+    for existing in existing_threads {
+        if existing.origin == review_model::Origin::Github
+            && !snapshot
+                .threads
+                .iter()
+                .any(|thread| thread.id == existing.id)
+        {
+            snapshot.threads.push(existing.clone());
+        }
+    }
+    snapshot
+}
+
 #[test]
 fn background_sync_emits_delta_for_remote_changes_excluding_own_comments() {
     let fakes = Fakes::new(100);
@@ -257,26 +283,9 @@ fn background_sync_emits_delta_for_remote_changes_excluding_own_comments() {
         )
         .unwrap();
     let events = session.subscribe();
-
-    let mut snapshot = create_snapshot();
-    snapshot.files.push(crate::fakes::changed_file(
-        "src/new.rs",
-        ViewedState::Unviewed,
-    ));
-    // Include both the reviewer's own thread (already in session.threads) and a new external thread.
-    let mut external_thread = crate::fakes::github_thread("PRRT_EXT", "src/a.rs");
-    external_thread.messages[0].id = "PRRC_EXT".into();
-    external_thread.messages[0].body = "external feedback".into();
-    external_thread.messages[0].viewer_did_author = false;
-    snapshot.threads.push(external_thread);
-    for existing in session.threads() {
-        if existing.origin == review_model::Origin::Github
-            && !snapshot.threads.iter().any(|t| t.id == existing.id)
-        {
-            snapshot.threads.push(existing.clone());
-        }
-    }
-    fakes.forge.set_snapshot(snapshot);
+    fakes
+        .forge
+        .set_snapshot(create_remote_delta_snapshot(session.threads()));
 
     session.sync_background().unwrap();
     match events.try_recv().expect("expected Synced event") {
@@ -320,14 +329,15 @@ fn sync_after_own_push_omits_file_and_head_delta() {
     fakes.forge.set_snapshot(updated_snapshot);
 
     let events = session.subscribe();
-    session.push().unwrap();
-    let mut synced_delta = None;
+    let push_result = session.push().unwrap();
+    assert!(push_result.sync_error.is_none());
+    let mut observed_synced_delta = None;
     while let Ok(event) = events.try_recv() {
         if let Event::Synced { delta, .. } = event {
-            synced_delta = delta;
+            observed_synced_delta = Some(delta);
         }
     }
-    assert_eq!(synced_delta, None);
+    assert_eq!(observed_synced_delta, Some(None));
 }
 
 #[test]

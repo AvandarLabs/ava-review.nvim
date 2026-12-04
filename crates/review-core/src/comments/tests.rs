@@ -34,7 +34,7 @@ fn create_line_thread(
 
 #[test]
 fn remapping_rewrites_dependent_queued_ops_after_temp_ids_resolve() {
-    let mut ops = vec![
+    let mut queued_operations = vec![
         QueuedCommentOp::ReplyToThread {
             thread_id: "tmp-t-1".into(),
             root_database_id: None,
@@ -48,14 +48,14 @@ fn remapping_rewrites_dependent_queued_ops_after_temp_ids_resolve() {
             body: "edited".into(),
         },
     ];
-    remap_queued_ops(&mut ops, "tmp-t-1", "PRRT_9");
-    remap_queued_ops(&mut ops, "tmp-m-1", "PRRC_9");
+    remap_queued_ops(&mut queued_operations, "tmp-t-1", "PRRT_9");
+    remap_queued_ops(&mut queued_operations, "tmp-m-1", "PRRC_9");
     assert!(matches!(
-        &ops[0],
+        &queued_operations[0],
         QueuedCommentOp::ReplyToThread { thread_id, .. } if thread_id == "PRRT_9"
     ));
     assert!(matches!(
-        &ops[1],
+        &queued_operations[1],
         QueuedCommentOp::EditMessage { thread_id, message_id, .. }
             if thread_id == "PRRT_9" && message_id == "PRRC_9"
     ));
@@ -70,7 +70,7 @@ fn concurrent_forge_edit_drops_all_conflicting_edits_and_keeps_latest_recoverabl
         Some(MessageSync::Published),
     )];
     let mut agreed = BTreeMap::from([("PRRC_1".to_owned(), "original body".to_owned())]);
-    let mut ops = vec![
+    let mut queued_operations = vec![
         QueuedCommentOp::EditMessage {
             thread_id: "PRRT_1".into(),
             anchor_kind: AnchorKind::Line,
@@ -85,10 +85,10 @@ fn concurrent_forge_edit_drops_all_conflicting_edits_and_keeps_latest_recoverabl
         },
     ];
 
-    reconcile_concurrent_edits(&mut remote_threads, &mut agreed, &mut ops);
+    reconcile_concurrent_edits(&mut remote_threads, &mut agreed, &mut queued_operations);
 
     assert!(
-        ops.is_empty(),
+        queued_operations.is_empty(),
         "all conflicting EditMessage ops are dropped"
     );
     assert_eq!(remote_threads[0].messages[0].body, "edited on GitHub web");

@@ -52,6 +52,10 @@ impl ReviewSession {
     /// Polls tracked worktree files on disk for content changes, re-anchoring
     /// any affected `Origin::Local` threads and emitting [`Event::FilesChanged`]
     /// or [`Event::WorktreeStatusChanged`].
+    ///
+    /// Use this in a periodic daemon or frontend watcher loop to detect external
+    /// disk edits. Returns `Ok(Some(paths))` with the changed (or newly
+    /// discovered local) file paths, or `Ok(None)` when no file contents changed.
     pub fn poll_worktree_files(&mut self) -> Result<Option<Vec<String>>> {
         let current_digests = self.collect_worktree_digests();
         let Some(previous_digests) = self.disk_digests.as_ref() else {
@@ -170,13 +174,12 @@ impl ReviewSession {
             .iter()
             .map(|file| file.path.clone())
             .collect();
-        for thread in &self.threads {
-            if thread.origin == Origin::Local
-                && let Some(path) = thread.anchor.file.as_ref()
-            {
-                candidates.insert(path.clone());
-            }
-        }
+        candidates.extend(
+            self.threads
+                .iter()
+                .filter(|thread| thread.origin == Origin::Local)
+                .filter_map(|thread| thread.anchor.file.clone()),
+        );
         if let Some(previous_digests) = self.disk_digests.as_ref() {
             candidates.extend(previous_digests.keys().cloned());
         }

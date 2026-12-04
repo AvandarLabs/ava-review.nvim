@@ -107,9 +107,8 @@ fn prepass_write_discriminant_branches_between_file_and_stdin() {
 }
 
 #[test]
-fn local_serve_and_state_path_discriminants_hide_irrelevant_steps() {
-    let specs = build_command_specs();
-    let local_spec = find_spec(&specs, "local");
+fn local_discriminants_hide_irrelevant_steps() {
+    let local_spec = find_spec(&build_command_specs(), "local");
     assert_eq!(
         active_step_ids(&local_spec, &[("base_mode", "custom")]),
         vec!["base_mode", "base"]
@@ -132,7 +131,11 @@ fn local_serve_and_state_path_discriminants_hide_irrelevant_steps() {
         ),
         vec!["base_mode", "detect_pr", "custom_repo", "repo"]
     );
+}
 
+#[test]
+fn state_path_and_serve_discriminants_hide_irrelevant_steps() {
+    let specs = build_command_specs();
     let state_path_spec = find_spec(&specs, "state-path");
     assert_eq!(
         active_step_ids(&state_path_spec, &[("session_mode", "local")]),
@@ -181,8 +184,12 @@ fn pull_request_summary_formats_label_optional_draft_badge_and_hover_help() {
 fn step_validators_reject_invalid_values_and_accept_valid_inputs() {
     let specs = build_command_specs();
     let empty = Answers::new();
-    let check =
-        |cmd, step, value| find_step(&specs, cmd, step).validate.as_ref().unwrap()(value, &empty);
+    let check = |command_id, step_id, value| {
+        find_step(&specs, command_id, step_id)
+            .validate
+            .as_ref()
+            .unwrap()(value, &empty)
+    };
 
     assert!(check("prs", "limit", "1").is_ok());
     assert!(check("prs", "limit", "0").is_err());

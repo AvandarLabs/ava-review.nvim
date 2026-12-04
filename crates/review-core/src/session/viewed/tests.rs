@@ -188,6 +188,7 @@ fn batched_viewed_updates_mixed_linked_and_local_only_files_in_one_save() {
         .put_disk("src/local_new.rs", "fn local() {}\n");
     let mut session = fakes.open_synced();
     session.refresh_worktree(&[]).unwrap();
+    let saves_before = fakes.store.save_count();
     let events = session.subscribe();
     let view = session
         .set_viewed_paths(
@@ -195,6 +196,7 @@ fn batched_viewed_updates_mixed_linked_and_local_only_files_in_one_save() {
             true,
         )
         .unwrap();
+    assert_eq!(fakes.store.save_count() - saves_before, 1);
     assert_eq!(
         fakes.forge.viewed_batch_calls(),
         [(vec!["src/b.rs".to_owned()], true)]

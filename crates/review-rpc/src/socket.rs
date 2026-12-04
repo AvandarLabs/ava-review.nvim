@@ -41,7 +41,7 @@ impl Drop for SocketGuard {
 /// Background Unix domain socket listener that forwards allowlisted CLI RPC
 /// requests to the active review session and cleans up the socket file on drop.
 pub struct SocketServer {
-    stopped: Arc<AtomicBool>,
+    is_stopped: Arc<AtomicBool>,
     handle: Option<JoinHandle<()>>,
     _guard: SocketGuard,
 }
@@ -65,16 +65,16 @@ impl SocketServer {
         listener
             .set_nonblocking(true)
             .context("setting Unix socket listener nonblocking")?;
-        let stopped = Arc::new(AtomicBool::new(false));
-        let stopped_clone = Arc::clone(&stopped);
+        let is_stopped = Arc::new(AtomicBool::new(false));
+        let accept_is_stopped = Arc::clone(&is_stopped);
         let handle = thread::Builder::new()
             .name("jpr-socket-accept".into())
             .spawn(move || {
-                run_accept_loop(&listener, &stopped_clone, &shared, &server_version);
+                run_accept_loop(&listener, &accept_is_stopped, &shared, &server_version);
             })
             .context("spawning Unix socket accept thread")?;
         Ok(Self {
-            stopped,
+            is_stopped,
             handle: Some(handle),
             _guard: guard,
         })
@@ -87,7 +87,7 @@ impl SocketServer {
     }
 
     fn stop_inner(&mut self) {
-        self.stopped.store(true, Ordering::Release);
+        self.is_stopped.store(true, Ordering::Release);
         if let Some(handle) = self.handle.take() {
             let _ = handle.join();
         }
@@ -192,12 +192,12 @@ fn remove_stale_socket(socket_path: &Path, metadata: &fs::Metadata) -> Result<()
 
 fn run_accept_loop<W: Write + Send + 'static>(
     listener: &UnixListener,
-    stopped: &Arc<AtomicBool>,
+    is_stopped: &Arc<AtomicBool>,
     shared: &Shared<W>,
     server_version: &str,
 ) {
     let mut clients: Vec<JoinHandle<()>> = Vec::new();
-    while !stopped.load(Ordering::Acquire) {
+    while !is_stopped.load(Ordering::Acquire) {
         clients.retain(|client| !client.is_finished());
         match listener.accept() {
             Ok((stream, _)) if clients.len() < MAX_CONCURRENT_CLIENTS => {
@@ -206,14 +206,14 @@ fn run_accept_loop<W: Write + Send + 'static>(
                     Arc::clone(&shared.1),
                     Arc::clone(&shared.2),
                 );
-                let client_stopped = Arc::clone(stopped);
+                let client_is_stopped = Arc::clone(is_stopped);
                 let client_version = server_version.to_owned();
                 match thread::Builder::new()
                     .name("jpr-socket-client".into())
                     .spawn(move || {
                         handle_socket_client(
                             stream,
-                            &client_stopped,
+                            &client_is_stopped,
                             &client_shared,
                             &client_version,
                         );
@@ -234,7 +234,7 @@ fn run_accept_loop<W: Write + Send + 'static>(
 
 fn handle_socket_client<W: Write>(
     mut stream: UnixStream,
-    stopped: &AtomicBool,
+    is_stopped: &AtomicBool,
     shared: &Shared<W>,
     server_version: &str,
 ) {
@@ -248,7 +248,7 @@ fn handle_socket_client<W: Write>(
     let mut consecutive_blanks = 0_usize;
     let mut last_request = Instant::now();
     loop {
-        match read_bounded_line(&mut stream, &mut buffer, stopped) {
+        match read_bounded_line(&mut stream, &mut buffer, is_stopped) {
             Ok(LineRead::Line(line)) if line.trim().is_empty() => {
                 consecutive_blanks += 1;
                 if consecutive_blanks >= MAX_CONSECUTIVE_BLANK_LINES
@@ -261,12 +261,16 @@ fn handle_socket_client<W: Write>(
                 consecutive_blanks = 0;
                 last_request = Instant::now();
                 let reply = process_socket_line(&line, shared, server_version);
-                if write_socket_reply(&mut stream, &reply, stopped).is_err() {
+                if write_socket_reply(&mut stream, &reply, is_stopped).is_err() {
                     break;
                 }
             }
             Ok(outcome @ (LineRead::TooLong | LineRead::InvalidUtf8)) => {
-                write_socket_error(&mut stream, matches!(outcome, LineRead::TooLong), stopped);
+                write_socket_error(
+                    &mut stream,
+                    matches!(outcome, LineRead::TooLong),
+                    is_stopped,
+                );
                 break;
             }
             Ok(LineRead::Eof | LineRead::Stopped | LineRead::TimedOut) | Err(_) => break,
@@ -274,7 +278,7 @@ fn handle_socket_client<W: Write>(
     }
 }
 
-fn write_socket_error(stream: &mut UnixStream, is_too_long: bool, stopped: &AtomicBool) {
+fn write_socket_error(stream: &mut UnixStream, is_too_long: bool, is_stopped: &AtomicBool) {
     let error = if is_too_long {
         RpcError::new(
             RpcError::INVALID_REQUEST,
@@ -283,7 +287,7 @@ fn write_socket_error(stream: &mut UnixStream, is_too_long: bool, stopped: &Atom
     } else {
         RpcError::new(RpcError::PARSE_ERROR, "request is not valid UTF-8")
     };
-    let _ = write_socket_reply(stream, &failure(&Value::Null, &error), stopped);
+    let _ = write_socket_reply(stream, &failure(&Value::Null, &error), is_stopped);
 }
 
 fn process_socket_line<W: Write>(

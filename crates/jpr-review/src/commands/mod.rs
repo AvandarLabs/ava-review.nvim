@@ -48,9 +48,11 @@ pub fn run_command(command: &Command, theme: Theme) -> Result<()> {
             worktree_cmd.as_deref(),
             theme,
         ),
-        Command::Local { base, repo, no_pr } => {
-            local::run(base.as_deref(), repo.as_deref(), *no_pr, theme)
-        }
+        Command::Local {
+            base,
+            repo,
+            should_skip_pr,
+        } => local::run(base.as_deref(), repo.as_deref(), *should_skip_pr, theme),
         Command::Guide => guide::run(),
         Command::Owners => owners::run(theme),
         Command::Prs { repo, limit } => prs::run(repo.as_deref(), *limit, theme),
@@ -213,13 +215,15 @@ fn get_pr_number_from_flag_or_env(
     if has_explicit_repo {
         return Ok(None);
     }
-    let Ok(raw) = env::var("JPR_PR") else {
+    let Ok(raw_pr_env_value) = env::var("JPR_PR") else {
         return Ok(None);
     };
-    if raw.trim().is_empty() {
+    if raw_pr_env_value.trim().is_empty() {
         return Ok(None);
     }
-    parse_pr_number(&raw).map(Some)
+    parse_pr_number(&raw_pr_env_value)
+        .context("parsing JPR_PR environment variable")
+        .map(Some)
 }
 
 /// The pull request number: the flag, else asked for on a terminal.
@@ -282,7 +286,7 @@ pub fn state_root_config() -> Result<review_store_fs::StateRootConfig> {
 }
 
 /// This machine's state directory for a pull request.
-pub fn state_dir(owner: &str, name: &str, number: u64) -> Result<PathBuf> {
+pub fn state_directory(owner: &str, name: &str, number: u64) -> Result<PathBuf> {
     let config = state_root_config()?;
     review_store_fs::state_dir(
         config.xdg_state_home.as_deref(),
@@ -295,22 +299,43 @@ pub fn state_dir(owner: &str, name: &str, number: u64) -> Result<PathBuf> {
 }
 
 /// This machine's state directory for an unlinked local worktree review.
-pub fn local_state_dir(worktree_root: &Path, branch: &str, repo: Option<&str>) -> Result<PathBuf> {
+pub fn local_state_directory(
+    worktree_root: &Path,
+    branch: &str,
+    repo: Option<&str>,
+) -> Result<PathBuf> {
     let config = state_root_config()?;
     let owner_repo = match repo {
         Some(value) => Some(parse_repo(value)?),
         None => None,
     };
-    let pair = owner_repo
+    let owner_repo_refs = owner_repo
         .as_ref()
         .map(|(owner, name)| (owner.as_str(), name.as_str()));
     review_store_fs::local_state_dir(
         config.xdg_state_home.as_deref(),
         &config.home,
         &config.app,
-        pair,
+        owner_repo_refs,
         worktree_root,
         branch,
+    )
+}
+
+/// Resolves the local review state directory for the current working directory's
+/// git worktree and branch, inferring `owner/name` from `origin` when `repo` is omitted.
+pub fn current_worktree_local_state_directory(repo: Option<&str>) -> Result<PathBuf> {
+    let current_directory = env::current_dir().context("reading the current directory")?;
+    let worktree_info =
+        review_workspace_git::inspect_local_worktree(&current_directory, Some("HEAD"))
+            .context("inspecting local git worktree")?;
+    let effective_repo = repo
+        .map(str::to_owned)
+        .or_else(|| socket_client::infer_repo_from_git_remote(&worktree_info.worktree));
+    local_state_directory(
+        &worktree_info.worktree,
+        &worktree_info.branch,
+        effective_repo.as_deref(),
     )
 }
 
@@ -331,40 +356,4 @@ pub fn exit_code_for_error(error: &anyhow::Error) -> u8 {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn reads_pull_request_numbers() {
-        assert_eq!(parse_pr_number("12").unwrap(), 12);
-        assert_eq!(parse_pr_number(" #34\n").unwrap(), 34);
-        assert!(parse_pr_number("abc").is_err());
-    }
-
-    #[test]
-    fn splits_owner_and_name() {
-        assert_eq!(
-            parse_repo("octo/widgets").unwrap(),
-            ("octo".to_owned(), "widgets".to_owned())
-        );
-        assert!(parse_repo("widgets").is_err());
-        assert!(parse_repo("/widgets").is_err());
-        assert!(parse_repo("a/b/c").is_err());
-    }
-
-    #[test]
-    fn run_fails_when_no_subcommand_is_present() {
-        let cli = Cli { command: None };
-        let error =
-            run(&cli, Theme::dark(false)).expect_err("bare Cli should fail in commands::run");
-        assert!(error.to_string().contains("no subcommand specified"));
-    }
-
-    #[test]
-    fn exit_code_for_error_returns_three_only_for_auth_errors() {
-        let auth_error =
-            anyhow::Error::new(review_core::ForgeAuthError::new("gh auth login")).context("prs");
-        assert_eq!(exit_code_for_error(&auth_error), 3);
-        assert_eq!(exit_code_for_error(&anyhow::anyhow!("network down")), 1);
-    }
-}
+mod tests;

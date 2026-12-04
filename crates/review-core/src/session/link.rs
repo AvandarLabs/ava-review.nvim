@@ -83,7 +83,7 @@ impl ReviewSession {
         let mut used_message_ids: BTreeSet<String> = self
             .threads
             .iter()
-            .flat_map(|thread| thread.messages.iter().map(|msg| msg.id.clone()))
+            .flat_map(|thread| thread.messages.iter().map(|message| message.id.clone()))
             .collect();
 
         let mut result = Vec::with_capacity(incoming.len());

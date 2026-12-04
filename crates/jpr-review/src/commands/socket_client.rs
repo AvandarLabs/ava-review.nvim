@@ -6,13 +6,13 @@ use std::io::{BufRead, BufReader, ErrorKind, Read, Write};
 #[cfg(unix)]
 use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
-use std::process::Command;
 #[cfg(unix)]
 use std::time::Duration;
 
 use anyhow::{Context, Result, bail};
 use review_core::ports::ReviewStore;
 use review_store_fs::FsStore;
+pub use review_workspace_git::parse_owner_repo_from_remote_url;
 use serde_json::Value;
 #[cfg(unix)]
 use serde_json::json;
@@ -23,16 +23,6 @@ use crate::theme::Theme;
 const SOCKET_IO_TIMEOUT: Duration = Duration::from_secs(5);
 #[cfg(unix)]
 const MAX_RESPONSE_BYTES: usize = 16 * 1024 * 1024;
-const GIT_ENV_VARS: [&str; 8] = [
-    "GIT_DIR",
-    "GIT_WORK_TREE",
-    "GIT_INDEX_FILE",
-    "GIT_OBJECT_DIRECTORY",
-    "GIT_ALTERNATE_OBJECT_DIRECTORIES",
-    "GIT_COMMON_DIR",
-    "GIT_SHALLOW_FILE",
-    "GIT_PREFIX",
-];
 
 /// Socket override source from `--socket` or `$JPR_SOCKET`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -192,19 +182,13 @@ fn open_store_from_target(pr: Option<u64>, repo: Option<&str>, theme: Theme) -> 
     let number = super::pr_number(pr, theme)?;
     let repo_name = get_repo_name_from_flag_or_git(repo, theme)?;
     let (owner, name) = super::parse_repo(&repo_name)?;
-    Ok(FsStore::new(super::state_dir(&owner, &name, number)?))
+    Ok(FsStore::new(super::state_directory(&owner, &name, number)?))
 }
 
 fn find_existing_local_store(repo: Option<&str>) -> Option<FsStore> {
-    let cwd = env::current_dir().ok()?;
-    let info = review_workspace_git::inspect_local_worktree(&cwd, Some("HEAD")).ok()?;
-    let effective_repo = repo
-        .map(str::to_owned)
-        .or_else(|| infer_repo_from_git_remote(&info.worktree));
-    let dir =
-        super::local_state_dir(&info.worktree, &info.branch, effective_repo.as_deref()).ok()?;
-    if dir.join("local.json").exists() {
-        Some(FsStore::new(dir))
+    let state_directory = super::current_worktree_local_state_directory(repo).ok()?;
+    if state_directory.join("local.json").exists() {
+        Some(FsStore::new(state_directory))
     } else {
         None
     }
@@ -234,53 +218,7 @@ fn load_session_socket(store: &FsStore) -> Option<PathBuf> {
 /// Infers `owner/name` from `directory`'s `origin` git remote without network calls.
 #[must_use]
 pub fn infer_repo_from_git_remote(directory: &Path) -> Option<String> {
-    let mut command = Command::new("git");
-    command
-        .args(["remote", "get-url", "origin"])
-        .current_dir(directory);
-    for variable in GIT_ENV_VARS {
-        command.env_remove(variable);
-    }
-    let output = command.output().ok()?;
-    if !output.status.success() {
-        return None;
-    }
-    let url = String::from_utf8(output.stdout).ok()?;
-    let (owner, name) = parse_owner_repo_from_remote_url(url.trim())?;
-    Some(format!("{owner}/{name}"))
-}
-
-/// Extracts `(owner, repo)` from HTTPS, SSH scheme, or SCP-style git remote URLs.
-#[must_use]
-pub fn parse_owner_repo_from_remote_url(url: &str) -> Option<(String, String)> {
-    let trimmed = url.trim().trim_end_matches('/');
-    let trimmed = trimmed.strip_suffix(".git").unwrap_or(trimmed);
-    let path_part = if let Some((scheme, after_scheme)) = trimmed.split_once("://") {
-        if scheme.eq_ignore_ascii_case("file") {
-            return None;
-        }
-        let (host, path) = after_scheme.split_once('/')?;
-        if host.is_empty() {
-            return None;
-        }
-        path
-    } else if let Some((_, path)) = trimmed.split_once(':') {
-        path
-    } else {
-        return None;
-    };
-    let path_part = path_part.trim_start_matches('/');
-    let mut segments = path_part.split('/');
-    let owner = segments.next().filter(|part| is_plain_repo_segment(part))?;
-    let name = segments.next().filter(|part| is_plain_repo_segment(part))?;
-    if segments.next().is_some() {
-        return None;
-    }
-    Some((owner.to_owned(), name.to_owned()))
-}
-
-fn is_plain_repo_segment(segment: &str) -> bool {
-    !segment.is_empty() && segment != "." && segment != ".."
+    review_workspace_git::infer_origin_repo(directory)
 }
 
 /// Formats Unix epoch seconds as an ISO-8601 UTC timestamp (`YYYY-MM-DDTHH:MM:SSZ`).
@@ -327,7 +265,7 @@ mod tests {
     }
 
     #[test]
-    fn parses_https_ssh_and_scp_git_remote_urls() {
+    fn parse_owner_repo_from_remote_url_extracts_owner_and_repo_from_https_ssh_and_scp_urls() {
         assert_eq!(
             parse_owner_repo_from_remote_url("https://github.com/octo/widgets.git"),
             Some(("octo".into(), "widgets".into()))
@@ -340,6 +278,10 @@ mod tests {
             parse_owner_repo_from_remote_url("ssh://git@github.com/octo/widgets"),
             Some(("octo".into(), "widgets".into()))
         );
+    }
+
+    #[test]
+    fn parse_owner_repo_from_remote_url_returns_none_for_file_local_or_extra_segment_urls() {
         assert_eq!(
             parse_owner_repo_from_remote_url("file:///octo/widgets"),
             None

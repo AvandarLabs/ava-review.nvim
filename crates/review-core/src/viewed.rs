@@ -7,8 +7,8 @@ use review_model::{ChangedFile, ViewedState};
 
 /// The state a file is in once marked viewed (`true`) or unviewed (`false`).
 #[must_use]
-pub const fn viewed_flag_to_state(viewed: bool) -> ViewedState {
-    if viewed {
+pub const fn viewed_flag_to_state(is_viewed: bool) -> ViewedState {
+    if is_viewed {
         ViewedState::Viewed
     } else {
         ViewedState::Unviewed
@@ -20,8 +20,8 @@ pub const fn viewed_flag_to_state(viewed: bool) -> ViewedState {
 /// taken before a mark lands nor a file saved behind the queue undoes it.
 pub fn apply_queued(files: &mut [ChangedFile], queued: &BTreeMap<String, bool>) {
     for file in files {
-        if let Some(viewed) = queued.get(&file.path) {
-            file.viewed = viewed_flag_to_state(*viewed);
+        if let Some(is_viewed) = queued.get(&file.path) {
+            file.viewed = viewed_flag_to_state(*is_viewed);
         }
     }
 }
@@ -33,12 +33,12 @@ pub fn drop_stale_marks(queued: &mut BTreeMap<String, bool>, files: &[ChangedFil
     queued.retain(|path, _| files.iter().any(|file| file.path == *path));
 }
 
-/// Whether `path` lies inside directory `dir` (recursively across nested
-/// subdirectories), ignoring trailing slashes on `dir` and preventing prefix
-/// collisions like `src_extra/` matching `src`.
+/// Whether `path` lies inside `directory` (recursively across nested
+/// subdirectories), ignoring trailing slashes on `directory` and preventing
+/// prefix collisions like `src_extra/` matching `src`.
 #[must_use]
-pub fn is_path_in_directory(path: &str, dir: &str) -> bool {
-    let normalized = dir.trim_end_matches('/');
+pub fn is_path_in_directory(path: &str, directory: &str) -> bool {
+    let normalized = directory.trim_end_matches('/');
     if normalized.is_empty() {
         return false;
     }
@@ -46,20 +46,20 @@ pub fn is_path_in_directory(path: &str, dir: &str) -> bool {
         .is_some_and(|rest| rest.starts_with('/'))
 }
 
-/// Collects changed file paths under `dir` and their target viewed flag.
+/// Collects changed file paths under `directory` and their target viewed flag.
 ///
-/// Returns `None` when no file lies under `dir`, `Some((paths, true))` when
-/// any matching file is not `Viewed`, and `Some((paths, false))` when all are
-/// already `Viewed`.
+/// Returns `None` when no file lies under `directory`, `Some((paths, true))`
+/// when any matching file is not `Viewed`, and `Some((paths, false))` when all
+/// are already `Viewed`.
 #[must_use]
 pub fn collect_directory_toggle_paths(
     files: &[ChangedFile],
-    dir: &str,
+    directory: &str,
 ) -> Option<(Vec<String>, bool)> {
     let mut paths = Vec::new();
     let mut has_unviewed = false;
     for file in files {
-        if is_path_in_directory(&file.path, dir) {
+        if is_path_in_directory(&file.path, directory) {
             paths.push(file.path.clone());
             if file.viewed != ViewedState::Viewed {
                 has_unviewed = true;
@@ -117,9 +117,13 @@ mod tests {
     }
 
     #[test]
-    fn directory_matching_checks_nested_paths_without_prefix_collisions() {
+    fn is_path_in_directory_matches_nested_files_with_optional_trailing_slash() {
         assert!(is_path_in_directory("src/core/a.rs", "src"));
         assert!(is_path_in_directory("src/core/a.rs", "src/core/"));
+    }
+
+    #[test]
+    fn is_path_in_directory_rejects_sibling_prefixes_exact_directory_and_empty_directories() {
         assert!(!is_path_in_directory("src_extra/a.rs", "src"));
         assert!(!is_path_in_directory("src", "src"));
         assert!(!is_path_in_directory("src/a.rs", ""));
@@ -146,7 +150,10 @@ mod tests {
             collect_directory_toggle_paths(&with_dismissed, "src"),
             Some((vec!["src/a.rs".to_owned(), "src/sub/b.rs".to_owned()], true))
         );
+    }
 
+    #[test]
+    fn directory_toggle_unmarks_all_when_every_descendant_is_viewed() {
         let all_viewed = [
             changed_file("src/a.rs", ViewedState::Viewed),
             changed_file("src/sub/b.rs", ViewedState::Viewed),
@@ -158,6 +165,14 @@ mod tests {
                 false
             ))
         );
+    }
+
+    #[test]
+    fn directory_toggle_returns_none_when_no_files_match_directory() {
+        let all_viewed = [
+            changed_file("src/a.rs", ViewedState::Viewed),
+            changed_file("src/sub/b.rs", ViewedState::Viewed),
+        ];
         assert_eq!(collect_directory_toggle_paths(&all_viewed, "docs"), None);
     }
 }
