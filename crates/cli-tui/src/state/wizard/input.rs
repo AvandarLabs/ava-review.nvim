@@ -2,6 +2,7 @@
 
 use crate::schema::{CommandSpec, StepKind, StepSpec};
 use crate::state::KeyAction;
+use crate::state::text_edit::{LineEditOutcome, apply_line_edit};
 
 use super::{WizardOutcome, WizardState};
 
@@ -68,36 +69,11 @@ impl WizardState {
     }
 
     fn apply_text_edit(&mut self, action: KeyAction) {
-        let char_count = self.input_text.chars().count();
-        match action {
-            KeyAction::Left => {
-                self.cursor_char_index = self.cursor_char_index.saturating_sub(1);
-            }
-            KeyAction::Right if self.cursor_char_index < char_count => {
-                self.cursor_char_index += 1;
-            }
-            KeyAction::Home => self.cursor_char_index = 0,
-            KeyAction::End => self.cursor_char_index = char_count,
-            KeyAction::Char(character) => {
-                let byte_index = char_to_byte_index(&self.input_text, self.cursor_char_index);
-                self.input_text.insert(byte_index, character);
-                self.cursor_char_index += 1;
-                self.validation_error = None;
-            }
-            KeyAction::Backspace if self.cursor_char_index > 0 => {
-                let start_byte = char_to_byte_index(&self.input_text, self.cursor_char_index - 1);
-                let end_byte = char_to_byte_index(&self.input_text, self.cursor_char_index);
-                self.input_text.replace_range(start_byte..end_byte, "");
-                self.cursor_char_index -= 1;
-                self.validation_error = None;
-            }
-            KeyAction::Delete if self.cursor_char_index < char_count => {
-                let start_byte = char_to_byte_index(&self.input_text, self.cursor_char_index);
-                let end_byte = char_to_byte_index(&self.input_text, self.cursor_char_index + 1);
-                self.input_text.replace_range(start_byte..end_byte, "");
-                self.validation_error = None;
-            }
-            _ => {}
+        if matches!(
+            apply_line_edit(&mut self.input_text, &mut self.cursor_char_index, action),
+            LineEditOutcome::TextChanged
+        ) {
+            self.validation_error = None;
         }
     }
 
@@ -115,10 +91,4 @@ impl WizardState {
             }
         }
     }
-}
-
-fn char_to_byte_index(text: &str, char_index: usize) -> usize {
-    text.char_indices()
-        .nth(char_index)
-        .map_or(text.len(), |(byte_index, _)| byte_index)
 }

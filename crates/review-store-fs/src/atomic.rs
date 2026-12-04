@@ -15,16 +15,18 @@ pub fn read_bytes(path: &Path) -> Result<Option<Vec<u8>>> {
     }
 }
 
-/// Replaces `dir/name` with `bytes`: writes and flushes a temporary file that
-/// is unique to this call, renames it over the target, then flushes `dir` so
-/// the rename itself survives a power loss. Concurrent writers each rename a
-/// whole file, so the last rename wins and no reader sees a mix.
-pub fn write_atomic(dir: &Path, name: &str, bytes: &[u8]) -> Result<()> {
-    let target = dir.join(name);
+/// Atomically and durably replaces `directory/name` with `bytes`, returning an
+/// error if writing or persisting fails. Concurrent writers never interleave,
+/// so the last completed write wins and readers never observe a partial file.
+///
+/// Use it when saving persisted store files that must survive crashes intact,
+/// for example versioned state files written by [`crate::FsStore`].
+pub fn write_atomic(directory: &Path, name: &str, bytes: &[u8]) -> Result<()> {
+    let target = directory.join(name);
     let mut temporary = tempfile::Builder::new()
         .prefix(&format!(".{name}."))
         .suffix(".tmp")
-        .tempfile_in(dir)
+        .tempfile_in(directory)
         .with_context(|| format!("creating a temporary file for {}", target.display()))?;
     temporary
         .write_all(bytes)
@@ -35,22 +37,22 @@ pub fn write_atomic(dir: &Path, name: &str, bytes: &[u8]) -> Result<()> {
         .persist(&target)
         .map_err(|error| error.error)
         .with_context(|| format!("replacing {}", target.display()))?;
-    sync_dir(dir)
+    sync_directory(directory)
 }
 
-/// Flushes `dir`'s entries (the names in it) to disk.
-pub fn sync_dir(dir: &Path) -> Result<()> {
-    fs::File::open(dir)
+/// Flushes `directory`'s entries (the names in it) to disk.
+pub fn sync_directory(directory: &Path) -> Result<()> {
+    fs::File::open(directory)
         .and_then(|handle| handle.sync_all())
-        .with_context(|| format!("flushing {}", dir.display()))
+        .with_context(|| format!("flushing {}", directory.display()))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    fn file_names(dir: &Path) -> Vec<String> {
-        let mut names: Vec<String> = fs::read_dir(dir)
+    fn file_names(directory: &Path) -> Vec<String> {
+        let mut names: Vec<String> = fs::read_dir(directory)
             .unwrap()
             .map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned())
             .collect();
@@ -60,46 +62,57 @@ mod tests {
 
     #[test]
     fn a_missing_file_reads_as_none() {
-        let dir = tempfile::tempdir().unwrap();
-        assert_eq!(read_bytes(&dir.path().join("absent.json")).unwrap(), None);
+        let temp_directory = tempfile::tempdir().unwrap();
+        assert_eq!(
+            read_bytes(&temp_directory.path().join("absent.json")).unwrap(),
+            None
+        );
     }
 
     #[test]
     fn write_replaces_the_file_and_leaves_only_it() {
-        let dir = tempfile::tempdir().unwrap();
-        write_atomic(dir.path(), "state.json", b"old").unwrap();
-        write_atomic(dir.path(), "state.json", b"new").unwrap();
+        let temp_directory = tempfile::tempdir().unwrap();
+        write_atomic(temp_directory.path(), "state.json", b"old").unwrap();
+        write_atomic(temp_directory.path(), "state.json", b"new").unwrap();
         assert_eq!(
-            read_bytes(&dir.path().join("state.json")).unwrap().unwrap(),
+            read_bytes(&temp_directory.path().join("state.json"))
+                .unwrap()
+                .unwrap(),
             b"new"
         );
-        assert_eq!(file_names(dir.path()), ["state.json"]);
+        assert_eq!(file_names(temp_directory.path()), ["state.json"]);
     }
 
     #[test]
     fn a_failed_replace_removes_its_temporary_file() {
-        let dir = tempfile::tempdir().unwrap();
+        let temp_directory = tempfile::tempdir().unwrap();
         // A non-empty directory where the file belongs makes the rename fail.
-        fs::create_dir_all(dir.path().join("state.json").join("child")).unwrap();
-        let error = write_atomic(dir.path(), "state.json", b"new").unwrap_err();
+        fs::create_dir_all(temp_directory.path().join("state.json").join("child")).unwrap();
+        let error = write_atomic(temp_directory.path(), "state.json", b"new").unwrap_err();
         assert!(format!("{error:#}").contains("state.json"), "{error:#}");
-        assert_eq!(file_names(dir.path()), ["state.json"]);
+        assert_eq!(file_names(temp_directory.path()), ["state.json"]);
     }
 
     #[test]
     fn a_stale_temporary_file_does_not_block_a_write() {
-        let dir = tempfile::tempdir().unwrap();
-        fs::write(dir.path().join(".state.json.crashed.tmp"), b"half").unwrap();
-        write_atomic(dir.path(), "state.json", b"new").unwrap();
+        let temp_directory = tempfile::tempdir().unwrap();
+        fs::write(
+            temp_directory.path().join(".state.json.crashed.tmp"),
+            b"half",
+        )
+        .unwrap();
+        write_atomic(temp_directory.path(), "state.json", b"new").unwrap();
         assert_eq!(
-            read_bytes(&dir.path().join("state.json")).unwrap().unwrap(),
+            read_bytes(&temp_directory.path().join("state.json"))
+                .unwrap()
+                .unwrap(),
             b"new"
         );
     }
 
     #[test]
     fn a_directory_can_be_synced() {
-        let dir = tempfile::tempdir().unwrap();
-        sync_dir(dir.path()).unwrap();
+        let temp_directory = tempfile::tempdir().unwrap();
+        sync_directory(temp_directory.path()).unwrap();
     }
 }

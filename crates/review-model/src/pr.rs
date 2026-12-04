@@ -158,7 +158,7 @@ mod tests {
     }
 
     #[test]
-    fn viewed_state_parses_github_spellings() {
+    fn viewed_state_parse_maps_uppercase_github_spellings_and_returns_none_for_lowercase() {
         assert_eq!(ViewedState::parse("VIEWED"), Some(ViewedState::Viewed));
         assert_eq!(ViewedState::parse("UNVIEWED"), Some(ViewedState::Unviewed));
         assert_eq!(
@@ -229,7 +229,7 @@ mod tests {
     }
 
     #[test]
-    fn file_change_kind_parses_github_change_types_and_defaults_to_modified() {
+    fn file_change_kind_maps_github_change_types_and_defaults_unknown_to_modified() {
         assert_eq!(
             FileChangeKind::parse_github_change_type("ADDED"),
             FileChangeKind::Added
@@ -255,6 +255,10 @@ mod tests {
             FileChangeKind::Modified
         );
         assert_eq!(FileChangeKind::default(), FileChangeKind::Modified);
+    }
+
+    #[test]
+    fn file_change_kind_serializes_in_lowercase() {
         assert_eq!(
             serde_json::to_string(&FileChangeKind::Deleted).unwrap(),
             "\"deleted\""

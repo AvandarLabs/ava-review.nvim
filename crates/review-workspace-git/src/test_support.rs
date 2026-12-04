@@ -2,23 +2,18 @@
 //! directories, and helpers that watch the processes a test starts.
 
 use std::fs;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use crate::process::GIT_REPOSITORY_VARIABLES;
+use crate::process::create_command;
+use crate::status::read_head_commit;
 
-/// Runs git with `args` in `dir` as a fixed test author, failing the test
+/// Runs git with `args` in `directory` as a fixed test author, failing the test
 /// when git fails.
-pub fn git(dir: &Path, args: &[&str]) {
-    let mut command = Command::new("git");
-    for variable in GIT_REPOSITORY_VARIABLES {
-        command.env_remove(variable);
-    }
-    let status = command
-        .args(args)
-        .current_dir(dir)
+pub fn git(directory: &Path, args: &[&str]) {
+    let status = create_command("git", args, directory)
         .env("GIT_AUTHOR_NAME", "t")
         .env("GIT_AUTHOR_EMAIL", "t@example.com")
         .env("GIT_COMMITTER_NAME", "t")
@@ -30,14 +25,54 @@ pub fn git(dir: &Path, args: &[&str]) {
 
 /// A temporary directory holding a one-commit repository named `widgets`.
 pub fn repo() -> tempfile::TempDir {
-    let dir = tempfile::tempdir().unwrap();
-    let root = dir.path().join("widgets");
+    let temp_directory = tempfile::tempdir().unwrap();
+    let root = temp_directory.path().join("widgets");
     fs::create_dir(&root).unwrap();
     git(&root, &["init", "-q", "-b", "main"]);
     fs::write(root.join("a.txt"), "a\n").unwrap();
     git(&root, &["add", "."]);
     git(&root, &["commit", "-q", "-m", "init"]);
-    dir
+    temp_directory
+}
+
+/// Writes `content` to `relative_path` in `repo_directory`, commits it, and
+/// returns the new `HEAD` commit SHA.
+pub fn commit_file(
+    repo_directory: &Path,
+    relative_path: &str,
+    content: impl AsRef<[u8]>,
+) -> String {
+    let full_path = repo_directory.join(relative_path);
+    if let Some(parent_directory) = full_path.parent() {
+        fs::create_dir_all(parent_directory).unwrap();
+    }
+    fs::write(full_path, content).unwrap();
+    git(repo_directory, &["add", "."]);
+    git(repo_directory, &["commit", "-q", "-m", relative_path]);
+    read_head_commit(repo_directory).unwrap()
+}
+
+/// Creates a one-commit `widgets` worktree pushed to a sibling bare `origin.git`
+/// repository, returning `(temp_directory, worktree_directory, origin_directory)`.
+pub fn create_origin_and_worktree() -> (tempfile::TempDir, PathBuf, PathBuf) {
+    let temp_directory = repo();
+    let worktree_directory = temp_directory.path().join("widgets");
+    let origin_directory = temp_directory.path().join("origin.git");
+    git(
+        temp_directory.path(),
+        &["init", "--bare", "-q", "-b", "main", "origin.git"],
+    );
+    git(
+        &worktree_directory,
+        &[
+            "remote",
+            "add",
+            "origin",
+            origin_directory.to_str().unwrap(),
+        ],
+    );
+    git(&worktree_directory, &["push", "-q", "-u", "origin", "main"]);
+    (temp_directory, worktree_directory, origin_directory)
 }
 
 /// The process id a test helper wrote to `pid_file`, waiting a few seconds

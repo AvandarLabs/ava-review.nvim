@@ -7,9 +7,9 @@ use review_model::{AgentRound, AgentRoundKind, ViewedState};
 
 use super::*;
 
-/// Returns sorted entry names inside `dir`.
-pub fn file_names(dir: &Path) -> Vec<String> {
-    let mut names: Vec<String> = fs::read_dir(dir)
+/// Returns sorted entry names inside `directory`.
+pub fn file_names(directory: &Path) -> Vec<String> {
+    let mut names: Vec<String> = fs::read_dir(directory)
         .unwrap()
         .map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned())
         .collect();
@@ -32,67 +32,80 @@ pub fn snapshot_for_round(round: usize) -> StoreSnapshot {
 
 #[test]
 fn the_queue_is_written_before_the_files_it_corrects() {
-    let encoded = snapshot_to_encoded_files(&StoreSnapshot::default()).unwrap();
-    let names = encoded.map(|(name, _)| name);
-    assert_eq!(names[0], GITHUB_FILE);
-    let mut sorted = names;
-    sorted.sort_unstable();
-    assert_eq!(sorted, [GITHUB_FILE, LOCAL_FILE, SESSION_FILE, VIEWED_FILE]);
+    let temp_directory = tempfile::tempdir().unwrap();
+    let mut written_names = Vec::new();
+    save_snapshot_with_writer(
+        temp_directory.path(),
+        &StoreSnapshot::default(),
+        |directory, name, bytes| {
+            written_names.push(name.to_owned());
+            atomic::write_atomic(directory, name, bytes)
+        },
+    )
+    .unwrap();
+    assert_eq!(written_names.first().map(String::as_str), Some(GITHUB_FILE));
+    assert_eq!(
+        written_names,
+        [GITHUB_FILE, SESSION_FILE, VIEWED_FILE, LOCAL_FILE]
+    );
 }
 
 #[test]
 fn passes_the_review_store_contract() {
-    let dir = tempfile::tempdir().unwrap();
-    check_review_store(&FsStore::new(dir.path().join("pr-7")));
+    let temp_directory = tempfile::tempdir().unwrap();
+    check_review_store(&FsStore::new(temp_directory.path().join("pr-7")));
 }
 
 #[test]
 fn a_missing_directory_loads_as_empty_and_creates_nothing() {
-    let dir = tempfile::tempdir().unwrap();
-    let store = FsStore::new(dir.path().join("absent"));
+    let temp_directory = tempfile::tempdir().unwrap();
+    let store = FsStore::new(temp_directory.path().join("absent"));
     assert_eq!(store.load().unwrap(), StoreSnapshot::default());
-    assert!(!dir.path().join("absent").exists());
+    assert!(!temp_directory.path().join("absent").exists());
 }
 
 #[test]
 fn a_corrupt_file_is_an_error_that_names_it() {
-    let dir = tempfile::tempdir().unwrap();
-    fs::write(dir.path().join(SESSION_FILE), "{not json").unwrap();
-    let error = FsStore::new(dir.path()).load().unwrap_err();
+    let temp_directory = tempfile::tempdir().unwrap();
+    fs::write(temp_directory.path().join(SESSION_FILE), "{not json").unwrap();
+    let error = FsStore::new(temp_directory.path()).load().unwrap_err();
     assert!(format!("{error:#}").contains(SESSION_FILE), "{error:#}");
 }
 
 #[test]
 fn save_leaves_no_temporary_files() {
-    let dir = tempfile::tempdir().unwrap();
-    FsStore::new(dir.path())
+    let temp_directory = tempfile::tempdir().unwrap();
+    FsStore::new(temp_directory.path())
         .save(&StoreSnapshot::default())
         .unwrap();
     assert_eq!(
-        file_names(dir.path()),
+        file_names(temp_directory.path()),
         [GITHUB_FILE, LOCAL_FILE, SESSION_FILE, VIEWED_FILE]
     );
 }
 
 #[test]
 fn the_session_file_uses_camel_case_keys() {
-    let dir = tempfile::tempdir().unwrap();
+    let temp_directory = tempfile::tempdir().unwrap();
     let mut snapshot = StoreSnapshot::default();
     snapshot.session.last_synced_at = Some(5);
-    FsStore::new(dir.path()).save(&snapshot).unwrap();
-    let text = fs::read_to_string(dir.path().join(SESSION_FILE)).unwrap();
+    FsStore::new(temp_directory.path()).save(&snapshot).unwrap();
+    let text = fs::read_to_string(temp_directory.path().join(SESSION_FILE)).unwrap();
     assert!(text.contains("\"lastSyncedAt\": 5"), "{text}");
 }
 
 #[test]
 fn loading_a_newer_file_names_it_and_both_versions() {
-    let dir = tempfile::tempdir().unwrap();
+    let temp_directory = tempfile::tempdir().unwrap();
     fs::write(
-        dir.path().join(VIEWED_FILE),
+        temp_directory.path().join(VIEWED_FILE),
         r#"{"version": 9, "files": []}"#,
     )
     .unwrap();
-    let message = format!("{:#}", FsStore::new(dir.path()).load().unwrap_err());
+    let message = format!(
+        "{:#}",
+        FsStore::new(temp_directory.path()).load().unwrap_err()
+    );
     assert!(message.contains(VIEWED_FILE), "{message}");
     assert!(
         message.contains("version 9") && message.contains("version 1"),
@@ -102,28 +115,28 @@ fn loading_a_newer_file_names_it_and_both_versions() {
 
 #[test]
 fn save_never_overwrites_a_newer_file() {
-    let dir = tempfile::tempdir().unwrap();
+    let temp_directory = tempfile::tempdir().unwrap();
     let newer = r#"{"version": 9, "agentSession": "kept"}"#;
-    fs::write(dir.path().join(SESSION_FILE), newer).unwrap();
-    let error = FsStore::new(dir.path())
+    fs::write(temp_directory.path().join(SESSION_FILE), newer).unwrap();
+    let error = FsStore::new(temp_directory.path())
         .save(&StoreSnapshot::default())
         .unwrap_err();
     assert!(format!("{error:#}").contains("version 9"), "{error:#}");
     assert_eq!(
-        fs::read_to_string(dir.path().join(SESSION_FILE)).unwrap(),
+        fs::read_to_string(temp_directory.path().join(SESSION_FILE)).unwrap(),
         newer
     );
-    assert!(!dir.path().join(VIEWED_FILE).exists());
-    assert!(!dir.path().join(GITHUB_FILE).exists());
-    assert!(!dir.path().join(LOCAL_FILE).exists());
+    assert!(!temp_directory.path().join(VIEWED_FILE).exists());
+    assert!(!temp_directory.path().join(GITHUB_FILE).exists());
+    assert!(!temp_directory.path().join(LOCAL_FILE).exists());
 }
 
 #[test]
 fn save_refuses_newer_local_file_without_writing_other_files() {
-    let dir = tempfile::tempdir().unwrap();
+    let temp_directory = tempfile::tempdir().unwrap();
     let newer = r#"{"version": 9, "nextLocalId": 50}"#;
-    fs::write(dir.path().join(LOCAL_FILE), newer).unwrap();
-    let error = FsStore::new(dir.path())
+    fs::write(temp_directory.path().join(LOCAL_FILE), newer).unwrap();
+    let error = FsStore::new(temp_directory.path())
         .save(&StoreSnapshot::default())
         .unwrap_err();
     let message = format!("{error:#}");
@@ -132,30 +145,35 @@ fn save_refuses_newer_local_file_without_writing_other_files() {
         "{message}"
     );
     assert_eq!(
-        fs::read_to_string(dir.path().join(LOCAL_FILE)).unwrap(),
+        fs::read_to_string(temp_directory.path().join(LOCAL_FILE)).unwrap(),
         newer
     );
-    assert!(!dir.path().join(GITHUB_FILE).exists());
-    assert!(!dir.path().join(SESSION_FILE).exists());
-    assert!(!dir.path().join(VIEWED_FILE).exists());
-    assert!(!dir.path().join(LOCAL_LOCK_FILE).exists());
+    assert!(!temp_directory.path().join(GITHUB_FILE).exists());
+    assert!(!temp_directory.path().join(SESSION_FILE).exists());
+    assert!(!temp_directory.path().join(VIEWED_FILE).exists());
+    assert!(!temp_directory.path().join(LOCAL_LOCK_FILE).exists());
 }
 
 #[test]
 fn a_newer_github_file_blocks_every_write() {
-    let dir = tempfile::tempdir().unwrap();
-    fs::write(dir.path().join(GITHUB_FILE), r#"{"version": 9}"#).unwrap();
-    let error = FsStore::new(dir.path())
+    let temp_directory = tempfile::tempdir().unwrap();
+    let newer = r#"{"version": 9}"#;
+    fs::write(temp_directory.path().join(GITHUB_FILE), newer).unwrap();
+    let error = FsStore::new(temp_directory.path())
         .save(&StoreSnapshot::default())
         .unwrap_err();
     assert!(format!("{error:#}").contains(GITHUB_FILE), "{error:#}");
-    assert!(!dir.path().join(SESSION_FILE).exists());
+    assert_eq!(file_names(temp_directory.path()), [GITHUB_FILE]);
+    assert_eq!(
+        fs::read_to_string(temp_directory.path().join(GITHUB_FILE)).unwrap(),
+        newer
+    );
 }
 
 #[test]
 fn rounds_jsonl_appends_one_json_line_per_round_and_ignores_blank_lines() {
-    let dir = tempfile::tempdir().unwrap();
-    let store = FsStore::new(dir.path());
+    let temp_directory = tempfile::tempdir().unwrap();
+    let store = FsStore::new(temp_directory.path());
     assert_eq!(store.rounds().unwrap(), Vec::new());
 
     let round_1 = AgentRound {
@@ -175,7 +193,7 @@ fn rounds_jsonl_appends_one_json_line_per_round_and_ignores_blank_lines() {
     store.append_round(&round_1).unwrap();
     store.append_round(&round_2).unwrap();
 
-    let rounds_path = dir.path().join(ROUNDS_FILE);
+    let rounds_path = temp_directory.path().join(ROUNDS_FILE);
     let mut contents = fs::read_to_string(&rounds_path).unwrap();
     assert_eq!(contents.lines().count(), 2);
     contents.push_str("\n   \n");

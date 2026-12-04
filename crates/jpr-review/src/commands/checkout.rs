@@ -8,7 +8,7 @@ use review_model::PullRequest;
 use review_store_fs::FsStore;
 use review_workspace_git::{
     WorktreeCommand, checkout_pr, ensure_managed_clone, find_existing_pr_worktree, main_repo_root,
-    managed_repo_dir,
+    managed_repo_directory,
 };
 use serde_json::json;
 
@@ -59,20 +59,20 @@ fn prepare_managed_checkout_root(
         .map(PathBuf::from)
         .context("HOME is not set")?;
     let xdg_cache_home = env::var_os("XDG_CACHE_HOME").map(PathBuf::from);
-    let cache_dir = managed_repo_dir(
+    let cache_directory = managed_repo_directory(
         xdg_cache_home.as_deref(),
         &home,
         crate::STATE_APP,
         &pr.owner,
         &pr.repo,
     )?;
-    if !cache_dir.exists() {
+    if !cache_directory.exists() {
         super::narrate(
             theme,
             &format!("Cloning {}/{} into cache...", pr.owner, pr.repo),
         );
     }
-    let root = ensure_managed_clone(&cache_dir, &pr.owner, &pr.repo)?;
+    let root = ensure_managed_clone(&cache_directory, &pr.owner, &pr.repo)?;
     Ok((pr, root))
 }
 

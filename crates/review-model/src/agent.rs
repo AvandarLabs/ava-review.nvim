@@ -223,7 +223,7 @@ mod tests {
     }
 
     #[test]
-    fn agent_profile_matches_claude_and_codex_submit_conventions() {
+    fn agent_profile_uses_enter_for_claude_and_tab_for_codex() {
         let claude = AgentProfile::from_kind(AgentKind::Claude);
         assert_eq!(claude.paste_style, PasteStyle::Bracketed);
         assert_eq!(claude.submit_key, SubmitKey::Enter);
@@ -231,13 +231,17 @@ mod tests {
 
         let codex = AgentProfile::from_kind(AgentKind::Codex);
         assert_eq!(codex.submit_key, SubmitKey::Tab);
+    }
+
+    #[test]
+    fn agent_kind_parse_maps_claude_and_codex_and_returns_none_for_unknown() {
         assert_eq!(AgentKind::parse("claude"), Some(AgentKind::Claude));
         assert_eq!(AgentKind::parse("codex"), Some(AgentKind::Codex));
         assert_eq!(AgentKind::parse("other"), None);
     }
 
     #[test]
-    fn prepass_finding_and_round_use_camel_case() {
+    fn prepass_finding_defaults_omitted_author_to_none_on_deserialize() {
         let finding: PrepassFinding = serde_json::from_value(json!({
             "anchor": Anchor::line("src/lib.rs", 12),
             "body": "[high] Missing bounds check.",
@@ -245,7 +249,10 @@ mod tests {
         .unwrap();
         assert_eq!(finding.anchor.start, Some(12));
         assert_eq!(finding.author, None);
+    }
 
+    #[test]
+    fn agent_round_serializes_thread_ids_and_sent_at_in_camel_case() {
         let round = AgentRound {
             round: 1,
             kind: AgentRoundKind::Send,

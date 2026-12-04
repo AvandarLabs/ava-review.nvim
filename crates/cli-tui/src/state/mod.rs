@@ -2,6 +2,7 @@
 
 pub mod fuzzy;
 mod palette;
+mod text_edit;
 mod wizard;
 
 pub use fuzzy::{filter_command_indices, score_match};

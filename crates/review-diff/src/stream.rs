@@ -178,7 +178,7 @@ impl HunkWriter<'_> {
     }
 
     fn push_context(&self, rows: &mut Vec<StreamRow>, old: Range<usize>, new: Range<usize>) {
-        for (old_index, new_index) in old.zip(new) {
+        rows.extend(old.zip(new).map(|(old_index, new_index)| {
             let left_cell = create_line_cell(
                 old_index,
                 self.old[old_index],
@@ -191,12 +191,12 @@ impl HunkWriter<'_> {
                 LineChange::Context,
                 Vec::new(),
             );
-            rows.push(self.create_line_row(
+            self.create_line_row(
                 Some(left_cell),
                 Some(right_cell),
                 line_index_to_number(new_index),
-            ));
-        }
+            )
+        }));
     }
 
     fn push_change(&self, rows: &mut Vec<StreamRow>, old: Range<usize>, new: Range<usize>) {
@@ -223,11 +223,11 @@ impl HunkWriter<'_> {
                 }));
             }
             ViewMode::Split => {
-                for index in 0..removed.len().max(added.len()) {
+                rows.extend((0..removed.len().max(added.len())).map(|index| {
                     let right = added.get(index).cloned();
                     let row_target = right.as_ref().map_or(target, |cell| cell.line);
-                    rows.push(self.create_line_row(removed.get(index).cloned(), right, row_target));
-                }
+                    self.create_line_row(removed.get(index).cloned(), right, row_target)
+                }));
             }
         }
     }

@@ -31,11 +31,12 @@ pub(super) const fn key_event_to_action(event: KeyEvent, mode: KeyMode) -> Optio
     }
 }
 
+const fn has_control_or_alt_modifier(modifiers: KeyModifiers) -> bool {
+    modifiers.intersects(KeyModifiers::CONTROL.union(KeyModifiers::ALT))
+}
+
 const fn map_menu_key(event: KeyEvent) -> Option<KeyAction> {
-    let has_disallowed_modifier = event
-        .modifiers
-        .intersects(KeyModifiers::CONTROL.union(KeyModifiers::ALT));
-    if has_disallowed_modifier {
+    if has_control_or_alt_modifier(event.modifiers) {
         return None;
     }
     match event.code {
@@ -52,9 +53,8 @@ const fn map_menu_key(event: KeyEvent) -> Option<KeyAction> {
     }
 }
 
-const fn map_text_key(event: KeyEvent) -> Option<KeyAction> {
+const fn map_common_text_input_key(event: KeyEvent) -> Option<KeyAction> {
     match event.code {
-        KeyCode::BackTab => Some(KeyAction::Back),
         KeyCode::Tab | KeyCode::Enter => Some(KeyAction::Confirm),
         KeyCode::Esc => Some(KeyAction::Cancel),
         KeyCode::Left => Some(KeyAction::Left),
@@ -63,15 +63,18 @@ const fn map_text_key(event: KeyEvent) -> Option<KeyAction> {
         KeyCode::End => Some(KeyAction::End),
         KeyCode::Backspace => Some(KeyAction::Backspace),
         KeyCode::Delete => Some(KeyAction::Delete),
-        KeyCode::Char(character)
-            if !event
-                .modifiers
-                .intersects(KeyModifiers::CONTROL.union(KeyModifiers::ALT)) =>
-        {
+        KeyCode::Char(character) if !has_control_or_alt_modifier(event.modifiers) => {
             Some(KeyAction::Char(character))
         }
         _ => None,
     }
+}
+
+const fn map_text_key(event: KeyEvent) -> Option<KeyAction> {
+    if matches!(event.code, KeyCode::BackTab) {
+        return Some(KeyAction::Back);
+    }
+    map_common_text_input_key(event)
 }
 
 const fn map_palette_key(event: KeyEvent) -> Option<KeyAction> {
@@ -88,21 +91,6 @@ const fn map_palette_key(event: KeyEvent) -> Option<KeyAction> {
     match event.code {
         KeyCode::Up => Some(KeyAction::Up),
         KeyCode::Down => Some(KeyAction::Down),
-        KeyCode::Tab | KeyCode::Enter => Some(KeyAction::Confirm),
-        KeyCode::Esc => Some(KeyAction::Cancel),
-        KeyCode::Left => Some(KeyAction::Left),
-        KeyCode::Right => Some(KeyAction::Right),
-        KeyCode::Home => Some(KeyAction::Home),
-        KeyCode::End => Some(KeyAction::End),
-        KeyCode::Backspace => Some(KeyAction::Backspace),
-        KeyCode::Delete => Some(KeyAction::Delete),
-        KeyCode::Char(character)
-            if !event
-                .modifiers
-                .intersects(KeyModifiers::CONTROL.union(KeyModifiers::ALT)) =>
-        {
-            Some(KeyAction::Char(character))
-        }
-        _ => None,
+        _ => map_common_text_input_key(event),
     }
 }

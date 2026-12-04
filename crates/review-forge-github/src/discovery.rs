@@ -35,16 +35,7 @@ fn non_empty_trimmed(value: Option<&str>) -> Option<String> {
 /// Validates that `owner` is a safe single GitHub account/organization login.
 pub fn validate_owner_login(owner: &str) -> Result<()> {
     let trimmed = owner.trim();
-    if trimmed.is_empty()
-        || trimmed == "."
-        || trimmed == ".."
-        || trimmed.starts_with('-')
-        || trimmed.bytes().any(|byte| {
-            matches!(byte, b'/' | b'\\' | b'?' | b'#')
-                || byte.is_ascii_whitespace()
-                || byte.is_ascii_control()
-        })
-    {
+    if !crate::is_safe_path_segment(trimmed) || trimmed.starts_with('-') {
         bail!("invalid GitHub owner {owner:?}");
     }
     Ok(())
@@ -64,35 +55,22 @@ pub fn parse_owners_page(data: &Value) -> Result<(ForgeOwner, Vec<ForgeOwner>, O
         name: non_empty_trimmed(viewer["name"].as_str()),
         kind: OwnerKind::User,
     };
-    let mut orgs = Vec::new();
-    if let Some(nodes) = viewer
+    let orgs = viewer
         .pointer("/organizations/nodes")
         .and_then(Value::as_array)
-    {
-        for node in nodes {
-            let Some(login) = node["login"].as_str().filter(|text| !text.is_empty()) else {
-                continue;
-            };
-            orgs.push(ForgeOwner {
+        .map(Vec::as_slice)
+        .unwrap_or_default()
+        .iter()
+        .filter_map(|node| {
+            let login = node["login"].as_str().filter(|text| !text.is_empty())?;
+            Some(ForgeOwner {
                 login: login.to_owned(),
                 name: non_empty_trimmed(node["name"].as_str()),
                 kind: OwnerKind::Organization,
-            });
-        }
-    }
-    let has_next = viewer
-        .pointer("/organizations/pageInfo/hasNextPage")
-        .and_then(Value::as_bool)
-        .unwrap_or(false);
-    let next_cursor = if has_next {
-        viewer
-            .pointer("/organizations/pageInfo/endCursor")
-            .and_then(Value::as_str)
-            .filter(|cursor| !cursor.is_empty())
-            .map(str::to_owned)
-    } else {
-        None
-    };
+            })
+        })
+        .collect();
+    let next_cursor = crate::graphql::next_cursor(&viewer["organizations"]);
     Ok((viewer_owner, orgs, next_cursor))
 }
 
@@ -102,12 +80,10 @@ pub fn parse_owners_page(data: &Value) -> Result<(ForgeOwner, Vec<ForgeOwner>, O
 pub fn assemble_owners(viewer: ForgeOwner, orgs: Vec<ForgeOwner>) -> Vec<ForgeOwner> {
     let mut seen = HashSet::new();
     seen.insert(viewer.login.to_ascii_lowercase());
-    let mut unique_orgs = Vec::new();
-    for org in orgs {
-        if seen.insert(org.login.to_ascii_lowercase()) {
-            unique_orgs.push(org);
-        }
-    }
+    let mut unique_orgs: Vec<ForgeOwner> = orgs
+        .into_iter()
+        .filter(|organization| seen.insert(organization.login.to_ascii_lowercase()))
+        .collect();
     unique_orgs.sort_by(|left, right| {
         left.login
             .to_ascii_lowercase()

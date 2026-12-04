@@ -163,6 +163,9 @@ mod tests {
     fn commit_ids_are_full_hex_object_ids() {
         assert!(!is_commit_id("abc123"));
         assert!(is_commit_id(&"f".repeat(40)));
+        assert!(!is_commit_id(&"g".repeat(40)));
+        assert!(!is_commit_id(&"z".repeat(64)));
+        assert!(!is_commit_id(&format!("--{}", "a".repeat(38))));
         assert!(!is_commit_id("--help"));
         assert!(!is_commit_id("main"));
         assert!(!is_commit_id("abc"));
@@ -186,7 +189,7 @@ mod tests {
     }
 
     #[test]
-    fn reads_renames_with_spaces_in_their_paths() {
+    fn parse_renames_preserves_spaces_in_old_and_new_paths() {
         assert_eq!(
             parse_renames(b"R100\0old dir/a b.rs\0new dir/a b.rs\0"),
             [("old dir/a b.rs".to_owned(), "new dir/a b.rs".to_owned())]
@@ -202,7 +205,7 @@ mod tests {
     }
 
     #[test]
-    fn reads_a_blob_from_a_batch_answer() {
+    fn parse_batch_blob_extracts_exact_sized_payload_without_header_or_delimiter() {
         assert_eq!(
             parse_batch_blob(b"0123 blob 3\nab\n\n".to_vec()).unwrap(),
             Some(b"ab\n".to_vec())

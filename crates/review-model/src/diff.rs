@@ -275,10 +275,25 @@ mod tests {
             deletions: 2,
             viewed: ViewedState::Dismissed,
             folded: false,
+            status: FileChangeKind::Renamed,
+            previous_path: Some("old.rs".into()),
+        };
+        let header_json = serde_json::to_value(&header).unwrap();
+        assert_eq!(header_json["kind"], "file");
+        assert_eq!(header_json["previousPath"], "old.rs");
+    }
+
+    #[test]
+    fn stream_row_path_returns_file_path() {
+        let header = StreamRow::File {
+            path: "a.rs".into(),
+            additions: 1,
+            deletions: 2,
+            viewed: ViewedState::Dismissed,
+            folded: false,
             status: FileChangeKind::Modified,
             previous_path: None,
         };
-        assert_eq!(serde_json::to_value(&header).unwrap()["kind"], "file");
         assert_eq!(header.path(), "a.rs");
     }
 

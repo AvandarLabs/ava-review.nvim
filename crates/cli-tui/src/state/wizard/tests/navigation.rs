@@ -172,7 +172,7 @@ fn wizard_validation_failure_keeps_focus_and_sets_error() {
 }
 
 #[test]
-fn wizard_back_on_first_step_never_mutates_answers_and_respects_palette_flag() {
+fn wizard_back_on_first_step_returns_to_palette_without_mutating_answers_when_enabled() {
     let command = branching_command();
 
     let mut from_palette = WizardState::new(&command, Answers::new(), true);
@@ -181,6 +181,11 @@ fn wizard_back_on_first_step_never_mutates_answers_and_respects_palette_flag() {
         WizardOutcome::BackToPalette
     );
     assert!(from_palette.answers().is_empty());
+}
+
+#[test]
+fn wizard_back_on_first_step_stays_on_step_zero_without_mutating_answers_when_direct() {
+    let command = branching_command();
 
     let mut direct = WizardState::new(&command, Answers::new(), false);
     press_keys(&mut direct, &command, &[KeyAction::Back]);

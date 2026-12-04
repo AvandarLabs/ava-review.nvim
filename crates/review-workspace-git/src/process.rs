@@ -23,22 +23,23 @@ pub const GIT_REPOSITORY_VARIABLES: [&str; 8] = [
     "GIT_PREFIX",
 ];
 
-/// Runs `program` in `dir` and returns its stdout as text, or fails with its
-/// stderr.
-pub fn run(program: &str, args: &[&str], dir: &Path) -> Result<String> {
-    run_bytes(program, args, dir).map(|stdout| String::from_utf8_lossy(&stdout).into_owned())
+/// Runs `program` in `directory` and returns its stdout as text, or fails with
+/// its stderr.
+pub fn run(program: &str, args: &[&str], directory: &Path) -> Result<String> {
+    run_bytes(program, args, directory).map(|stdout| String::from_utf8_lossy(&stdout).into_owned())
 }
 
-/// Runs `program` in `dir` and returns its raw stdout, or fails with its stderr.
-pub fn run_bytes(program: &str, args: &[&str], dir: &Path) -> Result<Vec<u8>> {
-    let mut command = create_command(program, args, dir);
+/// Runs `program` in `directory` and returns its raw stdout, or fails with its
+/// stderr.
+pub fn run_bytes(program: &str, args: &[&str], directory: &Path) -> Result<Vec<u8>> {
+    let mut command = create_command(program, args, directory);
     run_command_bytes(&mut command, program, args)
 }
 
-/// Runs `program` in `dir` with `GIT_OPTIONAL_LOCKS=0` and returns its raw
-/// stdout, or fails with its stderr.
-pub fn run_bytes_unlocked(program: &str, args: &[&str], dir: &Path) -> Result<Vec<u8>> {
-    let mut command = create_command(program, args, dir);
+/// Runs `program` in `directory` with `GIT_OPTIONAL_LOCKS=0` and returns its
+/// raw stdout, or fails with its stderr.
+pub fn run_bytes_unlocked(program: &str, args: &[&str], directory: &Path) -> Result<Vec<u8>> {
+    let mut command = create_command(program, args, directory);
     command.env("GIT_OPTIONAL_LOCKS", "0");
     run_command_bytes(&mut command, program, args)
 }
@@ -50,10 +51,15 @@ fn run_command_bytes(command: &mut Command, program: &str, args: &[&str]) -> Res
     get_stdout_from_output(program, args, output)
 }
 
-/// Runs `program` in `dir` with `input` on its stdin and returns its raw
+/// Runs `program` in `directory` with `input` on its stdin and returns its raw
 /// stdout, or fails with its stderr.
-pub fn run_with_input(program: &str, args: &[&str], dir: &Path, input: &[u8]) -> Result<Vec<u8>> {
-    let mut child = create_command(program, args, dir)
+pub fn run_with_input(
+    program: &str,
+    args: &[&str],
+    directory: &Path,
+    input: &[u8],
+) -> Result<Vec<u8>> {
+    let mut child = create_command(program, args, directory)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
@@ -80,11 +86,12 @@ pub fn run_with_input(program: &str, args: &[&str], dir: &Path, input: &[u8]) ->
     Ok(stdout)
 }
 
-/// `program` with `args`, to run in `dir`, with git's repository variables
-/// cleared so git works on the repository at `dir` and nowhere else.
-pub fn create_command(program: &str, args: &[&str], dir: &Path) -> Command {
+/// `program` with `args`, to run in `directory`, with git's repository
+/// variables cleared so git works on the repository at `directory` and nowhere
+/// else.
+pub fn create_command(program: &str, args: &[&str], directory: &Path) -> Command {
     let mut command = Command::new(program);
-    command.args(args).current_dir(dir);
+    command.args(args).current_dir(directory);
     for variable in GIT_REPOSITORY_VARIABLES {
         command.env_remove(variable);
     }
@@ -117,12 +124,16 @@ mod tests {
 
     #[test]
     fn a_program_that_fails_while_reading_input_reports_its_own_error() {
-        let dir = tempfile::tempdir().unwrap();
-        let missing = dir.path().join("missing").to_string_lossy().into_owned();
+        let temp_directory = tempfile::tempdir().unwrap();
+        let missing = temp_directory
+            .path()
+            .join("missing")
+            .to_string_lossy()
+            .into_owned();
         // More than a pipe holds, so writing fails once git has exited.
         let input = vec![b'x'; 1024 * 1024];
         let args = ["-C", missing.as_str(), "cat-file", "--batch"];
-        let error = run_with_input("git", &args, dir.path(), &input).unwrap_err();
+        let error = run_with_input("git", &args, temp_directory.path(), &input).unwrap_err();
         let message = format!("{error:#}");
         assert!(message.contains("cannot change to"), "{message}");
         assert!(!message.contains("Broken pipe"), "{message}");
@@ -130,8 +141,8 @@ mod tests {
 
     #[test]
     fn a_silent_failure_names_the_command_and_its_exit_status() {
-        let dir = tempfile::tempdir().unwrap();
-        let error = run("sh", &["-c", "exit 3"], dir.path()).unwrap_err();
+        let temp_directory = tempfile::tempdir().unwrap();
+        let error = run("sh", &["-c", "exit 3"], temp_directory.path()).unwrap_err();
         let message = format!("{error:#}");
         assert!(message.contains("sh -c exit 3"), "{message}");
         assert!(message.contains("exit status: 3"), "{message}");
@@ -139,10 +150,10 @@ mod tests {
 
     #[test]
     fn gh_auth_stderr_produces_forge_auth_error_while_git_does_not() {
-        let dir = tempfile::tempdir().unwrap();
+        let temp_directory = tempfile::tempdir().unwrap();
         let status = Command::new("sh")
             .args(["-c", "exit 1"])
-            .current_dir(dir.path())
+            .current_dir(temp_directory.path())
             .status()
             .unwrap();
         let gh_output = Output {
@@ -164,10 +175,10 @@ mod tests {
 
     #[test]
     fn a_program_that_answers_before_reading_all_its_input_does_not_hang() {
-        let dir = tempfile::tempdir().unwrap();
+        let temp_directory = tempfile::tempdir().unwrap();
         let input = vec![b'x'; 1024 * 1024];
         assert_eq!(
-            run_with_input("cat", &[], dir.path(), &input).unwrap(),
+            run_with_input("cat", &[], temp_directory.path(), &input).unwrap(),
             input
         );
     }
@@ -194,8 +205,8 @@ mod tests {
     #[test]
     #[ignore = "run by git_ignores_the_repository_the_engine_was_started_from"]
     fn reads_the_worktree_it_is_given() {
-        let dir = repo();
-        let listed = run("git", &["ls-files"], &dir.path().join("widgets")).unwrap();
+        let temp_directory = repo();
+        let listed = run("git", &["ls-files"], &temp_directory.path().join("widgets")).unwrap();
         assert_eq!(listed, "a.txt\n");
     }
 }

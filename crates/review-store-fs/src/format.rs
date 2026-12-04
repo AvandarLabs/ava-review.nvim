@@ -10,9 +10,11 @@ use review_model::{AgentKind, ChangedFile, FileChangeKind, PullRequest, ViewedSt
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 
-/// The `session.json` shape this build writes. Version 2 added the pull
-/// request's `baseSha`. Version 3 added `socket`, `agentSessionId`, and
-/// `agentKind`.
+/// The `session.json` shape this build writes.
+///
+/// Includes session metadata, optional pull request with `baseSha`, and
+/// optional `socket`, `agentSessionId`, and `agentKind` fields (version 1 omits
+/// `baseSha`; version 2 omits `socket`, `agentSessionId`, and `agentKind`).
 pub const SESSION_VERSION: u32 = 3;
 /// The oldest `session.json` shape this build still reads: version 1 has no
 /// `baseSha`, which reads as empty until the next sync fills it.

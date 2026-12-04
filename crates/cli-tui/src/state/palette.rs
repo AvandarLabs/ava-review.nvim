@@ -4,6 +4,7 @@ use crate::schema::CommandSpec;
 
 use super::KeyAction;
 use super::fuzzy::filter_command_indices;
+use super::text_edit::{LineEditOutcome, apply_line_edit};
 
 /// Outcome of handling one key action in [`PaletteState`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -124,43 +125,19 @@ impl PaletteState {
     }
 
     fn apply_query_edit(&mut self, action: KeyAction) -> bool {
-        let char_count = self.query.chars().count();
-        match action {
-            KeyAction::Left => self.cursor_char_index = self.cursor_char_index.saturating_sub(1),
-            KeyAction::Right if self.cursor_char_index < char_count => self.cursor_char_index += 1,
-            KeyAction::Home => self.cursor_char_index = 0,
-            KeyAction::End => self.cursor_char_index = char_count,
-            KeyAction::ClearLine => self.clear_query(),
-            KeyAction::Char(character) => {
-                let byte_index = char_to_byte_index(&self.query, self.cursor_char_index);
-                self.query.insert(byte_index, character);
-                self.cursor_char_index += 1;
-                self.selected_index = 0;
-            }
-            KeyAction::Backspace if self.cursor_char_index > 0 => {
-                let start_byte = char_to_byte_index(&self.query, self.cursor_char_index - 1);
-                let end_byte = char_to_byte_index(&self.query, self.cursor_char_index);
-                self.query.replace_range(start_byte..end_byte, "");
-                self.cursor_char_index -= 1;
-                self.selected_index = 0;
-            }
-            KeyAction::Delete if self.cursor_char_index < char_count => {
-                let start_byte = char_to_byte_index(&self.query, self.cursor_char_index);
-                let end_byte = char_to_byte_index(&self.query, self.cursor_char_index + 1);
-                self.query.replace_range(start_byte..end_byte, "");
-                self.selected_index = 0;
-            }
-            KeyAction::Right | KeyAction::Backspace | KeyAction::Delete => {}
-            _ => return false,
+        if matches!(action, KeyAction::ClearLine) {
+            self.clear_query();
+            return true;
         }
-        true
+        match apply_line_edit(&mut self.query, &mut self.cursor_char_index, action) {
+            LineEditOutcome::TextChanged => {
+                self.selected_index = 0;
+                true
+            }
+            LineEditOutcome::CursorOnly => true,
+            LineEditOutcome::Unhandled => false,
+        }
     }
-}
-
-fn char_to_byte_index(text: &str, char_index: usize) -> usize {
-    text.char_indices()
-        .nth(char_index)
-        .map_or(text.len(), |(byte_index, _)| byte_index)
 }
 
 #[cfg(test)]
@@ -220,7 +197,7 @@ mod tests {
     }
 
     #[test]
-    fn palette_state_filters_commands_edits_query_and_clears_line() {
+    fn typing_query_filters_commands_and_confirm_returns_original_index() {
         let commands = sample_commands();
         let mut palette = PaletteState::new();
 
@@ -236,6 +213,15 @@ mod tests {
             palette.handle_key(KeyAction::Confirm, &commands),
             PaletteAction::Selected(2)
         );
+    }
+
+    #[test]
+    fn left_and_delete_remove_character_at_cursor() {
+        let commands = sample_commands();
+        let mut palette = PaletteState::new();
+        for character in "thr".chars() {
+            let _ = palette.handle_key(KeyAction::Char(character), &commands);
+        }
 
         assert_eq!(
             palette.handle_key(KeyAction::Left, &commands),
@@ -247,6 +233,15 @@ mod tests {
             PaletteAction::Continue
         );
         assert_eq!(palette.query(), "th");
+    }
+
+    #[test]
+    fn clear_line_resets_query_cursor_and_command_list() {
+        let commands = sample_commands();
+        let mut palette = PaletteState::new();
+        for character in "th".chars() {
+            let _ = palette.handle_key(KeyAction::Char(character), &commands);
+        }
 
         assert_eq!(
             palette.handle_key(KeyAction::ClearLine, &commands),

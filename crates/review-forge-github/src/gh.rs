@@ -18,21 +18,21 @@ pub const GH_TIMEOUT: Duration = Duration::from_secs(30);
 /// GitHub forge sends all its requests through it.
 #[derive(Debug, Clone)]
 pub struct Gh {
-    dir: PathBuf,
+    working_directory: PathBuf,
 }
 
 impl Gh {
-    /// A runner whose `gh` calls start in `dir`.
+    /// A runner whose `gh` calls start in `working_directory`.
     #[must_use]
-    pub const fn new(dir: PathBuf) -> Self {
-        Self { dir }
+    pub const fn new(working_directory: PathBuf) -> Self {
+        Self { working_directory }
     }
 
     /// Runs `gh <args>`, writing `input` as JSON to its stdin, and returns stdout.
     pub fn run(&self, args: &[&str], input: Option<&Value>) -> Result<String> {
         let mut child = Command::new("gh")
             .args(args)
-            .current_dir(&self.dir)
+            .current_dir(&self.working_directory)
             .stdin(if input.is_some() {
                 Stdio::piped()
             } else {
@@ -66,17 +66,11 @@ fn gh_failure_to_error(stdout: &str, stderr: &str) -> anyhow::Error {
 
 fn format_gh_failure(stdout: &str, stderr: &str) -> String {
     let stderr_trimmed = stderr.trim();
-    if let Some(message) = graphql::error_message(stdout) {
+    if let Some(detail) = graphql::rest_error_message(stdout) {
         if stderr_trimmed.is_empty() {
-            return message;
+            return detail;
         }
-        return format!("{stderr_trimmed}: {message}");
-    }
-    if let Some(rest_detail) = graphql::rest_error_message(stdout) {
-        if stderr_trimmed.is_empty() {
-            return rest_detail;
-        }
-        return format!("{stderr_trimmed}: {rest_detail}");
+        return format!("{stderr_trimmed}: {detail}");
     }
     stderr_trimmed.to_owned()
 }
@@ -153,15 +147,18 @@ mod tests {
 
     #[test]
     fn failure_formatting_preserves_stderr_status_alongside_graphql_and_rest_errors() {
-        let gql = r#"{"errors":[{"message":"Something went wrong"}]}"#;
-        assert_eq!(format_gh_failure(gql, ""), "Something went wrong");
+        let graphql_stdout = r#"{"errors":[{"message":"Something went wrong"}]}"#;
         assert_eq!(
-            format_gh_failure(gql, "gh: HTTP 502 Bad Gateway\n"),
+            format_gh_failure(graphql_stdout, ""),
+            "Something went wrong"
+        );
+        assert_eq!(
+            format_gh_failure(graphql_stdout, "gh: HTTP 502 Bad Gateway\n"),
             "gh: HTTP 502 Bad Gateway: Something went wrong"
         );
-        let rest = r#"{"message":"Validation Failed","errors":["pending review"]}"#;
+        let rest_stdout = r#"{"message":"Validation Failed","errors":["pending review"]}"#;
         assert_eq!(
-            format_gh_failure(rest, "gh: HTTP 422"),
+            format_gh_failure(rest_stdout, "gh: HTTP 422"),
             "gh: HTTP 422: pending review"
         );
     }

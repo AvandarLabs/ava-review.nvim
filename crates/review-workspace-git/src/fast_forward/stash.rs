@@ -1,6 +1,5 @@
 //! Nonce-pinned auto-stash creation, SHA-pinned `stash apply` + guarded `drop`, and conflict inspection.
 
-use std::collections::BTreeSet;
 use std::fs;
 use std::path::Path;
 use std::process::Output;
@@ -13,7 +12,7 @@ use super::merge_fast_forward_only;
 use crate::git_output::{is_commit_id, parse_nul_paths, parse_untracked_porcelain_z_paths};
 use crate::process::{create_command, run, run_bytes_unlocked};
 use crate::status::read_head_commit;
-use crate::worktree_path::path_to_safe_relative;
+use crate::worktree_path::{collect_safe_sorted_paths, path_to_safe_relative};
 
 const STASH_IDENTITY_ARGS: [&str; 4] = [
     "-c",
@@ -24,18 +23,18 @@ const STASH_IDENTITY_ARGS: [&str; 4] = [
 
 static NEXT_STASH_SEQUENCE: AtomicU64 = AtomicU64::new(1);
 
-/// Auto-stashes tracked and untracked changes in `dir`, fast-forwards `HEAD`
-/// from `previous_sha` to `target_sha`, and restores the pinned stash entry to
-/// produce a [`FastForwardOutcome`].
+/// Auto-stashes tracked and untracked changes in `worktree_directory`,
+/// fast-forwards `HEAD` from `previous_sha` to `target_sha`, and restores the
+/// pinned stash entry to produce a [`FastForwardOutcome`].
 pub(super) fn stash_fast_forward_and_restore(
-    dir: &Path,
+    worktree_directory: &Path,
     previous_sha: &str,
     target_sha: &str,
 ) -> Result<FastForwardOutcome> {
-    let created_stash = push_auto_stash(dir, previous_sha)?;
-    if let Err(merge_error) = merge_fast_forward_only(dir, target_sha) {
+    let created_stash = push_auto_stash(worktree_directory, previous_sha)?;
+    if let Err(merge_error) = merge_fast_forward_only(worktree_directory, target_sha) {
         if let Some(created_stash_sha) = &created_stash
-            && let Err(rollback_error) = rollback_auto_stash(dir, created_stash_sha)
+            && let Err(rollback_error) = rollback_auto_stash(worktree_directory, created_stash_sha)
         {
             return Err(merge_error.context(format!(
                 "fast-forward failed and rolling back auto-stash {created_stash_sha} also failed: {rollback_error:#}"
@@ -43,14 +42,19 @@ pub(super) fn stash_fast_forward_and_restore(
         }
         return Err(merge_error);
     }
-    let head_sha = read_head_commit(dir).unwrap_or_else(|_| target_sha.to_owned());
+    let head_sha = read_head_commit(worktree_directory).unwrap_or_else(|_| target_sha.to_owned());
     let Some(created_stash_sha) = created_stash else {
         return Ok(FastForwardOutcome::FastForwarded {
             previous_sha: previous_sha.to_owned(),
             head_sha,
         });
     };
-    restore_auto_stash_after_fast_forward(dir, previous_sha, &head_sha, &created_stash_sha)
+    restore_auto_stash_after_fast_forward(
+        worktree_directory,
+        previous_sha,
+        &head_sha,
+        &created_stash_sha,
+    )
 }
 
 fn build_auto_stash_marker() -> String {
@@ -58,23 +62,27 @@ fn build_auto_stash_marker() -> String {
     format!("[{}-{sequence}]", std::process::id())
 }
 
-fn push_auto_stash(dir: &Path, previous_sha: &str) -> Result<Option<String>> {
+fn push_auto_stash(worktree_directory: &Path, previous_sha: &str) -> Result<Option<String>> {
     let marker = build_auto_stash_marker();
     let message = format!("jpr-review auto-stash before fast-forward {marker}");
     let mut args = STASH_IDENTITY_ARGS.to_vec();
     args.extend(["stash", "push", "--include-untracked", "-m", &message]);
-    run("git", &args, dir).context("stashing local changes before fast-forward")?;
-    find_created_stash_sha(dir, previous_sha, &marker)
+    run("git", &args, worktree_directory).context("stashing local changes before fast-forward")?;
+    find_created_stash_sha(worktree_directory, previous_sha, &marker)
 }
 
-fn find_created_stash_sha(dir: &Path, previous_sha: &str, marker: &str) -> Result<Option<String>> {
-    if read_optional_ref(dir, "refs/stash")?.is_none() {
+fn find_created_stash_sha(
+    worktree_directory: &Path,
+    previous_sha: &str,
+    marker: &str,
+) -> Result<Option<String>> {
+    if read_optional_ref(worktree_directory, "refs/stash")?.is_none() {
         return Ok(None);
     }
     let top_output = run_bytes_unlocked(
         "git",
         &["show", "-s", "-z", "--format=%H%x00%P%x00%s", "refs/stash"],
-        dir,
+        worktree_directory,
     )
     .context("inspecting top git stash commit")?;
     if let Some(matched_sha) = parse_matching_stash_sha(&top_output, previous_sha, marker) {
@@ -90,7 +98,7 @@ fn find_created_stash_sha(dir: &Path, previous_sha: &str, marker: &str) -> Resul
             "--format=%H%x00%P%x00%s",
             "refs/stash",
         ],
-        dir,
+        worktree_directory,
     )
     .unwrap_or_default();
     Ok(parse_matching_stash_sha(
@@ -128,8 +136,12 @@ fn parse_matching_stash_sha(bytes: &[u8], previous_sha: &str, marker: &str) -> O
     None
 }
 
-fn read_optional_ref(dir: &Path, reference: &str) -> Result<Option<String>> {
-    let mut command = create_command("git", &["rev-parse", "--verify", "--quiet", reference], dir);
+fn read_optional_ref(worktree_directory: &Path, reference: &str) -> Result<Option<String>> {
+    let mut command = create_command(
+        "git",
+        &["rev-parse", "--verify", "--quiet", reference],
+        worktree_directory,
+    );
     command.env("GIT_OPTIONAL_LOCKS", "0");
     let output = command
         .output()
@@ -164,41 +176,45 @@ fn build_failure_detail_from_output(output: &Output) -> String {
     }
 }
 
-fn drop_stash_if_still_top(dir: &Path, created_stash_sha: &str) {
-    if read_optional_ref(dir, "refs/stash")
+fn drop_stash_if_still_top(worktree_directory: &Path, created_stash_sha: &str) {
+    if read_optional_ref(worktree_directory, "refs/stash")
         .ok()
         .flatten()
         .as_deref()
         == Some(created_stash_sha)
     {
-        let _ =
-            create_command("git", &["stash", "drop", "--quiet", "refs/stash@{0}"], dir).output();
+        let _ = create_command(
+            "git",
+            &["stash", "drop", "--quiet", "refs/stash@{0}"],
+            worktree_directory,
+        )
+        .output();
     }
 }
 
-fn rollback_auto_stash(dir: &Path, created_stash_sha: &str) -> Result<()> {
+fn rollback_auto_stash(worktree_directory: &Path, created_stash_sha: &str) -> Result<()> {
     let mut apply_args = STASH_IDENTITY_ARGS.to_vec();
     apply_args.extend(["stash", "apply", created_stash_sha]);
-    let output = create_command("git", &apply_args, dir)
+    let output = create_command("git", &apply_args, worktree_directory)
         .output()
         .with_context(|| format!("applying auto-stash {created_stash_sha} during rollback"))?;
     if !output.status.success() {
         let detail = build_failure_detail_from_output(&output);
         bail!("applying auto-stash {created_stash_sha} during rollback failed: {detail}");
     }
-    drop_stash_if_still_top(dir, created_stash_sha);
+    drop_stash_if_still_top(worktree_directory, created_stash_sha);
     Ok(())
 }
 
 fn restore_auto_stash_after_fast_forward(
-    dir: &Path,
+    worktree_directory: &Path,
     previous_sha: &str,
     head_sha: &str,
     created_stash_sha: &str,
 ) -> Result<FastForwardOutcome> {
     let mut apply_args = STASH_IDENTITY_ARGS.to_vec();
     apply_args.extend(["stash", "apply", created_stash_sha]);
-    let apply_output = create_command("git", &apply_args, dir)
+    let apply_output = create_command("git", &apply_args, worktree_directory)
         .output()
         .with_context(|| {
             format!(
@@ -206,17 +222,18 @@ fn restore_auto_stash_after_fast_forward(
             )
         })?;
     if apply_output.status.success() {
-        drop_stash_if_still_top(dir, created_stash_sha);
+        drop_stash_if_still_top(worktree_directory, created_stash_sha);
         return Ok(FastForwardOutcome::FastForwarded {
             previous_sha: previous_sha.to_owned(),
             head_sha: head_sha.to_owned(),
         });
     }
-    let conflicted_paths = read_restore_conflict_paths(dir, created_stash_sha).with_context(|| {
-        format!(
-            "inspecting restore conflicts after HEAD fast-forwarded to {head_sha} with local changes saved in git stash {created_stash_sha}"
-        )
-    })?;
+    let conflicted_paths = read_restore_conflict_paths(worktree_directory, created_stash_sha)
+        .with_context(|| {
+            format!(
+                "inspecting restore conflicts after HEAD fast-forwarded to {head_sha} with local changes saved in git stash {created_stash_sha}"
+            )
+        })?;
     if !conflicted_paths.is_empty() {
         return Ok(FastForwardOutcome::RestoreConflict {
             previous_sha: previous_sha.to_owned(),
@@ -231,20 +248,11 @@ fn restore_auto_stash_after_fast_forward(
     )
 }
 
-fn collect_safe_sorted_paths(raw_paths: Vec<String>) -> Vec<String> {
-    raw_paths
-        .into_iter()
-        .filter(|path| path_to_safe_relative(path).is_ok())
-        .collect::<BTreeSet<_>>()
-        .into_iter()
-        .collect()
-}
-
-fn has_worktree_path_collision(dir: &Path, relative_path: &str) -> bool {
+fn has_worktree_path_collision(worktree_directory: &Path, relative_path: &str) -> bool {
     let Ok(safe_relative) = path_to_safe_relative(relative_path) else {
         return false;
     };
-    let mut current_path = dir.to_path_buf();
+    let mut current_path = worktree_directory.to_path_buf();
     let mut components = safe_relative.components().peekable();
     while let Some(component) = components.next() {
         current_path.push(component);
@@ -263,44 +271,46 @@ fn has_worktree_path_collision(dir: &Path, relative_path: &str) -> bool {
 }
 
 fn read_colliding_stash_untracked_paths(
-    dir: &Path,
+    worktree_directory: &Path,
     created_stash_sha: &str,
 ) -> Result<Vec<String>> {
     let untracked_tree = format!("{created_stash_sha}^3");
     let Ok(stash_untracked_output) = run_bytes_unlocked(
         "git",
         &["ls-tree", "-r", "--name-only", "-z", &untracked_tree],
-        dir,
+        worktree_directory,
     ) else {
         return Ok(Vec::new());
     };
     let status_output = run_bytes_unlocked(
         "git",
         &["status", "--porcelain=v1", "-z", "--untracked-files=all"],
-        dir,
+        worktree_directory,
     )
     .context("listing worktree status after stash restore failure")?;
     let restored_untracked = parse_untracked_porcelain_z_paths(&status_output);
     let colliding_paths = parse_nul_paths(&stash_untracked_output)
         .into_iter()
         .filter(|path| !restored_untracked.contains(path))
-        .filter(|path| has_worktree_path_collision(dir, path))
-        .collect();
+        .filter(|path| has_worktree_path_collision(worktree_directory, path));
     Ok(collect_safe_sorted_paths(colliding_paths))
 }
 
-fn read_restore_conflict_paths(dir: &Path, created_stash_sha: &str) -> Result<Vec<String>> {
+fn read_restore_conflict_paths(
+    worktree_directory: &Path,
+    created_stash_sha: &str,
+) -> Result<Vec<String>> {
     let unmerged_output = run_bytes_unlocked(
         "git",
         &["diff", "--name-only", "--diff-filter=U", "-z"],
-        dir,
+        worktree_directory,
     )
     .context("listing unmerged paths after stash restore conflict")?;
     let unmerged_paths = collect_safe_sorted_paths(parse_nul_paths(&unmerged_output));
     if !unmerged_paths.is_empty() {
         return Ok(unmerged_paths);
     }
-    read_colliding_stash_untracked_paths(dir, created_stash_sha)
+    read_colliding_stash_untracked_paths(worktree_directory, created_stash_sha)
 }
 
 #[cfg(test)]
@@ -333,10 +343,14 @@ mod tests {
     #[test]
     fn read_optional_ref_returns_none_for_missing_ref_and_err_outside_git_repo() {
         let temp_repo = repo();
-        let worktree_dir = temp_repo.path().join("widgets");
-        assert!(read_optional_ref(&worktree_dir, "HEAD").unwrap().is_some());
+        let worktree_directory = temp_repo.path().join("widgets");
+        assert!(
+            read_optional_ref(&worktree_directory, "HEAD")
+                .unwrap()
+                .is_some()
+        );
         assert_eq!(
-            read_optional_ref(&worktree_dir, "refs/stash").unwrap(),
+            read_optional_ref(&worktree_directory, "refs/stash").unwrap(),
             None
         );
 

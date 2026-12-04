@@ -133,17 +133,31 @@ mod tests {
     }
 
     #[test]
-    fn fuzzy_matches_label_and_id_and_prioritizes_exact_id() {
+    fn filter_command_indices_matches_label_subsequence_case_insensitively() {
         let commands = sample_commands();
         assert_eq!(filter_command_indices(&commands, "chk"), vec![1]);
         assert_eq!(
             filter_command_indices(&commands, "LRT").first().copied(),
             Some(2)
         );
+    }
 
-        let open_matches = filter_command_indices(&commands, "open");
-        assert_eq!(open_matches.first().copied(), Some(3));
-        assert_eq!(open_matches.len(), 2);
+    #[test]
+    fn filter_command_indices_matches_command_id_when_label_does_not_match() {
+        let commands = vec![
+            CommandSpec::new("prs", "List Open Pull Requests", "List PRs.", vec![]),
+            CommandSpec::new("xyz-cmd", "Check Out Pull Request", "Checkout PR.", vec![]),
+        ];
+        assert_eq!(filter_command_indices(&commands, "xyz"), vec![1]);
+    }
+
+    #[test]
+    fn filter_command_indices_ranks_exact_id_above_higher_scoring_label_match() {
+        let commands = vec![
+            CommandSpec::new("list", "Open Pull Request", "Open PR.", vec![]),
+            CommandSpec::new("open", "Check Out Pull Request", "Checkout PR.", vec![]),
+        ];
+        assert_eq!(filter_command_indices(&commands, "open"), vec![1, 0]);
     }
 
     #[test]

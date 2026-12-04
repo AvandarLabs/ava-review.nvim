@@ -155,11 +155,11 @@ mod tests {
             .retain(|key, _| allowed_keys.contains(key.as_str()));
         let filtered_json = serde_json::to_string(&parsed).unwrap();
         let pr = parse_pr(&filtered_json).unwrap();
-        assert_eq!((pr.number, pr.is_cross_repository), (7, false));
+        assert_eq!(pr, parse_pr(OPEN).unwrap());
     }
 
     #[test]
-    fn parses_an_open_pull_request() {
+    fn parse_pr_maps_open_pr_json_fields_into_pull_request() {
         let pr = parse_pr(OPEN).unwrap();
         assert_eq!(
             (pr.owner.as_str(), pr.repo.as_str(), pr.number),
@@ -179,7 +179,10 @@ mod tests {
         assert_eq!(pr.base_sha, "base000");
         assert_eq!(pr.body, "Fixes #1\n\nMore details");
         assert!(!pr.is_cross_repository);
+    }
 
+    #[test]
+    fn parse_pr_sets_is_cross_repository_true_for_fork_pr() {
         let fork_pr =
             parse_pr(&OPEN.replace("\"isCrossRepository\":false", "\"isCrossRepository\":true"))
                 .unwrap();

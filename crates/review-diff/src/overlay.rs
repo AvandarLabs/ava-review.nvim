@@ -241,7 +241,7 @@ mod tests {
         let threads = vec![
             make_thread("T-file", Anchor::file("a.rs")),
             make_thread("T-right", Anchor::side_line("a.rs", Side::Right, 2)),
-            make_thread("T-left", Anchor::side_line("a.rs", Side::Left, 2)),
+            make_thread("T-left", Anchor::side_line("a.rs", Side::Left, 3)),
             make_thread("T-other", Anchor::line("other.rs", 1)),
         ];
         let view = create_file_diff_view_with_threads(

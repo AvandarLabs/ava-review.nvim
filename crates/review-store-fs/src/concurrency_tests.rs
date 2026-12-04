@@ -170,8 +170,8 @@ fn load_until_done(store: &FsStore, is_writing_done: &AtomicBool) -> Vec<String>
 
 #[test]
 fn concurrent_saves_never_tear_a_file_or_leave_temporaries() {
-    let dir = tempfile::tempdir().unwrap();
-    let store = FsStore::new(dir.path());
+    let temp_directory = tempfile::tempdir().unwrap();
+    let store = FsStore::new(temp_directory.path());
     store.save(&snapshot_for_round(0)).unwrap();
     let is_writing_done = AtomicBool::new(false);
     let (save_errors, load_errors) = thread::scope(|scope| {
@@ -196,7 +196,7 @@ fn concurrent_saves_never_tear_a_file_or_leave_temporaries() {
         load_errors.first()
     );
     assert_eq!(
-        file_names(dir.path()),
+        file_names(temp_directory.path()),
         [GITHUB_FILE, LOCAL_FILE, SESSION_FILE, VIEWED_FILE]
     );
 }
@@ -206,8 +206,8 @@ fn concurrent_saves_never_tear_a_file_or_leave_temporaries() {
 fn state_files_and_lock_use_owner_only_permissions() {
     use std::os::unix::fs::PermissionsExt;
 
-    let dir = tempfile::tempdir().unwrap();
-    let store = FsStore::new(dir.path());
+    let temp_directory = tempfile::tempdir().unwrap();
+    let store = FsStore::new(temp_directory.path());
     store.save(&StoreSnapshot::default()).unwrap();
     store
         .append_round(&AgentRound {
@@ -220,7 +220,7 @@ fn state_files_and_lock_use_owner_only_permissions() {
         .unwrap();
     store
         .mutate_local_locked(|local| {
-            let lock_mode = fs::metadata(dir.path().join(LOCAL_LOCK_FILE))
+            let lock_mode = fs::metadata(temp_directory.path().join(LOCAL_LOCK_FILE))
                 .unwrap()
                 .permissions()
                 .mode()
@@ -232,7 +232,7 @@ fn state_files_and_lock_use_owner_only_permissions() {
         .unwrap();
 
     for name in [SESSION_FILE, LOCAL_FILE, ROUNDS_FILE] {
-        let mode = fs::metadata(dir.path().join(name))
+        let mode = fs::metadata(temp_directory.path().join(name))
             .unwrap()
             .permissions()
             .mode()

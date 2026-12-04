@@ -91,9 +91,10 @@ fn file_thread_maps_file_anchor_without_line_numbers() {
         (
             file.anchor.kind,
             file.anchor.file.as_deref(),
-            file.anchor.start
+            file.anchor.start,
+            file.anchor.end
         ),
-        (AnchorKind::File, Some("c.rs"), None)
+        (AnchorKind::File, Some("c.rs"), None, None)
     );
 }
 
@@ -154,8 +155,8 @@ fn viewed_marks_use_github_s_viewed_mutations() {
 
 #[test]
 fn viewed_mutations_take_the_pull_request_and_path_as_variables() {
-    for viewed in [true, false] {
-        let mutation = viewed_flag_to_mutation(viewed);
+    for is_viewed in [true, false] {
+        let mutation = viewed_flag_to_mutation(is_viewed);
         assert!(
             mutation.contains("mutation($pr: ID!, $path: String!)"),
             "{mutation}"
@@ -168,21 +169,26 @@ fn viewed_mutations_take_the_pull_request_and_path_as_variables() {
 }
 
 #[test]
-fn reports_graphql_errors() {
+fn parse_data_from_answer_returns_first_graphql_error_or_data_object() {
     let answer = r#"{"errors":[{"message":"Could not resolve to a node"}]}"#;
     assert_eq!(
         parse_data_from_answer(answer).unwrap_err().to_string(),
         "Could not resolve to a node"
     );
     assert_eq!(
+        parse_data_from_answer(r#"{"data":{"ok":1}}"#).unwrap()["ok"],
+        1
+    );
+}
+
+#[test]
+fn error_message_returns_first_graphql_error_and_none_for_invalid_json() {
+    let answer = r#"{"errors":[{"message":"Could not resolve to a node"}]}"#;
+    assert_eq!(
         error_message(answer).as_deref(),
         Some("Could not resolve to a node")
     );
     assert_eq!(error_message("not json"), None);
-    assert_eq!(
-        parse_data_from_answer(r#"{"data":{"ok":1}}"#).unwrap()["ok"],
-        1
-    );
 }
 
 #[test]
@@ -329,5 +335,4 @@ fn batch_viewed_mutation_uses_parameterized_variables_and_aliases() {
             && unmark_query.contains("f1: unmarkFileAsViewed("),
         "{unmark_query}"
     );
-    assert_eq!(BATCH_VIEWED_CHUNK_SIZE, 50);
 }

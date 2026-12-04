@@ -7,6 +7,7 @@ use anyhow::{Context, Result, bail};
 use review_core::ports::PullRequest;
 
 use crate::process::run_bytes_unlocked;
+use crate::remote_url::parse_owner_repo_from_remote_url;
 use crate::status::read_head_commit;
 use crate::unattended::run_unattended;
 
@@ -18,36 +19,45 @@ struct BranchPushConfig {
     merge_ref: Option<String>,
 }
 
-/// Pushes `HEAD` in `dir` to `pr.head_ref` on the branch's configured remote
-/// (or `origin` for same-repository pull requests) and returns the pushed `HEAD` commit SHA.
-pub fn push_head_to_pr_branch(dir: &Path, pr: &PullRequest, timeout: Duration) -> Result<String> {
+/// Pushes `HEAD` in `worktree_directory` to `pr.head_ref` on the branch's
+/// configured remote (or `origin` for same-repository pull requests) and
+/// returns the pushed `HEAD` commit SHA.
+pub fn push_head_to_pr_branch(
+    worktree_directory: &Path,
+    pr: &PullRequest,
+    timeout: Duration,
+) -> Result<String> {
     let head_ref = pr.head_ref.as_str();
     if !is_safe_branch_ref(head_ref) {
         bail!("invalid pull request head branch {head_ref:?}");
     }
-    let config = read_branch_push_config(dir);
+    let config = read_branch_push_config(worktree_directory);
     let (remote, merge_ref) = get_push_target_from_config(&config, pr)?;
     if pr.is_cross_repository {
-        verify_cross_repo_push_urls(dir, &remote, pr)?;
+        verify_cross_repo_push_urls(worktree_directory, &remote, pr)?;
     }
     let refspec = format!("HEAD:{merge_ref}");
     run_unattended(
         "git",
         &["push", "--porcelain", "--", &remote, &refspec],
-        dir,
+        worktree_directory,
         timeout,
     )
     .with_context(|| format!("pushing HEAD to {remote} ({merge_ref})"))?;
-    read_head_commit(dir)
+    read_head_commit(worktree_directory)
 }
 
-fn read_branch_push_config(dir: &Path) -> BranchPushConfig {
-    let Some(local_branch) = read_current_branch(dir) else {
+fn read_branch_push_config(worktree_directory: &Path) -> BranchPushConfig {
+    let Some(local_branch) = read_current_branch(worktree_directory) else {
         return BranchPushConfig::default();
     };
-    let push_remote = read_git_config(dir, &format!("branch.{local_branch}.pushRemote"));
-    let branch_remote = read_git_config(dir, &format!("branch.{local_branch}.remote"));
-    let merge_ref = read_git_config(dir, &format!("branch.{local_branch}.merge"));
+    let push_remote = read_git_config(
+        worktree_directory,
+        &format!("branch.{local_branch}.pushRemote"),
+    );
+    let branch_remote =
+        read_git_config(worktree_directory, &format!("branch.{local_branch}.remote"));
+    let merge_ref = read_git_config(worktree_directory, &format!("branch.{local_branch}.merge"));
     BranchPushConfig {
         local_branch: Some(local_branch),
         push_remote,
@@ -118,8 +128,12 @@ fn get_cross_repo_branch_from_config<'a>(
     Ok((local_branch, remote.clone(), merge_ref))
 }
 
-fn verify_cross_repo_push_urls(dir: &Path, remote: &str, pr: &PullRequest) -> Result<()> {
-    let resolved_urls = read_remote_push_urls(dir, remote);
+fn verify_cross_repo_push_urls(
+    worktree_directory: &Path,
+    remote: &str,
+    pr: &PullRequest,
+) -> Result<()> {
+    let resolved_urls = read_remote_push_urls(worktree_directory, remote);
     if resolved_urls.is_empty() {
         return ensure_url_is_not_base_repo(remote, remote, &pr.owner, &pr.repo);
     }
@@ -135,7 +149,9 @@ fn ensure_url_is_not_base_repo(
     base_owner: &str,
     base_repo: &str,
 ) -> Result<()> {
-    if does_remote_url_target_repo(url, base_owner, base_repo) {
+    if parse_owner_repo_from_remote_url(url).is_some_and(|(owner, repo)| {
+        owner.eq_ignore_ascii_case(base_owner) && repo.eq_ignore_ascii_case(base_repo)
+    }) {
         bail!(
             "refusing to push cross-repository (fork) pull request to base repository {base_owner}/{base_repo}: configure push remote {remote:?} to point to the fork repository"
         );
@@ -143,64 +159,11 @@ fn ensure_url_is_not_base_repo(
     Ok(())
 }
 
-fn does_remote_url_target_repo(url: &str, base_owner: &str, base_repo: &str) -> bool {
-    parse_owner_repo_from_remote_url(url).is_some_and(|(owner, repo)| {
-        owner.eq_ignore_ascii_case(base_owner) && repo.eq_ignore_ascii_case(base_repo)
-    })
-}
-
-fn parse_owner_repo_from_remote_url(url: &str) -> Option<(String, String)> {
-    let trimmed = strip_git_suffix(url.trim().trim_end_matches('/'));
-    let path_part = if let Some((scheme, after_scheme)) = trimmed.split_once("://") {
-        let is_supported_scheme = matches!(
-            scheme.to_ascii_lowercase().as_str(),
-            "http" | "https" | "ssh" | "git" | "git+ssh"
-        );
-        if !is_supported_scheme {
-            return None;
-        }
-        let (host, path) = after_scheme.split_once('/')?;
-        if host.is_empty() {
-            return None;
-        }
-        path
-    } else if let Some((host, path)) = trimmed.split_once(':') {
-        if host.len() <= 1 || host.contains(['/', '\\']) {
-            return None;
-        }
-        path
-    } else {
-        return None;
-    };
-    let mut segments = path_part.trim_start_matches('/').split('/');
-    let owner = segments.next().filter(|part| is_plain_repo_segment(part))?;
-    let repo = segments.next().filter(|part| is_plain_repo_segment(part))?;
-    segments
-        .next()
-        .is_none()
-        .then(|| (owner.to_owned(), repo.to_owned()))
-}
-
-fn strip_git_suffix(value: &str) -> &str {
-    if value.len() > 4
-        && value.as_bytes()[value.len() - 4..].eq_ignore_ascii_case(b".git")
-        && let Some(prefix) = value.get(..value.len() - 4)
-    {
-        prefix
-    } else {
-        value
-    }
-}
-
-fn is_plain_repo_segment(segment: &str) -> bool {
-    !segment.is_empty() && segment != "." && segment != ".."
-}
-
-fn read_remote_push_urls(dir: &Path, remote: &str) -> Vec<String> {
+fn read_remote_push_urls(worktree_directory: &Path, remote: &str) -> Vec<String> {
     let Ok(output) = run_bytes_unlocked(
         "git",
         &["remote", "get-url", "--push", "--all", "--", remote],
-        dir,
+        worktree_directory,
     ) else {
         return Vec::new();
     };
@@ -232,15 +195,19 @@ fn validate_push_target(remote: &str, merge_ref: &str) -> Result<()> {
     Ok(())
 }
 
-fn read_current_branch(dir: &Path) -> Option<String> {
-    let output =
-        run_bytes_unlocked("git", &["symbolic-ref", "--quiet", "--short", "HEAD"], dir).ok()?;
+fn read_current_branch(worktree_directory: &Path) -> Option<String> {
+    let output = run_bytes_unlocked(
+        "git",
+        &["symbolic-ref", "--quiet", "--short", "HEAD"],
+        worktree_directory,
+    )
+    .ok()?;
     let branch = std::str::from_utf8(&output).ok()?.trim();
     (!branch.is_empty()).then(|| branch.to_owned())
 }
 
-fn read_git_config(dir: &Path, key: &str) -> Option<String> {
-    let output = run_bytes_unlocked("git", &["config", "--get", key], dir).ok()?;
+fn read_git_config(worktree_directory: &Path, key: &str) -> Option<String> {
+    let output = run_bytes_unlocked("git", &["config", "--get", key], worktree_directory).ok()?;
     let value = std::str::from_utf8(&output).ok()?.trim();
     (!value.is_empty()).then(|| value.to_owned())
 }

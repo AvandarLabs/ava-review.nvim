@@ -9,93 +9,71 @@ use review_core::ports::{FastForwardOutcome, Workspace};
 use crate::GitWorkspace;
 use crate::process::run;
 use crate::status::read_head_commit;
-use crate::test_support::{git, repo};
+use crate::test_support::{commit_file, create_origin_and_worktree, git};
 
-fn create_origin_and_worktree() -> (tempfile::TempDir, PathBuf, PathBuf) {
-    let temp_dir = repo();
-    let worktree_dir = temp_dir.path().join("widgets");
-    let origin_dir = temp_dir.path().join("origin.git");
-    git(
-        temp_dir.path(),
-        &["init", "--bare", "-q", "-b", "main", "origin.git"],
-    );
-    git(
-        &worktree_dir,
-        &["remote", "add", "origin", origin_dir.to_str().unwrap()],
-    );
-    git(&worktree_dir, &["push", "-q", "-u", "origin", "main"]);
-    (temp_dir, worktree_dir, origin_dir)
-}
-
-fn create_peer_clone(temp_root: &Path, origin_dir: &Path) -> PathBuf {
-    let peer_dir = temp_root.join("peer");
+fn create_peer_clone(temp_root: &Path, origin_directory: &Path) -> PathBuf {
+    let peer_directory = temp_root.join("peer");
     git(
         temp_root,
-        &["clone", "-q", origin_dir.to_str().unwrap(), "peer"],
+        &["clone", "-q", origin_directory.to_str().unwrap(), "peer"],
     );
-    peer_dir
+    peer_directory
 }
 
-fn commit_file_change(repo_dir: &Path, relative_path: &str, content: &str) -> String {
-    let full_path = repo_dir.join(relative_path);
-    if let Some(parent_dir) = full_path.parent() {
-        fs::create_dir_all(parent_dir).unwrap();
-    }
-    fs::write(full_path, content).unwrap();
-    git(repo_dir, &["add", "."]);
-    git(repo_dir, &["commit", "-q", "-m", relative_path]);
-    read_head_commit(repo_dir).unwrap()
-}
-
-fn assert_file_text(repo_dir: &Path, relative_path: &str, expected: &str) {
+fn assert_file_text(repo_directory: &Path, relative_path: &str, expected: &str) {
     assert_eq!(
-        fs::read_to_string(repo_dir.join(relative_path)).unwrap(),
+        fs::read_to_string(repo_directory.join(relative_path)).unwrap(),
         expected
     );
 }
 
-fn has_stash_ref(repo_dir: &Path) -> bool {
-    run("git", &["rev-parse", "--verify", "refs/stash"], repo_dir).is_ok()
+fn has_stash_ref(repo_directory: &Path) -> bool {
+    run(
+        "git",
+        &["rev-parse", "--verify", "refs/stash"],
+        repo_directory,
+    )
+    .is_ok()
 }
 
-fn read_stash_sha(repo_dir: &Path) -> String {
-    run("git", &["rev-parse", "refs/stash"], repo_dir)
+fn read_stash_sha(repo_directory: &Path) -> String {
+    run("git", &["rev-parse", "refs/stash"], repo_directory)
         .unwrap()
         .trim()
         .to_owned()
 }
 
-fn create_detached_worktree(repo_dir: &Path, name: &str) -> PathBuf {
-    let linked_dir = repo_dir.parent().unwrap().join(name);
+fn create_detached_worktree(repo_directory: &Path, name: &str) -> PathBuf {
+    let linked_directory = repo_directory.parent().unwrap().join(name);
     git(
-        repo_dir,
+        repo_directory,
         &[
             "worktree",
             "add",
             "-q",
             "--detach",
-            linked_dir.to_str().unwrap(),
+            linked_directory.to_str().unwrap(),
         ],
     );
-    linked_dir
+    linked_directory
 }
 
-fn read_git_state_path(worktree_dir: &Path, state_name: &str) -> PathBuf {
+fn read_git_state_path(worktree_directory: &Path, state_name: &str) -> PathBuf {
     let output = run(
         "git",
         &["rev-parse", "--git-path", state_name],
-        worktree_dir,
+        worktree_directory,
     )
     .unwrap();
-    worktree_dir.join(output.lines().next().unwrap())
+    worktree_directory.join(output.lines().next().unwrap())
 }
 
 #[test]
 fn already_at_target_is_a_noop() {
-    let (_temp_dir, worktree_dir, _origin_dir) = create_origin_and_worktree();
-    let initial_sha = read_head_commit(&worktree_dir).unwrap();
+    let (_temp_directory, worktree_directory, _origin_directory) = create_origin_and_worktree();
+    let initial_sha = read_head_commit(&worktree_directory).unwrap();
 
-    let outcome = GitWorkspace::new(worktree_dir.clone())
+    let outcome = GitWorkspace::new(worktree_directory.clone())
         .fast_forward_to(&initial_sha)
         .unwrap();
 
@@ -105,28 +83,28 @@ fn already_at_target_is_a_noop() {
             head_sha: initial_sha.clone(),
         }
     );
-    assert_eq!(read_head_commit(&worktree_dir).unwrap(), initial_sha);
+    assert_eq!(read_head_commit(&worktree_directory).unwrap(), initial_sha);
 }
 
 #[test]
 fn clean_worktree_fast_forwards_fetching_missing_commit_from_origin() {
-    let (temp_dir, worktree_dir, origin_dir) = create_origin_and_worktree();
-    let initial_sha = read_head_commit(&worktree_dir).unwrap();
-    let peer_dir = create_peer_clone(temp_dir.path(), &origin_dir);
-    fs::write(peer_dir.join("a.txt"), "updated a\n").unwrap();
-    let target_sha = commit_file_change(&peer_dir, "b.txt", "new from origin\n");
-    git(&peer_dir, &["push", "-q", "origin", "main"]);
+    let (temp_directory, worktree_directory, origin_directory) = create_origin_and_worktree();
+    let initial_sha = read_head_commit(&worktree_directory).unwrap();
+    let peer_directory = create_peer_clone(temp_directory.path(), &origin_directory);
+    fs::write(peer_directory.join("a.txt"), "updated a\n").unwrap();
+    let target_sha = commit_file(&peer_directory, "b.txt", "new from origin\n");
+    git(&peer_directory, &["push", "-q", "origin", "main"]);
     let target_commit_object = format!("{target_sha}^{{commit}}");
     assert!(
         run(
             "git",
             &["cat-file", "-e", &target_commit_object],
-            &worktree_dir
+            &worktree_directory
         )
         .is_err()
     );
 
-    let outcome = GitWorkspace::new(worktree_dir.clone())
+    let outcome = GitWorkspace::new(worktree_directory.clone())
         .fast_forward_to(&target_sha)
         .unwrap();
 
@@ -137,9 +115,9 @@ fn clean_worktree_fast_forwards_fetching_missing_commit_from_origin() {
             head_sha: target_sha.clone(),
         }
     );
-    assert_eq!(read_head_commit(&worktree_dir).unwrap(), target_sha);
-    assert_file_text(&worktree_dir, "a.txt", "updated a\n");
-    assert_file_text(&worktree_dir, "b.txt", "new from origin\n");
+    assert_eq!(read_head_commit(&worktree_directory).unwrap(), target_sha);
+    assert_file_text(&worktree_directory, "a.txt", "updated a\n");
+    assert_file_text(&worktree_directory, "b.txt", "new from origin\n");
 }
 
 fn run_isolated_without_git_identity(test_name: &str) {
@@ -169,17 +147,28 @@ fn dirty_worktree_stashes_tracked_and_untracked_fast_forwards_and_restores() {
         );
         return;
     }
-    let (temp_dir, worktree_dir, origin_dir) = create_origin_and_worktree();
-    let initial_sha = commit_file_change(&worktree_dir, "tracked.txt", "before\n");
-    git(&worktree_dir, &["push", "-q", "origin", "main"]);
-    git(&worktree_dir, &["config", "user.useConfigOnly", "true"]);
-    let peer_dir = create_peer_clone(temp_dir.path(), &origin_dir);
-    let target_sha = commit_file_change(&peer_dir, "a.txt", "upstream edit\n");
-    git(&peer_dir, &["push", "-q", "origin", "main"]);
-    fs::write(worktree_dir.join("tracked.txt"), "local tracked edit\n").unwrap();
-    fs::write(worktree_dir.join("untracked.txt"), "local untracked\n").unwrap();
+    let (temp_directory, worktree_directory, origin_directory) = create_origin_and_worktree();
+    let initial_sha = commit_file(&worktree_directory, "tracked.txt", "before\n");
+    git(&worktree_directory, &["push", "-q", "origin", "main"]);
+    git(
+        &worktree_directory,
+        &["config", "user.useConfigOnly", "true"],
+    );
+    let peer_directory = create_peer_clone(temp_directory.path(), &origin_directory);
+    let target_sha = commit_file(&peer_directory, "a.txt", "upstream edit\n");
+    git(&peer_directory, &["push", "-q", "origin", "main"]);
+    fs::write(
+        worktree_directory.join("tracked.txt"),
+        "local tracked edit\n",
+    )
+    .unwrap();
+    fs::write(
+        worktree_directory.join("untracked.txt"),
+        "local untracked\n",
+    )
+    .unwrap();
 
-    let outcome = GitWorkspace::new(worktree_dir.clone())
+    let outcome = GitWorkspace::new(worktree_directory.clone())
         .fast_forward_to(&target_sha)
         .unwrap();
 
@@ -190,23 +179,23 @@ fn dirty_worktree_stashes_tracked_and_untracked_fast_forwards_and_restores() {
             head_sha: target_sha.clone(),
         }
     );
-    assert_eq!(read_head_commit(&worktree_dir).unwrap(), target_sha);
-    assert_file_text(&worktree_dir, "a.txt", "upstream edit\n");
-    assert_file_text(&worktree_dir, "tracked.txt", "local tracked edit\n");
-    assert_file_text(&worktree_dir, "untracked.txt", "local untracked\n");
-    assert!(!has_stash_ref(&worktree_dir));
+    assert_eq!(read_head_commit(&worktree_directory).unwrap(), target_sha);
+    assert_file_text(&worktree_directory, "a.txt", "upstream edit\n");
+    assert_file_text(&worktree_directory, "tracked.txt", "local tracked edit\n");
+    assert_file_text(&worktree_directory, "untracked.txt", "local untracked\n");
+    assert!(!has_stash_ref(&worktree_directory));
 }
 
 #[test]
 fn conflicting_stash_restore_keeps_conflict_markers_and_stash_entry_and_lists_paths() {
-    let (temp_dir, worktree_dir, origin_dir) = create_origin_and_worktree();
-    let initial_sha = read_head_commit(&worktree_dir).unwrap();
-    let peer_dir = create_peer_clone(temp_dir.path(), &origin_dir);
-    let target_sha = commit_file_change(&peer_dir, "a.txt", "remote conflicting line\n");
-    git(&peer_dir, &["push", "-q", "origin", "main"]);
-    fs::write(worktree_dir.join("a.txt"), "local conflicting line\n").unwrap();
+    let (temp_directory, worktree_directory, origin_directory) = create_origin_and_worktree();
+    let initial_sha = read_head_commit(&worktree_directory).unwrap();
+    let peer_directory = create_peer_clone(temp_directory.path(), &origin_directory);
+    let target_sha = commit_file(&peer_directory, "a.txt", "remote conflicting line\n");
+    git(&peer_directory, &["push", "-q", "origin", "main"]);
+    fs::write(worktree_directory.join("a.txt"), "local conflicting line\n").unwrap();
 
-    let outcome = GitWorkspace::new(worktree_dir.clone())
+    let outcome = GitWorkspace::new(worktree_directory.clone())
         .fast_forward_to(&target_sha)
         .unwrap();
 
@@ -218,19 +207,19 @@ fn conflicting_stash_restore_keeps_conflict_markers_and_stash_entry_and_lists_pa
             conflicted_paths: vec!["a.txt".to_owned()],
         }
     );
-    assert_eq!(read_head_commit(&worktree_dir).unwrap(), target_sha);
-    let disk_content = fs::read_to_string(worktree_dir.join("a.txt")).unwrap();
+    assert_eq!(read_head_commit(&worktree_directory).unwrap(), target_sha);
+    let disk_content = fs::read_to_string(worktree_directory.join("a.txt")).unwrap();
     assert!(disk_content.contains("<<<<<<<"), "{disk_content}");
-    assert!(has_stash_ref(&worktree_dir));
+    assert!(has_stash_ref(&worktree_directory));
 }
 
 #[test]
 fn local_commits_ahead_of_target_are_never_rewound() {
-    let (_temp_dir, worktree_dir, _origin_dir) = create_origin_and_worktree();
-    let target_sha = read_head_commit(&worktree_dir).unwrap();
-    let local_sha = commit_file_change(&worktree_dir, "local.txt", "ahead\n");
+    let (_temp_directory, worktree_directory, _origin_directory) = create_origin_and_worktree();
+    let target_sha = read_head_commit(&worktree_directory).unwrap();
+    let local_sha = commit_file(&worktree_directory, "local.txt", "ahead\n");
 
-    let outcome = GitWorkspace::new(worktree_dir.clone())
+    let outcome = GitWorkspace::new(worktree_directory.clone())
         .fast_forward_to(&target_sha)
         .unwrap();
 
@@ -241,20 +230,23 @@ fn local_commits_ahead_of_target_are_never_rewound() {
             target_sha,
         }
     );
-    assert_eq!(read_head_commit(&worktree_dir).unwrap(), local_sha);
+    assert_eq!(read_head_commit(&worktree_directory).unwrap(), local_sha);
 }
 
 #[test]
 fn diverged_force_pushed_target_leaves_head_and_dirty_files_untouched() {
-    let (temp_dir, worktree_dir, origin_dir) = create_origin_and_worktree();
-    let peer_dir = create_peer_clone(temp_dir.path(), &origin_dir);
-    let origin_sha = commit_file_change(&peer_dir, "remote.txt", "remote branch\n");
-    git(&peer_dir, &["push", "-q", "--force", "origin", "main"]);
-    let local_sha = commit_file_change(&worktree_dir, "local.txt", "local branch\n");
-    fs::write(worktree_dir.join("a.txt"), "dirty tracked\n").unwrap();
-    fs::write(worktree_dir.join("scratch.txt"), "dirty untracked\n").unwrap();
+    let (temp_directory, worktree_directory, origin_directory) = create_origin_and_worktree();
+    let peer_directory = create_peer_clone(temp_directory.path(), &origin_directory);
+    let origin_sha = commit_file(&peer_directory, "remote.txt", "remote branch\n");
+    git(
+        &peer_directory,
+        &["push", "-q", "--force", "origin", "main"],
+    );
+    let local_sha = commit_file(&worktree_directory, "local.txt", "local branch\n");
+    fs::write(worktree_directory.join("a.txt"), "dirty tracked\n").unwrap();
+    fs::write(worktree_directory.join("scratch.txt"), "dirty untracked\n").unwrap();
 
-    let outcome = GitWorkspace::new(worktree_dir.clone())
+    let outcome = GitWorkspace::new(worktree_directory.clone())
         .fast_forward_to(&origin_sha)
         .unwrap();
 
@@ -265,16 +257,16 @@ fn diverged_force_pushed_target_leaves_head_and_dirty_files_untouched() {
             target_sha: origin_sha,
         }
     );
-    assert_eq!(read_head_commit(&worktree_dir).unwrap(), local_sha);
-    assert_file_text(&worktree_dir, "a.txt", "dirty tracked\n");
-    assert_file_text(&worktree_dir, "scratch.txt", "dirty untracked\n");
-    assert!(!has_stash_ref(&worktree_dir));
+    assert_eq!(read_head_commit(&worktree_directory).unwrap(), local_sha);
+    assert_file_text(&worktree_directory, "a.txt", "dirty tracked\n");
+    assert_file_text(&worktree_directory, "scratch.txt", "dirty untracked\n");
+    assert!(!has_stash_ref(&worktree_directory));
 }
 
 #[test]
 fn rejects_invalid_commit_ids() {
-    let non_repo_dir = tempfile::tempdir().unwrap();
-    let workspace = GitWorkspace::new(non_repo_dir.path().to_path_buf());
+    let non_repo_directory = tempfile::tempdir().unwrap();
+    let workspace = GitWorkspace::new(non_repo_directory.path().to_path_buf());
     let non_hex_sha = "g".repeat(40);
     let invalid_ids = ["", "-q", "--help", "main", "abc123", non_hex_sha.as_str()];
 
@@ -290,15 +282,19 @@ fn rejects_invalid_commit_ids() {
 
 #[test]
 fn mixed_untracked_stash_reports_only_colliding_paths_and_preserves_stash() {
-    let (temp_dir, worktree_dir, origin_dir) = create_origin_and_worktree();
-    let initial_sha = read_head_commit(&worktree_dir).unwrap();
-    let peer_dir = create_peer_clone(temp_dir.path(), &origin_dir);
-    let target_sha = commit_file_change(&peer_dir, "collided.txt", "remote tracked\n");
-    git(&peer_dir, &["push", "-q", "origin", "main"]);
-    fs::write(worktree_dir.join("collided.txt"), "local untracked\n").unwrap();
-    fs::write(worktree_dir.join("scratch.txt"), "unrelated local note\n").unwrap();
+    let (temp_directory, worktree_directory, origin_directory) = create_origin_and_worktree();
+    let initial_sha = read_head_commit(&worktree_directory).unwrap();
+    let peer_directory = create_peer_clone(temp_directory.path(), &origin_directory);
+    let target_sha = commit_file(&peer_directory, "collided.txt", "remote tracked\n");
+    git(&peer_directory, &["push", "-q", "origin", "main"]);
+    fs::write(worktree_directory.join("collided.txt"), "local untracked\n").unwrap();
+    fs::write(
+        worktree_directory.join("scratch.txt"),
+        "unrelated local note\n",
+    )
+    .unwrap();
 
-    let outcome = GitWorkspace::new(worktree_dir.clone())
+    let outcome = GitWorkspace::new(worktree_directory.clone())
         .fast_forward_to(&target_sha)
         .unwrap();
 
@@ -310,8 +306,8 @@ fn mixed_untracked_stash_reports_only_colliding_paths_and_preserves_stash() {
             conflicted_paths: vec!["collided.txt".to_owned()],
         }
     );
-    assert_eq!(read_head_commit(&worktree_dir).unwrap(), target_sha);
-    assert!(has_stash_ref(&worktree_dir));
+    assert_eq!(read_head_commit(&worktree_directory).unwrap(), target_sha);
+    assert!(has_stash_ref(&worktree_directory));
 }
 
 mod edge_cases;
