@@ -38,11 +38,13 @@ local function test_fuzzy_subsequence_matches_label_and_id_case_insensitively()
     assert(vim.deep_equal(by_initials, { "local" }), "rcw matches Review Current Worktree: " .. vim.inspect(by_initials))
 end
 
-local function test_exact_id_and_prefix_matches_outrank_scattered_subsequences()
+local function test_exact_id_match_outranks_label_prefix_matches()
     local open_matches = extract_ids(fuzzy.filter_commands(sample_commands, "open"))
     assert(open_matches[1] == "open", "exact id match open ranks first: " .. vim.inspect(open_matches))
     assert(#open_matches == 3, "open matches open, stream, conversation: " .. vim.inspect(open_matches))
+end
 
+local function test_consecutive_word_match_outranks_scattered_subsequence()
     local tight_score = fuzzy.score_match("diff", "Switch Diff View")
     local scattered_score = fuzzy.score_match("diff", "Draft In File Format")
     assert(tight_score ~= nil and scattered_score ~= nil, "both match diff")
@@ -64,7 +66,8 @@ end
 
 test_empty_and_whitespace_queries_preserve_original_order()
 test_fuzzy_subsequence_matches_label_and_id_case_insensitively()
-test_exact_id_and_prefix_matches_outrank_scattered_subsequences()
+test_exact_id_match_outranks_label_prefix_matches()
+test_consecutive_word_match_outranks_scattered_subsequence()
 test_ties_preserve_original_order_and_non_matches_return_empty()
 
 print("tui_fuzzy_spec: ok")
