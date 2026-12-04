@@ -212,16 +212,16 @@ local threaded_unified_rows = {
 }
 
 local compact_unified = stream.create_layout_from_stream({ mode = "unified", rows = threaded_unified_rows }, { expanded = false })
-local compact_col = compact_unified.columns[1]
-assert(compact_col.lines[2] == "  ✎ @bob: file note", vim.inspect(compact_col.lines))
-assert(compact_col.line_groups[2] == "JprThreadDraft", vim.inspect(compact_col.line_groups))
+local compact_column = compact_unified.columns[1]
+assert(compact_column.lines[2] == "  ✎ @bob: file note", vim.inspect(compact_column.lines))
+assert(compact_column.line_groups[2] == "JprThreadDraft", vim.inspect(compact_column.line_groups))
 assert(vim.deep_equal(compact_unified.thread_lines, { 2, 5, 6 }), vim.inspect(compact_unified.thread_lines))
 assert(compact_unified.threads_by_line[2][1].threadId == "T_FILE", vim.inspect(compact_unified.threads_by_line))
 assert(compact_unified.threads_by_line[5][1].threadId == "T_LEFT", vim.inspect(compact_unified.threads_by_line))
 assert(compact_unified.threads_by_line[6][1].threadId == "T_RIGHT", vim.inspect(compact_unified.threads_by_line))
-assert(#compact_col.eol_marks == 2, vim.inspect(compact_col.eol_marks))
-assert(compact_col.eol_marks[1].line == 4 and compact_col.eol_marks[1].chunks[1][1]:find("@carol: old line issue", 1, true), vim.inspect(compact_col.eol_marks[1]))
-assert(compact_col.eol_marks[2].line == 5 and compact_col.eol_marks[2].chunks[1][1]:find("@alice: new line nit", 1, true), vim.inspect(compact_col.eol_marks[2]))
+assert(#compact_column.eol_marks == 2, vim.inspect(compact_column.eol_marks))
+assert(compact_column.eol_marks[1].line == 4 and compact_column.eol_marks[1].chunks[1][1]:find("@carol: old line issue", 1, true), vim.inspect(compact_column.eol_marks[1]))
+assert(compact_column.eol_marks[2].line == 5 and compact_column.eol_marks[2].chunks[1][1]:find("@alice: new line nit", 1, true), vim.inspect(compact_column.eol_marks[2]))
 
 assert(vim.deep_equal(compact_unified.anchors[2], { file = "a.rs", kind = "file", side = "RIGHT" }), vim.inspect(compact_unified.anchors[2]))
 assert(vim.deep_equal(compact_unified.anchors[4], { file = "a.rs", side = "RIGHT", left_line = 1, right_line = 1 }), vim.inspect(compact_unified.anchors[4]))
@@ -229,10 +229,10 @@ assert(vim.deep_equal(compact_unified.anchors[5], { file = "a.rs", side = "LEFT"
 assert(vim.deep_equal(compact_unified.anchors[6], { file = "a.rs", side = "RIGHT", right_line = 2 }), vim.inspect(compact_unified.anchors[6]))
 
 local expanded_unified = stream.create_layout_from_stream({ mode = "unified", rows = threaded_unified_rows }, { expanded = true })
-local expanded_col = expanded_unified.columns[1]
-assert(#(expanded_col.eol_marks or {}) == 0, "expanded mode hides eol marks")
-assert(#expanded_col.lines > #compact_col.lines, "expanded mode emits full message lines")
-local joined_expanded = table.concat(expanded_col.lines, "\n")
+local expanded_column = expanded_unified.columns[1]
+assert(#(expanded_column.eol_marks or {}) == 0, "expanded mode hides eol marks")
+assert(#expanded_column.lines > #compact_column.lines, "expanded mode emits full message lines")
+local joined_expanded = table.concat(expanded_column.lines, "\n")
 assert(joined_expanded:find("  │ @bob [draft]", 1, true), joined_expanded)
 assert(joined_expanded:find("  │   file note", 1, true), joined_expanded)
 assert(joined_expanded:find("  │   second line", 1, true), joined_expanded)

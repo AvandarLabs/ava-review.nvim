@@ -6,9 +6,7 @@ local helpers = dofile(root .. "/tests/lua/support/helpers.lua")
 
 local jpr = require("jpr")
 local session = require("jpr.session")
-local main_window = require("jpr.views.main_window")
 local view_mode = require("jpr.view_mode")
-local submit_view = require("jpr.views.submit")
 
 view_mode.path = vim.fn.tempname()
 local log = vim.fn.tempname()
@@ -19,20 +17,20 @@ local worktree = vim.fn.tempname()
 vim.fn.mkdir(worktree, "p")
 vim.fn.writefile({ "hello", "new", "line three", "line four", "line five" }, worktree .. "/README.md")
 
-local function find_submit_win()
+local function find_submit_window()
     return helpers.find_floating_window("Submit Review")
 end
 
-local function find_summary_editor_win()
+local function find_summary_editor_window()
     return helpers.find_floating_window("Review Summary")
 end
 
-local function find_submit_confirm_win()
+local function find_submit_confirm_window()
     return helpers.find_floating_window("Confirm GitHub Review Submission")
 end
 
-local function win_lines(win)
-    return vim.api.nvim_buf_get_lines(vim.api.nvim_win_get_buf(win), 0, -1, false)
+local function get_window_lines(window)
+    return vim.api.nvim_buf_get_lines(vim.api.nvim_win_get_buf(window), 0, -1, false)
 end
 
 -- 1. session.submit_current() without open session errors via jpr.error.
@@ -45,17 +43,16 @@ require("jpr.notify").set_listener(function(kind, message)
     end
 end)
 
-
 local context = {
     helpers = helpers,
     log = log,
     worktree = worktree,
     errors = errors,
     infos = infos,
-    find_submit_win = find_submit_win,
-    find_summary_editor_win = find_summary_editor_win,
-    find_submit_confirm_win = find_submit_confirm_win,
-    win_lines = win_lines,
+    find_submit_window = find_submit_window,
+    find_summary_editor_window = find_summary_editor_window,
+    find_submit_confirm_window = find_submit_confirm_window,
+    get_window_lines = get_window_lines,
 }
 
 dofile(root .. "/tests/lua/submit_view_spec/modal_and_editor.lua")(context)
