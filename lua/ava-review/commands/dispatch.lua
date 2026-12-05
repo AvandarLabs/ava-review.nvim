@@ -1,4 +1,4 @@
--- Command-line parsing, completion, `:AvaReview` subcommand dispatch, and `<Plug>(ava-review-*)`
+-- Command-line parsing, completion, `:AvaReview` (`:AvaRev`) subcommand dispatch, and `<Plug>(ava-review-*)`
 -- action dispatch.
 local M = {}
 
@@ -50,15 +50,20 @@ end
 
 local function slice_from_command(cmdline)
     local raw = cmdline or ""
-    local start_index = raw:find("%f[%a]AvaReview%f[%A]") or raw:find("%f[%a]AvaRev%f[%A]")
+    local full_index = raw:find("%f[%a]AvaReview%f[%A]")
+    local alias_index = raw:find("%f[%a]AvaRev%f[%A]")
+    local start_index = full_index
+    if alias_index and (not start_index or alias_index < start_index) then
+        start_index = alias_index
+    end
     if start_index then
         return raw:sub(start_index)
     end
     return raw
 end
 
---- Completes `:AvaReview <subcommand>` and schema-defined single-step arguments
---- (`toggle`, `comment`, `comment-mode`, `agent`).
+--- Completes `:AvaReview` / `:AvaRev` subcommands and schema-defined single-step
+--- arguments (`toggle`, `comment`, `comment-mode`, `agent`).
 function M.complete(subcommands, arglead, cmdline)
     local command_tail = slice_from_command(cmdline)
     local trimmed = vim.trim(command_tail)
@@ -227,7 +232,7 @@ local function open_palette_with_repo_picker(commands, context)
     return pick_and_open()
 end
 
---- Dispatches `:AvaReview [subcommand [arg]]` with optional `command_options` (such as range),
+--- Dispatches `:AvaReview` / `:AvaRev` `[subcommand [arg]]` with optional `command_options` (such as range),
 --- opening the interactive floating command palette when no subcommand is given.
 function M.command(ava_review, fargs, command_options)
     local args = canonicalize_command_args(fargs or {})

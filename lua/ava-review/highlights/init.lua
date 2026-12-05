@@ -357,7 +357,7 @@ local function apply_diff_highlights()
     refresh_contrast_highlights()
 end
 
---- Defines ava_review's semantic highlight links, soft background-only diff tints, and
+--- Defines Ava Review's semantic highlight links, soft background-only diff tints, and
 --- refreshes any derived contrast foreground groups whenever the colorscheme changes.
 function M.define_highlights()
     for group_name, target in pairs(SEMANTIC_LINKS) do

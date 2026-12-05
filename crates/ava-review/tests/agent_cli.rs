@@ -273,3 +273,19 @@ fn bare_invocation_without_tty_prints_help_to_stderr_and_exits_2() {
     let stderr = String::from_utf8_lossy(&output.stderr);
     assert!(stderr.contains("Usage:"), "{stderr}");
 }
+
+#[test]
+fn checkout_reads_ava_review_worktree_cmd_environment_variable() {
+    let environment = TestEnvironment::create();
+    let output = environment.run(
+        &["checkout", "--help"],
+        None,
+        &[("AVA_REVIEW_WORKTREE_CMD", "custom-wt pr {n}")],
+    );
+    assert_success(&output, "checkout --help succeeds");
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    assert!(
+        stdout.contains("AVA_REVIEW_WORKTREE_CMD=custom-wt pr {n}"),
+        "{stdout}"
+    );
+}

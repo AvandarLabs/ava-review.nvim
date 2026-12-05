@@ -37,7 +37,7 @@ end
 local function test_bare_ava_review_opens_palette_with_only_executable_commands_outside_session(context)
     local helpers, ava_review, wizard = context.helpers, context.ava_review, context.wizard
     ava_review.command({})
-    assert(wizard.is_open() == true, "bare :AvaReview / :AvaRev opens floating Command Palette")
+    assert(wizard.is_open() == true, "empty command dispatch opens floating Command Palette")
 
     local first_text = helpers.palette_results_text()
     assert(vim.deep_equal(context.extract_visible_command_ids(first_text), { "open", "local", "keys" }))

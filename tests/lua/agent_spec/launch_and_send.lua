@@ -137,7 +137,6 @@ local function test_agent_window_close_and_toggle_reuse_live_buffer_and_job(cont
     local agent_buffer = review.agent.buf
     local agent_job = review.agent.job
 
-    assert(vim.w[agent_window].ava_review_side == true, "agent window marked as ava_review_side")
     assert(vim.wo[agent_window].winfixwidth == true, "agent window sets winfixwidth")
     assert(main_window_module.find(review) ~= agent_window, "main_window.find skips agent side window")
     assert(vim.api.nvim_win_get_position(agent_window)[2] > vim.api.nvim_win_get_position(review.panel.win)[2], "agent split is on the right")

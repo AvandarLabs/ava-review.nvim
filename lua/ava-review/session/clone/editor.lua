@@ -1,5 +1,5 @@
 -- Editor split tree reconstruction, panel cursor restoration, focus placement,
--- and placeholder cleanup for cloned Ava Review review tabs.
+-- and placeholder cleanup for cloned Ava Review tabs.
 local main_window = require("ava-review.views.main_window")
 local panel_view = require("ava-review.views.panel")
 local clone_snapshot = require("ava-review.session.clone.snapshot")

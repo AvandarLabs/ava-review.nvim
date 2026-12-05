@@ -76,7 +76,7 @@ local function test_submit_bytes_and_delays_honor_queue_config_and_provider_defa
     assert(delivery.get_submit_bytes_from_config({ agent_queue_messages = true }, { submitKey = "tab" }, "claude") == "\24\r", "live claude terminal overrides mismatched tab profile")
     assert(delivery.get_chord_delay_ms({}) == 50, "default chord delay is 50ms")
     assert(delivery.get_chord_delay_ms({ agent_chord_delay_ms = 10 }) == 10, "chord delay override wins")
-    assert(agent.get_submit_bytes_from_config({}, { submitKey = "enter" }, "claude") == "\24\r", "ava_review.agent exposes get_submit_bytes_from_config")
+    assert(agent.get_submit_bytes_from_config({}, { submitKey = "enter" }, "claude") == "\24\r", "ava-review.agent exposes get_submit_bytes_from_config")
     assert(delivery.get_submit_delay_ms({}, { submitDelayMs = 200 }, "claude") == 350, "claude enforces >= 350ms settle")
     assert(delivery.get_submit_delay_ms({}, { submitDelayMs = 200 }, "codex") == 200, "codex keeps 200ms")
     assert(delivery.get_submit_delay_ms({ agent_submit_delay_ms = 25 }, { submitDelayMs = 200 }, "claude") == 25, "config override wins")

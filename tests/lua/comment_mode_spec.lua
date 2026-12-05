@@ -164,7 +164,7 @@ end
 
 local function assert_pill_click_toggles_comment_mode(review)
     ava_review.command({ "comment-mode" })
-    assert(review.compose_destination == "local", "bare :AvaReview / :AvaRev comment-mode toggles to local")
+    assert(review.compose_destination == "local", "bare comment-mode dispatch toggles to local")
     assert(read_panel_comment_line(review) == "comments: [local] (gm)", "sidebar reflects bare toggle")
 
     local original_getmousepos = vim.fn.getmousepos

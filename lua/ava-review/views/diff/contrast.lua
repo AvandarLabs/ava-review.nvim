@@ -1,6 +1,6 @@
 -- Viewport-scoped decoration provider and removed-line syntax contrast builder
 -- for unified file overlays and split `:diffthis` windows. Inactive outside
--- tracked ava_review diff windows.
+-- tracked Ava Review diff windows.
 local highlights = require("ava-review.highlights")
 local stream_syntax = require("ava-review.views.stream.syntax")
 

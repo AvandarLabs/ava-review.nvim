@@ -1,5 +1,5 @@
 #!/bin/sh
-# A stand-in for a `ava-review serve` / `checkout` that dies at startup with a
+# A stand-in for an `ava-review serve` / `checkout` that dies at startup with a
 # non-auth failure (exit code 1; exit code 3 is reserved for AUTH_EXIT_CODE).
 echo "gh: not logged in" >&2
 exit 1

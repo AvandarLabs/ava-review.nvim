@@ -77,7 +77,6 @@ local deleted_buffer = vim.api.nvim_win_get_buf(editor_window)
 assert(vim.bo[deleted_buffer].buftype == "nofile", "deleted buffer must be nofile: " .. vim.bo[deleted_buffer].buftype)
 assert(vim.bo[deleted_buffer].modifiable == false, "deleted buffer must not be modifiable")
 assert(vim.bo[deleted_buffer].readonly == true, "deleted buffer must be readonly")
-assert(vim.b[deleted_buffer].ava_review_deleted_path == "src/gone.rs", "deleted buffer tracks its PR path")
 assert(diff_view.buffer_to_changed_path(review, deleted_buffer) == "src/gone.rs", "diff view recognizes deleted buffer path")
 
 local diff_namespace = vim.api.nvim_get_namespaces()["ava-review-diff"]

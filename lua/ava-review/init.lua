@@ -147,7 +147,7 @@ end
 --- The PR number in a `:AvaReview open` argument: `123`, `#123`, or a pull request URL.
 M.parse_pr_arg = dispatch.parse_pr_arg
 
---- Completes `:AvaReview <subcommand>` and schema-defined single-step arguments.
+--- Completes `:AvaReview` / `:AvaRev` subcommands and schema-defined single-step arguments.
 function M.complete(arglead, cmdline)
     return dispatch.complete(M.subcommands, arglead, cmdline)
 end
@@ -186,7 +186,7 @@ function M.statusline()
     return require("ava-review.render.statusline").build_statusline_from_session(session_module.current())
 end
 
---- Dispatches `:AvaReview [subcommand [arg]]` with optional `command_options`.
+--- Dispatches `:AvaReview` / `:AvaRev` `[subcommand [arg]]` with optional `command_options`.
 function M.command(fargs, command_options)
     return dispatch.command(M, fargs, command_options)
 end

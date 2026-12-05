@@ -175,7 +175,7 @@ local function test_codex_launch_argv_defaults_queue_overrides_and_respects_fals
     local fresh_plan = { kind = "codex", sessionId = session_id, isResume = false }
     local resume_plan = { kind = "codex", sessionId = session_id, isResume = true }
 
-    assert(ava_review.defaults.agent_queue_messages == true, "agent_queue_messages defaults to true")
+    assert(vim.deep_equal(command.create_launch_argv_from_plan(ava_review.defaults, worktree, fresh_plan, home_directory), create_expected_codex_argv({ "codex" })), "default config enables queue overrides")
     assert(vim.deep_equal(command.create_launch_argv_from_plan({ codex_cmd = "codex" }, worktree, fresh_plan, home_directory), create_expected_codex_argv({ "codex" })), "omitted flag enables overrides")
     assert(vim.deep_equal(command.create_launch_argv_from_plan({ codex_cmd = "codex", agent_queue_messages = true }, worktree, fresh_plan, home_directory), create_expected_codex_argv({ "codex" })), "explicit true enables overrides")
 

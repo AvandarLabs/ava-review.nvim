@@ -1,4 +1,4 @@
--- Spec for the ava_review-owned top-right color-coded floating toast stack and live progress spinners.
+-- Spec for the Ava Review-owned top-right color-coded floating toast stack and live progress spinners.
 local root = vim.fs.dirname(vim.fs.dirname(vim.fs.dirname(vim.fn.fnamemodify(debug.getinfo(1, "S").source:sub(2), ":p"))))
 package.path = root .. "/lua/?.lua;" .. root .. "/lua/?/init.lua;" .. package.path
 
@@ -48,7 +48,7 @@ local is_test_ok, test_error = pcall(function()
     ava_review.error("something broke")
     local toasts = notify.get_toasts()
     assert_eq(#toasts, 1, "one error toast visible")
-    assert_eq(was_vim_notify_called, false, "ava_review.notify must not call vim.notify")
+    assert_eq(was_vim_notify_called, false, "ava-review.notify must not call vim.notify")
     local toast = toasts[1]
     assert_eq(toast.kind, "error", "toast kind")
     assert(vim.api.nvim_win_is_valid(toast.win), "toast window must be valid")

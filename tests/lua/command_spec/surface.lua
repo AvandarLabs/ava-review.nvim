@@ -1,4 +1,4 @@
-local function test_command_aliases_and_pr_argument_parsing(ava_review, commands_schema)
+local function test_command_aliases_resolve_and_pr_args_parse_numbers_and_urls(ava_review, commands_schema)
     local are_aliases_valid, aliases_error = commands_schema.validate_command_aliases()
     assert(are_aliases_valid == true, "command aliases are valid: " .. tostring(aliases_error))
     assert(
@@ -36,7 +36,7 @@ local function test_command_aliases_and_pr_argument_parsing(ava_review, commands
     assert(ava_review.parse_pr_arg(nil) == nil, "missing")
 end
 
-local function test_cargo_version_parity_and_completions(root, ava_review)
+local function test_plugin_version_matches_cargo_workspace_version(root, ava_review)
     local cargo_toml = table.concat(vim.fn.readfile(root .. "/Cargo.toml"), "\n") .. "\n["
     local workspace_package = cargo_toml:match("%[workspace%.package%](.-)\n%[")
     local cargo_version = workspace_package and workspace_package:match('\nversion%s*=%s*"([^"]+)"')
@@ -45,14 +45,16 @@ local function test_cargo_version_parity_and_completions(root, ava_review)
         ava_review.VERSION == cargo_version,
         ("ava_review.VERSION (%s) must match Cargo.toml workspace version (%s)"):format(tostring(ava_review.VERSION), tostring(cargo_version))
     )
+end
 
-    assert(
-        vim.deep_equal(
-            ava_review.complete("", "AvaReview "),
-            { "open", "local", "sync", "toggle", "panel", "reset-layout", "stream", "comment", "comment-mode", "suggest", "expand", "summary", "conversation", "pr-comment", "submit", "push", "agent", "send", "prepass", "close", "keys" }
-        ),
-        "all subcommands"
-    )
+local function test_completions_filter_subcommands_arguments_and_ava_rev_alias(ava_review)
+    local all_subcommands = {
+        "open", "local", "sync", "toggle", "panel", "reset-layout", "stream",
+        "comment", "comment-mode", "suggest", "expand", "summary", "conversation",
+        "pr-comment", "submit", "push", "agent", "send", "prepass", "close", "keys",
+    }
+    assert(vim.deep_equal(ava_review.complete("", "AvaReview "), all_subcommands), "all subcommands for :AvaReview")
+    assert(vim.deep_equal(ava_review.complete("", "AvaRev "), all_subcommands), "all subcommands for :AvaRev")
     local completion_cases = {
         { "k", "AvaReview k", { "keys" }, "filtered k subcommand" },
         { "s", "AvaReview s", { "sync", "stream", "suggest", "summary", "submit", "send" }, "filtered s subcommands" },
@@ -74,14 +76,17 @@ local function test_cargo_version_parity_and_completions(root, ava_review)
         { "r", "AvaReview r", { "reset-layout" }, "r completes reset-layout and excludes review alias" },
         { "k", "AvaRev k", { "keys" }, ":AvaRev alias completes filtered subcommand" },
         { "", "AvaRev toggle ", { "unified", "split" }, ":AvaRev alias completes toggle arguments" },
+        { "", "1,2AvaRev toggle ", { "unified", "split" }, "unspaced ranged :AvaRev alias completes toggle arguments" },
         { "s", "1,2 AvaRev toggle s", { "split" }, "ranged :AvaRev alias completes filtered toggle argument" },
+        { "c", "'<,'> AvaRev c", { "comment", "comment-mode", "conversation", "close" }, "visual range :AvaRev alias completes subcommands" },
+        { "", "AvaRev open https://github.com/octo/AvaReview/pull/12 ", {}, ":AvaRev keeps leading command when argument contains AvaReview" },
     }
     for _, case in ipairs(completion_cases) do
         assert(vim.deep_equal(ava_review.complete(case[1], case[2]), case[3]), case[4])
     end
 end
 
-local function test_setup_defaults_and_highlight_groups(root, ava_review)
+local function test_setup_preserves_default_keys_and_defines_highlight_groups(root, ava_review)
     ava_review.setup({ worktree_cmd = "wt pr {n}" })
     assert(ava_review.config.worktree_cmd == "wt pr {n}", "setup takes options")
     assert(ava_review.config.binary == nil, "setup keeps nil default binary so bundled target/release/ava-review is used")
@@ -108,7 +113,7 @@ local function test_setup_defaults_and_highlight_groups(root, ava_review)
     end
 end
 
-local function test_plug_and_palette_key_overrides(root, ava_review)
+local function test_plugin_registers_commands_completions_plugs_and_palette_overrides(root, ava_review)
     dofile(root .. "/plugin/ava-review.lua")
     local ava_review_command = vim.api.nvim_get_commands({})["AvaReview"]
     assert(ava_review_command ~= nil, ":AvaReview exists")
@@ -116,6 +121,14 @@ local function test_plug_and_palette_key_overrides(root, ava_review)
     local ava_rev_command = vim.api.nvim_get_commands({})["AvaRev"]
     assert(ava_rev_command ~= nil, ":AvaRev alias command exists")
     assert(ava_rev_command.nargs == "*", ":AvaRev accepts zero or more arguments: " .. tostring(ava_rev_command.nargs))
+    assert(
+        vim.deep_equal(vim.fn.getcompletion("AvaRev toggle ", "cmdline"), { "unified", "split" }),
+        "Neovim cmdline completion wires :AvaRev toggle arguments"
+    )
+    assert(
+        vim.deep_equal(vim.fn.getcompletion("AvaRev k", "cmdline"), { "keys" }),
+        "Neovim cmdline completion wires :AvaRev subcommands"
+    )
 
     for _, plug in ipairs({
         "<Plug>(ava-review-palette)", "<Plug>(ava-review-comment)", "<Plug>(ava-review-suggest-comment)",
@@ -145,7 +158,7 @@ local function test_plug_and_palette_key_overrides(root, ava_review)
     assert(vim.fn.maparg("<leader>gj", "n", false, true).lhs == nil, "previous custom palette key is cleaned up")
 end
 
-local function test_reset_layout_key_overrides_and_reload(root, ava_review)
+local function test_reset_layout_overrides_preserve_user_maps_and_survive_reload(root, ava_review)
     local default_reset_map = vim.fn.maparg("<C-w>=", "n", false, true)
     assert(
         default_reset_map.desc == "Reset Ava Review layout or equalize windows" and default_reset_map.expr == 1 and default_reset_map.noremap == 1,
@@ -178,7 +191,7 @@ local function test_reset_layout_key_overrides_and_reload(root, ava_review)
     ava_review.setup({})
 end
 
-local function test_buffer_local_key_bindings(helpers, ava_review)
+local function test_buffer_keys_bind_defaults_and_skip_disabled_entries(helpers, ava_review)
     ava_review.setup({ keys = { comment = false } })
     local key_buffer = vim.api.nvim_create_buf(false, true)
     ava_review.bind_buffer_keys(key_buffer)
@@ -206,10 +219,11 @@ return function(root)
     local ava_review = require("ava-review")
     local commands_schema = require("ava-review.commands.schema")
 
-    test_command_aliases_and_pr_argument_parsing(ava_review, commands_schema)
-    test_cargo_version_parity_and_completions(root, ava_review)
-    test_setup_defaults_and_highlight_groups(root, ava_review)
-    test_plug_and_palette_key_overrides(root, ava_review)
-    test_reset_layout_key_overrides_and_reload(root, ava_review)
-    test_buffer_local_key_bindings(helpers, ava_review)
+    test_command_aliases_resolve_and_pr_args_parse_numbers_and_urls(ava_review, commands_schema)
+    test_plugin_version_matches_cargo_workspace_version(root, ava_review)
+    test_completions_filter_subcommands_arguments_and_ava_rev_alias(ava_review)
+    test_setup_preserves_default_keys_and_defines_highlight_groups(root, ava_review)
+    test_plugin_registers_commands_completions_plugs_and_palette_overrides(root, ava_review)
+    test_reset_layout_overrides_preserve_user_maps_and_survive_reload(root, ava_review)
+    test_buffer_keys_bind_defaults_and_skip_disabled_entries(helpers, ava_review)
 end

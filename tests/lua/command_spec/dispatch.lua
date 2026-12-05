@@ -1,4 +1,4 @@
-local function test_unknown_and_invalid_subcommands(ava_review, messages)
+local function test_unknown_and_invalid_subcommands_emit_errors_and_warn_notifies(ava_review, messages)
     ava_review.command({ "frobnicate" })
     assert(messages[1].level == vim.log.levels.ERROR, "an unknown subcommand is an error")
     assert(messages[1].text:find("unknown subcommand", 1, true), messages[1].text)
@@ -10,7 +10,7 @@ local function test_unknown_and_invalid_subcommands(ava_review, messages)
     assert(messages[3].text == "ava-review: watch out", messages[3].text)
 end
 
-local function test_open_and_review_dispatch(ava_review, messages)
+local function test_open_and_review_subcommands_open_pr_and_reject_invalid_args(ava_review, messages)
     local opened = {}
     package.loaded["ava-review.session"] = {
         open = function(number, repo)
@@ -43,7 +43,7 @@ local function test_open_and_review_dispatch(ava_review, messages)
     package.loaded["ava-review.session"] = nil
 end
 
-local function test_pr_id_alias_dispatch(ava_review, messages)
+local function test_pr_id_aliases_open_valid_prs_and_reject_invalid_numbers(ava_review, messages)
     local opened = {}
     package.loaded["ava-review.session"] = {
         open = function(number, repo)
@@ -104,7 +104,7 @@ local function create_recording_session_stub(calls)
     }
 end
 
-local function test_subcommand_and_action_dispatch(ava_review, calls)
+local function test_subcommands_and_plug_actions_invoke_expected_session_methods(ava_review, calls)
     for _, subcommand in ipairs({ "toggle", "reset-layout", "suggest", "expand", "summary", "conversation", "submit", "push" }) do
         ava_review.command({ subcommand })
     end
@@ -137,7 +137,7 @@ local function test_subcommand_and_action_dispatch(ava_review, calls)
     assert(calls[20].method_name == "set_comment_mode_current" and calls[20].mode == "github")
 end
 
-local function test_normal_and_visual_comment_keymaps(ava_review, calls, range_buffer)
+local function test_normal_and_visual_comment_keymaps_forward_expected_ranges(ava_review, calls, range_buffer)
     ava_review.bind_buffer_keys(range_buffer)
     vim.api.nvim_win_set_cursor(0, { 1, 0 })
     vim.api.nvim_feedkeys("gc", "xt", false)
@@ -172,7 +172,7 @@ local function test_normal_and_visual_comment_keymaps(ava_review, calls, range_b
     )
 end
 
-local function test_reverse_visual_and_ranged_comment_subcommands(calls)
+local function test_reverse_visual_and_ranged_ex_commands_dispatch_expected_options(calls)
     vim.api.nvim_win_set_cursor(0, { 4, 0 })
     vim.api.nvim_feedkeys("Vkk", "xt", false)
     vim.api.nvim_feedkeys("gc", "xt", false)
@@ -202,9 +202,17 @@ local function test_reverse_visual_and_ranged_comment_subcommands(calls)
         alias_ranged.method_name == "comment_current" and alias_ranged.options.line1 == 2 and alias_ranged.options.line2 == 3 and alias_ranged.options.range == 2 and not alias_ranged.options.suggest and not alias_ranged.options.file,
         "2,3AvaRev comment line dispatches via alias and preserves range: " .. vim.inspect(alias_ranged)
     )
+
+    vim.cmd("AvaRev toggle")
+    assert(calls[#calls].method_name == "toggle_view", ":AvaRev toggle dispatches non-ranged subcommand")
+
+    local wizard = require("ava-review.tui.wizard")
+    vim.cmd("AvaRev")
+    assert(wizard.is_open() == true, "bare :AvaRev Ex command opens the Command Palette")
+    wizard.close()
 end
 
-local function test_subcommand_argument_validation_errors(ava_review, messages)
+local function test_invalid_subcommand_arguments_emit_error_notifications(ava_review, messages)
     local error_cases = {
         { args = { "toggle", "split", "extra" }, expected = "too many arguments", label = "extra arg on toggle errors" },
         { args = { "sync", "unexpected" }, expected = "does not accept arguments", label = "arg on sync errors" },
@@ -227,9 +235,9 @@ return function()
         messages[#messages + 1] = { text = "ava-review: " .. message, level = level }
     end)
 
-    test_unknown_and_invalid_subcommands(ava_review, messages)
-    test_open_and_review_dispatch(ava_review, messages)
-    test_pr_id_alias_dispatch(ava_review, messages)
+    test_unknown_and_invalid_subcommands_emit_errors_and_warn_notifies(ava_review, messages)
+    test_open_and_review_subcommands_open_pr_and_reject_invalid_args(ava_review, messages)
+    test_pr_id_aliases_open_valid_prs_and_reject_invalid_numbers(ava_review, messages)
 
     local calls = {}
     package.loaded["ava-review.session"] = create_recording_session_stub(calls)
@@ -237,10 +245,10 @@ return function()
     vim.api.nvim_win_set_buf(0, range_buffer)
     vim.api.nvim_buf_set_lines(range_buffer, 0, -1, false, { "one", "two", "three", "four", "five" })
 
-    test_subcommand_and_action_dispatch(ava_review, calls)
-    test_normal_and_visual_comment_keymaps(ava_review, calls, range_buffer)
-    test_reverse_visual_and_ranged_comment_subcommands(calls)
-    test_subcommand_argument_validation_errors(ava_review, messages)
+    test_subcommands_and_plug_actions_invoke_expected_session_methods(ava_review, calls)
+    test_normal_and_visual_comment_keymaps_forward_expected_ranges(ava_review, calls, range_buffer)
+    test_reverse_visual_and_ranged_ex_commands_dispatch_expected_options(calls)
+    test_invalid_subcommand_arguments_emit_error_notifications(ava_review, messages)
 
     vim.api.nvim_buf_delete(range_buffer, { force = true })
     package.loaded["ava-review.session"] = nil

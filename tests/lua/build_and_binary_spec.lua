@@ -357,7 +357,7 @@ local function assert_health_check_reports_ok_for_matching_binary_and_error_for_
 
     with_temporary_env({ PATH = tools_bin .. ":/usr/bin:/bin" }, function()
         local healthy = run_health_check_with_stubs(matching_binary)
-        assert(healthy.starts[1] == "ava-review", "health check starts ava_review section")
+        assert(healthy.starts[1] == "ava-review", "health check starts ava-review section")
         assert(#healthy.errors == 0, "healthy report has zero errors: " .. vim.inspect(healthy.errors))
         assert(table.concat(healthy.oks, "\n"):find("ava-review " .. ava_review.VERSION, 1, true) ~= nil, "reports matching ava-review version")
 

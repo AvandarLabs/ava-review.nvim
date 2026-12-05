@@ -3,11 +3,11 @@ package.path = root .. "/lua/?.lua;" .. root .. "/lua/?/init.lua;" .. package.pa
 
 local ava_review = require("ava-review")
 
--- Zero-cost check: statusline() returns "" when ava_review.session has never been loaded,
--- and does NOT eagerly require ava_review.session.
+-- Zero-cost check: statusline() returns "" when ava-review.session has never been loaded,
+-- and does NOT eagerly require ava-review.session.
 package.loaded["ava-review.session"] = nil
 assert(ava_review.statusline() == "", "statusline() is empty before any session module is loaded")
-assert(package.loaded["ava-review.session"] == nil, "statusline() must not load ava_review.session when absent")
+assert(package.loaded["ava-review.session"] == nil, "statusline() must not load ava-review.session when absent")
 
 local statusline = require("ava-review.render.statusline")
 
@@ -157,7 +157,7 @@ assert(not safe_line:find("EVIL_TITLE", 1, true), "title never appears in status
 assert(not safe_line:find("EVIL_AUTHOR", 1, true), "author never appears in statusline")
 assert(not safe_line:find("%", 1, true), "no statusline format directives leaked")
 
--- require("ava-review").statusline() delegates to the active session when ava_review.session is loaded.
+-- require("ava-review").statusline() delegates to the active session when ava-review.session is loaded.
 local current_session = nil
 package.loaded["ava-review.session"] = {
     current = function()

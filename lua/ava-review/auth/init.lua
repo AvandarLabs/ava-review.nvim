@@ -25,7 +25,7 @@ local function ava_review()
     return require("ava-review")
 end
 
---- Whether a `vim.system` result represents a `ava-review` GitHub auth failure.
+--- Whether a `vim.system` result represents an `ava-review` GitHub auth failure.
 function M.is_cli_auth_error(result)
     return type(result) == "table" and result.code == M.AUTH_EXIT_CODE
 end

@@ -111,7 +111,7 @@ local EXPECTED_DEFAULT_ITEMS = {
     "<C-c>",
     "Close command palette immediately (Insert or Normal)",
     "<leader>a",
-    ":AvaReview",
+    ":AvaReview / :AvaRev",
     ":AvaReview keys",
     "j/k/<Down>/<Up>",
     "l/<Right>/<Tab>/<CR>",
@@ -255,7 +255,7 @@ end
 local function test_palette_launches_keyboard_shortcuts_command()
     local wizard = require("ava-review.tui.wizard")
     ava_review.command({})
-    assert(wizard.is_open() == true, "bare :AvaReview / :AvaRev opens palette")
+    assert(wizard.is_open() == true, "empty command dispatch opens palette")
     helpers.press_key("G")
     local palette_text = helpers.palette_results_text()
     assert(palette_text:find("▸ Keyboard Shortcuts  [keys]", 1, true) ~= nil, "keys command highlighted in palette: " .. palette_text)

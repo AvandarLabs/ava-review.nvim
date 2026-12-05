@@ -1,4 +1,4 @@
--- Intercepts `:tabnew` / `:tabedit` / `:tab split` inside a ready Ava Review review
+-- Intercepts `:tabnew` / `:tabedit` / `:tab split` inside a ready Ava Review
 -- tab to duplicate the review layout (sidebar, editor splits, and a fresh
 -- coding-agent session when open), while keeping tabs independent afterward.
 local session_core = require("ava-review.session.core")

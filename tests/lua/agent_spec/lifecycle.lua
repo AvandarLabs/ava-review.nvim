@@ -220,7 +220,7 @@ local function test_agent_toggle_preserves_last_window_and_session_close_stops_j
     local second_buffer = review.agent.buf
     local second_job = review.agent.job
     session.close_current()
-    assert(review.agent == nil, "session.close_current closes ava_review.agent")
+    assert(review.agent == nil, "session.close_current closes ava-review.agent")
     assert(not vim.api.nvim_buf_is_valid(second_buffer), "session.close_current deletes agent buffer")
     assert(vim.fn.jobwait({ second_job }, 3000)[1] ~= -1, "session.close_current stops agent job")
 end

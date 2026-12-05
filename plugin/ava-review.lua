@@ -8,15 +8,13 @@ local function invoke_ava_review_command(command_options)
     require("ava-review").command(command_options.fargs, command_options)
 end
 
-local function complete_ava_review_command(arglead, cmdline)
-    return require("ava-review").complete(arglead, cmdline)
-end
-
 local user_command_options = {
     nargs = "*",
     range = true,
     desc = "Review a GitHub pull request with Ava Review",
-    complete = complete_ava_review_command,
+    complete = function(arglead, cmdline)
+        return require("ava-review").complete(arglead, cmdline)
+    end,
 }
 
 vim.api.nvim_create_user_command("AvaReview", invoke_ava_review_command, user_command_options)

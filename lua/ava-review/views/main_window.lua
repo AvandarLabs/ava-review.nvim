@@ -1,8 +1,8 @@
--- The window beside the panel, where the stream and the files show. ava_review's
+-- The window beside the panel, where the stream and the files show. Ava Review's
 -- side windows (the panel, a base file, the stream's left half) never count.
 local M = {}
 
---- Whether `window` is one of ava_review's side windows (or a floating window) rather than the main window.
+--- Whether `window` is one of Ava Review's side windows (or a floating window) rather than the main window.
 function M.is_side(session, window)
     if (session.panel ~= nil and window == session.panel.win) or vim.w[window].ava_review_side == true then
         return true
