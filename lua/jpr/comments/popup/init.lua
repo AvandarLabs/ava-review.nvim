@@ -41,20 +41,27 @@ function M.pick_reaction(on_select)
     end)
 end
 
-local function paint_popup(popup, threads)
-    local layout = render.create_popup_layout_from_threads(threads)
-    popup.threads, popup.layout = threads, layout
-    vim.bo[popup.buf].modifiable = true
-    vim.api.nvim_buf_set_lines(popup.buf, 0, -1, false, layout.lines)
-    vim.bo[popup.buf].modifiable = false
-    vim.api.nvim_buf_clear_namespace(popup.buf, namespace, 0, -1)
+--- Writes rendered `layout` lines and highlight extmarks into read-only
+--- `buffer` under `namespace_id`. Shared by the thread popup and reply-history
+--- float.
+function M.paint_layout(buffer, layout, namespace_id)
+    vim.bo[buffer].modifiable = true
+    vim.api.nvim_buf_set_lines(buffer, 0, -1, false, layout.lines)
+    vim.bo[buffer].modifiable = false
+    vim.api.nvim_buf_clear_namespace(buffer, namespace_id, 0, -1)
     for _, highlight in ipairs(layout.highlights) do
-        vim.api.nvim_buf_set_extmark(popup.buf, namespace, highlight.line, highlight.col_start, {
+        vim.api.nvim_buf_set_extmark(buffer, namespace_id, highlight.line, highlight.col_start, {
             end_col = highlight.col_end,
             hl_group = highlight.group,
             strict = false,
         })
     end
+end
+
+local function paint_popup(popup, threads)
+    local layout = render.create_popup_layout_from_threads(threads)
+    popup.threads, popup.layout = threads, layout
+    M.paint_layout(popup.buf, layout, namespace)
 end
 
 local function merge_updated_thread(item, updated_thread)
@@ -140,11 +147,11 @@ function M.refresh_open(session, target_thread_id)
     end, nil, { silent = true })
 end
 
---- Scrolls floating thread window `win` to the bottom of `layout` while
+--- Scrolls floating thread `window` to the bottom of `layout` while
 --- ensuring the first line of the last message stays visible at or below the
 --- viewport top, placing the cursor at that message's start.
-function M.scroll_to_last_message(win, layout)
-    if not win or not vim.api.nvim_win_is_valid(win) or type(layout) ~= "table" then
+function M.scroll_to_last_message(window, layout)
+    if not window or not vim.api.nvim_win_is_valid(window) or type(layout) ~= "table" then
         return
     end
     local lines = layout.lines or {}
@@ -153,11 +160,11 @@ function M.scroll_to_last_message(win, layout)
     if #lines == 0 or not last_range then
         return
     end
-    vim.api.nvim_win_call(win, function()
-        vim.api.nvim_win_set_cursor(win, { #lines, 0 })
+    vim.api.nvim_win_call(window, function()
+        vim.api.nvim_win_set_cursor(window, { #lines, 0 })
         vim.cmd("normal! zb")
         local top_line = vim.fn.winsaveview().topline
-        vim.api.nvim_win_set_cursor(win, { last_range.first, 0 })
+        vim.api.nvim_win_set_cursor(window, { last_range.first, 0 })
         if top_line > last_range.first then
             vim.cmd("normal! zt")
         end
@@ -170,14 +177,14 @@ function M.open(session, threads)
         return require("jpr").info("no review thread on this line")
     end
     M.close(session)
-    local buf = vim.api.nvim_create_buf(false, true)
-    vim.bo[buf].buftype = "nofile"
-    vim.bo[buf].bufhidden = "wipe"
-    vim.bo[buf].filetype = "markdown"
-    local popup = { buf = buf, threads = threads }
+    local buffer = vim.api.nvim_create_buf(false, true)
+    vim.bo[buffer].buftype = "nofile"
+    vim.bo[buffer].bufhidden = "wipe"
+    vim.bo[buffer].filetype = "markdown"
+    local popup = { buf = buffer, threads = threads }
     paint_popup(popup, threads)
     local width = math.min(84, math.max(52, vim.o.columns - 12))
-    popup.win = vim.api.nvim_open_win(buf, true, {
+    popup.win = vim.api.nvim_open_win(buffer, true, {
         relative = "cursor",
         row = 1,
         col = 0,
@@ -192,7 +199,7 @@ function M.open(session, threads)
     M.scroll_to_last_message(popup.win, popup.layout)
     session.popup = popup
     vim.api.nvim_create_autocmd("BufWipeout", {
-        buffer = buf,
+        buffer = buffer,
         once = true,
         callback = function()
             if session.popup == popup then
@@ -200,7 +207,7 @@ function M.open(session, threads)
             end
         end,
     })
-    actions.bind_popup_keys(M, session, buf)
+    actions.bind_popup_keys(M, session, buffer)
 end
 
 return M

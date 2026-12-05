@@ -42,8 +42,8 @@ pub enum Command {
         #[arg(long, value_name = "OWNER/NAME")]
         repo: Option<String>,
         /// Stay in local mode even if an open pull request exists for this branch.
-        #[arg(long)]
-        no_pr: bool,
+        #[arg(long = "no-pr")]
+        should_skip_pr: bool,
     },
     /// Print the agent review and reply contract to stdout.
     Guide,

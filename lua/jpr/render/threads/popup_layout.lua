@@ -35,7 +35,7 @@ local function build_author_line(message)
     return ("@%s · %s%s%s"):format(one_line(message.author or ""), one_line(message.created or ""), edited_tag, badge)
 end
 
-local function append_plain_message(threads_mod, layout, message)
+local function append_plain_message(threads_module, layout, message)
     layout.add(build_author_line(message), "JprAuthor")
     if message.syncError then
         layout.add("  error: " .. one_line(message.syncError), "JprError")
@@ -51,7 +51,7 @@ local function append_plain_message(threads_mod, layout, message)
             layout.add("  " .. body_line)
         end
     end
-    local reaction_text = threads_mod.build_reactions_line(message.reactions)
+    local reaction_text = threads_module.build_reactions_line(message.reactions)
     if reaction_text ~= "" then
         layout.add("  " .. reaction_text, "JprReactionActive")
     end
@@ -71,17 +71,17 @@ function M.add_message_range(layout, thread, message, first_line)
 end
 
 --- Appends one formatted `message` from `thread` into `layout` as plain popup lines.
-function M.append_formatted_message(threads_mod, layout, thread, message)
+function M.append_formatted_message(threads_module, layout, thread, message)
     local first_line = #layout.lines + 1
-    append_plain_message(threads_mod, layout, message)
+    append_plain_message(threads_module, layout, message)
     M.add_message_range(layout, thread, message, first_line)
 end
 
-local function append_popup_thread_title(threads_mod, layout, thread)
+local function append_popup_thread_title(threads_module, layout, thread)
     local status = thread.state == "resolved" and "Resolved" or "Open"
     local outdated_tag = thread.outdated and " · Outdated" or ""
     local title_prefix = ("Thread (%s%s)"):format(status, outdated_tag)
-    local local_badge = threads_mod.build_local_badge_from_thread(thread)
+    local local_badge = threads_module.build_local_badge_from_thread(thread)
     if local_badge == "" then
         return layout.add(title_prefix, "JprTitle")
     end
@@ -101,9 +101,9 @@ local function append_popup_thread_title(threads_mod, layout, thread)
     }
 end
 
-local function has_any_local_thread(threads_mod, threads)
+local function has_any_local_thread(threads_module, threads)
     for _, thread in ipairs(threads or {}) do
-        if threads_mod.is_local_thread(thread) then
+        if threads_module.is_local_thread(thread) then
             return true
         end
     end
@@ -111,21 +111,21 @@ local function has_any_local_thread(threads_mod, threads)
 end
 
 --- Creates the lines, highlights, and cursor-to-message ranges for the thread popup.
-function M.create_popup_layout_from_threads(threads_mod, threads, opts)
+function M.create_popup_layout_from_threads(threads_module, threads, options)
     local layout = M.create_message_layout()
     for index, thread in ipairs(threads or {}) do
         if index > 1 then
             layout.add(string.rep("─", 48), "JprMuted")
         end
-        append_popup_thread_title(threads_mod, layout, thread)
+        append_popup_thread_title(threads_module, layout, thread)
         for _, message in ipairs(thread.messages or {}) do
-            M.append_formatted_message(threads_mod, layout, thread, message)
+            M.append_formatted_message(threads_module, layout, thread, message)
             layout.add("")
         end
     end
-    local include_footer = not opts or opts.include_footer ~= false
-    if include_footer then
-        local footer = has_any_local_thread(threads_mod, threads)
+    local should_include_footer = not options or options.include_footer ~= false
+    if should_include_footer then
+        local footer = has_any_local_thread(threads_module, threads)
                 and "[r]eply  [e]dit  [d]elete  [R]esolve  [+]react  [X]retry  [p]romote  [s]end  [q]uit"
             or "[r]eply  [e]dit  [d]elete  [R]esolve  [+]react  [X]retry  [q]uit"
         layout.add(footer, "JprMuted")

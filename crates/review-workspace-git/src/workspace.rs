@@ -1,6 +1,5 @@
 //! The git [`Workspace`]: a pull request's worktree and its history.
 
-use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
@@ -13,13 +12,13 @@ use crate::git_output::{
 };
 use crate::process::{run, run_bytes, run_bytes_unlocked, run_with_input};
 use crate::unattended::run_unattended;
-use crate::worktree_path::{path_to_safe_relative, read_in_worktree};
+use crate::worktree_path::{collect_safe_sorted_paths, path_to_safe_relative, read_in_worktree};
 
 /// [`Workspace`] over git in one worktree, for any frontend reviewing a
 /// checked-out pull request.
 #[derive(Debug, Clone)]
 pub struct GitWorkspace {
-    dir: PathBuf,
+    worktree_directory: PathBuf,
     fetch_timeout: Duration,
 }
 
@@ -30,19 +29,19 @@ pub struct GitWorkspace {
 pub const FETCH_TIMEOUT: Duration = Duration::from_secs(90);
 
 impl GitWorkspace {
-    /// A workspace over the worktree at `dir`.
+    /// A workspace over the worktree at `worktree_directory`.
     #[must_use]
-    pub const fn new(dir: PathBuf) -> Self {
+    pub const fn new(worktree_directory: PathBuf) -> Self {
         Self {
-            dir,
+            worktree_directory,
             fetch_timeout: FETCH_TIMEOUT,
         }
     }
 
-    /// A workspace over the worktree that holds `dir`, which may be one of
+    /// A workspace over the worktree that holds `directory`, which may be one of
     /// its subdirectories: paths are always read from the worktree's root.
-    pub fn open(dir: &Path) -> Result<Self> {
-        let stdout = run("git", &["rev-parse", "--show-toplevel"], dir)
+    pub fn open(directory: &Path) -> Result<Self> {
+        let stdout = run("git", &["rev-parse", "--show-toplevel"], directory)
             .context("finding the worktree's root (is this a git checkout?)")?;
         Ok(Self::new(PathBuf::from(
             stdout.trim_end_matches(['\n', '\r']),
@@ -60,13 +59,19 @@ impl GitWorkspace {
     /// Fetches `commit` from `origin` unless this repository already has it.
     pub(crate) fn ensure_commit(&self, commit: &str) -> Result<()> {
         let commit_object = format!("{commit}^{{commit}}");
-        if run("git", &["cat-file", "-e", &commit_object], &self.dir).is_ok() {
+        if run(
+            "git",
+            &["cat-file", "-e", &commit_object],
+            &self.worktree_directory,
+        )
+        .is_ok()
+        {
             return Ok(());
         }
         run_unattended(
             "git",
             &["fetch", "--quiet", "--no-tags", "origin", commit],
-            &self.dir,
+            &self.worktree_directory,
             self.fetch_timeout,
         )
         .with_context(|| format!("fetching commit {commit} from origin"))?;
@@ -87,8 +92,12 @@ impl Workspace for GitWorkspace {
     fn merge_base(&self, base_sha: &str) -> Result<String> {
         require_commit_id(base_sha)?;
         self.ensure_commit(base_sha)?;
-        let stdout = run("git", &["merge-base", base_sha, "HEAD"], &self.dir)
-            .context("finding where the pull request branches off its base")?;
+        let stdout = run(
+            "git",
+            &["merge-base", base_sha, "HEAD"],
+            &self.worktree_directory,
+        )
+        .context("finding where the pull request branches off its base")?;
         Ok(stdout.trim().to_owned())
     }
 
@@ -107,7 +116,7 @@ impl Workspace for GitWorkspace {
         let output = run_with_input(
             "git",
             &["cat-file", "--batch"],
-            &self.dir,
+            &self.worktree_directory,
             request.as_bytes(),
         )
         .with_context(|| format!("reading {path} at {commit} from git"))?;
@@ -115,7 +124,7 @@ impl Workspace for GitWorkspace {
     }
 
     fn file_on_disk(&self, path: &str) -> Result<Option<Vec<u8>>> {
-        read_in_worktree(&self.dir, path)
+        read_in_worktree(&self.worktree_directory, path)
     }
 
     fn renames(&self, commit: &str) -> Result<Vec<(String, String)>> {
@@ -126,7 +135,7 @@ impl Workspace for GitWorkspace {
         let output = run_bytes(
             "git",
             &["diff-index", "--name-status", "-z", "-M", commit, "--"],
-            &self.dir,
+            &self.worktree_directory,
         )
         .with_context(|| format!("finding the files renamed since {commit}"))?;
         Ok(parse_renames(&output))
@@ -137,45 +146,40 @@ impl Workspace for GitWorkspace {
         let diff_output = run_bytes_unlocked(
             "git",
             &["diff-index", "--name-only", "-z", commit, "--"],
-            &self.dir,
+            &self.worktree_directory,
         )
         .with_context(|| format!("listing files changed since {commit}"))?;
         let status_output = run_bytes_unlocked(
             "git",
             &["status", "--porcelain=v1", "-z", "--untracked-files=all"],
-            &self.dir,
+            &self.worktree_directory,
         )
         .context("listing worktree status changes")?;
-        let mut paths = BTreeSet::new();
-        for path in parse_nul_paths(&diff_output)
-            .into_iter()
-            .chain(parse_porcelain_z_paths(&status_output))
-        {
-            if path_to_safe_relative(&path).is_ok() {
-                paths.insert(path);
-            }
-        }
-        Ok(paths.into_iter().collect())
+        Ok(collect_safe_sorted_paths(
+            parse_nul_paths(&diff_output)
+                .into_iter()
+                .chain(parse_porcelain_z_paths(&status_output)),
+        ))
     }
 
     fn head_commit(&self) -> Result<String> {
-        crate::status::read_head_commit(&self.dir)
+        crate::status::read_head_commit(&self.worktree_directory)
     }
 
     fn resolve_ref(&self, reference: &str) -> Result<String> {
-        crate::local_ref::resolve_ref_commit(&self.dir, reference)
+        crate::local_ref::resolve_ref_commit(&self.worktree_directory, reference)
     }
 
     fn worktree_status(&self, remote_head_sha: Option<&str>) -> Result<WorktreeStatus> {
-        crate::status::read_worktree_status(&self.dir, remote_head_sha)
+        crate::status::read_worktree_status(&self.worktree_directory, remote_head_sha)
     }
 
     fn push_head(&self, pr: &review_core::ports::PullRequest) -> Result<String> {
-        crate::push::push_head_to_pr_branch(&self.dir, pr, self.fetch_timeout)
+        crate::push::push_head_to_pr_branch(&self.worktree_directory, pr, self.fetch_timeout)
     }
 
     fn fast_forward_to(&self, target_sha: &str) -> Result<FastForwardOutcome> {
-        crate::fast_forward::fast_forward_worktree(self, &self.dir, target_sha)
+        crate::fast_forward::fast_forward_worktree(self, &self.worktree_directory, target_sha)
     }
 }
 

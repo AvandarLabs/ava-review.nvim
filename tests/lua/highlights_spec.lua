@@ -36,25 +36,25 @@ assert(highlights.is_dark_background(nil, "light") == false, "nil RGB uses light
 assert(highlights.is_dark_background(nil, nil) == true, "nil RGB defaults to dark")
 
 -- create_diff_highlights: dark theme with explicit Normal.bg (onedark).
-local onedark_bg = 0x282c34
+local onedark_background = 0x282c34
 local solid_bright_green = 0x98c379
-local dark_groups = highlights.create_diff_highlights(onedark_bg, "dark")
+local dark_groups = highlights.create_diff_highlights(onedark_background, "dark")
 for _, group_name in ipairs({ "JprDiffAdd", "JprDiffAddText", "JprDiffDelete", "JprDiffDeleteText" }) do
     local spec = dark_groups[group_name]
     assert(type(spec) == "table", group_name .. " spec exists")
     assert(type(spec.bg) == "number", group_name .. " has numeric bg")
     assert(spec.fg == nil, group_name .. " must not set fg")
 end
-assert(dark_groups.JprDiffAdd.bg == highlights.blend_rgb(onedark_bg, 0x3fb950, 0.24), "dark JprDiffAdd blend")
+assert(dark_groups.JprDiffAdd.bg == highlights.blend_rgb(onedark_background, 0x3fb950, 0.24), "dark JprDiffAdd blend")
 assert(dark_groups.JprDiffAdd.ctermbg == 22, "dark JprDiffAdd ctermbg is dark green 22")
-assert(dark_groups.JprDiffAddText.bg == highlights.blend_rgb(onedark_bg, 0x3fb950, 0.38), "dark JprDiffAddText blend")
+assert(dark_groups.JprDiffAddText.bg == highlights.blend_rgb(onedark_background, 0x3fb950, 0.38), "dark JprDiffAddText blend")
 assert(dark_groups.JprDiffAddText.ctermbg == 28, "dark JprDiffAddText ctermbg is green 28")
-assert(dark_groups.JprDiffDelete.bg == highlights.blend_rgb(onedark_bg, 0xf85149, 0.24), "dark JprDiffDelete blend")
+assert(dark_groups.JprDiffDelete.bg == highlights.blend_rgb(onedark_background, 0xf85149, 0.24), "dark JprDiffDelete blend")
 assert(dark_groups.JprDiffDelete.ctermbg == 52, "dark JprDiffDelete ctermbg is dark red 52")
-assert(dark_groups.JprDiffDeleteText.bg == highlights.blend_rgb(onedark_bg, 0xf85149, 0.38), "dark JprDiffDeleteText blend")
+assert(dark_groups.JprDiffDeleteText.bg == highlights.blend_rgb(onedark_background, 0xf85149, 0.38), "dark JprDiffDeleteText blend")
 assert(dark_groups.JprDiffDeleteText.ctermbg == 88, "dark JprDiffDeleteText ctermbg is red 88")
-local add_contrast = math.abs(rgb_to_luminance(dark_groups.JprDiffAdd.bg) - rgb_to_luminance(onedark_bg))
-local solid_contrast = math.abs(rgb_to_luminance(solid_bright_green) - rgb_to_luminance(onedark_bg))
+local add_contrast = math.abs(rgb_to_luminance(dark_groups.JprDiffAdd.bg) - rgb_to_luminance(onedark_background))
+local solid_contrast = math.abs(rgb_to_luminance(solid_bright_green) - rgb_to_luminance(onedark_background))
 assert(add_contrast < solid_contrast * 0.25, "soft diff tint has much lower contrast than solid bright green")
 
 -- create_diff_highlights: dark transparent fallback.
@@ -65,12 +65,12 @@ assert(dark_fallback.JprDiffDelete.bg == 0x542b2d and dark_fallback.JprDiffDelet
 assert(dark_fallback.JprDiffDeleteText.bg == 0x723232 and dark_fallback.JprDiffDeleteText.fg == nil, "dark fallback JprDiffDeleteText")
 
 -- create_diff_highlights: light theme with explicit Normal.bg and nil fallback.
-local light_bg = 0xfafafa
-local light_groups = highlights.create_diff_highlights(light_bg, "light")
-assert(light_groups.JprDiffAdd.bg == highlights.blend_rgb(light_bg, 0x2ea043, 0.24), "light JprDiffAdd blend")
-assert(light_groups.JprDiffAddText.bg == highlights.blend_rgb(light_bg, 0x2ea043, 0.38), "light JprDiffAddText blend")
-assert(light_groups.JprDiffDelete.bg == highlights.blend_rgb(light_bg, 0xcf222e, 0.22), "light JprDiffDelete blend")
-assert(light_groups.JprDiffDeleteText.bg == highlights.blend_rgb(light_bg, 0xcf222e, 0.34), "light JprDiffDeleteText blend")
+local light_background = 0xfafafa
+local light_groups = highlights.create_diff_highlights(light_background, "light")
+assert(light_groups.JprDiffAdd.bg == highlights.blend_rgb(light_background, 0x2ea043, 0.24), "light JprDiffAdd blend")
+assert(light_groups.JprDiffAddText.bg == highlights.blend_rgb(light_background, 0x2ea043, 0.38), "light JprDiffAddText blend")
+assert(light_groups.JprDiffDelete.bg == highlights.blend_rgb(light_background, 0xcf222e, 0.22), "light JprDiffDelete blend")
+assert(light_groups.JprDiffDeleteText.bg == highlights.blend_rgb(light_background, 0xcf222e, 0.34), "light JprDiffDeleteText blend")
 assert(light_groups.JprDiffAdd.fg == nil and light_groups.JprDiffDelete.fg == nil, "light groups set no fg")
 
 local light_fallback = highlights.create_diff_highlights(nil, "light")
@@ -81,7 +81,7 @@ assert(light_fallback.JprDiffDeleteText.bg == 0xefb4b8 and light_fallback.JprDif
 
 -- define_highlights in headless Neovim with onedark Normal colors.
 vim.o.background = "dark"
-vim.api.nvim_set_hl(0, "Normal", { bg = onedark_bg, fg = 0xabb2bf })
+vim.api.nvim_set_hl(0, "Normal", { bg = onedark_background, fg = 0xabb2bf })
 jpr.define_highlights()
 
 for _, group_name in ipairs({ "JprDiffAdd", "JprDiffAddText", "JprDiffDelete", "JprDiffDeleteText" }) do
@@ -102,7 +102,7 @@ local autocmds = vim.api.nvim_get_autocmds({ group = "jpr-highlights", event = "
 assert(#autocmds == 1, "jpr-highlights ColorScheme autocmd is registered once")
 
 vim.o.background = "light"
-vim.api.nvim_set_hl(0, "Normal", { bg = light_bg, fg = 0x24292f })
+vim.api.nvim_set_hl(0, "Normal", { bg = light_background, fg = 0x24292f })
 vim.api.nvim_exec_autocmds("ColorScheme", {})
 local updated_add = vim.api.nvim_get_hl(0, { name = "JprDiffAdd", link = true })
 assert(updated_add.bg == light_groups.JprDiffAdd.bg, "ColorScheme recalculates JprDiffAdd for new Normal.bg")

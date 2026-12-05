@@ -30,11 +30,11 @@ local function path_to_real_path(path)
     return vim.fs.joinpath(real_parent, name)
 end
 
---- Attaches `name_to_relative_path` and `buffer_to_changed_path` onto `diff_mod`.
-function M.attach(diff_mod)
+--- Attaches `name_to_relative_path` and `buffer_to_changed_path` onto `diff_module`.
+function M.attach(diff_module)
     --- `name`'s path relative to `worktree`, or nil when it is not inside it or
     --- does not resolve.
-    function diff_mod.name_to_relative_path(worktree, name)
+    function diff_module.name_to_relative_path(worktree, name)
         if name == "" then
             return nil
         end
@@ -46,14 +46,14 @@ function M.attach(diff_mod)
         return full_path:sub(#root + 2)
     end
 
-    --- The changed file `buf` shows, as its path in the pull request, or nil.
-    function diff_mod.buffer_to_changed_path(session, buf)
-        local deleted_path = vim.b[buf].jpr_deleted_path
+    --- The changed file `buffer` shows, as its path in the pull request, or nil.
+    function diff_module.buffer_to_changed_path(session, buffer)
+        local deleted_path = vim.b[buffer].jpr_deleted_path
         local path = nil
         if type(deleted_path) == "string" and deleted_path ~= "" then
             path = deleted_path
-        elseif vim.bo[buf].buftype == "" then
-            path = diff_mod.name_to_relative_path(session.worktree, vim.api.nvim_buf_get_name(buf))
+        elseif vim.bo[buffer].buftype == "" then
+            path = diff_module.name_to_relative_path(session.worktree, vim.api.nvim_buf_get_name(buffer))
         else
             return nil
         end

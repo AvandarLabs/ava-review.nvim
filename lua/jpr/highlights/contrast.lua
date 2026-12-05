@@ -6,8 +6,8 @@ local CHROMATIC_CHROMA_FLOOR = 0.025
 local SAME_HUE_WINDOW_DEGREES = 50
 local GAMUT_EPSILON = 1e-6
 local GAMUT_BINARY_SEARCH_STEPS = 10
-local DEFAULT_DARK_BG_LIGHTNESS = 0.25
-local DEFAULT_LIGHT_BG_LIGHTNESS = 0.96
+local DEFAULT_DARK_BACKGROUND_LIGHTNESS = 0.25
+local DEFAULT_LIGHT_BACKGROUND_LIGHTNESS = 0.96
 
 local function srgb_to_linear(channel_unit)
     if channel_unit <= 0.04045 then
@@ -78,19 +78,25 @@ local function compute_hue_proximity(hue_a, hue_b)
     return 0.5 * (1 + math.cos(math.pi * degrees / SAME_HUE_WINDOW_DEGREES))
 end
 
-local function compute_target_lightness(fg_lightness, bg_lightness, bg_shift, same_hue, is_dark)
-    local lift = bg_shift * 0.85 + 0.04 + 0.06 * same_hue
-    local min_separation = 0.34 + 0.08 * same_hue
+local function compute_target_lightness(
+    foreground_lightness,
+    background_lightness,
+    background_shift,
+    hue_proximity,
+    is_dark
+)
+    local lift = background_shift * 0.85 + 0.04 + 0.06 * hue_proximity
+    local min_separation = 0.34 + 0.08 * hue_proximity
     if is_dark then
-        local ceiling = math.max(0.96, fg_lightness)
-        local headroom = math.max(0, 0.95 - fg_lightness)
-        local lifted = fg_lightness + headroom * (1 - math.exp(-lift / math.max(0.08, headroom)))
-        return math.min(ceiling, math.max(lifted, math.min(0.94, bg_lightness + min_separation)))
+        local ceiling = math.max(0.96, foreground_lightness)
+        local headroom = math.max(0, 0.95 - foreground_lightness)
+        local lifted = foreground_lightness + headroom * (1 - math.exp(-lift / math.max(0.08, headroom)))
+        return math.min(ceiling, math.max(lifted, math.min(0.94, background_lightness + min_separation)))
     end
-    local floor = math.min(0.10, fg_lightness)
-    local headroom = math.max(0, fg_lightness - 0.12)
-    local darkened = fg_lightness - headroom * (1 - math.exp(-lift / math.max(0.08, headroom)))
-    return math.max(floor, math.min(darkened, math.max(0.14, bg_lightness - min_separation)))
+    local floor = math.min(0.10, foreground_lightness)
+    local headroom = math.max(0, foreground_lightness - 0.12)
+    local darkened = foreground_lightness - headroom * (1 - math.exp(-lift / math.max(0.08, headroom)))
+    return math.max(floor, math.min(darkened, math.max(0.14, background_lightness - min_separation)))
 end
 
 --- Returns the WCAG 2.1 relative luminance in `[0, 1]` for a 24-bit sRGB integer.
@@ -123,8 +129,8 @@ function M.rgb_to_oklch(rgb)
     return lightness, math.sqrt(lab_a * lab_a + lab_b * lab_b), math.atan2(lab_b, lab_a)
 end
 
---- Converts OKLCH `(lightness, chroma, hue)` to a 24-bit sRGB integer while
---- locking `hue` and binary-searching `chroma` into the sRGB gamut when needed.
+--- Converts OKLCH `(lightness, chroma, hue)` to an in-gamut 24-bit sRGB integer,
+--- preserving `hue` and reducing `chroma` into the sRGB gamut when needed.
 --- Returns `(rgb, clamped_chroma)`.
 function M.oklch_to_rgb_clamped(lightness, chroma, hue)
     local red, green, blue = oklch_to_linear_channels(lightness, chroma, hue)
@@ -145,21 +151,28 @@ function M.oklch_to_rgb_clamped(lightness, chroma, hue)
     return linear_channels_to_rgb(final_red, final_green, final_blue), low_chroma
 end
 
---- Computes a contrast-adjusted 24-bit foreground sRGB color for `fg_rgb` drawn
---- over `diff_bg_rgb`, compensating for the lightness shift from `normal_bg_rgb`
---- (when known) and adding a smooth same-hue boost while keeping the token's
---- OKLCH hue locked.
-function M.adjust_fg_for_diff_bg(fg_rgb, normal_bg_rgb, diff_bg_rgb, is_dark)
-    local fg_lightness, fg_chroma, fg_hue = M.rgb_to_oklch(fg_rgb)
-    local bg_lightness, bg_chroma, bg_hue = M.rgb_to_oklch(diff_bg_rgb)
-    local original_background_lightness = type(normal_bg_rgb) == "number" and select(1, M.rgb_to_oklch(normal_bg_rgb))
-        or (is_dark and DEFAULT_DARK_BG_LIGHTNESS or DEFAULT_LIGHT_BG_LIGHTNESS)
-    local bg_shift = is_dark and math.max(0, bg_lightness - original_background_lightness)
-        or math.max(0, original_background_lightness - bg_lightness)
-    local is_both_chromatic = fg_chroma > CHROMATIC_CHROMA_FLOOR and bg_chroma > CHROMATIC_CHROMA_FLOOR
-    local same_hue = is_both_chromatic and compute_hue_proximity(fg_hue, bg_hue) or 0
-    local desired_lightness = compute_target_lightness(fg_lightness, bg_lightness, bg_shift, same_hue, is_dark)
-    local adjusted_rgb = M.oklch_to_rgb_clamped(desired_lightness, fg_chroma, fg_hue)
+--- Computes a contrast-adjusted 24-bit foreground sRGB color for
+--- `foreground_rgb` drawn over `diff_background_rgb`, compensating for the
+--- lightness shift from `normal_background_rgb` (when known) and adding a
+--- smooth same-hue boost while keeping the token's OKLCH hue locked.
+function M.adjust_foreground_for_diff_background(foreground_rgb, normal_background_rgb, diff_background_rgb, is_dark)
+    local foreground_lightness, foreground_chroma, foreground_hue = M.rgb_to_oklch(foreground_rgb)
+    local background_lightness, background_chroma, background_hue = M.rgb_to_oklch(diff_background_rgb)
+    local original_background_lightness = type(normal_background_rgb) == "number"
+            and select(1, M.rgb_to_oklch(normal_background_rgb))
+        or (is_dark and DEFAULT_DARK_BACKGROUND_LIGHTNESS or DEFAULT_LIGHT_BACKGROUND_LIGHTNESS)
+    local background_shift = is_dark and math.max(0, background_lightness - original_background_lightness)
+        or math.max(0, original_background_lightness - background_lightness)
+    local is_both_chromatic = foreground_chroma > CHROMATIC_CHROMA_FLOOR and background_chroma > CHROMATIC_CHROMA_FLOOR
+    local hue_proximity = is_both_chromatic and compute_hue_proximity(foreground_hue, background_hue) or 0
+    local desired_lightness = compute_target_lightness(
+        foreground_lightness,
+        background_lightness,
+        background_shift,
+        hue_proximity,
+        is_dark
+    )
+    local adjusted_rgb = M.oklch_to_rgb_clamped(desired_lightness, foreground_chroma, foreground_hue)
     return adjusted_rgb
 end
 

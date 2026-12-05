@@ -1,7 +1,7 @@
 -- Unique Neovim buffer-name suffixes for review tabs, disambiguating both
 -- sibling tabs of the same review (`<pr>-tab<tab>`) and cross-repo PR number
 -- collisions (`<repo>-<pr>`).
-local core_mod = require("jpr.session.core")
+local session_core = require("jpr.session.core")
 
 local M = {}
 
@@ -13,8 +13,8 @@ local function sanitize_repo_for_buf_key(repo)
     return cleaned ~= "" and cleaned or nil
 end
 
-local function find_buf_key_owner(session_mod, session, candidate)
-    for tab, existing in pairs(session_mod.by_tab) do
+local function find_buf_key_owner(session_module, session, candidate)
+    for tab, existing in pairs(session_module.by_tab) do
         if existing ~= session and vim.api.nvim_tabpage_is_valid(tab) then
             local existing_key = existing.buf_key_value
                 or (type(existing.number) == "number" and tostring(existing.number) or nil)
@@ -26,18 +26,18 @@ local function find_buf_key_owner(session_mod, session, candidate)
     return nil
 end
 
-local function is_buf_key_taken(session_mod, session, candidate)
-    if find_buf_key_owner(session_mod, session, candidate) ~= nil then
+local function is_buf_key_taken(session_module, session, candidate)
+    if find_buf_key_owner(session_module, session, candidate) ~= nil then
         return true
     end
-    return type(session_mod.is_pending_buf_key_taken) == "function"
-        and session_mod.is_pending_buf_key_taken(session, candidate)
+    return type(session_module.is_pending_buf_key_taken) == "function"
+        and session_module.is_pending_buf_key_taken(session, candidate)
 end
 
 --- Builds and caches a unique buffer-name suffix for `session`: numeric PR
 --- number (`7`), `<number>-tab<tab>` for sibling tabs of the same review,
 --- `<repo>-<number>` for cross-repo collisions, or `local-<tab>`.
-function M.build_buf_key_from_session(session_mod, session)
+function M.build_buf_key_from_session(session_module, session)
     if type(session) ~= "table" then
         return "local-0"
     end
@@ -50,15 +50,15 @@ function M.build_buf_key_from_session(session_mod, session)
         return local_key
     end
     local base_key = tostring(session.number)
-    local owner = find_buf_key_owner(session_mod, session, base_key)
-    if owner == nil and not is_buf_key_taken(session_mod, session, base_key) then
+    local owner = find_buf_key_owner(session_module, session, base_key)
+    if owner == nil and not is_buf_key_taken(session_module, session, base_key) then
         session.buf_key_value = base_key
         return base_key
     end
-    if owner == nil or not core_mod.is_same_review(session, owner) then
+    if owner == nil or not session_core.is_same_review(session, owner) then
         local repo_slug = sanitize_repo_for_buf_key(session.repo)
         local repo_key = repo_slug and (repo_slug .. "-" .. base_key) or nil
-        if repo_key and not is_buf_key_taken(session_mod, session, repo_key) then
+        if repo_key and not is_buf_key_taken(session_module, session, repo_key) then
             session.buf_key_value = repo_key
             return repo_key
         end

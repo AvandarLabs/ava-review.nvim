@@ -1,4 +1,4 @@
--- Section 8: live local anchor extmarks, updateLocalAnchors on :write, and vim.NIL split bounds.
+-- Live local anchor extmarks, updateLocalAnchors on :write, and vim.NIL split bounds specs.
 local function find_update_by_id(updates, target_id)
     for _, item in ipairs(updates or {}) do
         if item.threadId == target_id then
@@ -86,18 +86,16 @@ local function test_editing_buffer_shifts_local_thread_anchors_and_emits_updates
     context.session.on_notification(context.review, "event", { type = "threadsChanged", view = context.review.view })
     assert(vim.wait(3000, function()
         return context.mock_state.file_diff_calls > calls_before
-            and #context.threads_view.threads_at_cursor(context.review, context.buf, 2) >= 2
+            and #context.threads_view.threads_at_cursor(context.review, context.file_buffer, 2) >= 2
     end), "unified buffer draws local and github threads")
 
-    vim.api.nvim_set_current_win(context.win)
+    vim.api.nvim_set_current_win(context.file_window)
     local updates_before = #context.helpers.read_requests(context.log, "updateLocalAnchors")
     vim.cmd("silent write")
-    vim.wait(100, function()
-        return false
-    end)
-    assert(#context.helpers.read_requests(context.log, "updateLocalAnchors") == updates_before, "no updateLocalAnchors sent when lines did not shift")
+    vim.wait(100, function() return false end)
+    assert(#context.helpers.read_requests(context.log, "updateLocalAnchors") == updates_before, "no updates without shift")
 
-    vim.api.nvim_buf_set_lines(context.buf, 0, 0, false, { "top 1", "top 2" })
+    vim.api.nvim_buf_set_lines(context.file_buffer, 0, 0, false, { "top 1", "top 2" })
     vim.cmd("silent write")
     assert(vim.wait(3000, function()
         return #context.helpers.read_requests(context.log, "updateLocalAnchors") == updates_before + 1
@@ -115,28 +113,26 @@ local function test_github_only_does_not_emit_anchor_updates(context)
     context.session.on_notification(context.review, "event", { type = "threadsChanged", view = context.review.view })
     assert(vim.wait(3000, function()
         return context.mock_state.file_diff_calls > calls_before
-            and #context.threads_view.threads_at_cursor(context.review, context.buf, 2) == 1
+            and #context.threads_view.threads_at_cursor(context.review, context.file_buffer, 2) == 1
     end), "github-only thread redrawn")
     local github_only_before = #context.helpers.read_requests(context.log, "updateLocalAnchors")
-    vim.api.nvim_buf_set_lines(context.buf, 0, 0, false, { "top 3", "top 4" })
+    vim.api.nvim_buf_set_lines(context.file_buffer, 0, 0, false, { "top 3", "top 4" })
     vim.cmd("silent write")
-    vim.wait(100, function()
-        return false
-    end)
-    assert(#context.helpers.read_requests(context.log, "updateLocalAnchors") == github_only_before, "non-local threads never emit updateLocalAnchors")
+    vim.wait(100, function() return false end)
+    assert(#context.helpers.read_requests(context.log, "updateLocalAnchors") == github_only_before, "non-local emits nothing")
 end
 
 local function test_deleting_eof_lines_clamps_local_thread_anchor_to_last_line(context)
-    vim.api.nvim_buf_set_lines(context.buf, 0, -1, false, { "L1", "L2", "L3", "L4", "L5" })
+    vim.api.nvim_buf_set_lines(context.file_buffer, 0, -1, false, { "L1", "L2", "L3", "L4", "L5" })
     context.mock_state.threads = create_eof_anchor_fixtures()
     local calls_before = context.mock_state.file_diff_calls
     context.session.on_notification(context.review, "event", { type = "threadsChanged", view = context.review.view })
     assert(vim.wait(3000, function()
         return context.mock_state.file_diff_calls > calls_before
-            and #context.threads_view.threads_at_cursor(context.review, context.buf, 5) == 2
+            and #context.threads_view.threads_at_cursor(context.review, context.file_buffer, 5) == 2
     end), "EOF threads drawn on 5-line buffer")
     local updates_before = #context.helpers.read_requests(context.log, "updateLocalAnchors")
-    vim.api.nvim_buf_set_lines(context.buf, 3, 5, false, {})
+    vim.api.nvim_buf_set_lines(context.file_buffer, 3, 5, false, {})
     vim.cmd("silent write")
     assert(vim.wait(3000, function()
         return #context.helpers.read_requests(context.log, "updateLocalAnchors") == updates_before + 1
@@ -153,7 +149,7 @@ local function test_update_error_still_refreshes(context)
     context.session.on_notification(context.review, "event", { type = "threadsChanged", view = context.review.view })
     assert(vim.wait(3000, function()
         return context.mock_state.file_diff_calls > calls_before
-            and #context.threads_view.threads_at_cursor(context.review, context.buf, 2) == 1
+            and #context.threads_view.threads_at_cursor(context.review, context.file_buffer, 2) == 1
     end), "local thread drawn before error write test")
 
     local base_request = context.review.client.request
@@ -172,7 +168,7 @@ local function test_update_error_still_refreshes(context)
     end
 
     local diff_calls_before = context.mock_state.file_diff_calls
-    vim.api.nvim_buf_set_lines(context.buf, 0, 0, false, { "err top" })
+    vim.api.nvim_buf_set_lines(context.file_buffer, 0, 0, false, { "err top" })
     vim.cmd("silent write")
     assert(vim.wait(3000, function()
         return anchor_errors == 1 and context.mock_state.file_diff_calls > diff_calls_before
@@ -181,12 +177,12 @@ local function test_update_error_still_refreshes(context)
     context.review.client.request = base_request
 end
 
-local function test_split_mode_skips_threads_with_nil_anchor_bounds_safely(context)
-    local split_base_buf = vim.api.nvim_create_buf(false, true)
-    local split_head_buf = vim.api.nvim_create_buf(false, true)
-    vim.api.nvim_buf_set_lines(split_base_buf, 0, -1, false, { "base 1", "base 2", "base 3" })
-    vim.api.nvim_buf_set_lines(split_head_buf, 0, -1, false, { "head 1", "head 2", "head 3" })
-    context.threads_view.draw_split(context.review, split_base_buf, split_head_buf, {
+local function test_split_mode_places_left_threads_at_start_or_line_one_when_anchor_bounds_are_nil(context)
+    local split_base_buffer = vim.api.nvim_create_buf(false, true)
+    local split_head_buffer = vim.api.nvim_create_buf(false, true)
+    vim.api.nvim_buf_set_lines(split_base_buffer, 0, -1, false, { "base 1", "base 2", "base 3" })
+    vim.api.nvim_buf_set_lines(split_head_buffer, 0, -1, false, { "head 1", "head 2", "head 3" })
+    context.threads_view.draw_split(context.review, split_base_buffer, split_head_buffer, {
         threads = {
             {
                 threadId = "T_NIL_BOTH",
@@ -216,11 +212,11 @@ local function test_split_mode_skips_threads_with_nil_anchor_bounds_safely(conte
             },
         },
     })
-    local nil_marks = context.get_thread_marks(split_base_buf)
+    local nil_marks = context.get_thread_marks(split_base_buffer)
     assert(#nil_marks == 2, "expected 2 marks with vim.NIL anchor bounds: " .. vim.inspect(nil_marks))
     assert(nil_marks[1][2] == 0 and nil_marks[2][2] == 1, "expected lines 1 and 2: " .. vim.inspect(nil_marks))
-    vim.api.nvim_buf_delete(split_base_buf, { force = true })
-    vim.api.nvim_buf_delete(split_head_buf, { force = true })
+    vim.api.nvim_buf_delete(split_base_buffer, { force = true })
+    vim.api.nvim_buf_delete(split_head_buffer, { force = true })
 end
 
 return function(context)
@@ -228,5 +224,5 @@ return function(context)
     test_github_only_does_not_emit_anchor_updates(context)
     test_deleting_eof_lines_clamps_local_thread_anchor_to_last_line(context)
     test_update_error_still_refreshes(context)
-    test_split_mode_skips_threads_with_nil_anchor_bounds_safely(context)
+    test_split_mode_places_left_threads_at_start_or_line_one_when_anchor_bounds_are_nil(context)
 end

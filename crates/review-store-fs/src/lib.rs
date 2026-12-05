@@ -26,7 +26,7 @@ pub use format::{
     VIEWED_VERSION,
 };
 pub use lock::LOCAL_LOCK_FILE;
-pub use paths::{local_state_dir, state_dir};
+pub use paths::{fnv1a_hash32, local_state_dir, state_dir};
 pub use retarget::StateRootConfig;
 
 /// The file, in a pull request's state directory, that holds the daemon and
@@ -49,55 +49,58 @@ pub const ROUNDS_FILE: &str = "rounds.jsonl";
 /// review directory to a pull request's canonical state directory.
 #[derive(Debug, Clone)]
 pub struct FsStore {
-    dir: Arc<RwLock<PathBuf>>,
+    directory: Arc<RwLock<PathBuf>>,
     state_root: Option<StateRootConfig>,
-    pending_retired_dir: Arc<Mutex<Option<PathBuf>>>,
+    pending_retired_directory: Arc<Mutex<Option<PathBuf>>>,
 }
 
 impl FsStore {
-    /// A store in `dir`, created on the first save.
+    /// A store in `directory`, created on the first save.
     #[must_use]
-    pub fn new(dir: impl Into<PathBuf>) -> Self {
+    pub fn new(directory: impl Into<PathBuf>) -> Self {
         Self {
-            dir: Arc::new(RwLock::new(dir.into())),
+            directory: Arc::new(RwLock::new(directory.into())),
             state_root: None,
-            pending_retired_dir: Arc::new(Mutex::new(None)),
+            pending_retired_directory: Arc::new(Mutex::new(None)),
         }
     }
 
-    /// A store in `dir` that can retarget itself to `pr-<number>` under `state_root`.
+    /// A store in `directory` that can retarget itself to `pr-<number>` under `state_root`.
     #[must_use]
-    pub fn new_with_root(dir: impl Into<PathBuf>, state_root: StateRootConfig) -> Self {
+    pub fn new_with_root(directory: impl Into<PathBuf>, state_root: StateRootConfig) -> Self {
         Self {
-            dir: Arc::new(RwLock::new(dir.into())),
+            directory: Arc::new(RwLock::new(directory.into())),
             state_root: Some(state_root),
-            pending_retired_dir: Arc::new(Mutex::new(None)),
+            pending_retired_directory: Arc::new(Mutex::new(None)),
         }
     }
 
     /// The directory this store currently writes.
     #[must_use]
     pub fn current_dir(&self) -> PathBuf {
-        self.dir
+        self.directory
             .read()
             .expect("FsStore directory lock is poisoned")
             .clone()
     }
 
-    /// Acquires `local.lock`, loads `local.json` (or default when absent),
-    /// applies `mutator`, and writes `local.json` atomically before releasing
-    /// the lock.
+    /// Applies `mutator` to this store's persisted local review state under an
+    /// exclusive file lock, durably saving the updated state and returning
+    /// `mutator`'s result.
+    ///
+    /// Use it for atomic read-modify-write updates from out-of-daemon writers,
+    /// for example fallback CLI commands such as `reply` or `prepass-write`.
     pub fn mutate_local_locked<T>(
         &self,
         mutator: impl FnOnce(&mut LocalStoreState) -> Result<T>,
     ) -> Result<T> {
-        let dir = self.current_dir();
-        lock::with_local_lock(&dir, || {
-            let local_path = dir.join(LOCAL_FILE);
+        let directory = self.current_dir();
+        lock::with_local_lock(&directory, || {
+            let local_path = directory.join(LOCAL_FILE);
             refuse_newer_file(&local_path, LOCAL_VERSION)?;
             let mut local = load_file(&local_path, format::decode_local)?.unwrap_or_default();
             let output = mutator(&mut local)?;
-            atomic::write_atomic(&dir, LOCAL_FILE, &format::encode_local(&local)?)?;
+            atomic::write_atomic(&directory, LOCAL_FILE, &format::encode_local(&local)?)?;
             Ok(output)
         })
     }
@@ -105,54 +108,26 @@ impl FsStore {
 
 impl ReviewStore for FsStore {
     fn load(&self) -> Result<StoreSnapshot> {
-        let dir = self.current_dir();
-        load_snapshot_from_dir(&dir)
+        let directory = self.current_dir();
+        load_snapshot_from_directory(&directory)
     }
 
     fn save(&self, snapshot: &StoreSnapshot) -> Result<()> {
-        let dir = self.current_dir();
-        // Check every file before writing any, so a refusal changes nothing.
-        refuse_newer_file(&dir.join(SESSION_FILE), SESSION_VERSION)?;
-        refuse_newer_file(&dir.join(VIEWED_FILE), VIEWED_VERSION)?;
-        refuse_newer_file(&dir.join(GITHUB_FILE), GITHUB_VERSION)?;
-        refuse_newer_file(&dir.join(LOCAL_FILE), LOCAL_VERSION)?;
-        let [github, session, viewed, local] = snapshot_to_encoded_files(snapshot)?;
-        fs::create_dir_all(&dir).with_context(|| format!("creating {}", dir.display()))?;
-        for (name, bytes) in [github, session, viewed] {
-            atomic::write_atomic(&dir, name, &bytes)?;
-        }
-        lock::with_local_lock(&dir, || {
-            refuse_newer_file(&dir.join(LOCAL_FILE), LOCAL_VERSION)?;
-            atomic::write_atomic(&dir, local.0, &local.1)
-        })
+        let directory = self.current_dir();
+        save_snapshot_with_writer(&directory, snapshot, atomic::write_atomic)
     }
 
     fn append_round(&self, round: &AgentRound) -> Result<()> {
-        let dir = self.current_dir();
-        let path = dir.join(ROUNDS_FILE);
-        let mut line = serde_json::to_string(round)
+        let directory = self.current_dir();
+        let path = directory.join(ROUNDS_FILE);
+        let line = serde_json::to_string(round)
             .with_context(|| format!("encoding round for {}", path.display()))?;
-        line.push('\n');
-        lock::with_local_lock(&dir, || {
-            let mut file = open_rounds_append(&path)?;
-            let previous_len = file
-                .metadata()
-                .with_context(|| format!("reading {} metadata", path.display()))?
-                .len();
-            if let Err(error) = file
-                .write_all(line.as_bytes())
-                .and_then(|()| file.sync_all())
-            {
-                let _ = file.set_len(previous_len);
-                return Err(error).with_context(|| format!("appending {}", path.display()));
-            }
-            atomic::sync_dir(&dir)
-        })
+        append_rounds_bytes(&directory, line.as_bytes(), "appending")
     }
 
     fn rounds(&self) -> Result<Vec<AgentRound>> {
-        let dir = self.current_dir();
-        let path = dir.join(ROUNDS_FILE);
+        let directory = self.current_dir();
+        let path = directory.join(ROUNDS_FILE);
         let Some(bytes) = atomic::read_bytes(&path)? else {
             return Ok(Vec::new());
         };
@@ -183,41 +158,93 @@ impl ReviewStore for FsStore {
         let Some(state_root) = self.state_root.as_ref() else {
             return Ok(None);
         };
-        let old_dir = self.current_dir();
-        let Some((target_dir, existing)) =
-            retarget::prepare_retarget_to_pr(state_root, &old_dir, owner, repo, number)?
+        let old_directory = self.current_dir();
+        let Some((target_directory, existing)) =
+            retarget::prepare_retarget_to_pr(state_root, &old_directory, owner, repo, number)?
         else {
             return Ok(None);
         };
         *self
-            .dir
+            .directory
             .write()
-            .expect("FsStore directory lock is poisoned") = target_dir;
+            .expect("FsStore directory lock is poisoned") = target_directory;
         *self
-            .pending_retired_dir
+            .pending_retired_directory
             .lock()
-            .expect("FsStore retired-dir lock is poisoned") = Some(old_dir);
+            .expect("FsStore retired-dir lock is poisoned") = Some(old_directory);
         Ok(existing)
     }
 
     fn finalize_retarget(&self) -> Result<()> {
         let retired = self
-            .pending_retired_dir
+            .pending_retired_directory
             .lock()
             .expect("FsStore retired-dir lock is poisoned")
             .take();
-        if let Some(old_dir) = retired {
-            retarget::retire_old_local_dir(&old_dir);
+        if let Some(old_directory) = retired {
+            retarget::retire_old_local_directory(&old_directory);
         }
         Ok(())
     }
 }
 
-pub(crate) fn load_snapshot_from_dir(dir: &Path) -> Result<StoreSnapshot> {
-    let session = load_file(&dir.join(SESSION_FILE), format::decode_session)?;
-    let files = load_file(&dir.join(VIEWED_FILE), format::decode_files)?;
-    let registry = load_file(&dir.join(GITHUB_FILE), format::decode_registry)?;
-    let local = load_file(&dir.join(LOCAL_FILE), format::decode_local)?;
+pub(crate) fn refuse_newer_state_files(directory: &Path) -> Result<()> {
+    refuse_newer_file(&directory.join(SESSION_FILE), SESSION_VERSION)?;
+    refuse_newer_file(&directory.join(VIEWED_FILE), VIEWED_VERSION)?;
+    refuse_newer_file(&directory.join(GITHUB_FILE), GITHUB_VERSION)?;
+    refuse_newer_file(&directory.join(LOCAL_FILE), LOCAL_VERSION)?;
+    Ok(())
+}
+
+pub(crate) fn save_snapshot_with_writer(
+    directory: &Path,
+    snapshot: &StoreSnapshot,
+    mut write_file: impl FnMut(&Path, &str, &[u8]) -> Result<()>,
+) -> Result<()> {
+    // Check every file before writing any, so a refusal changes nothing.
+    refuse_newer_state_files(directory)?;
+    let [github, session, viewed, local] = snapshot_to_encoded_files(snapshot)?;
+    fs::create_dir_all(directory).with_context(|| format!("creating {}", directory.display()))?;
+    for (name, bytes) in [github, session, viewed] {
+        write_file(directory, name, &bytes)?;
+    }
+    lock::with_local_lock(directory, || {
+        refuse_newer_file(&directory.join(LOCAL_FILE), LOCAL_VERSION)?;
+        write_file(directory, local.0, &local.1)
+    })
+}
+
+pub(crate) fn append_rounds_bytes(
+    directory: &Path,
+    bytes: &[u8],
+    error_action: &str,
+) -> Result<()> {
+    lock::with_local_lock(directory, || {
+        let path = directory.join(ROUNDS_FILE);
+        let mut file = open_rounds_append(&path)?;
+        let previous_len = file
+            .metadata()
+            .with_context(|| format!("reading {} metadata", path.display()))?
+            .len();
+        let write_result = file.write_all(bytes).and_then(|()| {
+            if bytes.last() != Some(&b'\n') {
+                file.write_all(b"\n")?;
+            }
+            file.sync_all()
+        });
+        if let Err(error) = write_result {
+            let _ = file.set_len(previous_len);
+            return Err(error).with_context(|| format!("{error_action} {}", path.display()));
+        }
+        atomic::sync_directory(directory)
+    })
+}
+
+pub(crate) fn load_snapshot_from_directory(directory: &Path) -> Result<StoreSnapshot> {
+    let session = load_file(&directory.join(SESSION_FILE), format::decode_session)?;
+    let files = load_file(&directory.join(VIEWED_FILE), format::decode_files)?;
+    let registry = load_file(&directory.join(GITHUB_FILE), format::decode_registry)?;
+    let local = load_file(&directory.join(LOCAL_FILE), format::decode_local)?;
     Ok(StoreSnapshot {
         session: session.unwrap_or_default(),
         files: files.unwrap_or_default(),

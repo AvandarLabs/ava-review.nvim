@@ -121,7 +121,7 @@ local function emit_listener(kind, message)
     end
 end
 
-local function open_toast(kind, message, opts)
+local function open_toast(kind, message, options)
     ensure_autocmds()
     require("jpr.highlights").define_highlights()
     evict_if_full()
@@ -131,7 +131,7 @@ local function open_toast(kind, message, opts)
         id = next_toast_id,
         kind = kind,
         message = tostring(message or ""),
-        title = opts and opts.title or nil,
+        title = options and options.title or nil,
         buf = nil,
         win = nil,
         width = 24,
@@ -143,7 +143,7 @@ local function open_toast(kind, message, opts)
     end
     toasts[#toasts + 1] = toast
     window.reflow_toasts(toasts)
-    local timeout_ms = (opts and opts.timeout_ms ~= nil) and opts.timeout_ms or spec.timeout_ms
+    local timeout_ms = (options and options.timeout_ms ~= nil) and options.timeout_ms or spec.timeout_ms
     schedule_dismiss(toast, timeout_ms)
     sync_spinner_timer()
     return toast
@@ -159,10 +159,10 @@ local function clear_delay_timer(state)
 end
 
 local function transition_progress_toast(state, kind, message, timeout_override)
-    if state.finished then
+    if state.is_finished then
         return
     end
-    state.finished = true
+    state.is_finished = true
     clear_delay_timer(state)
     emit_listener(kind, message)
     local spec = layout.KIND_SPECS[kind] or layout.KIND_SPECS.info
@@ -181,10 +181,10 @@ local function transition_progress_toast(state, kind, message, timeout_override)
 end
 
 local function finish_progress_silently(state)
-    if state.finished then
+    if state.is_finished then
         return
     end
-    state.finished = true
+    state.is_finished = true
     clear_delay_timer(state)
     if state.toast then
         M.dismiss(state.toast.id)
@@ -194,7 +194,7 @@ end
 local function create_progress_handle(state)
     return {
         update = function(_, next_message)
-            if state.finished then
+            if state.is_finished then
                 return
             end
             state.message = tostring(next_message or "")
@@ -232,47 +232,47 @@ function M.dismiss(id)
 end
 
 --- Shows a red error toast in the top-right stack.
-function M.error(message, opts)
+function M.error(message, options)
     emit_listener("error", message)
-    local toast = open_toast("error", message, opts)
+    local toast = open_toast("error", message, options)
     return toast and toast.id or nil
 end
 
 --- Shows a green success toast in the top-right stack.
-function M.success(message, opts)
+function M.success(message, options)
     emit_listener("success", message)
-    local toast = open_toast("success", message, opts)
+    local toast = open_toast("success", message, options)
     return toast and toast.id or nil
 end
 
 --- Shows a blue informational / automatic-update toast in the top-right stack.
-function M.info(message, opts)
+function M.info(message, options)
     emit_listener("info", message)
-    local toast = open_toast("info", message, opts)
+    local toast = open_toast("info", message, options)
     return toast and toast.id or nil
 end
 
 --- Shows an amber warning toast in the top-right stack.
-function M.warn(message, opts)
+function M.warn(message, options)
     emit_listener("warn", message)
-    local toast = open_toast("warn", message, opts)
+    local toast = open_toast("warn", message, options)
     return toast and toast.id or nil
 end
 
---- Starts an animated in-progress toast (optionally deferred by `opts.delay_ms`)
+--- Starts an animated in-progress toast (optionally deferred by `options.delay_ms`)
 --- and returns a lifecycle handle `{ update, succeed, fail, cancel }`.
-function M.progress(message, opts)
-    local options = opts or {}
-    local delay_ms = type(options.delay_ms) == "number" and options.delay_ms or 0
+function M.progress(message, options)
+    local progress_options = options or {}
+    local delay_ms = type(progress_options.delay_ms) == "number" and progress_options.delay_ms or 0
     local state = {
         message = tostring(message or ""),
-        title = options.title,
+        title = progress_options.title,
         toast = nil,
         delay_timer = nil,
-        finished = false,
+        is_finished = false,
     }
     local function open_now()
-        if not state.finished and not state.toast then
+        if not state.is_finished and not state.toast then
             state.toast = open_toast("progress", state.message, { title = state.title })
         end
     end

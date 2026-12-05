@@ -253,7 +253,7 @@ mod tests {
     }
 
     #[test]
-    fn something_else_entirely_is_reported_back() {
+    fn unrecognized_choice_name_returns_unknown_reply_with_input() {
         assert_eq!(
             interpret("verbos", &SETTINGS, None),
             Reply::Unknown("verbos".to_owned())

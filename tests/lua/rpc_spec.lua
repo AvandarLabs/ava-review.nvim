@@ -11,28 +11,31 @@ assert(vim.deep_equal(lines, { '{"b":2}' }) and pending == "", "the rest complet
 assert(rpc.decode("not json") == nil, "invalid JSON decodes to nil")
 assert(rpc.decode('{"id":1,"result":null}').id == 1, "valid JSON decodes")
 
-local notifications, exited = {}, nil
+local notifications, exit_code = {}, nil
 local client = assert(rpc.start({ root .. "/tests/lua/fixtures/fake_engine.sh" }, {
     on_notification = function(method, params)
         notifications[#notifications + 1] = { method = method, params = params }
     end,
     on_exit = function(code)
-        exited = code
+        exit_code = code
     end,
 }))
 
 local initialize_answer
-client:request("initialize", { protocolVersion = rpc.PROTOCOL_VERSION }, function(err, result)
-    initialize_answer = { err = err, result = result }
+client:request("initialize", { protocolVersion = rpc.PROTOCOL_VERSION }, function(rpc_error, result)
+    initialize_answer = { rpc_error = rpc_error, result = result }
 end)
 assert(vim.wait(2000, function()
     return initialize_answer ~= nil
 end), "initialize is answered")
-assert(initialize_answer.err == nil and initialize_answer.result.protocolVersion == rpc.PROTOCOL_VERSION, vim.inspect(initialize_answer))
+assert(
+    initialize_answer.rpc_error == nil and initialize_answer.result.protocolVersion == rpc.PROTOCOL_VERSION,
+    vim.inspect(initialize_answer)
+)
 
 local synced
-client:request("sync", nil, function(err, result)
-    synced = { err = err, result = result }
+client:request("sync", nil, function(rpc_error, result)
+    synced = { rpc_error = rpc_error, result = result }
 end)
 assert(vim.wait(2000, function()
     return synced ~= nil
@@ -42,48 +45,57 @@ assert(#notifications == 1 and notifications[1].method == "event", vim.inspect(n
 assert(notifications[1].params.type == "synced", "the event is a sync")
 
 local unknown
-client:request("frobnicate", nil, function(err)
-    unknown = err
+client:request("frobnicate", nil, function(rpc_error)
+    unknown = rpc_error
 end)
 assert(vim.wait(2000, function()
     return unknown ~= nil
 end), "an unknown method is answered")
 assert(unknown.code == -32601, vim.inspect(unknown))
 
-local stopped
+local is_stopped
 client:request("shutdown", nil, function()
-    stopped = true
+    is_stopped = true
 end)
 assert(vim.wait(2000, function()
-    return stopped and exited ~= nil
+    return is_stopped and exit_code ~= nil
 end), "shutdown ends the process")
 
 local late_error
-client:request("snapshot", nil, function(err)
-    late_error = err
+client:request("snapshot", nil, function(rpc_error)
+    late_error = rpc_error
 end)
 assert(late_error and late_error.message:find("not running", 1, true), "requests after exit fail at once")
 
-local missing, missing_err = rpc.start({ root .. "/tests/lua/fixtures/missing-engine" }, {})
-assert(missing == nil and missing_err:find("could not start", 1, true), "a binary that is not executable is an error, not a raise")
+local missing, missing_error = rpc.start({ root .. "/tests/lua/fixtures/missing-engine" }, {})
+assert(
+    missing == nil and missing_error:find("could not start", 1, true),
+    "a binary that is not executable is an error, not a raise"
+)
 
--- A callback that raises does not swallow the messages after it in the same chunk.
+-- A notification callback that raises does not swallow a response delivered in the same stdout chunk.
+vim.v.errmsg = ""
 local answered
-local isolated = assert(rpc.start({ root .. "/tests/lua/fixtures/fake_engine.sh" }, {
+local isolated = assert(rpc.start({
+    "sh",
+    "-c",
+    'read -r _; printf \'{"jsonrpc":"2.0","method":"event","params":{"type":"syncFailed","message":"offline"}}\\n{"jsonrpc":"2.0","id":1,"result":"after"}\\n\'',
+}, {
     on_notification = function()
         error("a broken notification handler")
     end,
 }))
-isolated.callbacks[1] = function(_, result)
+isolated:request("ping", nil, function(_, result)
     answered = result
-end
-local raised, raise_err = pcall(isolated._on_stdout, isolated, {
-    '{"jsonrpc":"2.0","method":"event","params":{"type":"syncFailed","message":"offline"}}',
-    '{"jsonrpc":"2.0","id":1,"result":"after"}',
-    "",
-})
-assert(answered == "after", "the reply after a failing notification still reaches its callback")
-assert(not raised and tostring(raise_err):find("a broken notification handler", 1, true), "the failure is still raised: " .. tostring(raise_err))
+end)
+assert(vim.wait(2000, function()
+    return answered == "after"
+end), "the reply after a failing notification still reaches its callback")
+assert(
+    vim.v.errmsg:find("a broken notification handler", 1, true) ~= nil,
+    "the notification failure still surfaces: " .. tostring(vim.v.errmsg)
+)
+vim.v.errmsg = ""
 isolated:stop()
 
 print("rpc_spec: ok")

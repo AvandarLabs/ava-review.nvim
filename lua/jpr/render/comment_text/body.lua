@@ -37,21 +37,21 @@ local BLOCK_TAGS = {
     center = true,
 }
 
-local function code_point_to_char(code, fallback)
+local function code_point_to_character(code, fallback)
     if not code or code < 0 or code > 0x10FFFF then
         return fallback
     end
-    local ok, character = pcall(utf8.char, code)
-    return ok and character or fallback
+    local is_valid, character = pcall(utf8.char, code)
+    return is_valid and character or fallback
 end
 
 --- Decodes the named and numeric entities GitHub leaves in comment text.
 function M.decode_entities(text)
     local decoded = tostring(text or ""):gsub("&#x(%x+);", function(hex)
-        return code_point_to_char(tonumber(hex, 16), "&#x" .. hex .. ";")
+        return code_point_to_character(tonumber(hex, 16), "&#x" .. hex .. ";")
     end)
     decoded = decoded:gsub("&#(%d+);", function(digits)
-        return code_point_to_char(tonumber(digits), "&#" .. digits .. ";")
+        return code_point_to_character(tonumber(digits), "&#" .. digits .. ";")
     end)
     return (decoded:gsub("&(%a+);", function(name)
         return NAMED_ENTITIES[name] or ("&" .. name .. ";")
@@ -71,9 +71,9 @@ local function read_attribute_value(source, index)
     return value, index + #value
 end
 
-local function attribute_value(attrs, wanted)
+local function attribute_value(attributes, wanted)
     local index = 1
-    local source = attrs or ""
+    local source = attributes or ""
     while index <= #source do
         local start_name, end_name, name = source:find("([%a_:][%w%-%.:]*)", index)
         if not start_name then
@@ -110,20 +110,23 @@ local function filename_from_url(url)
     return name
 end
 
-local function image_placeholder(attrs)
-    local alt = attribute_value(attrs, "alt")
-    if alt and alt ~= "" then
-        return "*[" .. clean_label(alt) .. "]*"
+local function build_image_placeholder(alt_text, image_url)
+    if alt_text and alt_text ~= "" then
+        return "*[" .. clean_label(alt_text) .. "]*"
     end
-    local filename = filename_from_url(attribute_value(attrs, "src") or "")
+    local filename = filename_from_url(image_url or "")
     if filename == "" then
         return "*[image]*"
     end
     return "*[image: " .. filename .. "]*"
 end
 
-local function render_anchor(attrs, inner)
-    local href = attribute_value(attrs, "href") or ""
+local function image_placeholder(attributes)
+    return build_image_placeholder(attribute_value(attributes, "alt"), attribute_value(attributes, "src"))
+end
+
+local function render_anchor(attributes, inner)
+    local href = attribute_value(attributes, "href") or ""
     local compact = vim.trim(tostring(inner or "")):gsub("%s+", " ")
     local image_label = compact:match("^%*%[(.*)%]%*$")
     local text = image_label and clean_label(image_label) or clean_label(inner)
@@ -150,9 +153,9 @@ local function render_code(inner)
     return "`" .. inner .. "`"
 end
 
-local function render_void(name, attrs)
+local function render_void(name, attributes)
     if name == "img" then
-        return image_placeholder(attrs)
+        return image_placeholder(attributes)
     end
     if name == "br" then
         return "\n"
@@ -171,9 +174,9 @@ local function render_media(name, inner)
     return "*[" .. name .. "]*"
 end
 
-local function render_paired(name, attrs, inner)
+local function render_paired(name, attributes, inner)
     if name == "a" then
-        return render_anchor(attrs, inner)
+        return render_anchor(attributes, inner)
     end
     if name == "strong" or name == "b" then
         return wrap_marker(inner, "**")
@@ -203,24 +206,24 @@ local function render_paired(name, attrs, inner)
 end
 
 local function replace_void_tags(text)
-    local changed = false
-    local updated = text:gsub("(<([%a][%w-]*)([^<>]-)%s*/?>)", function(full, name, attrs)
+    local has_changed = false
+    local updated = text:gsub("(<([%a][%w-]*)([^<>]-)%s*/?>)", function(full, name, attributes)
         if not VOID_TAGS[name:lower()] then
             return full
         end
-        changed = true
-        return render_void(name:lower(), attrs)
+        has_changed = true
+        return render_void(name:lower(), attributes)
     end)
-    return updated, changed
+    return updated, has_changed
 end
 
 local function replace_paired_tags(text)
-    local changed = false
-    local updated = text:gsub("<([%a][%w-]*)([^<>]-)%s*>([^<]-)</%1>", function(name, attrs, inner)
-        changed = true
-        return render_paired(name:lower(), attrs, inner)
+    local has_changed = false
+    local updated = text:gsub("<([%a][%w-]*)([^<>]-)%s*>([^<]-)</%1>", function(name, attributes, inner)
+        has_changed = true
+        return render_paired(name:lower(), attributes, inner)
     end)
-    return updated, changed
+    return updated, has_changed
 end
 
 local function stash_region(slots, chunk)
@@ -309,22 +312,15 @@ end
 local function convert_markup(text)
     local current = strip_comments(text)
     for _ = 1, 40 do
-        local without_void, void_changed = replace_void_tags(current)
-        local without_paired, paired_changed = replace_paired_tags(without_void)
+        local without_void, has_void_changed = replace_void_tags(current)
+        local without_paired, has_paired_changed = replace_paired_tags(without_void)
         current = without_paired
-        if not void_changed and not paired_changed then
+        if not has_void_changed and not has_paired_changed then
             break
         end
     end
-    return (current:gsub("!%[(.-)%]%(([^%)]+)%)", function(alt, url)
-        if alt ~= "" then
-            return "*[" .. clean_label(alt) .. "]*"
-        end
-        local filename = filename_from_url(url)
-        if filename == "" then
-            return "*[image]*"
-        end
-        return "*[image: " .. filename .. "]*"
+    return (current:gsub("!%[(.-)%]%(([^%)]+)%)", function(alt_text, image_url)
+        return build_image_placeholder(alt_text, image_url)
     end))
 end
 

@@ -6,10 +6,6 @@ local wizard = require("jpr.tui.wizard")
 local M = {}
 local pick_generation = 0
 
-local function jpr()
-    return require("jpr")
-end
-
 local function format_updated_date(iso_timestamp)
     if type(iso_timestamp) ~= "string" then
         return "unknown"
@@ -25,8 +21,8 @@ function M.is_git_repo(cwd)
     return #found > 0
 end
 
-local function handle_discovery_exit(result, error_label, on_result, on_error, opts, retry_fn)
-    if type(opts.is_active) == "function" and not opts.is_active() then
+local function on_discovery_exit(result, error_label, on_result, on_error, options, on_retry)
+    if type(options.is_active) == "function" and not options.is_active() then
         return
     end
     if result.code ~= 0 then
@@ -34,10 +30,10 @@ local function handle_discovery_exit(result, error_label, on_result, on_error, o
             return auth.prompt_and_resume({
                 is_background = false,
                 on_authenticated = function()
-                    if type(opts.on_reopen) == "function" then
-                        opts.on_reopen()
+                    if type(options.on_reopen) == "function" then
+                        options.on_reopen()
                     else
-                        retry_fn()
+                        on_retry()
                     end
                 end,
                 on_cancel = function()
@@ -55,9 +51,10 @@ local function handle_discovery_exit(result, error_label, on_result, on_error, o
     on_result(decoded)
 end
 
-local function run_discovery_cli(subcommand_args, error_label, on_result, on_error, opts)
-    local options = type(opts) == "function" and { on_reopen = opts } or (opts or {})
-    local binary_path = jpr().binary_path()
+local function run_discovery_cli(subcommand_args, error_label, on_result, on_error, options_or_reopen)
+    local options = type(options_or_reopen) == "function" and { on_reopen = options_or_reopen }
+        or (options_or_reopen or {})
+    local binary_path = require("jpr").binary_path()
     if vim.fn.executable(binary_path) ~= 1 then
         return on_error("jpr-review binary is missing; run :Lazy build jpr-nvim")
     end
@@ -68,7 +65,7 @@ local function run_discovery_cli(subcommand_args, error_label, on_result, on_err
         args,
         { cwd = vim.fn.getcwd(), text = true },
         vim.schedule_wrap(function(result)
-            handle_discovery_exit(result, error_label, on_result, on_error, options, function()
+            on_discovery_exit(result, error_label, on_result, on_error, options, function()
                 run_discovery_cli(subcommand_args, error_label, on_result, on_error, options)
             end)
         end)
@@ -78,18 +75,22 @@ local function run_discovery_cli(subcommand_args, error_label, on_result, on_err
     end
 end
 
---- Lists the authenticated user profile and organizations via `jpr-review owners`.
-function M.list_owners(on_result, on_error, opts)
-    return run_discovery_cli({ "owners" }, "list GitHub accounts", on_result, on_error, opts)
+--- Asynchronously fetches the authenticated GitHub user profile and
+--- organizations for the repository picker, invoking `on_result(owners)` with
+--- the decoded list or `on_error(message)` on failure.
+function M.list_owners(on_result, on_error, options)
+    return run_discovery_cli({ "owners" }, "list GitHub accounts", on_result, on_error, options)
 end
 
---- Lists repositories for `owner` via `jpr-review repos --owner <owner>`.
-function M.list_repos(owner, on_result, on_error, opts)
+--- Asynchronously fetches GitHub repositories for `owner` (or the authenticated
+--- account when `owner` is nil or empty) for the repository picker, invoking
+--- `on_result(repos)` with the decoded list or `on_error(message)` on failure.
+function M.list_repos(owner, on_result, on_error, options)
     local subcommand_args = { "repos" }
     if type(owner) == "string" and owner ~= "" then
         vim.list_extend(subcommand_args, { "--owner", owner })
     end
-    return run_discovery_cli(subcommand_args, "list GitHub repositories", on_result, on_error, opts)
+    return run_discovery_cli(subcommand_args, "list GitHub repositories", on_result, on_error, options)
 end
 
 local function create_owner_options(owners)

@@ -5,8 +5,11 @@ use std::path::{Path, PathBuf};
 
 use crate::process::run;
 use crate::repo::main_repo_root;
+use crate::worktree_path::is_same_canonical_path;
 
-/// One non-bare worktree entry parsed from `git worktree list --porcelain`.
+/// One worktree entry parsed from `git worktree list --porcelain` (including
+/// bare entries, flagged by `is_bare`), used to discover existing pull-request
+/// worktrees that can be reused on reopen.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct WorktreeEntry {
     /// Absolute filesystem path to the worktree root.
@@ -98,18 +101,22 @@ pub fn select_reusable_worktree(
         .map(|entry| entry.path.clone())
 }
 
-/// Finds an existing worktree already checked out on pull request `number`'s branch.
+/// Returns an existing on-disk worktree already checked out for pull request
+/// `number`, or `None` when none matches.
 ///
-/// Prefers `preferred_worktree` (from `session.json`) when it still points to a matching worktree.
+/// Matches `pr-<number>` (or `head_ref` for same-repository PRs), preferring
+/// `preferred_worktree` when it still matches. Use this before running checkout
+/// commands when reopening a review, for example with a previously saved
+/// worktree path.
 #[must_use]
 pub fn find_existing_pr_worktree(
-    dir: &Path,
+    directory: &Path,
     number: u64,
     head_ref: Option<&str>,
     is_cross_repository: bool,
     preferred_worktree: Option<&Path>,
 ) -> Option<PathBuf> {
-    let main = main_repo_root(dir).ok()?;
+    let main = main_repo_root(directory).ok()?;
     let stdout = run("git", &["worktree", "list", "--porcelain"], &main).ok()?;
     let entries: Vec<WorktreeEntry> = parse_worktree_list_porcelain(&stdout)
         .into_iter()
@@ -125,13 +132,7 @@ pub fn find_existing_pr_worktree(
 }
 
 fn paths_equal(left: &Path, right: &Path) -> bool {
-    if left == right {
-        return true;
-    }
-    matches!(
-        (left.canonicalize(), right.canonicalize()),
-        (Ok(left), Ok(right)) if left == right
-    )
+    left == right || is_same_canonical_path(left, right)
 }
 
 #[cfg(test)]
@@ -140,7 +141,7 @@ mod tests {
     use crate::test_support::{git, repo};
 
     #[test]
-    fn parses_porcelain_worktree_entries_including_bare_and_detached() {
+    fn parse_worktree_list_porcelain_strips_branch_prefix_clears_detached_branch_and_marks_bare() {
         let porcelain = "\
 worktree /src/app
 HEAD 1111111
@@ -212,9 +213,9 @@ bare
 
     #[test]
     fn find_existing_pr_worktree_discovers_checked_out_head_ref_worktree() {
-        let dir = repo();
-        let main = dir.path().join("widgets");
-        let wt_path = dir.path().join("wt-feature");
+        let temp_directory = repo();
+        let main = temp_directory.path().join("widgets");
+        let worktree_path = temp_directory.path().join("wt-feature");
         git(
             &main,
             &[
@@ -223,12 +224,12 @@ bare
                 "-q",
                 "-b",
                 "feat/reuse-me",
-                wt_path.to_str().unwrap(),
+                worktree_path.to_str().unwrap(),
             ],
         );
 
         let found = find_existing_pr_worktree(&main, 42, Some("feat/reuse-me"), false, None)
             .expect("should find existing worktree");
-        assert!(paths_equal(&found, &wt_path));
+        assert!(paths_equal(&found, &worktree_path));
     }
 }

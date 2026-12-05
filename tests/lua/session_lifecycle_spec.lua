@@ -132,7 +132,7 @@ local function assert_version_mismatch_stops_engine_and_forgets_session()
     vim.env.FAKE_ENGINE_VERSION = "0.1.0\27[31m\7"
     jpr.setup({ binary = fake_engine })
     clear_notifications()
-    local count_before = tab_count()
+    local tab_count_before = tab_count()
     local version_tab = start_pr(14)
     local version_mismatched = session.by_tab[version_tab]
     assert(wait_for_message("version mismatch"), "version mismatch is reported: " .. vim.inspect(messages))
@@ -145,7 +145,7 @@ local function assert_version_mismatch_stops_engine_and_forgets_session()
     assert(error_entry.message:find("0.1.0", 1, true) ~= nil, "names binary version 0.1.0: " .. error_entry.message)
     assert(error_entry.message:find(":Lazy build jpr-nvim", 1, true) ~= nil, "names :Lazy build jpr-nvim: " .. error_entry.message)
     assert(error_entry.message:find("./install.sh", 1, true) == nil, "does not mention ./install.sh: " .. error_entry.message)
-    assert(tab_count() == count_before, "a version mismatch leaves no stray tab")
+    assert(tab_count() == tab_count_before, "a version mismatch leaves no stray tab")
 
     vim.env.FAKE_ENGINE_VERSION = ""
     clear_notifications()
@@ -153,7 +153,7 @@ local function assert_version_mismatch_stops_engine_and_forgets_session()
     local empty_version = session.by_tab[empty_tab]
     assert(wait_for_exit(empty_version) and session.by_tab[empty_tab] == nil, "empty version unregisters session")
     assert(#notifications == 1 and notifications[1].level == vim.log.levels.ERROR, "empty version notifies ERROR")
-    assert(tab_count() == count_before, "empty version leaves no stray tab")
+    assert(tab_count() == tab_count_before, "empty version leaves no stray tab")
     vim.env.FAKE_ENGINE_VERSION = nil
 end
 assert_version_mismatch_stops_engine_and_forgets_session()
@@ -202,33 +202,33 @@ end
 local function assert_second_crash_enters_read_only_mode(died_tab, died)
     local compose = require("jpr.comments.compose")
     compose.open_new(died, { kind = "pr", side = "RIGHT" })
-    local compose_buf = died.compose.buf
-    vim.api.nvim_buf_set_lines(compose_buf, 0, -1, false, { "precious draft" })
+    local compose_buffer = died.compose.buf
+    vim.api.nvim_buf_set_lines(compose_buffer, 0, -1, false, { "precious draft" })
     clear_notifications()
     vim.fn.jobstop(died.client.job)
     assert(vim.wait(3000, function()
         return died.is_read_only == true and died.client == nil
     end), "second crash transitions session to read-only")
     assert(vim.api.nvim_tabpage_is_valid(died_tab), "review tab stays open in read-only mode")
-    local panel_buf = vim.fn.bufnr("jpr://panel/12")
-    assert(panel_buf ~= -1, "panel buffer stays open in read-only mode")
-    local panel_lines = vim.api.nvim_buf_get_lines(panel_buf, 0, -1, false)
+    local panel_buffer = vim.fn.bufnr("jpr://panel/12")
+    assert(panel_buffer ~= -1, "panel buffer stays open in read-only mode")
+    local panel_lines = vim.api.nvim_buf_get_lines(panel_buffer, 0, -1, false)
     assert(panel_lines[4] and panel_lines[4]:find("[read-only]", 1, true) ~= nil, "panel renders [read-only]: " .. vim.inspect(panel_lines))
     require("jpr.views.panel").render(died, { pr = died.view.pr, files = died.view.files })
-    panel_lines = vim.api.nvim_buf_get_lines(panel_buf, 0, -1, false)
+    panel_lines = vim.api.nvim_buf_get_lines(panel_buffer, 0, -1, false)
     assert(panel_lines[4] and panel_lines[4]:find("[read-only]", 1, true) ~= nil, "panel re-render keeps [read-only] badge")
     assert(find_notification("engine-pr-12.log", vim.log.levels.ERROR) ~= nil, "error names engine-pr-12.log: " .. vim.inspect(notifications))
-    return compose_buf
+    return compose_buffer
 end
 
-local function assert_read_only_guards_preserve_draft_and_block_mutations(died_tab, died, compose_buf)
+local function assert_read_only_guards_preserve_draft_and_block_mutations(died_tab, died, compose_buffer)
     local compose = require("jpr.comments.compose")
     vim.api.nvim_set_current_win(died.compose.win)
     clear_notifications()
     local submit_keys = vim.api.nvim_replace_termcodes("<C-s>", true, false, true)
     vim.api.nvim_feedkeys(submit_keys, "xt", false)
     assert(find_notification("read-only mode", vim.log.levels.ERROR) ~= nil, "submitting compose in read-only reports error")
-    assert(vim.api.nvim_buf_is_valid(compose_buf) and vim.api.nvim_buf_get_lines(compose_buf, 0, 1, false)[1] == "precious draft", "compose draft preserved")
+    assert(vim.api.nvim_buf_is_valid(compose_buffer) and vim.api.nvim_buf_get_lines(compose_buffer, 0, 1, false)[1] == "precious draft", "compose draft preserved")
     compose.close(died)
 
     clear_notifications()
@@ -236,11 +236,11 @@ local function assert_read_only_guards_preserve_draft_and_block_mutations(died_t
     assert(died.compose == nil and find_notification("read-only mode", vim.log.levels.ERROR) ~= nil, "open_new blocked in read-only")
 
     vim.api.nvim_set_current_tabpage(died_tab)
-    local main_win = require("jpr.views.main_window").find(died)
-    local buf_before = vim.api.nvim_win_get_buf(main_win)
+    local main_window = require("jpr.views.main_window").find(died)
+    local buffer_before = vim.api.nvim_win_get_buf(main_window)
     clear_notifications()
     require("jpr.views.conversation").show(died)
-    assert(vim.api.nvim_win_get_buf(main_win) == buf_before and died.conversation == nil, "uncached conversation leaves main window untouched")
+    assert(vim.api.nvim_win_get_buf(main_window) == buffer_before and died.conversation == nil, "uncached conversation leaves main window untouched")
     assert(find_notification("read-only mode", vim.log.levels.ERROR) ~= nil, "uncached conversation reports read-only mode")
 
     clear_notifications()
@@ -254,7 +254,7 @@ local function assert_read_only_guards_preserve_draft_and_block_mutations(died_t
     assert(find_notification("read-only mode", vim.log.levels.ERROR) ~= nil, "push_current reports read-only mode")
 end
 
-local function build_sample_popup_threads()
+local function create_sample_popup_threads()
     return {
         {
             threadId = "T1",
@@ -301,13 +301,13 @@ end
 
 local function assert_read_only_popup_and_conversation_block_mutation_keys(live)
     local popup = require("jpr.comments.popup")
-    popup.open(live, build_sample_popup_threads())
-    local popup_win = live.popup and live.popup.win
-    assert(popup_win and vim.api.nvim_win_is_valid(popup_win), "popup opens in read-only mode")
-    vim.api.nvim_set_current_win(popup_win)
-    vim.api.nvim_win_set_cursor(popup_win, { live.popup.layout.message_ranges[1].first, 0 })
+    popup.open(live, create_sample_popup_threads())
+    local popup_window = live.popup and live.popup.win
+    assert(popup_window and vim.api.nvim_win_is_valid(popup_window), "popup opens in read-only mode")
+    vim.api.nvim_set_current_win(popup_window)
+    vim.api.nvim_win_set_cursor(popup_window, { live.popup.layout.message_ranges[1].first, 0 })
     assert_keys_blocked_in_read_only({ "r", "e", "d", "+", "R", "X", "p", "s" }, function(key)
-        assert(live.popup ~= nil and vim.api.nvim_win_is_valid(popup_win), ("popup key %s must not close popup"):format(key))
+        assert(live.popup ~= nil and vim.api.nvim_win_is_valid(popup_window), ("popup key %s must not close popup"):format(key))
     end)
     vim.api.nvim_feedkeys("q", "xt", false)
     assert(live.popup == nil, "q still closes popup in read-only mode")
@@ -352,8 +352,8 @@ end
 local crash_log_path = vim.fn.stdpath("state") .. "/jpr/engine-pr-12.log"
 vim.fn.delete(crash_log_path)
 local died_tab, died = assert_first_crash_auto_restarts_and_logs(crash_log_path)
-local preserved_compose_buf = assert_second_crash_enters_read_only_mode(died_tab, died)
-assert_read_only_guards_preserve_draft_and_block_mutations(died_tab, died, preserved_compose_buf)
+local preserved_compose_buffer = assert_second_crash_enters_read_only_mode(died_tab, died)
+assert_read_only_guards_preserve_draft_and_block_mutations(died_tab, died, preserved_compose_buffer)
 vim.env.FAKE_ENGINE_STDERR = nil
 vim.fn.delete(crash_log_path)
 assert_failed_restart_handshake_transitions_to_read_only()

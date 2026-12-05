@@ -71,8 +71,17 @@ mod tests {
     use super::super::test_support::{Fakes, create_snapshot};
     use crate::fakes::sample_pr;
 
+    fn set_forge_head(fakes: &Fakes, sha: &str) {
+        let mut updated_pr = sample_pr();
+        updated_pr.head_sha = sha.into();
+        fakes.forge.set_pr(updated_pr);
+        let mut updated_snapshot = create_snapshot();
+        updated_snapshot.head_sha = sha.into();
+        fakes.forge.set_snapshot(updated_snapshot);
+    }
+
     #[test]
-    fn push_refuses_dirty_worktree_with_zero_commits_ahead() {
+    fn push_refuses_unsynced_session() {
         let fakes = Fakes::new(100);
         let unsynced_error = fakes.open().push().unwrap_err();
         assert!(
@@ -80,7 +89,11 @@ mod tests {
             "{unsynced_error}"
         );
         assert_eq!(fakes.workspace.pushed_refs(), Vec::new());
+    }
 
+    #[test]
+    fn push_refuses_dirty_worktree_with_zero_commits_ahead() {
+        let fakes = Fakes::new(100);
         let mut session = fakes.open_synced();
         fakes.workspace.set_worktree_status(Some(WorktreeStatus {
             is_dirty: true,
@@ -197,7 +210,7 @@ mod tests {
     }
 
     #[test]
-    fn push_surfaces_remote_rejection_and_recovers_pushed_head_on_later_sync() {
+    fn sync_clears_pushed_head_after_failed_post_push_sync() {
         let fakes = Fakes::new(100);
         let mut session = fakes.open_synced();
         fakes.workspace.set_head_commit("newhead1");
@@ -211,12 +224,7 @@ mod tests {
         session.push().unwrap();
 
         fakes.forge.fail_reads_with(None);
-        let mut updated_pr = sample_pr();
-        updated_pr.head_sha = "newhead1".into();
-        fakes.forge.set_pr(updated_pr);
-        let mut updated_snapshot = create_snapshot();
-        updated_snapshot.head_sha = "newhead1".into();
-        fakes.forge.set_snapshot(updated_snapshot);
+        set_forge_head(&fakes, "newhead1");
         let events = session.subscribe();
         session.sync().unwrap();
         assert!(matches!(
@@ -227,6 +235,18 @@ mod tests {
             }
         ));
 
+        set_forge_head(&fakes, "newhead2");
+        session.sync().unwrap();
+        assert_eq!(
+            fakes.workspace.status_remote_shas().last(),
+            Some(&Some("newhead2".to_owned()))
+        );
+    }
+
+    #[test]
+    fn push_surfaces_workspace_push_rejection_error() {
+        let fakes = Fakes::new(100);
+        let mut session = fakes.open_synced();
         fakes.workspace.set_head_commit("newhead2");
         fakes.workspace.set_worktree_status(Some(WorktreeStatus {
             is_dirty: false,
@@ -260,12 +280,7 @@ mod tests {
         let retry_error = session.push().unwrap_err();
         assert!(retry_error.to_string().contains("already up to date"));
 
-        let mut updated_pr = sample_pr();
-        updated_pr.head_sha = "newhead1".into();
-        fakes.forge.set_pr(updated_pr);
-        let mut updated_snapshot = create_snapshot();
-        updated_snapshot.head_sha = "newhead1".into();
-        fakes.forge.set_snapshot(updated_snapshot);
+        set_forge_head(&fakes, "newhead1");
         let events = session.subscribe();
         session.sync().unwrap();
         assert!(matches!(
@@ -275,6 +290,13 @@ mod tests {
                 ..
             }
         ));
+
+        set_forge_head(&fakes, "newhead2");
+        session.sync().unwrap();
+        assert_eq!(
+            fakes.workspace.status_remote_shas().last(),
+            Some(&Some("newhead2".to_owned()))
+        );
     }
 
     #[test]

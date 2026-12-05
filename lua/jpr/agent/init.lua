@@ -1,7 +1,7 @@
 -- Interactive coding-agent terminal coordinator: cold-start CLI delivery,
 -- readiness-gated warm PTY paste, focus preservation, and confirmed `:Jpr send`.
 local command = require("jpr.agent.command")
-local core_mod = require("jpr.session.core")
+local session_core = require("jpr.session.core")
 local delivery = require("jpr.agent.delivery")
 local terminal = require("jpr.agent.terminal")
 local confirm = require("jpr.views.confirm")
@@ -26,23 +26,19 @@ local function jpr()
     return require("jpr")
 end
 
-local function agent_display_name(kind)
-    return kind == "codex" and "Codex" or "Claude"
-end
-
-local function normalize_open_opts(opts_or_kind)
-    if type(opts_or_kind) == "string" then
-        return { agent_kind = opts_or_kind, focus = true }
+local function normalize_open_options(options_or_kind)
+    if type(options_or_kind) == "string" then
+        return { agent_kind = options_or_kind, focus = true }
     end
-    if type(opts_or_kind) == "table" then
+    if type(options_or_kind) == "table" then
         return {
-            agent_kind = opts_or_kind.agent_kind,
-            focus = opts_or_kind.focus ~= false,
-            initial_prompt = opts_or_kind.initial_prompt,
-            fresh = opts_or_kind.fresh == true,
-            direction = opts_or_kind.direction,
-            width = opts_or_kind.width,
-            height = opts_or_kind.height,
+            agent_kind = options_or_kind.agent_kind,
+            focus = options_or_kind.focus ~= false,
+            initial_prompt = options_or_kind.initial_prompt,
+            fresh = options_or_kind.fresh == true,
+            direction = options_or_kind.direction,
+            width = options_or_kind.width,
+            height = options_or_kind.height,
         }
     end
     return { focus = true }
@@ -55,11 +51,11 @@ local function clear_pending_clone_widths(session)
     end
 end
 
-local function should_request_fresh_session(session, opts)
-    if opts.fresh == true or session.is_cloned == true then
+local function should_request_fresh_session(session, options)
+    if options.fresh == true or session.is_cloned == true then
         return true
     end
-    local core = core_mod.get_core(session)
+    local core = session_core.get_core(session)
     if core == nil then
         return false
     end
@@ -78,7 +74,7 @@ local function close_send_confirm(session)
     end
 end
 
-local function spawn_agent_terminal(session, launch_plan, opts)
+local function spawn_agent_terminal(session, launch_plan, options)
     local binary = require("jpr.binary")
     local config = jpr().config
     local argv = command.create_launch_argv_from_plan(
@@ -86,29 +82,29 @@ local function spawn_agent_terminal(session, launch_plan, opts)
         session.worktree,
         launch_plan,
         nil,
-        opts.initial_prompt
+        options.initial_prompt
     )
     local socket = (type(launch_plan) == "table" and type(launch_plan.socket) == "string") and launch_plan.socket or ""
     local env = binary.create_agent_env_from_session(jpr().binary_path(), socket, session.number, vim.env.PATH)
     local kind = (type(launch_plan) == "table" and type(launch_plan.kind) == "string" and launch_plan.kind ~= "")
         and launch_plan.kind
-        or opts.agent_kind
+        or options.agent_kind
         or config.agent
         or "claude"
     local agent_state = terminal.spawn(session, argv, env, {
         kind = kind,
-        focus = opts.focus,
-        direction = opts.direction,
-        width = opts.width,
-        height = opts.height,
+        focus = options.focus,
+        direction = options.direction,
+        width = options.width,
+        height = options.height,
         on_stdout = delivery.on_stdout,
         on_toggle_hide = function()
             M.toggle(session)
         end,
     })
     if agent_state then
-        if command.can_use_cli_initial_prompt(kind, opts.initial_prompt) then
-            agent_state.cli_initial_prompt = opts.initial_prompt
+        if command.can_use_cli_initial_prompt(kind, options.initial_prompt) then
+            agent_state.cli_initial_prompt = options.initial_prompt
         end
         delivery.start_ready_fallback_timer(session, agent_state, config.agent_ready_timeout_ms)
     else
@@ -123,7 +119,7 @@ local function drain_callbacks(callbacks, agent_state)
     end
 end
 
-local function finish_pending_launch(session, pending, launch_plan, opts)
+local function finish_pending_launch(session, pending, launch_plan, options)
     if session.closing or session.agent_pending_callbacks ~= pending then
         return
     end
@@ -131,7 +127,7 @@ local function finish_pending_launch(session, pending, launch_plan, opts)
     local agent_state
     if terminal.has_live_agent(session) then
         terminal.show(session, session.agent, {
-            focus = opts.focus,
+            focus = options.focus,
             on_toggle_hide = function()
                 M.toggle(session)
             end,
@@ -139,7 +135,7 @@ local function finish_pending_launch(session, pending, launch_plan, opts)
         agent_state = session.agent
     else
         terminal.close(session, session.agent)
-        agent_state = spawn_agent_terminal(session, launch_plan, opts)
+        agent_state = spawn_agent_terminal(session, launch_plan, options)
     end
     if agent_state then
         drain_callbacks(pending, agent_state)
@@ -147,14 +143,14 @@ local function finish_pending_launch(session, pending, launch_plan, opts)
 end
 
 --- Ensures `session`'s interactive agent terminal is alive and shown according
---- to `opts_or_kind` (`string` kind or `{ agent_kind?, focus?, initial_prompt?,
+--- to `options_or_kind` (`string` kind or `{ agent_kind?, focus?, initial_prompt?,
 --- fresh?, direction?, width?, height? }`), invoking `on_ready(agent_state)`
 --- once the terminal is live.
-function M.ensure_open(session, on_ready, opts_or_kind)
-    local opts = normalize_open_opts(opts_or_kind)
+function M.ensure_open(session, on_ready, options_or_kind)
+    local options = normalize_open_options(options_or_kind)
     if terminal.has_live_agent(session) then
         terminal.show(session, session.agent, {
-            focus = opts.focus,
+            focus = options.focus,
             on_toggle_hide = function()
                 M.toggle(session)
             end,
@@ -171,17 +167,17 @@ function M.ensure_open(session, on_ready, opts_or_kind)
         return
     end
     local pending = on_ready and { on_ready } or {}
-    local selected_agent = (type(opts.agent_kind) == "string" and opts.agent_kind ~= "")
-        and opts.agent_kind
+    local selected_agent = (type(options.agent_kind) == "string" and options.agent_kind ~= "")
+        and options.agent_kind
         or jpr().config.agent
-    opts.agent_kind = selected_agent
+    options.agent_kind = selected_agent
     session.agent_pending_callbacks = pending
     local request_params = { agent = selected_agent }
-    if should_request_fresh_session(session, opts) then
+    if should_request_fresh_session(session, options) then
         request_params.fresh = true
     end
     require("jpr.session").request(session, "prepareAgentLaunch", request_params, function(launch_plan)
-        finish_pending_launch(session, pending, launch_plan, opts)
+        finish_pending_launch(session, pending, launch_plan, options)
     end, function()
         if session.agent_pending_callbacks == pending then
             session.agent_pending_callbacks = nil
@@ -209,11 +205,11 @@ function M.toggle(session, agent_kind)
     if type(agent_kind) == "string" and agent_kind ~= "" then
         return toggle_explicit_agent_kind(session, agent_kind)
     end
-    local open_win = terminal.find_agent_window(session and session.agent, session and session.tab)
-    if open_win then
-        local win_tab = vim.api.nvim_win_get_tabpage(open_win)
+    local open_window_id = terminal.find_agent_window(session and session.agent, session and session.tab)
+    if open_window_id then
+        local window_tab = vim.api.nvim_win_get_tabpage(open_window_id)
         local current_tab = vim.api.nvim_get_current_tabpage()
-        if win_tab ~= session.tab and current_tab == session.tab then
+        if window_tab ~= session.tab and current_tab == session.tab then
             return terminal.show(session, session.agent, { focus = true })
         end
         return terminal.hide(session, session.agent)
@@ -258,9 +254,9 @@ local function maybe_notify_background_float(dispatch)
     jpr().info(M.build_background_float_notice_from_config(config, dispatch))
 end
 
---- Delivers a prepared `dispatch` payload to `session`'s agent terminal, using
---- cold-start CLI `-- <prompt>` for fresh Claude launches or readiness-gated
---- PTY bracketed paste + submit for warm/Codex/oversized dispatches.
+--- Delivers a prepared `dispatch` payload to `session`'s coding-agent terminal
+--- without stealing focus and confirms the dispatch round once submitted.
+--- Called by `open_send_confirmation`, `send`, `prepass`, and `resolve_conflicts`.
 function M.deliver_dispatch(session, dispatch)
     if type(dispatch) ~= "table" or type(dispatch.prompt) ~= "string" or dispatch.prompt == "" then
         return jpr().error("nothing to send to the agent")
@@ -269,7 +265,7 @@ function M.deliver_dispatch(session, dispatch)
         and dispatch.profile.kind
         or jpr().config.agent
         or "claude"
-    local use_cli_cold_start = not terminal.has_live_agent(session)
+    local should_use_cli_cold_start = not terminal.has_live_agent(session)
         and session.agent_pending_callbacks == nil
         and command.can_use_cli_initial_prompt(target_kind, dispatch.prompt)
     local enqueue_warm = function(agent_state)
@@ -278,7 +274,7 @@ function M.deliver_dispatch(session, dispatch)
             maybe_notify_background_float(done_dispatch)
         end)
     end
-    if use_cli_cold_start then
+    if should_use_cli_cold_start then
         return M.ensure_open(session, function(agent_state)
             if session.closing or session.agent ~= agent_state or not terminal.has_live_agent(session) then
                 return
@@ -298,7 +294,7 @@ local function open_send_confirmation(session, dispatch)
     close_send_confirm(session)
     local thread_count = type(dispatch.threadIds) == "table" and #dispatch.threadIds or 0
     local target_kind = (type(dispatch.profile) == "table" and dispatch.profile.kind) or jpr().config.agent or "claude"
-    local name = agent_display_name(target_kind)
+    local name = command.agent_kind_to_display_name(target_kind)
     local noun = thread_count == 1 and "thread" or "threads"
     local title_noun = thread_count == 1 and "Thread" or "Threads"
     local state
@@ -330,8 +326,8 @@ end
 
 --- Prepares unsent local threads in `session` (or only `only_thread_id`) and
 --- opens a confirmation modal showing the exact count before dispatching
---- (unless `opts.skip_confirm == true`).
-function M.send(session, only_thread_id, opts)
+--- (unless `options.skip_confirm == true`).
+function M.send(session, only_thread_id, options)
     require("jpr.session").request(session, "prepareSend", {
         threadId = only_thread_id,
         agent = jpr().config.agent,
@@ -342,7 +338,7 @@ function M.send(session, only_thread_id, opts)
         if type(dispatch) ~= "table" or type(dispatch.prompt) ~= "string" or dispatch.prompt == "" then
             return jpr().error("nothing to send to the agent")
         end
-        if type(opts) == "table" and opts.skip_confirm == true then
+        if type(options) == "table" and options.skip_confirm == true then
             return M.deliver_dispatch(session, dispatch)
         end
         open_send_confirmation(session, dispatch)

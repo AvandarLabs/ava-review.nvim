@@ -119,6 +119,42 @@ local function with_stubbed_session_methods(stubs, callback)
     end
 end
 
+local function extract_visible_command_ids(text)
+    local ids = {}
+    for line in (text or ""):gmatch("[^\n]+") do
+        local id = line:match("%s+%[([%a_%-]+)%]%s*$")
+        if id then
+            ids[#ids + 1] = id
+        end
+    end
+    return ids
+end
+
+local function select_palette_command(command_id)
+    local needle = "[" .. command_id .. "]"
+    for _ = 1, 30 do
+        local selected_line = helpers.palette_results_text():match("▸[^\n]+") or ""
+        if selected_line:find(needle, 1, true) ~= nil then
+            helpers.press_key("<CR>")
+            return
+        end
+        helpers.press_key("j")
+    end
+    error("command " .. command_id .. " not found in palette:\n" .. helpers.palette_results_text())
+end
+
+local function with_tab_session(stub_session, callback)
+    local tab = vim.api.nvim_get_current_tabpage()
+    local original_by_tab = session.by_tab[tab]
+    session.by_tab[tab] = stub_session
+    local is_ok, call_error = pcall(callback, tab)
+    wizard.close()
+    session.by_tab[tab] = original_by_tab
+    if not is_ok then
+        error(call_error, 0)
+    end
+end
+
 local context = {
     helpers = helpers,
     jpr = jpr,
@@ -136,6 +172,9 @@ local context = {
     create_two_pr_payload = create_two_pr_payload,
     with_temp_view_mode = with_temp_view_mode,
     with_stubbed_session_methods = with_stubbed_session_methods,
+    extract_visible_command_ids = extract_visible_command_ids,
+    select_palette_command = select_palette_command,
+    with_tab_session = with_tab_session,
 }
 
 local is_suite_ok, suite_error = pcall(function()

@@ -6,11 +6,15 @@ use serde_json::{Value, json};
 use super::*;
 
 #[test]
-fn reads_strings_booleans_and_modes() {
+fn primitive_and_mode_extractors_return_typed_values_for_valid_fields() {
     let params = json!({ "path": "a.rs", "viewed": true, "mode": "split" });
     assert_eq!(get_string_from_params(&params, "path").unwrap(), "a.rs");
     assert!(get_bool_from_params(&params, "viewed").unwrap());
     assert_eq!(get_mode_from_params(&params).unwrap(), ViewMode::Split);
+    assert_eq!(
+        get_mode_from_params(&json!({ "mode": "unified" })).unwrap(),
+        ViewMode::Unified
+    );
 }
 
 #[test]

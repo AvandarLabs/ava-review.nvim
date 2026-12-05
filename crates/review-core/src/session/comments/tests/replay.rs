@@ -193,8 +193,8 @@ fn delete_failed_edited_real_message_calls_forge_and_prunes_stale_resolve() {
     fakes.forge.reject_writes_with(None);
     fakes.forge.fail_writes_with(Some("offline"));
     session.set_resolved("T1", true).unwrap();
-    let del_view = session.delete_message("T1-c1").unwrap();
-    assert_eq!(del_view.queued_count, 1);
+    let deleted_view = session.delete_message("T1-c1").unwrap();
+    assert_eq!(deleted_view.queued_count, 1);
     assert_eq!(fakes.store.saved().registry.queued_ops.len(), 1);
 
     fakes.forge.fail_writes_with(None);
@@ -216,8 +216,8 @@ fn deleting_root_of_queued_thread_promotes_first_reply_to_create_thread() {
         .unwrap();
     let (thread, _) = session.reply(&thread.id, "first reply").unwrap();
     let (thread, _) = session.reply(&thread.id, "second reply").unwrap();
-    let del_view = session.delete_message(&thread.messages[0].id).unwrap();
-    assert_eq!(del_view.queued_count, 2);
+    let deleted_view = session.delete_message(&thread.messages[0].id).unwrap();
+    assert_eq!(deleted_view.queued_count, 2);
 
     fakes.forge.fail_writes_with(None);
     assert!(session.flush_queued().unwrap());

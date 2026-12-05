@@ -112,7 +112,7 @@ local function step_back_from_menu(controller, state, step)
     end
 end
 
-local function handle_menu_click(controller, state, go_back, confirm)
+local function on_menu_click(controller, state, go_back, confirm)
     local click = mouse.get_click()
     if not click then
         return
@@ -166,7 +166,7 @@ local function bind_menu_step_keys(controller, state, step)
     for _, lhs in ipairs({ "h", "<Left>", "<S-Tab>" }) do map(lhs, go_back) end
     for _, lhs in ipairs({ "<CR>", "l", "<Right>", "<Tab>" }) do map(lhs, confirm) end
     for _, lhs in ipairs({ "q", "<Esc>" }) do map(lhs, controller.close) end
-    map("<LeftMouse>", function() handle_menu_click(controller, state, go_back, confirm) end)
+    map("<LeftMouse>", function() on_menu_click(controller, state, go_back, confirm) end)
 end
 
 local function apply_async_loaded_result(

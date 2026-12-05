@@ -1,6 +1,6 @@
 -- Crash logging, single auto-restart, read-only fallback, and display-text
 -- sanitization for unexpected review engine exits.
-local core_mod = require("jpr.session.core")
+local session_core = require("jpr.session.core")
 local panel = require("jpr.views.panel")
 
 local M = {}
@@ -69,7 +69,7 @@ function M.transition_to_read_only(session, exit_code, log_path, extra_detail)
     session.is_read_only = true
     session.view = type(session.view) == "table" and session.view or {}
     session.view.isReadOnly = true
-    for _, tab_session in ipairs(core_mod.list_tabs(session)) do
+    for _, tab_session in ipairs(session_core.list_tabs(session)) do
         panel.render(tab_session, tab_session.view)
     end
     local clean_detail = M.build_clean_text_from_raw(extra_detail)
@@ -86,8 +86,8 @@ end
 
 --- Handles an unexpected exit of `session`'s engine: forgets startup failures,
 --- restarts once mid-review, and transitions to read-only on a second crash.
-function M.handle_unexpected_exit(session, exit_code, stderr, callbacks)
-    local core = core_mod.get_core(session)
+function M.on_unexpected_exit(session, exit_code, stderr, callbacks)
+    local core = session_core.get_core(session)
     local is_closing = (core ~= nil and core.closing) or (core == nil and session.closing)
     if is_closing or session.is_read_only or vim.v.exiting ~= vim.NIL or vim.v.dying > 0 then
         return

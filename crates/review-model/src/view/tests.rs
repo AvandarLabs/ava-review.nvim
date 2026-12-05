@@ -110,48 +110,35 @@ fn synced_event_uses_camel_case_view_fields() {
 fn sync_delta_is_empty_only_when_all_fields_are_zero_or_false() {
     let empty = SyncDelta::default();
     assert!(empty.is_empty());
-    assert!(
-        !SyncDelta {
+    let non_empty_deltas = [
+        SyncDelta {
             files_changed: 1,
             ..empty
-        }
-        .is_empty()
-    );
-    assert!(
-        !SyncDelta {
+        },
+        SyncDelta {
             new_comments: 1,
             ..empty
-        }
-        .is_empty()
-    );
-    assert!(
-        !SyncDelta {
+        },
+        SyncDelta {
             updated_comments: 1,
             ..empty
-        }
-        .is_empty()
-    );
-    assert!(
-        !SyncDelta {
+        },
+        SyncDelta {
             resolved_threads: 1,
             ..empty
-        }
-        .is_empty()
-    );
-    assert!(
-        !SyncDelta {
+        },
+        SyncDelta {
             reopened_threads: 1,
             ..empty
-        }
-        .is_empty()
-    );
-    assert!(
-        !SyncDelta {
+        },
+        SyncDelta {
             head_moved: true,
             ..empty
-        }
-        .is_empty()
-    );
+        },
+    ];
+    for delta in non_empty_deltas {
+        assert!(!delta.is_empty());
+    }
 }
 
 #[test]
@@ -266,7 +253,7 @@ fn forge_owner_and_repo_use_camel_case_wire_format() {
         name: Some("Octocat".into()),
         kind: crate::OwnerKind::User,
     };
-    let org = crate::ForgeOwner {
+    let organization = crate::ForgeOwner {
         login: "acme".into(),
         name: None,
         kind: crate::OwnerKind::Organization,
@@ -276,7 +263,7 @@ fn forge_owner_and_repo_use_camel_case_wire_format() {
         serde_json::json!({ "login": "octo", "name": "Octocat", "kind": "user" })
     );
     assert_eq!(
-        serde_json::to_value(&org).unwrap(),
+        serde_json::to_value(&organization).unwrap(),
         serde_json::json!({ "login": "acme", "kind": "organization" })
     );
     let repo = crate::ForgeRepo {

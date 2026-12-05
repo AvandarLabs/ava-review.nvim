@@ -10,6 +10,7 @@ mod git_output;
 mod local_ref;
 mod process;
 mod push;
+mod remote_url;
 mod repo;
 mod status;
 #[cfg(test)]
@@ -19,14 +20,15 @@ mod workspace;
 mod worktree_path;
 mod worktree_reuse;
 
-pub use cache::{ensure_managed_clone, managed_repo_dir, parse_owner_repo_from_remote_url};
+pub use cache::{ensure_managed_clone, managed_repo_directory};
 pub use checkout::{WorktreeCommand, checkout_pr, render_custom};
 pub use custom::last_path_line;
 pub use default_checkout::default_worktree_path;
 pub use local_ref::{
-    BranchProbe, LocalWorktreeInfo, inspect_local_worktree, read_current_branch,
-    resolve_default_base_branch, validate_git_ref,
+    BranchProbe, LocalWorktreeInfo, find_default_base_branch, inspect_local_worktree,
+    read_current_branch, validate_git_ref,
 };
+pub use remote_url::{infer_origin_repo, parse_owner_repo_from_remote_url};
 pub use repo::main_repo_root;
 pub use workspace::{FETCH_TIMEOUT, GitWorkspace};
 pub use worktree_reuse::{
@@ -40,14 +42,14 @@ mod cache_tests {
     use std::path::{Path, PathBuf};
 
     use crate::cache::ensure_managed_clone_with;
-    use crate::managed_repo_dir;
+    use crate::managed_repo_directory;
     use crate::test_support::{git, repo};
 
     #[test]
-    fn managed_repo_dir_uses_absolute_xdg_or_home_cache_and_rejects_unsafe_segments() {
+    fn managed_repo_directory_uses_absolute_xdg_or_home_cache_and_rejects_unsafe_segments() {
         let home = Path::new("/Users/octo");
         assert_eq!(
-            managed_repo_dir(
+            managed_repo_directory(
                 Some(Path::new("/var/cache")),
                 home,
                 "jpr",
@@ -58,23 +60,24 @@ mod cache_tests {
             PathBuf::from("/var/cache/jpr/repos/acme/widgets")
         );
         assert_eq!(
-            managed_repo_dir(None, home, "jpr", "acme", "widgets").unwrap(),
+            managed_repo_directory(None, home, "jpr", "acme", "widgets").unwrap(),
             PathBuf::from("/Users/octo/.cache/jpr/repos/acme/widgets")
         );
         assert_eq!(
-            managed_repo_dir(Some(Path::new("relative")), home, "jpr", "acme", "widgets").unwrap(),
+            managed_repo_directory(Some(Path::new("relative")), home, "jpr", "acme", "widgets")
+                .unwrap(),
             PathBuf::from("/Users/octo/.cache/jpr/repos/acme/widgets")
         );
         for bad in ["", ".", "..", "-flag", "a/b", "a\\b", "has space"] {
-            assert!(managed_repo_dir(None, home, "jpr", bad, "widgets").is_err());
-            assert!(managed_repo_dir(None, home, "jpr", "acme", bad).is_err());
+            assert!(managed_repo_directory(None, home, "jpr", bad, "widgets").is_err());
+            assert!(managed_repo_directory(None, home, "jpr", "acme", bad).is_err());
         }
     }
 
     #[test]
     fn ensure_managed_clone_reuses_matching_repo_and_refuses_unrelated_dirs() {
-        let dir = repo();
-        let root = dir.path().join("widgets");
+        let temp_directory = repo();
+        let root = temp_directory.path().join("widgets");
         git(
             &root,
             &[
@@ -100,7 +103,7 @@ mod cache_tests {
             "must not delete wrong-remote repo"
         );
 
-        let stray = dir.path().join("stray");
+        let stray = temp_directory.path().join("stray");
         fs::create_dir_all(&stray).unwrap();
         fs::write(stray.join("keep.txt"), "mine").unwrap();
         let stray_error = ensure_managed_clone_with(&stray, "acme", "widgets", |_, _| {
@@ -112,9 +115,13 @@ mod cache_tests {
     }
 
     #[test]
-    fn ensure_managed_clone_cleans_up_staging_dir_on_failure_and_refuses_broken_symlink() {
-        let dir = tempfile::tempdir().unwrap();
-        let target = dir.path().join("repos").join("acme").join("widgets");
+    fn ensure_managed_clone_removes_staging_directory_when_clone_fails() {
+        let temp_directory = tempfile::tempdir().unwrap();
+        let target = temp_directory
+            .path()
+            .join("repos")
+            .join("acme")
+            .join("widgets");
         let error = ensure_managed_clone_with(&target, "acme", "widgets", |_slug, destination| {
             fs::create_dir_all(destination)?;
             fs::write(destination.join("partial"), "junk")?;
@@ -131,18 +138,24 @@ mod cache_tests {
             remaining_entries.is_empty(),
             "staging clone dir must be removed on failure"
         );
+    }
 
-        #[cfg(unix)]
-        {
-            let broken_link = dir.path().join("repos").join("acme").join("broken");
-            std::os::unix::fs::symlink(dir.path().join("nonexistent-target"), &broken_link)
-                .unwrap();
-            let symlink_error =
-                ensure_managed_clone_with(&broken_link, "acme", "broken", |_, _| {
-                    panic!("must refuse broken symlink instead of cloning")
-                })
-                .unwrap_err();
-            assert!(format!("{symlink_error:#}").contains("broken"));
-        }
+    #[cfg(unix)]
+    #[test]
+    fn ensure_managed_clone_refuses_broken_symlink() {
+        let temp_directory = tempfile::tempdir().unwrap();
+        let parent = temp_directory.path().join("repos").join("acme");
+        fs::create_dir_all(&parent).unwrap();
+        let broken_link = parent.join("broken");
+        std::os::unix::fs::symlink(
+            temp_directory.path().join("nonexistent-target"),
+            &broken_link,
+        )
+        .unwrap();
+        let symlink_error = ensure_managed_clone_with(&broken_link, "acme", "broken", |_, _| {
+            panic!("must refuse broken symlink instead of cloning")
+        })
+        .unwrap_err();
+        assert!(format!("{symlink_error:#}").contains("broken"));
     }
 }

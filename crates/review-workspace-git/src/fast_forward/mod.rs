@@ -23,50 +23,54 @@ const ACTIVE_GIT_STATE_NAMES: [&str; 7] = [
     "sequencer",
 ];
 
-/// Attempts to fast-forward the worktree at `dir` to `target_sha`, stashing and
-/// restoring dirty tracked and untracked changes when needed.
+/// Attempts to fast-forward the worktree at `worktree_directory` to
+/// `target_sha`, stashing and restoring dirty tracked and untracked changes
+/// when needed.
 pub fn fast_forward_worktree(
     workspace: &GitWorkspace,
-    dir: &Path,
+    worktree_directory: &Path,
     target_sha: &str,
 ) -> Result<FastForwardOutcome> {
     require_commit_id(target_sha)?;
-    let previous_sha = read_head_commit(dir)?;
+    let previous_sha = read_head_commit(worktree_directory)?;
     if previous_sha == target_sha {
         return Ok(FastForwardOutcome::AlreadyAtTarget {
             head_sha: previous_sha,
         });
     }
     workspace.ensure_commit(target_sha)?;
-    if is_ancestor(dir, target_sha, &previous_sha)? {
+    if is_ancestor(worktree_directory, target_sha, &previous_sha)? {
         return Ok(FastForwardOutcome::AheadOfTarget {
             head_sha: previous_sha,
             target_sha: target_sha.to_owned(),
         });
     }
-    if !is_ancestor(dir, &previous_sha, target_sha)? {
+    if !is_ancestor(worktree_directory, &previous_sha, target_sha)? {
         return Ok(FastForwardOutcome::Diverged {
             head_sha: previous_sha,
             target_sha: target_sha.to_owned(),
         });
     }
-    ensure_no_active_git_operation(dir)?;
-    if !is_worktree_dirty(dir)? {
-        merge_fast_forward_only(dir, target_sha)?;
+    ensure_no_active_git_operation(worktree_directory)?;
+    if !is_worktree_dirty(worktree_directory)? {
+        merge_fast_forward_only(worktree_directory, target_sha)?;
         return Ok(FastForwardOutcome::FastForwarded {
             previous_sha,
-            head_sha: read_head_commit(dir)?,
+            head_sha: read_head_commit(worktree_directory)?,
         });
     }
-    stash::stash_fast_forward_and_restore(dir, &previous_sha, target_sha)
+    stash::stash_fast_forward_and_restore(worktree_directory, &previous_sha, target_sha)
 }
 
-fn ensure_no_active_git_operation(dir: &Path) -> Result<()> {
-    let mut args = vec!["rev-parse"];
-    for state_name in ACTIVE_GIT_STATE_NAMES {
-        args.extend(["--git-path", state_name]);
-    }
-    let output = run_bytes_unlocked("git", &args, dir)
+fn ensure_no_active_git_operation(worktree_directory: &Path) -> Result<()> {
+    let args: Vec<&str> = std::iter::once("rev-parse")
+        .chain(
+            ACTIVE_GIT_STATE_NAMES
+                .into_iter()
+                .flat_map(|state_name| ["--git-path", state_name]),
+        )
+        .collect();
+    let output = run_bytes_unlocked("git", &args, worktree_directory)
         .context("checking for in-progress git operations before fast-forward")?;
     let resolved_text =
         std::str::from_utf8(&output).context("decoding git-path output as UTF-8")?;
@@ -79,16 +83,16 @@ fn ensure_no_active_git_operation(dir: &Path) -> Result<()> {
         );
     }
     for (state_name, resolved_line) in ACTIVE_GIT_STATE_NAMES.into_iter().zip(resolved_lines) {
-        if fs::symlink_metadata(dir.join(resolved_line)).is_ok() {
+        if fs::symlink_metadata(worktree_directory.join(resolved_line)).is_ok() {
             bail!("cannot fast-forward worktree while git operation ({state_name}) is in progress");
         }
     }
     Ok(())
 }
 
-fn is_ancestor(dir: &Path, ancestor: &str, descendant: &str) -> Result<bool> {
+fn is_ancestor(worktree_directory: &Path, ancestor: &str, descendant: &str) -> Result<bool> {
     let args = ["merge-base", "--is-ancestor", ancestor, descendant];
-    let output = create_command("git", &args, dir)
+    let output = create_command("git", &args, worktree_directory)
         .output()
         .context("checking commit ancestry with git merge-base")?;
     match output.status.code() {
@@ -105,21 +109,21 @@ fn is_ancestor(dir: &Path, ancestor: &str, descendant: &str) -> Result<bool> {
     }
 }
 
-fn is_worktree_dirty(dir: &Path) -> Result<bool> {
+fn is_worktree_dirty(worktree_directory: &Path) -> Result<bool> {
     let status_output = run_bytes_unlocked(
         "git",
         &["status", "--porcelain=v1", "-z", "--untracked-files=all"],
-        dir,
+        worktree_directory,
     )
     .context("checking worktree dirty state before fast-forward")?;
     Ok(!status_output.is_empty())
 }
 
-fn merge_fast_forward_only(dir: &Path, target_sha: &str) -> Result<()> {
+fn merge_fast_forward_only(worktree_directory: &Path, target_sha: &str) -> Result<()> {
     run(
         "git",
         &["merge", "--ff-only", "--no-overwrite-ignore", target_sha],
-        dir,
+        worktree_directory,
     )
     .with_context(|| format!("fast-forwarding HEAD to {target_sha}"))?;
     Ok(())

@@ -172,8 +172,8 @@ pub trait Forge: Send {
     /// start of every sync.
     fn pull_request(&self, number: u64) -> Result<PullRequest>;
     /// Looks up the open pull request associated with the checked-out branch in
-    /// the current worktree (`gh pr view --json ...`), returning `Ok(None)` when
-    /// no open pull request exists for this branch.
+    /// the current worktree, returning `Ok(None)` when no open pull request
+    /// exists for this branch.
     fn current_branch_pr(&self) -> Result<Option<PullRequest>>;
     /// Pins subsequent forge queries to `owner`/`repo` after linking a local
     /// review to a discovered pull request.
@@ -183,15 +183,15 @@ pub trait Forge: Send {
     fn fetch(&self, pr: &PullRequest) -> Result<ForgeSnapshot>;
     /// Marks `path` viewed (`true`) or unviewed (`false`) for the reviewer on
     /// the forge, at once.
-    fn set_viewed(&self, pr: &PullRequest, path: &str, viewed: bool) -> Result<()>;
+    fn set_viewed(&self, pr: &PullRequest, path: &str, is_viewed: bool) -> Result<()>;
 
     /// Marks every path in `paths` viewed (`true`) or unviewed (`false`) on the
     /// forge. Adapters may batch this into fewer remote round-trips; the
     /// default implementation falls back to sequential [`Self::set_viewed`]
     /// calls.
-    fn set_viewed_many(&self, pr: &PullRequest, paths: &[String], viewed: bool) -> Result<()> {
+    fn set_viewed_many(&self, pr: &PullRequest, paths: &[String], is_viewed: bool) -> Result<()> {
         for path in paths {
-            self.set_viewed(pr, path, viewed)?;
+            self.set_viewed(pr, path, is_viewed)?;
         }
         Ok(())
     }
@@ -241,16 +241,16 @@ pub trait Forge: Send {
     fn set_resolved(
         &self,
         thread_id: &str,
-        resolved: bool,
+        is_resolved: bool,
     ) -> std::result::Result<(), ForgeWriteError>;
 
-    /// Adds (`added == true`) or removes (`added == false`) a reaction on
+    /// Adds (`is_added == true`) or removes (`is_added == false`) a reaction on
     /// `subject_id`, returning the updated non-empty reactions.
     fn set_reaction(
         &self,
         subject_id: &str,
         content: ReactionContent,
-        added: bool,
+        is_added: bool,
     ) -> std::result::Result<Vec<Reaction>, ForgeWriteError>;
 
     /// Submits `pending_review_id` (or creates and submits a new review on

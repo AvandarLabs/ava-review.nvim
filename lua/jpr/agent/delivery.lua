@@ -86,20 +86,20 @@ function M.get_submit_delay_ms(config, profile, kind)
     return profile_delay
 end
 
---- Whether the bottom status lines of terminal buffer `buf` currently display
+--- Whether the bottom status lines of terminal `buffer_id` currently display
 --- Claude Code's Vim `-- VISUAL` indicator (`-- VISUAL --` / `-- VISUAL LINE --`)
 --- below any `-- NORMAL --` or `-- INSERT --` indicator.
-function M.is_buffer_in_visual_mode(buf)
-    if not buf or not vim.api.nvim_buf_is_valid(buf) then
+function M.is_buffer_in_visual_mode(buffer_id)
+    if not buffer_id or not vim.api.nvim_buf_is_valid(buffer_id) then
         return false
     end
-    local total_lines = vim.api.nvim_buf_line_count(buf)
+    local total_lines = vim.api.nvim_buf_line_count(buffer_id)
     if total_lines == 0 then
         return false
     end
     local lookback_rows = math.max((vim.o.lines or 40) + 30, 120)
     local start_row = math.max(0, total_lines - lookback_rows)
-    local lines = vim.api.nvim_buf_get_lines(buf, start_row, total_lines, false)
+    local lines = vim.api.nvim_buf_get_lines(buffer_id, start_row, total_lines, false)
     local seen_non_empty = 0
     for index = #lines, 1, -1 do
         local trimmed = vim.trim(lines[index] or "")
@@ -127,8 +127,8 @@ local function is_active_target(session, agent_state)
 end
 
 local function send_terminal_bytes(agent_state, bytes, error_message)
-    local ok, written = pcall(vim.fn.chansend, agent_state.job, bytes)
-    if not ok or type(written) ~= "number" or written <= 0 then
+    local is_sent, written = pcall(vim.fn.chansend, agent_state.job, bytes)
+    if not is_sent or type(written) ~= "number" or written <= 0 then
         jpr().error(error_message)
         return false
     end
@@ -224,13 +224,13 @@ drain_next_dispatch = function(agent_state)
 end
 
 local function mark_ready_and_flush(agent_state, settle_ms)
-    if agent_state.is_ready or agent_state.ready_scheduled or agent_state.exited then
+    if agent_state.is_ready or agent_state.is_ready_scheduled or agent_state.exited then
         return
     end
     if settle_ms and settle_ms > 0 then
-        agent_state.ready_scheduled = true
+        agent_state.is_ready_scheduled = true
         vim.defer_fn(function()
-            agent_state.ready_scheduled = false
+            agent_state.is_ready_scheduled = false
             if not agent_state.exited and not agent_state.is_ready then
                 agent_state.is_ready = true
                 drain_next_dispatch(agent_state)
@@ -246,7 +246,13 @@ end
 --- (`\27[?2004h`), including sequences split across chunk boundaries, and flushes
 --- queued warm dispatches once ready.
 function M.on_stdout(agent_state, data)
-    if not agent_state or agent_state.is_ready or agent_state.ready_scheduled or agent_state.exited or type(data) ~= "table" then
+    if
+        not agent_state
+        or agent_state.is_ready
+        or agent_state.is_ready_scheduled
+        or agent_state.exited
+        or type(data) ~= "table"
+    then
         return
     end
     local tail = type(agent_state.stdout_tail) == "string" and agent_state.stdout_tail or ""
@@ -273,7 +279,7 @@ end
 function M.start_ready_fallback_timer(session, agent_state, timeout_ms)
     local delay_ms = (type(timeout_ms) == "number" and timeout_ms >= 0) and timeout_ms or 2500
     vim.defer_fn(function()
-        if not is_active_target(session, agent_state) or agent_state.is_ready or agent_state.ready_scheduled then
+        if not is_active_target(session, agent_state) or agent_state.is_ready or agent_state.is_ready_scheduled then
             return
         end
         mark_ready_and_flush(agent_state, 0)

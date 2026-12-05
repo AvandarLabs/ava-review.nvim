@@ -161,16 +161,16 @@ function M.create_layout_from_threads(session, threads, widths)
     return layout
 end
 
-local function apply_extmarks(buf, layout)
+local function apply_extmarks(buffer_id, layout)
     for _, highlight in ipairs(layout.highlights) do
-        vim.api.nvim_buf_set_extmark(buf, namespace, highlight.line, highlight.col_start, {
+        vim.api.nvim_buf_set_extmark(buffer_id, namespace, highlight.line, highlight.col_start, {
             end_col = highlight.col_end,
             hl_group = highlight.group,
             strict = false,
         })
     end
     for _, spec in ipairs(layout.extmarks or {}) do
-        vim.api.nvim_buf_set_extmark(buf, namespace, spec.line, spec.col, vim.tbl_extend("force", { strict = false }, spec.opts))
+        vim.api.nvim_buf_set_extmark(buffer_id, namespace, spec.line, spec.col, vim.tbl_extend("force", { strict = false }, spec.opts))
     end
 end
 
@@ -217,27 +217,27 @@ local function find_anchored_line(layout, anchor, fallback_line)
     return clamp_line(layout, fallback_line)
 end
 
---- Paints `layout` (lines, highlights, and card extmarks) into `buf`, hands its
---- card lines to the conversation gutter, and keeps each window's cursor on the
---- message it was on in `previous_layout` (same offset, clamped). Outside every
---- message the cursor keeps its offset from the nearest preceding message's
---- last line, stays on the footer, or keeps its line number, clamped, above
---- every message.
-function M.paint_buffer(buf, layout, previous_layout)
+--- Paints `layout` (lines, highlights, and card extmarks) into `buffer_id`, hands
+--- its card lines to the conversation gutter, and keeps each window's cursor on
+--- the message it was on in `previous_layout` (same offset, clamped). Outside
+--- every message the cursor keeps its offset from the nearest preceding
+--- message's last line, stays on the footer, or keeps its line number, clamped,
+--- above every message.
+function M.paint_buffer(buffer_id, layout, previous_layout)
     local saved_cursors = {}
-    for _, win in ipairs(vim.fn.win_findbuf(buf)) do
-        local cursor = vim.api.nvim_win_get_cursor(win)
-        saved_cursors[win] = { cursor = cursor, anchor = find_cursor_anchor(previous_layout, cursor[1]) }
+    for _, window_id in ipairs(vim.fn.win_findbuf(buffer_id)) do
+        local cursor = vim.api.nvim_win_get_cursor(window_id)
+        saved_cursors[window_id] = { cursor = cursor, anchor = find_cursor_anchor(previous_layout, cursor[1]) }
     end
-    vim.bo[buf].modifiable = true
-    vim.api.nvim_buf_set_lines(buf, 0, -1, false, layout.lines)
-    vim.bo[buf].modifiable = false
-    vim.api.nvim_buf_clear_namespace(buf, namespace, 0, -1)
-    apply_extmarks(buf, layout)
-    gutter.attach(buf, layout.card_lines or {})
-    for win, saved in pairs(saved_cursors) do
+    vim.bo[buffer_id].modifiable = true
+    vim.api.nvim_buf_set_lines(buffer_id, 0, -1, false, layout.lines)
+    vim.bo[buffer_id].modifiable = false
+    vim.api.nvim_buf_clear_namespace(buffer_id, namespace, 0, -1)
+    apply_extmarks(buffer_id, layout)
+    gutter.attach(buffer_id, layout.card_lines or {})
+    for window_id, saved in pairs(saved_cursors) do
         local line_number = find_anchored_line(layout, saved.anchor, saved.cursor[1])
-        pcall(vim.api.nvim_win_set_cursor, win, { line_number, saved.cursor[2] })
+        pcall(vim.api.nvim_win_set_cursor, window_id, { line_number, saved.cursor[2] })
     end
 end
 

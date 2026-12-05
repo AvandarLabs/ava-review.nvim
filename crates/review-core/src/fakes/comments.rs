@@ -7,6 +7,7 @@ use review_model::{
 };
 
 use super::{FakeForge, ForgeState};
+use crate::comments::{find_message_mut, set_reaction_in_list};
 use crate::ports::{CreatedReviewThread, ForgeWriteError, ReplyRequest};
 
 const FAKE_TIMESTAMP: &str = "2026-11-20T00:00:00Z";
@@ -67,28 +68,6 @@ fn find_thread_with_message_mut<'a>(
     })
 }
 
-fn apply_reaction(reactions: &mut Vec<Reaction>, content: ReactionContent, is_added: bool) {
-    if let Some(existing) = reactions
-        .iter_mut()
-        .find(|reaction| reaction.content == content)
-    {
-        if is_added && !existing.viewer_has_reacted {
-            existing.viewer_has_reacted = true;
-            existing.count += 1;
-        } else if !is_added && existing.viewer_has_reacted {
-            existing.viewer_has_reacted = false;
-            existing.count = existing.count.saturating_sub(1);
-        }
-    } else if is_added {
-        reactions.push(Reaction {
-            content,
-            count: 1,
-            viewer_has_reacted: true,
-        });
-    }
-    reactions.retain(|reaction| reaction.count > 0);
-}
-
 impl FakeForge {
     pub(super) fn create_review_thread_in_memory(
         &self,
@@ -99,20 +78,20 @@ impl FakeForge {
         let mut state = self.lock();
         check_write(&state)?;
         state.next_id += 1;
-        let seq = state.next_id;
+        let sequence = state.next_id;
         let review_id = pending_review_id
             .map(str::to_owned)
             .or_else(|| state.snapshot.pending_review_id.clone())
             .unwrap_or_else(|| "PRR_fake".to_owned());
         let message = create_fake_message(
             &state,
-            &format!("PRRC_fake_{seq}"),
+            &format!("PRRC_fake_{sequence}"),
             body,
             MessageSync::Draft,
-            Some((1000 + seq).to_string()),
+            Some((1000 + sequence).to_string()),
         );
         let thread = Thread {
-            id: format!("PRRT_fake_{seq}"),
+            id: format!("PRRT_fake_{sequence}"),
             origin: Origin::Github,
             anchor: anchor.clone(),
             state: ThreadState::Open,
@@ -138,8 +117,8 @@ impl FakeForge {
         let mut state = self.lock();
         check_write(&state)?;
         state.next_id += 1;
-        let seq = state.next_id;
-        let id = format!("IC_fake_{seq}");
+        let sequence = state.next_id;
+        let id = format!("IC_fake_{sequence}");
         let message = create_fake_message(&state, &id, body, MessageSync::Published, None);
         let thread = Thread {
             id,
@@ -174,14 +153,14 @@ impl FakeForge {
             )));
         }
         state.next_id += 1;
-        let seq = state.next_id;
-        let sync = resolve_reply_sync(&mut state, request);
+        let sequence = state.next_id;
+        let sync = prepare_reply_sync(&mut state, request);
         let message = create_fake_message(
             &state,
-            &format!("PRRC_fake_{seq}"),
+            &format!("PRRC_fake_{sequence}"),
             request.body,
             sync,
-            Some((1000 + seq).to_string()),
+            Some((1000 + sequence).to_string()),
         );
         let thread = state
             .snapshot
@@ -268,14 +247,9 @@ impl FakeForge {
     ) -> std::result::Result<Vec<Reaction>, ForgeWriteError> {
         let mut state = self.lock();
         check_write(&state)?;
-        let thread = find_thread_with_message_mut(&mut state.snapshot.threads, subject_id)
+        let message = find_message_mut(&mut state.snapshot.threads, subject_id)
             .ok_or_else(|| ForgeWriteError::Rejected(format!("message not found: {subject_id}")))?;
-        let message = thread
-            .messages
-            .iter_mut()
-            .find(|message| message.id == subject_id)
-            .ok_or_else(|| ForgeWriteError::Rejected(format!("message not found: {subject_id}")))?;
-        apply_reaction(&mut message.reactions, content, is_added);
+        set_reaction_in_list(&mut message.reactions, content, is_added);
         let reactions = message.reactions.clone();
         drop(state);
         Ok(reactions)
@@ -302,7 +276,7 @@ impl FakeForge {
     }
 }
 
-fn resolve_reply_sync(state: &mut ForgeState, request: &ReplyRequest<'_>) -> MessageSync {
+fn prepare_reply_sync(state: &mut ForgeState, request: &ReplyRequest<'_>) -> MessageSync {
     let needs_pending_review = request.pending_review_id.is_none()
         && request.root_database_id.is_none()
         && !state.snapshot.has_pending_review;

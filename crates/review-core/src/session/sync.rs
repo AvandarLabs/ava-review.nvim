@@ -10,7 +10,7 @@ use crate::collapsed::viewed_states_from_files;
 use crate::comments::{merge_unflushed_threads, reconcile_concurrent_edits, record_agreed_bodies};
 use crate::ports::ForgeSnapshot;
 use crate::reanchor::hash_bounded_file_bytes;
-use crate::sync_delta::{SyncComparisonSnapshot, compute_sync_delta};
+use crate::sync_delta::{SyncComparisonSnapshot, create_sync_delta_from_snapshots};
 use crate::viewed::{apply_queued, drop_stale_marks};
 
 impl ReviewSession {
@@ -55,7 +55,7 @@ impl ReviewSession {
         is_background: bool,
     ) {
         let message = format!("{error:#}");
-        let auth_required = crate::is_auth_error(error);
+        let is_auth_required = crate::is_auth_error(error);
         self.sync = SyncState::Failed {
             at: now,
             message: message.clone(),
@@ -67,7 +67,7 @@ impl ReviewSession {
         }
         self.publish(&Event::SyncFailed {
             message,
-            auth_required,
+            auth_required: is_auth_required,
             is_background,
         });
     }
@@ -99,7 +99,7 @@ impl ReviewSession {
         let moved_from_sha = self.track_head_move_for_sync(&pr_head_sha);
         self.reconcile_pulled_state(pr, snapshot, now)?;
         let after_snapshot = self.create_sync_comparison_snapshot();
-        let delta = compute_sync_delta(
+        let delta = create_sync_delta_from_snapshots(
             &before_snapshot,
             &after_snapshot,
             &self.saved.registry.id_map,
@@ -226,10 +226,10 @@ impl ReviewSession {
             self.refresh_local_files();
             self.prune_stale_local_viewed();
         }
-        self.apply_collapsed_dirs_after_pull(&previous, &forge);
+        self.apply_collapsed_directories_after_pull(&previous, &forge);
     }
 
-    fn apply_collapsed_dirs_after_pull(
+    fn apply_collapsed_directories_after_pull(
         &mut self,
         previous: &std::collections::BTreeMap<String, review_model::ViewedState>,
         forge: &std::collections::BTreeMap<String, review_model::ViewedState>,

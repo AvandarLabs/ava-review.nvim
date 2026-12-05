@@ -16,22 +16,22 @@ end
 
 --- Finds the nearest selectable line in `selectable_lines` to 1-based `line`.
 function M.find_nearest_selectable_line(selectable_lines, line)
-    local total = #(selectable_lines or {})
-    if total == 0 then
+    local total_selectable_lines = #(selectable_lines or {})
+    if total_selectable_lines == 0 then
         return nil
     end
     if line <= selectable_lines[1] then
         return selectable_lines[1]
     end
-    if line >= selectable_lines[total] then
-        return selectable_lines[total]
+    if line >= selectable_lines[total_selectable_lines] then
+        return selectable_lines[total_selectable_lines]
     end
     for _, candidate in ipairs(selectable_lines) do
         if candidate >= line then
             return candidate
         end
     end
-    return selectable_lines[total]
+    return selectable_lines[total_selectable_lines]
 end
 
 --- Clamps `panel`'s cursor onto a selectable row at column 0.
@@ -86,11 +86,11 @@ function M.jump_selection(session, is_last)
     M.set_cursor_line(panel, is_last and selectable_lines[#selectable_lines] or selectable_lines[1])
 end
 
---- Finds the 1-based line number of directory `dir_path` in `panel`, or nil.
-function M.find_dir_line(panel, dir_path)
+--- Finds the 1-based line number of directory `directory_path` in `panel`, or nil.
+function M.find_directory_line(panel, directory_path)
     for _, line in ipairs(panel.selectable_lines or {}) do
         local row = panel.rows[line]
-        if row and row.kind == "dir" and row.path == dir_path then
+        if row and row.kind == "dir" and row.path == directory_path then
             return line
         end
     end
@@ -112,26 +112,26 @@ function M.collapsed_set_from_view(view)
     return set
 end
 
---- Finds the target cursor line in `built` that best preserves `prev_row` / `prev_line`.
-function M.find_preserved_cursor_line(built, prev_row, prev_line)
+--- Finds the target cursor line in `built` that best preserves `previous_row` / `previous_line`.
+function M.find_preserved_cursor_line(built, previous_row, previous_line)
     if #(built.selectable_lines or {}) == 0 then
         return nil
     end
-    if not prev_row then
+    if not previous_row then
         return built.summary_line or built.conversation_line or built.selectable_lines[1]
     end
-    if prev_row.kind == "summary" then
+    if previous_row.kind == "summary" then
         return built.summary_line or built.selectable_lines[1]
     end
-    if prev_row.kind == "conversation" then
+    if previous_row.kind == "conversation" then
         return built.conversation_line or built.selectable_lines[1]
     end
-    if prev_row.path then
+    if previous_row.path then
         local fallback_line = nil
         for _, line in ipairs(built.selectable_lines) do
             local row = built.rows[line]
-            if row and row.path == prev_row.path then
-                if row.kind == prev_row.kind then
+            if row and row.path == previous_row.path then
+                if row.kind == previous_row.kind then
                     return line
                 end
                 fallback_line = fallback_line or line
@@ -141,26 +141,26 @@ function M.find_preserved_cursor_line(built, prev_row, prev_line)
             return fallback_line
         end
     end
-    return M.find_nearest_selectable_line(built.selectable_lines, prev_line or built.selectable_lines[1])
+    return M.find_nearest_selectable_line(built.selectable_lines, previous_line or built.selectable_lines[1])
 end
 
-local function get_window_changed_path(session, win)
-    if not win or not vim.api.nvim_win_is_valid(win) then
+local function get_window_changed_path(session, window)
+    if not window or not vim.api.nvim_win_is_valid(window) then
         return nil
     end
-    local buf = vim.api.nvim_win_get_buf(win)
-    local base_path = vim.b[buf].jpr_base_path
+    local buffer = vim.api.nvim_win_get_buf(window)
+    local base_path = vim.b[buffer].jpr_base_path
     if type(base_path) == "string" and base_path ~= "" then
         return base_path
     end
-    return require("jpr.views.diff").buffer_to_changed_path(session, buf)
+    return require("jpr.views.diff").buffer_to_changed_path(session, buffer)
 end
 
 --- Advances an already-open main window to the next unviewed file (or the full
 --- branch diff when all files are viewed) when it is showing one of
 --- `marked_paths` and the full diff stream is not already visible. A closed
 --- editor stays closed: marking viewed never opens a window.
-function M.advance_after_viewed(session, updated_view, marked_paths, opts)
+function M.advance_after_viewed(session, updated_view, marked_paths, options)
     if session.closing or not vim.api.nvim_tabpage_is_valid(session.tab) then
         return
     end
@@ -169,29 +169,29 @@ function M.advance_after_viewed(session, updated_view, marked_paths, opts)
         return
     end
     local main_window = require("jpr.views.main_window")
-    local explicit_win = type(opts) == "table" and opts.target_win or nil
-    local main_win = (
-        explicit_win
-        and vim.api.nvim_win_is_valid(explicit_win)
-        and vim.api.nvim_win_get_tabpage(explicit_win) == session.tab
-        and not main_window.is_side(session, explicit_win)
+    local explicit_window = type(options) == "table" and options.target_win or nil
+    local target_window = (
+        explicit_window
+        and vim.api.nvim_win_is_valid(explicit_window)
+        and vim.api.nvim_win_get_tabpage(explicit_window) == session.tab
+        and not main_window.is_side(session, explicit_window)
     )
-            and explicit_win
+            and explicit_window
         or main_window.find_existing(session)
-    if not main_win then
+    if not target_window then
         return
     end
-    local open_path = get_window_changed_path(session, main_win)
+    local open_path = get_window_changed_path(session, target_window)
     if not open_path or not vim.tbl_contains(marked_paths or {}, open_path) then
         return
     end
-    local should_focus_next = type(opts) == "table" and opts.focus_next == true
-    local previous_win = vim.api.nvim_get_current_win()
+    local should_focus_next = type(options) == "table" and options.focus_next == true
+    local previous_window = vim.api.nvim_get_current_win()
     local next_path = render.find_next_unviewed_path(updated_view or session.view or {}, open_path)
     if next_path then
-        main_window.edit(session, main_win, next_path, 1)
-        if not should_focus_next and vim.api.nvim_win_is_valid(previous_win) then
-            vim.api.nvim_set_current_win(previous_win)
+        main_window.edit(session, target_window, next_path, 1)
+        if not should_focus_next and vim.api.nvim_win_is_valid(previous_window) then
+            vim.api.nvim_set_current_win(previous_window)
         end
         return
     end

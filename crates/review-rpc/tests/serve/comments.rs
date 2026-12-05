@@ -35,15 +35,15 @@ fn forge_with_mentions() -> FakeForge {
 }
 
 fn assert_threads_changed_before(written: &[Value], request_id: u64) {
-    let answer = written
+    let response_index = written
         .iter()
         .position(|message| message["id"] == request_id)
         .unwrap_or_else(|| panic!("no response {request_id} in {written:?}"));
-    let previous = written[..answer]
+    let previous_response_index = written[..response_index]
         .iter()
         .rposition(|message| message.get("id").is_some())
         .unwrap_or(0);
-    let has_event = written[previous..answer]
+    let has_event = written[previous_response_index..response_index]
         .iter()
         .any(|message| message["params"]["type"] == "threadsChanged");
     assert!(

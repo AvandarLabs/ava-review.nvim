@@ -2,17 +2,15 @@
 //! to a pull request's canonical state directory (`pr-<number>/`).
 
 use std::fs;
-use std::io::Write;
 #[cfg(unix)]
 use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
 
-use anyhow::{Context, Result, bail};
+use anyhow::{Result, bail};
 use review_core::ports::StoreSnapshot;
 
 use crate::{
-    GITHUB_FILE, GITHUB_VERSION, LOCAL_FILE, LOCAL_LOCK_FILE, LOCAL_VERSION, ROUNDS_FILE,
-    SESSION_FILE, SESSION_VERSION, VIEWED_FILE, VIEWED_VERSION, atomic, lock, paths,
+    GITHUB_FILE, LOCAL_FILE, LOCAL_LOCK_FILE, ROUNDS_FILE, SESSION_FILE, VIEWED_FILE, atomic, paths,
 };
 
 /// Base XDG/HOME configuration needed by [`crate::FsStore`] to compute the
@@ -27,17 +25,23 @@ pub struct StateRootConfig {
     pub app: String,
 }
 
-/// Validates `target_dir`, refuses a live daemon or newer format version,
-/// copies `rounds.jsonl` from `old_dir` into `target_dir`, and returns
-/// `(target_dir, existing_snapshot)`.
+/// Prepares to retarget a local review store at `old_directory` to the
+/// canonical `pr-<number>` directory under `state_root`, failing if another
+/// daemon or newer format owns the destination. Returns `Ok(None)` when
+/// `old_directory` is already that directory, or
+/// `Ok(Some((target_directory, existing_snapshot)))` with any existing PR state
+/// and migrated round history.
+///
+/// Called by [`crate::FsStore::retarget_to_pr`] before switching the store
+/// directory.
 pub fn prepare_retarget_to_pr(
     state_root: &StateRootConfig,
-    old_dir: &Path,
+    old_directory: &Path,
     owner: &str,
     repo: &str,
     number: u64,
 ) -> Result<Option<(PathBuf, Option<StoreSnapshot>)>> {
-    let target_dir = paths::state_dir(
+    let target_directory = paths::state_dir(
         state_root.xdg_state_home.as_deref(),
         &state_root.home,
         &state_root.app,
@@ -45,19 +49,20 @@ pub fn prepare_retarget_to_pr(
         repo,
         number,
     )?;
-    if old_dir == target_dir {
+    if old_directory == target_directory {
         return Ok(None);
     }
-    check_target_versions(&target_dir)?;
-    ensure_no_live_daemon_in_dir(&target_dir, number)?;
-    let existing = load_existing_snapshot(&target_dir)?;
-    append_rounds_file(old_dir, &target_dir)?;
-    Ok(Some((target_dir, existing)))
+    crate::refuse_newer_state_files(&target_directory)?;
+    ensure_no_live_daemon_in_directory(&target_directory, number)?;
+    let existing = load_existing_snapshot(&target_directory)?;
+    append_rounds_file(old_directory, &target_directory)?;
+    Ok(Some((target_directory, existing)))
 }
 
-/// Deletes migrated state files from `old_dir` after the upgraded PR state has
-/// been durably persisted in `pr-<number>/`, preserving any live `s.sock`.
-pub fn retire_old_local_dir(old_dir: &Path) {
+/// Deletes migrated state files from `old_directory` after the upgraded PR
+/// state has been durably persisted in `pr-<number>/`, preserving any live
+/// `s.sock`.
+pub fn retire_old_local_directory(old_directory: &Path) {
     for file_name in [
         LOCAL_FILE,
         ROUNDS_FILE,
@@ -66,65 +71,38 @@ pub fn retire_old_local_dir(old_dir: &Path) {
         SESSION_FILE,
         LOCAL_LOCK_FILE,
     ] {
-        let path = old_dir.join(file_name);
+        let path = old_directory.join(file_name);
         if path.exists() {
             let _ = fs::remove_file(&path);
         }
     }
-    let _ = fs::remove_dir(old_dir);
+    let _ = fs::remove_dir(old_directory);
 }
 
-fn check_target_versions(target_dir: &Path) -> Result<()> {
-    crate::refuse_newer_file(&target_dir.join(SESSION_FILE), SESSION_VERSION)?;
-    crate::refuse_newer_file(&target_dir.join(VIEWED_FILE), VIEWED_VERSION)?;
-    crate::refuse_newer_file(&target_dir.join(GITHUB_FILE), GITHUB_VERSION)?;
-    crate::refuse_newer_file(&target_dir.join(LOCAL_FILE), LOCAL_VERSION)?;
-    Ok(())
-}
-
-fn load_existing_snapshot(target_dir: &Path) -> Result<Option<StoreSnapshot>> {
+fn load_existing_snapshot(target_directory: &Path) -> Result<Option<StoreSnapshot>> {
     let has_any = [SESSION_FILE, VIEWED_FILE, GITHUB_FILE, LOCAL_FILE]
         .iter()
-        .any(|name| target_dir.join(name).exists());
+        .any(|name| target_directory.join(name).exists());
     if !has_any {
         return Ok(None);
     }
-    crate::load_snapshot_from_dir(target_dir).map(Some)
+    crate::load_snapshot_from_directory(target_directory).map(Some)
 }
 
-fn append_rounds_file(old_dir: &Path, target_dir: &Path) -> Result<()> {
-    let old_rounds = old_dir.join(ROUNDS_FILE);
+fn append_rounds_file(old_directory: &Path, target_directory: &Path) -> Result<()> {
+    let old_rounds = old_directory.join(ROUNDS_FILE);
     let Some(bytes) = atomic::read_bytes(&old_rounds)? else {
         return Ok(());
     };
     if bytes.iter().all(u8::is_ascii_whitespace) {
         return Ok(());
     }
-    lock::with_local_lock(target_dir, || {
-        let target_rounds = target_dir.join(ROUNDS_FILE);
-        let mut file = crate::open_rounds_append(&target_rounds)?;
-        let previous_len = file
-            .metadata()
-            .with_context(|| format!("reading {} metadata", target_rounds.display()))?
-            .len();
-        let write_result = file.write_all(&bytes).and_then(|()| {
-            if bytes.last() != Some(&b'\n') {
-                file.write_all(b"\n")?;
-            }
-            file.sync_all()
-        });
-        if let Err(error) = write_result {
-            let _ = file.set_len(previous_len);
-            return Err(error)
-                .with_context(|| format!("migrating rounds into {}", target_rounds.display()));
-        }
-        atomic::sync_dir(target_dir)
-    })
+    crate::append_rounds_bytes(target_directory, &bytes, "migrating rounds into")
 }
 
 #[cfg(unix)]
-fn ensure_no_live_daemon_in_dir(target_dir: &Path, number: u64) -> Result<()> {
-    if let Ok(Some(snapshot)) = load_existing_snapshot(target_dir)
+fn ensure_no_live_daemon_in_directory(target_directory: &Path, number: u64) -> Result<()> {
+    if let Ok(Some(snapshot)) = load_existing_snapshot(target_directory)
         && let Some(recorded) = snapshot
             .session
             .socket
@@ -134,14 +112,14 @@ fn ensure_no_live_daemon_in_dir(target_dir: &Path, number: u64) -> Result<()> {
     {
         bail!("another jpr-review daemon is already serving PR #{number}");
     }
-    if UnixStream::connect(target_dir.join("s.sock")).is_ok() {
+    if UnixStream::connect(target_directory.join("s.sock")).is_ok() {
         bail!("another jpr-review daemon is already serving PR #{number}");
     }
     Ok(())
 }
 
 #[cfg(not(unix))]
-fn ensure_no_live_daemon_in_dir(_target_dir: &Path, _number: u64) -> Result<()> {
+fn ensure_no_live_daemon_in_directory(_target_directory: &Path, _number: u64) -> Result<()> {
     Ok(())
 }
 
@@ -153,19 +131,30 @@ mod tests {
     use super::*;
     use crate::FsStore;
 
-    fn create_root(temp: &tempfile::TempDir) -> StateRootConfig {
+    fn create_root(temp_directory: &tempfile::TempDir) -> StateRootConfig {
         StateRootConfig {
-            xdg_state_home: Some(temp.path().to_path_buf()),
-            home: temp.path().to_path_buf(),
+            xdg_state_home: Some(temp_directory.path().to_path_buf()),
+            home: temp_directory.path().to_path_buf(),
             app: "jpr".to_owned(),
         }
     }
 
-    #[test]
-    fn retarget_migrates_rounds_switches_dir_and_finalize_retires_old_files_preserving_socket() {
-        let temp = tempfile::tempdir().unwrap();
-        let root = create_root(&temp);
-        let old_dir = paths::local_state_dir(
+    fn build_test_pr_directory(root: &StateRootConfig, number: u64) -> PathBuf {
+        paths::state_dir(
+            root.xdg_state_home.as_deref(),
+            &root.home,
+            &root.app,
+            "octo",
+            "widgets",
+            number,
+        )
+        .unwrap()
+    }
+
+    fn seed_local_store_with_round_and_socket(
+        root: &StateRootConfig,
+    ) -> (PathBuf, FsStore, StoreSnapshot, PathBuf) {
+        let old_directory = paths::local_state_dir(
             root.xdg_state_home.as_deref(),
             &root.home,
             &root.app,
@@ -174,7 +163,7 @@ mod tests {
             "feat/local",
         )
         .unwrap();
-        let store = FsStore::new_with_root(old_dir.clone(), root.clone());
+        let store = FsStore::new_with_root(old_directory.clone(), root.clone());
         let mut local_snapshot = StoreSnapshot::default();
         local_snapshot
             .local
@@ -190,24 +179,25 @@ mod tests {
                 sent_at: 100,
             })
             .unwrap();
-        let socket_marker = old_dir.join("s.sock");
+        let socket_marker = old_directory.join("s.sock");
         fs::write(&socket_marker, b"live-socket").unwrap();
+        (old_directory, store, local_snapshot, socket_marker)
+    }
+
+    #[test]
+    fn retarget_migrates_rounds_switches_dir_and_finalize_retires_old_files_preserving_socket() {
+        let temp_directory = tempfile::tempdir().unwrap();
+        let root = create_root(&temp_directory);
+        let (old_directory, store, local_snapshot, socket_marker) =
+            seed_local_store_with_round_and_socket(&root);
 
         let existing = store.retarget_to_pr("octo", "widgets", 42).unwrap();
         assert!(existing.is_none());
-        let pr_dir = paths::state_dir(
-            root.xdg_state_home.as_deref(),
-            &root.home,
-            &root.app,
-            "octo",
-            "widgets",
-            42,
-        )
-        .unwrap();
-        assert_eq!(store.current_dir(), pr_dir);
+        let pr_directory = build_test_pr_directory(&root, 42);
+        assert_eq!(store.current_dir(), pr_directory);
         assert_eq!(store.rounds().unwrap().len(), 1);
         assert!(
-            old_dir.join(LOCAL_FILE).exists(),
+            old_directory.join(LOCAL_FILE).exists(),
             "old files stay intact until finalize_retarget after durable save"
         );
 
@@ -221,42 +211,34 @@ mod tests {
             GITHUB_FILE,
         ] {
             assert!(
-                !old_dir.join(migrated).exists(),
-                "expected {migrated} to be removed from old_dir"
+                !old_directory.join(migrated).exists(),
+                "expected {migrated} to be removed from old_directory"
             );
         }
         assert!(
             socket_marker.exists(),
-            "live socket path in old_dir must remain untouched"
+            "live socket path in old_directory must remain untouched"
         );
     }
 
     #[cfg(unix)]
     #[test]
-    fn retarget_returns_existing_pr_snapshot_and_refuses_live_daemon_or_newer_version() {
+    fn retarget_refuses_live_daemon_and_returns_existing_pr_snapshot_once_stopped() {
         use std::os::unix::net::UnixListener;
 
-        let temp = tempfile::tempdir().unwrap();
-        let root = create_root(&temp);
-        let old_dir = temp.path().join("local-work");
-        let pr_dir = paths::state_dir(
-            root.xdg_state_home.as_deref(),
-            &root.home,
-            &root.app,
-            "octo",
-            "widgets",
-            42,
-        )
-        .unwrap();
-        let pr_store = FsStore::new(pr_dir.clone());
+        let temp_directory = tempfile::tempdir().unwrap();
+        let root = create_root(&temp_directory);
+        let old_directory = temp_directory.path().join("local-work");
+        let pr_directory = build_test_pr_directory(&root, 42);
+        let pr_store = FsStore::new(pr_directory.clone());
         let mut prior = StoreSnapshot::default();
         prior.local.next_local_id = 5;
-        let live_sock = temp.path().join("live.sock");
-        let listener = UnixListener::bind(&live_sock).unwrap();
-        prior.session.socket = Some(live_sock.to_string_lossy().into_owned());
+        let live_socket_path = temp_directory.path().join("live.sock");
+        let listener = UnixListener::bind(&live_socket_path).unwrap();
+        prior.session.socket = Some(live_socket_path.to_string_lossy().into_owned());
         pr_store.save(&prior).unwrap();
 
-        let local_store = FsStore::new_with_root(old_dir.clone(), root);
+        let local_store = FsStore::new_with_root(old_directory.clone(), root);
         local_store.save(&StoreSnapshot::default()).unwrap();
         let blocked = local_store
             .retarget_to_pr("octo", "widgets", 42)
@@ -265,7 +247,7 @@ mod tests {
             blocked.to_string().contains("already serving PR #42"),
             "{blocked:#}"
         );
-        assert_eq!(local_store.current_dir(), old_dir);
+        assert_eq!(local_store.current_dir(), old_directory);
 
         drop(listener);
         let returned = local_store
@@ -273,6 +255,24 @@ mod tests {
             .unwrap()
             .expect("existing PR snapshot returned");
         assert_eq!(returned.local.next_local_id, 5);
-        assert_eq!(local_store.current_dir(), pr_dir);
+        assert_eq!(local_store.current_dir(), pr_directory);
+    }
+
+    #[test]
+    fn retarget_refuses_target_directory_with_newer_format_version() {
+        let temp_directory = tempfile::tempdir().unwrap();
+        let root = create_root(&temp_directory);
+        let old_directory = temp_directory.path().join("local-work");
+        let pr_directory = build_test_pr_directory(&root, 42);
+        fs::create_dir_all(&pr_directory).unwrap();
+        fs::write(pr_directory.join(SESSION_FILE), r#"{"version": 99}"#).unwrap();
+
+        let local_store = FsStore::new_with_root(old_directory.clone(), root);
+        local_store.save(&StoreSnapshot::default()).unwrap();
+        let error = local_store
+            .retarget_to_pr("octo", "widgets", 42)
+            .unwrap_err();
+        assert!(format!("{error:#}").contains("version 99"), "{error:#}");
+        assert_eq!(local_store.current_dir(), old_directory);
     }
 }

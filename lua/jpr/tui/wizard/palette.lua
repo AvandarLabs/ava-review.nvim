@@ -15,10 +15,6 @@ local PALETTE_FOOTER_SPECS = {
     { token = "[C-c/Esc] close", action = "close" },
 }
 
-local function is_non_blank(text)
-    return type(text) == "string" and text:match("%S") ~= nil
-end
-
 local function paint_palette(controller, state)
     if not controller.is_active(state) then
         return
@@ -29,7 +25,7 @@ local function paint_palette(controller, state)
         state.selected_index,
         width,
         state.context,
-        { is_filtered = is_non_blank(state.query) }
+        { is_filtered = schema.is_non_blank_string(state.query) }
     )
     state.is_painting = true
     window.paint_palette_results(state.buf, state.win, state.prompt_win, state.layout, width)
@@ -77,17 +73,17 @@ local function activate_palette_command(controller, state)
 end
 
 local function read_single_line_query(state)
-    local prompt_buf = state.prompt_buf
-    if not prompt_buf or not vim.api.nvim_buf_is_valid(prompt_buf) then
+    local prompt_buffer = state.prompt_buf
+    if not prompt_buffer or not vim.api.nvim_buf_is_valid(prompt_buffer) then
         return ""
     end
-    local lines = vim.api.nvim_buf_get_lines(prompt_buf, 0, -1, false)
+    local lines = vim.api.nvim_buf_get_lines(prompt_buffer, 0, -1, false)
     if #lines <= 1 then
         return lines[1] or ""
     end
     local folded = render.to_single_line(table.concat(lines, " "))
     state.is_normalizing_prompt = true
-    vim.api.nvim_buf_set_lines(prompt_buf, 0, -1, false, { folded })
+    vim.api.nvim_buf_set_lines(prompt_buffer, 0, -1, false, { folded })
     if state.prompt_win and vim.api.nvim_win_is_valid(state.prompt_win) then
         pcall(vim.api.nvim_win_set_cursor, state.prompt_win, { 1, #folded })
     end
@@ -122,24 +118,6 @@ local function clear_filter_input(controller, state)
     end
     state.is_normalizing_prompt = false
     sync_filter_from_prompt(controller, state)
-end
-
-local function ensure_palette_insert_mode(controller, state, target_win)
-    if vim.fn.mode(1):sub(1, 1) == "i" then
-        return
-    end
-    vim.schedule(function()
-        if not controller.is_active(state) or state.prompt_win ~= target_win then
-            return
-        end
-        if not target_win or not vim.api.nvim_win_is_valid(target_win) then
-            return
-        end
-        if vim.api.nvim_get_current_win() ~= target_win then
-            return
-        end
-        pcall(vim.cmd, "startinsert!")
-    end)
 end
 
 local function create_palette_actions(controller, state)
@@ -188,7 +166,7 @@ local function dispatch_palette_footer_click(controller, state, actions, click)
     end
 end
 
-local function handle_palette_click(controller, state, actions)
+local function on_palette_click(controller, state, actions)
     local click = mouse.get_click()
     if not click then
         return
@@ -213,9 +191,9 @@ local function handle_palette_click(controller, state, actions)
     controller.close()
 end
 
-local function bind_normal_palette_keys(buf, actions, on_close, on_click)
+local function bind_normal_palette_keys(buffer_id, actions, on_close, on_click)
     local map = function(lhs, handler)
-        vim.keymap.set("n", lhs, handler, { buffer = buf, nowait = true, silent = true })
+        vim.keymap.set("n", lhs, handler, { buffer = buffer_id, nowait = true, silent = true })
     end
     for _, lhs in ipairs({ "j", "<Down>", "<C-j>" }) do map(lhs, actions.move_down) end
     for _, lhs in ipairs({ "k", "<Up>", "<C-k>" }) do map(lhs, actions.move_up) end
@@ -230,9 +208,9 @@ local function bind_normal_palette_keys(buf, actions, on_close, on_click)
     map("<LeftMouse>", on_click)
 end
 
-local function bind_insert_palette_keys(prompt_buf, actions, on_close, on_click)
+local function bind_insert_palette_keys(prompt_buffer, actions, on_close, on_click)
     local map = function(lhs, handler)
-        vim.keymap.set("i", lhs, handler, { buffer = prompt_buf, nowait = true, silent = true })
+        vim.keymap.set("i", lhs, handler, { buffer = prompt_buffer, nowait = true, silent = true })
     end
     for _, lhs in ipairs({ "<C-j>", "<Down>" }) do map(lhs, actions.move_down) end
     for _, lhs in ipairs({ "<C-k>", "<Up>" }) do map(lhs, actions.move_up) end
@@ -265,7 +243,7 @@ local function register_prompt_filter_autocmds(controller, state)
     })
 end
 
-local function create_palette_state(command_list, clamped_index, layout, current_context, origin_win)
+local function create_palette_state(command_list, clamped_index, layout, current_context, origin_window)
     return {
         kind = "palette",
         all_commands = command_list,
@@ -274,20 +252,20 @@ local function create_palette_state(command_list, clamped_index, layout, current
         context = current_context,
         selected_index = clamped_index,
         layout = layout,
-        origin_win = origin_win,
+        origin_win = origin_window,
         is_painting = true,
         is_normalizing_prompt = false,
     }
 end
 
---- Opens the filterable floating command palette at `initial_index`, preserving `preserved_origin_win` when given.
+--- Opens the filterable floating command palette at `initial_index`, preserving `preserved_origin_window` when given.
 --- @param controller table
 --- @param commands table[]
 --- @param context table|nil
 --- @param initial_index integer|nil
---- @param preserved_origin_win integer|nil
-function M.open_at(controller, commands, context, initial_index, preserved_origin_win)
-    local origin_win = controller.capture_origin_win(preserved_origin_win)
+--- @param preserved_origin_window integer|nil
+function M.open_at(controller, commands, context, initial_index, preserved_origin_window)
+    local origin_window = controller.capture_origin_window(preserved_origin_window)
     controller.close()
     require("jpr").define_highlights()
 
@@ -300,7 +278,7 @@ function M.open_at(controller, commands, context, initial_index, preserved_origi
             and current_context.title
         or " Jpr Commands "
 
-    local state = create_palette_state(command_list, clamped_index, layout, current_context, origin_win)
+    local state = create_palette_state(command_list, clamped_index, layout, current_context, origin_window)
     state.prompt_buf, state.prompt_win, state.buf, state.win = window.create_palette_windows(title, layout, width)
     controller.set_active_state(state)
     state.is_painting = false
@@ -314,12 +292,12 @@ function M.open_at(controller, commands, context, initial_index, preserved_origi
         function() paint_palette(controller, state) end
     )
     local actions = create_palette_actions(controller, state)
-    local on_click = function() handle_palette_click(controller, state, actions) end
+    local on_click = function() on_palette_click(controller, state, actions) end
     bind_normal_palette_keys(state.prompt_buf, actions, controller.close, on_click)
     bind_normal_palette_keys(state.buf, actions, controller.close, on_click)
     bind_insert_palette_keys(state.prompt_buf, actions, controller.close, on_click)
     register_prompt_filter_autocmds(controller, state)
-    ensure_palette_insert_mode(controller, state, state.prompt_win)
+    controller.ensure_insert_mode(state, state.prompt_win, "prompt_win")
 end
 
 return M

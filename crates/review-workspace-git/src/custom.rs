@@ -16,17 +16,17 @@ pub fn last_path_line(stdout: &str) -> Option<PathBuf> {
         .map(PathBuf::from)
 }
 
-/// Runs the rendered worktree `command` in `dir` and returns the directory it
-/// printed last, for `checkout_pr` with a custom command.
-pub fn checkout_custom(dir: &Path, command: &str) -> Result<PathBuf> {
-    let stdout = run("sh", &["-c", command], dir)
+/// Runs the rendered worktree `command` in `directory` and returns the
+/// directory it printed last, for `checkout_pr` with a custom command.
+pub fn checkout_custom(directory: &Path, command: &str) -> Result<PathBuf> {
+    let stdout = run("sh", &["-c", command], directory)
         .with_context(|| format!("running the worktree command `{command}`"))?;
     let path = last_path_line(&stdout)
         .with_context(|| format!("the worktree command `{command}` printed no path"))?;
     let path = if path.is_absolute() {
         path
     } else {
-        dir.join(path)
+        directory.join(path)
     };
     if !path.is_dir() {
         bail!(
@@ -54,19 +54,23 @@ mod tests {
 
     #[test]
     fn a_custom_command_returns_the_directory_it_prints() {
-        let dir = tempfile::tempdir().unwrap();
-        let base = dir.path().display();
+        let temp_directory = tempfile::tempdir().unwrap();
+        let base = temp_directory.path().display();
         let template =
             format!("mkdir -p '{base}/pr-{{n}}' && echo creating >&2 && echo '{base}/pr-{{n}}'");
-        let path = checkout_pr(dir.path(), 9, &WorktreeCommand::Custom(template)).unwrap();
-        assert_eq!(path, dir.path().join("pr-9").canonicalize().unwrap());
+        let path =
+            checkout_pr(temp_directory.path(), 9, &WorktreeCommand::Custom(template)).unwrap();
+        assert_eq!(
+            path,
+            temp_directory.path().join("pr-9").canonicalize().unwrap()
+        );
     }
 
     #[test]
     fn a_failing_custom_command_reports_its_stderr() {
-        let dir = tempfile::tempdir().unwrap();
+        let temp_directory = tempfile::tempdir().unwrap();
         let error = checkout_pr(
-            dir.path(),
+            temp_directory.path(),
             9,
             &WorktreeCommand::Custom("echo nope >&2; exit 3".into()),
         )
@@ -76,9 +80,9 @@ mod tests {
 
     #[test]
     fn a_custom_command_must_print_a_directory() {
-        let dir = tempfile::tempdir().unwrap();
+        let temp_directory = tempfile::tempdir().unwrap();
         let error = checkout_pr(
-            dir.path(),
+            temp_directory.path(),
             9,
             &WorktreeCommand::Custom("echo /definitely/not/here".into()),
         )

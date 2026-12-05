@@ -1,24 +1,25 @@
-//! Protocol v4, Unix domain socket server, and worktree watcher integration tests.
+//! Agent RPC flow, Unix domain socket server, and worktree watcher integration tests.
 
+mod common;
 #[path = "rpc/support.rs"]
 mod support;
 
-use std::io::Cursor;
 use std::os::unix::net::UnixStream;
-use std::sync::{Arc, Mutex};
+use std::thread;
 use std::time::Duration;
 
-use review_rpc::{ServeOptions, serve};
+use review_rpc::ServeOptions;
 use serde_json::json;
 
 use support::{
-    LiveServer, build_request_with_params, connect_socket, default_options, forge, request,
-    response, run_script, socket_call, spawn_live_server, temp_socket_path, workspace_with_disk,
+    LiveServer, build_request_with_params, connect_socket, create_temp_socket_path,
+    default_options, forge, request, response, run_script, socket_call, spawn_live_server,
+    workspace_with_disk,
 };
 
 #[test]
 fn socket_agent_reply_pushes_threads_changed_to_stdio_and_refuses_github_threads() {
-    let socket_path = temp_socket_path();
+    let socket_path = create_temp_socket_path("jpr-rpc");
     let (session, _) = workspace_with_disk(&forge());
     let options = ServeOptions {
         socket_path: Some(socket_path.0.clone()),
@@ -112,9 +113,18 @@ fn assert_socket_allowed_calls(stream: &mut UnixStream, server: &LiveServer) {
     assert_eq!(prepass_event["params"]["count"], 1);
 }
 
+const LOCAL_COMMENT_PARAMS: &str = r#"{"anchor":{"file":"src/a.rs","kind":"line","side":"RIGHT","start":1,"end":1},"body":"Fix","origin":"local"}"#;
+
 #[test]
-fn prepare_send_confirm_send_promote_and_prepass_write_work_over_rpc() {
-    let input = build_agent_flow_requests();
+fn prepare_and_confirm_send_record_round_and_clear_local_unsent_count() {
+    let confirm = r#"{"round":1,"kind":"send","threadIds":["loc-2"],"prompt":"Reply to loc-2"}"#;
+    let anchors = r#"{"path":"src/a.rs","updates":[{"threadId":"loc-2","start":1,"end":1}]}"#;
+    let input = request(1, "sync")
+        + &build_request_with_params(2, "prepareAgentLaunch", r#"{"agent":"codex"}"#)
+        + &build_request_with_params(3, "comment", LOCAL_COMMENT_PARAMS)
+        + &build_request_with_params(4, "prepareSend", r#"{"agent":"claude"}"#)
+        + &build_request_with_params(5, "confirmSend", confirm)
+        + &build_request_with_params(6, "updateLocalAnchors", anchors);
     let written = run_script(&input, &forge());
 
     assert_eq!(response(&written, 2)["result"]["kind"], "codex");
@@ -129,30 +139,34 @@ fn prepare_send_confirm_send_promote_and_prepass_write_work_over_rpc() {
         response(&written, 5)["result"]["view"]["localUnsentCount"],
         0
     );
-    assert_eq!(response(&written, 6)["result"]["kind"], "prepass");
-    assert_eq!(response(&written, 7)["result"]["threads"][0]["id"], "loc-3");
-    assert_eq!(response(&written, 8)["result"]["localUnsentCount"], 0);
-    assert_eq!(
-        response(&written, 9)["result"]["thread"]["origin"],
-        "github"
-    );
+    assert_eq!(response(&written, 6)["result"]["localUnsentCount"], 0);
 }
 
-fn build_agent_flow_requests() -> String {
-    let local_comment = r#"{"anchor":{"file":"src/a.rs","kind":"line","side":"RIGHT","start":1,"end":1},"body":"Fix","origin":"local"}"#;
-    let confirm = r#"{"round":1,"kind":"send","threadIds":["loc-2"],"prompt":"Reply to loc-2"}"#;
+#[test]
+fn prepare_and_write_prepass_creates_local_threads() {
     let prepass = r#"{"findings":[{"anchor":{"file":"src/a.rs","kind":"line","side":"RIGHT","start":1,"end":1},"body":"[high] bug"}]}"#;
-    let anchors = r#"{"path":"src/a.rs","updates":[{"threadId":"loc-2","start":1,"end":1}]}"#;
-    let promote = r#"{"threadId":"loc-2","body":"Promoted finding"}"#;
-    request(1, "sync")
-        + &build_request_with_params(2, "prepareAgentLaunch", r#"{"agent":"codex"}"#)
-        + &build_request_with_params(3, "comment", local_comment)
-        + &build_request_with_params(4, "prepareSend", r#"{"agent":"claude"}"#)
-        + &build_request_with_params(5, "confirmSend", confirm)
-        + &build_request_with_params(6, "preparePrepass", r#"{"agent":"claude"}"#)
-        + &build_request_with_params(7, "prepassWrite", prepass)
-        + &build_request_with_params(8, "updateLocalAnchors", anchors)
-        + &build_request_with_params(9, "promoteThread", promote)
+    let input = request(1, "sync")
+        + &build_request_with_params(2, "preparePrepass", r#"{"agent":"claude"}"#)
+        + &build_request_with_params(3, "prepassWrite", prepass);
+    let written = run_script(&input, &forge());
+
+    assert_eq!(response(&written, 2)["result"]["kind"], "prepass");
+    assert_eq!(response(&written, 3)["result"]["threads"][0]["id"], "loc-1");
+}
+
+#[test]
+fn promote_thread_publishes_local_thread_as_github_origin() {
+    let promote = r#"{"threadId":"loc-1","body":"Promoted finding"}"#;
+    let input = request(1, "sync")
+        + &build_request_with_params(2, "comment", LOCAL_COMMENT_PARAMS)
+        + &build_request_with_params(3, "promoteThread", promote);
+    let written = run_script(&input, &forge());
+
+    assert_eq!(response(&written, 2)["result"]["thread"]["id"], "loc-1");
+    assert_eq!(
+        response(&written, 3)["result"]["thread"]["origin"],
+        "github"
+    );
 }
 
 #[test]
@@ -178,8 +192,7 @@ fn worktree_watcher_pushes_files_changed_event_when_disk_changes() {
     server.handle.join().unwrap().unwrap();
 }
 
-#[test]
-fn watch_ticks_do_not_retry_queued_ops_when_retry_every_is_none_or_long() {
+fn assert_watch_tick_does_not_retry_queued_ops(retry_every: Option<Duration>) {
     let fake_forge = forge();
     let (session, workspace) = workspace_with_disk(&fake_forge);
     {
@@ -191,7 +204,7 @@ fn watch_ticks_do_not_retry_queued_ops_when_retry_every_is_none_or_long() {
     fake_forge.fail_writes_with(None);
     let options = ServeOptions {
         poll_every: Some(Duration::from_secs(10)),
-        retry_every: None,
+        retry_every,
         watch_every: Some(Duration::from_millis(25)),
         ..default_options()
     };
@@ -209,19 +222,38 @@ fn watch_ticks_do_not_retry_queued_ops_when_retry_every_is_none_or_long() {
 }
 
 #[test]
+fn watch_ticks_do_not_retry_queued_ops_when_retry_every_is_none() {
+    assert_watch_tick_does_not_retry_queued_ops(None);
+}
+
+#[test]
+fn watch_ticks_do_not_retry_queued_ops_when_retry_every_is_long() {
+    assert_watch_tick_does_not_retry_queued_ops(Some(Duration::from_secs(60)));
+}
+
+#[test]
 fn zero_intervals_disable_background_ticker_and_serve_cleanly() {
-    let (session, _) = workspace_with_disk(&forge());
+    let fake_forge = forge();
+    let (session, workspace) = workspace_with_disk(&fake_forge);
     let options = ServeOptions {
         poll_every: Some(Duration::ZERO),
         retry_every: Some(Duration::ZERO),
         watch_every: Some(Duration::ZERO),
         ..default_options()
     };
-    let output = Arc::new(Mutex::new(Vec::<u8>::new()));
-    let input = request(1, "snapshot") + &request(2, "shutdown");
-    serve(Cursor::new(input), &output, &session, &options).unwrap();
-    let text = String::from_utf8(output.lock().unwrap().clone()).unwrap();
-    assert_eq!(text.lines().count(), 2);
+    let server = spawn_live_server(session, options);
+    workspace.write_disk("src/a.rs", b"fn a() { 99 }\n");
+    thread::sleep(Duration::from_millis(25));
+
+    server.send_line(&request(1, "snapshot"));
+    let snapshot_messages = server.recv_until_id(1);
+    server.send_line(&request(2, "shutdown"));
+    let shutdown_messages = server.recv_until_id(2);
+    server.handle.join().unwrap().unwrap();
+
+    assert_eq!(fake_forge.fetches(), 0);
+    assert_eq!(snapshot_messages.len(), 1);
+    assert_eq!(shutdown_messages.len(), 1);
 }
 
 #[test]

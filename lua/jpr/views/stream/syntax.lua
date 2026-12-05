@@ -11,7 +11,7 @@ local SYNTAX_PRIORITY = 90
 local IGNORED_CAPTURES = { spell = true, nospell = true, conceal = true }
 local CHANGE_TO_CONTRAST_KIND = { added = "add", removed = "delete" }
 
-local function default_highlight_exists(group_name)
+local function has_default_highlight_group(group_name)
     return vim.fn.hlexists(group_name) == 1
 end
 
@@ -23,17 +23,17 @@ function M.get_highlight_group_from_capture(capture_name, language, has_highligh
     if type(capture_name) ~= "string" or capture_name == "" or capture_name:sub(1, 1) == "_" then
         return nil
     end
-    local check_exists = has_highlight_group or default_highlight_exists
+    local has_group = has_highlight_group or has_default_highlight_group
     if type(language) == "string" and language ~= "" then
         local language_group = ("@%s.%s"):format(capture_name, language)
-        if check_exists(language_group) then
+        if has_group(language_group) then
             return language_group
         end
     end
     local prefix = capture_name
     while prefix and prefix ~= "" do
         local group_name = "@" .. prefix
-        if check_exists(group_name) then
+        if has_group(group_name) then
             return group_name
         end
         prefix = prefix:match("^(.+)%.[^.]+$")
@@ -95,22 +95,22 @@ local function parse_source_root(lines, language)
     return root, source
 end
 
-local function append_capture_spans(spans_by_line, lines, highlight_group, start_row, start_col, end_row, end_col)
+local function append_capture_spans(spans_by_line, lines, highlight_group, start_row, start_column, end_row, end_column)
     for row_index = start_row, end_row do
         local line_text = lines[row_index + 1]
         if line_text then
             local line_length = #line_text
-            local col_start = row_index == start_row and math.max(0, math.min(start_col, line_length)) or 0
-            local col_end = row_index == end_row and math.max(0, math.min(end_col, line_length)) or line_length
-            if col_end > col_start then
+            local column_start = row_index == start_row and math.max(0, math.min(start_column, line_length)) or 0
+            local column_end = row_index == end_row and math.max(0, math.min(end_column, line_length)) or line_length
+            if column_end > column_start then
                 local line_spans = spans_by_line[row_index + 1]
                 if not line_spans then
                     line_spans = {}
                     spans_by_line[row_index + 1] = line_spans
                 end
                 line_spans[#line_spans + 1] = {
-                    col_start = col_start,
-                    col_end = col_end,
+                    col_start = column_start,
+                    col_end = column_end,
                     hl_group = highlight_group,
                 }
             end
@@ -144,29 +144,29 @@ function M.collect_line_spans(lines, language)
                 highlight_groups_by_capture[capture_name] = highlight_group
             end
             if highlight_group then
-                local capture_meta = metadata and metadata[capture_id]
-                local start_row, start_col, end_row, end_col
-                if capture_meta and capture_meta.range then
-                    local range = vim.treesitter.get_range(node, source, capture_meta)
-                    start_row, start_col, end_row, end_col = range[1], range[2], range[4], range[5]
+                local capture_metadata = metadata and metadata[capture_id]
+                local start_row, start_column, end_row, end_column
+                if capture_metadata and capture_metadata.range then
+                    local range = vim.treesitter.get_range(node, source, capture_metadata)
+                    start_row, start_column, end_row, end_column = range[1], range[2], range[4], range[5]
                 else
-                    start_row, start_col, end_row, end_col = node:range()
+                    start_row, start_column, end_row, end_column = node:range()
                 end
-                append_capture_spans(spans_by_line, lines, highlight_group, start_row, start_col, end_row, end_col)
+                append_capture_spans(spans_by_line, lines, highlight_group, start_row, start_column, end_row, end_column)
             end
         end
     end
     return spans_by_line
 end
 
-local function apply_normal_fallbacks(buf, rows)
+local function apply_normal_fallbacks(buffer, rows)
     for _, entry in ipairs(rows) do
         local contrast_kind = CHANGE_TO_CONTRAST_KIND[entry.change]
         if contrast_kind then
             local normal_group = highlights.get_contrast_group("Normal", contrast_kind)
             local total_length = entry.gutter_length + #entry.text
             if normal_group ~= "Normal" and total_length > 0 then
-                vim.api.nvim_buf_set_extmark(buf, syntax_namespace, entry.line, 0, {
+                vim.api.nvim_buf_set_extmark(buffer, syntax_namespace, entry.line, 0, {
                     end_col = total_length,
                     hl_group = normal_group,
                     priority = NORMAL_FALLBACK_PRIORITY,
@@ -197,21 +197,21 @@ function M.dedent_lines(lines)
     return dedented, min_indent
 end
 
-local function apply_row_spans(buf, entry, spans, col_offset)
+local function apply_row_spans(buffer, entry, spans, column_offset)
     if not spans or #spans == 0 then
         return
     end
     local contrast_kind = CHANGE_TO_CONTRAST_KIND[entry.change]
-    local offset = col_offset or 0
+    local offset = column_offset or 0
     local line_length = #entry.text
     for _, span in ipairs(spans) do
-        local col_start = math.max(0, math.min(span.col_start + offset, line_length))
-        local col_end = math.max(col_start, math.min(span.col_end + offset, line_length))
-        if col_end > col_start then
+        local column_start = math.max(0, math.min(span.col_start + offset, line_length))
+        local column_end = math.max(column_start, math.min(span.col_end + offset, line_length))
+        if column_end > column_start then
             local effective_group = contrast_kind and highlights.get_contrast_group(span.hl_group, contrast_kind)
                 or span.hl_group
-            vim.api.nvim_buf_set_extmark(buf, syntax_namespace, entry.line, entry.gutter_length + col_start, {
-                end_col = entry.gutter_length + col_end,
+            vim.api.nvim_buf_set_extmark(buffer, syntax_namespace, entry.line, entry.gutter_length + column_start, {
+                end_col = entry.gutter_length + column_end,
                 hl_group = effective_group,
                 priority = SYNTAX_PRIORITY,
                 strict = false,
@@ -252,20 +252,20 @@ end
 
 local function group_fallback_rows(rows)
     local groups = {}
-    local current = nil
+    local current_group = nil
     for _, entry in ipairs(rows) do
         local is_removed = entry.change == "removed"
         local group_key = tostring(entry.hunk_index or 0) .. ":" .. tostring(is_removed)
-        if not current or current.key ~= group_key then
-            current = { key = group_key, rows = {} }
-            groups[#groups + 1] = current
+        if not current_group or current_group.key ~= group_key then
+            current_group = { key = group_key, rows = {} }
+            groups[#groups + 1] = current_group
         end
-        current.rows[#current.rows + 1] = entry
+        current_group.rows[#current_group.rows + 1] = entry
     end
     return groups
 end
 
-local function highlight_fallback_subgroup(buf, rows, language)
+local function highlight_fallback_subgroup(buffer, rows, language)
     local source_lines = {}
     for index, entry in ipairs(rows) do
         source_lines[index] = entry.text
@@ -275,20 +275,20 @@ local function highlight_fallback_subgroup(buf, rows, language)
     for row_index, entry in ipairs(rows) do
         local spans = spans_by_line[row_index]
         if spans and #spans > 0 then
-            apply_row_spans(buf, entry, spans, stripped_bytes)
+            apply_row_spans(buffer, entry, spans, stripped_bytes)
         elseif entry.text:match("%S") ~= nil then
             local single_dedented, single_stripped_bytes = M.dedent_lines({ entry.text })
             local recovered = M.collect_line_spans(single_dedented, language)
-            apply_row_spans(buf, entry, recovered[1], single_stripped_bytes)
+            apply_row_spans(buffer, entry, recovered[1], single_stripped_bytes)
         end
     end
 end
 
-local function highlight_file_group(buf, file_group, worktree, file_cache)
+local function highlight_file_group(buffer, file_group, worktree, file_cache)
     if #file_group.rows == 0 or #file_group.rows > MAX_FILE_ROWS then
         return
     end
-    apply_normal_fallbacks(buf, file_group.rows)
+    apply_normal_fallbacks(buffer, file_group.rows)
     local language = M.get_language_from_path(file_group.path)
     if not language then
         return
@@ -298,27 +298,27 @@ local function highlight_file_group(buf, file_group, worktree, file_cache)
     for _, entry in ipairs(file_group.rows) do
         local right_line = entry.right_line
         if full_file and type(right_line) == "number" and full_file.lines[right_line] == entry.text then
-            apply_row_spans(buf, entry, full_file.spans[right_line], 0)
+            apply_row_spans(buffer, entry, full_file.spans[right_line], 0)
         else
             fallback_rows[#fallback_rows + 1] = entry
         end
     end
     for _, subgroup in ipairs(group_fallback_rows(fallback_rows)) do
-        highlight_fallback_subgroup(buf, subgroup.rows, language)
+        highlight_fallback_subgroup(buffer, subgroup.rows, language)
     end
 end
 
 --- Applies per-file Treesitter syntax extmarks and diff-row contrast fallbacks
---- onto `buf` for all code rows in `column`, clearing previous syntax extmarks
---- first. Optional `opts.worktree` enables full-file parsing so mid-file hunks
+--- onto `buffer` for all code rows in `column`, clearing previous syntax extmarks
+--- first. Optional `options.worktree` enables full-file parsing so mid-file hunks
 --- retain accurate language context.
-function M.apply(buf, column, opts)
-    vim.api.nvim_buf_clear_namespace(buf, syntax_namespace, 0, -1)
+function M.apply(buffer, column, options)
+    vim.api.nvim_buf_clear_namespace(buffer, syntax_namespace, 0, -1)
     local code_rows = column and column.code_rows or {}
-    local worktree = type(opts) == "table" and opts.worktree or nil
+    local worktree = type(options) == "table" and options.worktree or nil
     local file_cache = {}
     for _, file_group in ipairs(group_code_rows_by_path(code_rows)) do
-        highlight_file_group(buf, file_group, worktree, file_cache)
+        highlight_file_group(buffer, file_group, worktree, file_cache)
     end
 end
 

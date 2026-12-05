@@ -123,27 +123,29 @@ pub(crate) fn parse_issue_comment_thread(node: &Value) -> Option<Thread> {
 /// composing review comments or replies.
 #[must_use]
 pub fn parse_mentions(data: &Value) -> Vec<MentionCandidate> {
-    let mut seen = HashSet::new();
-    let mut candidates = Vec::new();
-    let mut push_group = |pointer: &str, is_participant: bool| {
-        let Some(nodes) = data.pointer(pointer).and_then(Value::as_array) else {
-            return;
-        };
-        for node in nodes {
-            let Some(login) = node["login"].as_str().filter(|login| !login.is_empty()) else {
-                continue;
-            };
-            if seen.insert(login.to_owned()) {
-                candidates.push(MentionCandidate {
-                    login: login.to_owned(),
-                    is_participant,
-                });
-            }
-        }
-    };
-    push_group("/node/participants/nodes", true);
-    push_group("/node/repository/assignableUsers/nodes", false);
-    candidates
+    let mut seen_logins = HashSet::new();
+    [
+        ("/node/participants/nodes", true),
+        ("/node/repository/assignableUsers/nodes", false),
+    ]
+    .into_iter()
+    .flat_map(|(pointer, is_participant)| {
+        data.pointer(pointer)
+            .and_then(Value::as_array)
+            .map(Vec::as_slice)
+            .unwrap_or_default()
+            .iter()
+            .filter_map(move |node| {
+                let login = node["login"].as_str().filter(|text| !text.is_empty())?;
+                Some((login, is_participant))
+            })
+    })
+    .filter(|&(login, _)| seen_logins.insert(login))
+    .map(|(login, is_participant)| MentionCandidate {
+        login: login.to_owned(),
+        is_participant,
+    })
+    .collect()
 }
 
 /// Parses one page of `THREADS`.
@@ -306,27 +308,28 @@ pub(crate) fn parse_reactions(node: &Value) -> Vec<Reaction> {
         .unwrap_or_default()
         .iter()
         .filter_map(|group| {
-            let count_u64 = group.pointer("/reactors/totalCount")?.as_u64()?;
-            if count_u64 == 0 {
+            let reactor_count = group.pointer("/reactors/totalCount")?.as_u64()?;
+            if reactor_count == 0 {
                 return None;
             }
             let content = ReactionContent::parse(group["content"].as_str()?)?;
             Some(Reaction {
                 content,
-                count: u32::try_from(count_u64).unwrap_or(u32::MAX),
+                count: u32::try_from(reactor_count).unwrap_or(u32::MAX),
                 viewer_has_reacted: group["viewerHasReacted"].as_bool().unwrap_or(false),
             })
         })
         .collect()
 }
 
-fn next_cursor(connection: &Value) -> Option<String> {
+pub(crate) fn next_cursor(connection: &Value) -> Option<String> {
     if connection.pointer("/pageInfo/hasNextPage") != Some(&Value::Bool(true)) {
         return None;
     }
     connection
         .pointer("/pageInfo/endCursor")?
         .as_str()
+        .filter(|cursor| !cursor.is_empty())
         .map(str::to_owned)
 }
 

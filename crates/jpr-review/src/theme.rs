@@ -78,15 +78,15 @@ impl Tone {
 /// The palette in use, plus whether color is emitted at all.
 #[derive(Debug, Clone, Copy)]
 pub struct Theme {
-    color: bool,
+    is_color_enabled: bool,
 }
 
 impl Theme {
-    /// The dark-terminal theme. `color` gates emission, so the same theme
-    /// yields plain text when the output is piped or `NO_COLOR` is set.
+    /// The dark-terminal theme. `is_color_enabled` gates emission, so the same
+    /// theme yields plain text when the output is piped or `NO_COLOR` is set.
     #[must_use]
-    pub const fn dark(color: bool) -> Self {
-        Self { color }
+    pub const fn dark(is_color_enabled: bool) -> Self {
+        Self { is_color_enabled }
     }
 
     /// The active theme, with color auto-detected.
@@ -99,7 +99,7 @@ impl Theme {
     /// when color is off.
     #[must_use]
     pub fn paint(self, tone: Tone, text: &str) -> String {
-        if self.color {
+        if self.is_color_enabled {
             format!("\x1b[{}m{text}\x1b[0m", tone.sgr())
         } else {
             text.to_owned()

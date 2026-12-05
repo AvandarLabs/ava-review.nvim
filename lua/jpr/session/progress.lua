@@ -60,9 +60,10 @@ function M.get_spec_from_request(method, params)
 end
 
 --- Starts tracking an in-progress toast on `session` for `method` and `params`.
---- Returns a wrapped handle that automatically unregisters itself on completion.
-function M.start(session, method, params, opts)
-    local options = opts or {}
+--- Returns a wrapped handle that unregisters itself on completion, or `nil`
+--- when `options.silent` is true or `method` shows no progress toast.
+function M.start(session, method, params, options)
+    options = options or {}
     if options.silent == true then
         return nil
     end

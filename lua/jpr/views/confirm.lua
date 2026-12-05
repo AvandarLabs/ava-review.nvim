@@ -49,7 +49,7 @@ local function append_wrapped_lines(layout, text, indent, max_width, group, item
     end
 end
 
-local function build_options_from_spec(spec)
+local function create_options_from_spec(spec)
     return {
         {
             id = "confirm",
@@ -97,7 +97,7 @@ function M.create_layout(spec, selected_index, max_width)
         end
     end
     append_line(layout, "", nil)
-    local options = build_options_from_spec(spec)
+    local options = create_options_from_spec(spec)
     local clamped = math.max(1, math.min(tonumber(selected_index) or 1, #options))
     for option_index, option in ipairs(options) do
         append_option_row(layout, option, option_index, option_index == clamped, width)
@@ -141,7 +141,7 @@ local function activate_selected(state)
     end
 end
 
-local function handle_confirm_click(state)
+local function on_confirm_click(state)
     local click = mouse.get_click()
     if not click then
         return
@@ -176,7 +176,7 @@ local function bind_modal_keys(state)
     for _, lhs in ipairs({ "G", "<End>" }) do map(lhs, function() move_to(2) end) end
     for _, lhs in ipairs({ "<CR>", "l", "<Right>", "<Tab>" }) do map(lhs, function() activate_selected(state) end) end
     for _, lhs in ipairs({ "q", "<Esc>" }) do map(lhs, function() settle(state, "cancel") end) end
-    map("<LeftMouse>", function() handle_confirm_click(state) end)
+    map("<LeftMouse>", function() on_confirm_click(state) end)
 end
 
 local function register_modal_autocmds(state)
@@ -226,9 +226,9 @@ function M.close(state)
     end
     state.is_settled = true
     state.is_open = false
-    local win, buf = state.win, state.buf
+    local window_id, buffer_id = state.win, state.buf
     state.win, state.buf = nil, nil
-    window.close_handle(win, buf)
+    window.close_handle(window_id, buffer_id)
 end
 
 --- Opens a centered floating confirmation modal from `spec` and returns its `state`.

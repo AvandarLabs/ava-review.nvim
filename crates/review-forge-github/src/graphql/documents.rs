@@ -76,8 +76,12 @@ pub const UNMARK_VIEWED: &str = r"mutation($pr: ID!, $path: String!) {
 
 /// The mutation that marks a file viewed (`true`) or clears the mark.
 #[must_use]
-pub const fn viewed_flag_to_mutation(viewed: bool) -> &'static str {
-    if viewed { MARK_VIEWED } else { UNMARK_VIEWED }
+pub const fn viewed_flag_to_mutation(is_viewed: bool) -> &'static str {
+    if is_viewed {
+        MARK_VIEWED
+    } else {
+        UNMARK_VIEWED
+    }
 }
 
 /// Maximum number of aliased viewed mutations packed into one GraphQL request.
@@ -92,9 +96,9 @@ pub const BATCH_VIEWED_CHUNK_SIZE: usize = 50;
 pub fn build_batch_viewed_mutation(
     pr_node_id: &str,
     paths: &[String],
-    viewed: bool,
+    is_viewed: bool,
 ) -> (String, Value) {
-    let field = if viewed {
+    let field = if is_viewed {
         "markFileAsViewed"
     } else {
         "unmarkFileAsViewed"

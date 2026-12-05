@@ -8,12 +8,12 @@ local function session_module()
     return require("jpr.session")
 end
 
-local function build_comment_opts_with_extra(cmd_opts, extra)
+local function create_comment_options_with_extra(command_options, extra)
     local merged = {}
-    if type(cmd_opts) == "table" then
-        merged.line1 = cmd_opts.line1
-        merged.line2 = cmd_opts.line2
-        merged.range = cmd_opts.range
+    if type(command_options) == "table" then
+        merged.line1 = command_options.line1
+        merged.line2 = command_options.line2
+        merged.range = command_options.range
     end
     for key, value in pairs(extra or {}) do
         merged[key] = value
@@ -22,14 +22,14 @@ local function build_comment_opts_with_extra(cmd_opts, extra)
 end
 
 local function execute_comment_command(answers, context)
-    local cmd_opts = context and context.cmd_opts or nil
+    local command_options = context and context.cmd_opts or nil
     if answers.kind == "file" then
         return session_module().comment_current({ file = true })
     end
     if answers.kind == "suggest" then
-        return session_module().comment_current(build_comment_opts_with_extra(cmd_opts, { suggest = true }))
+        return session_module().comment_current(create_comment_options_with_extra(command_options, { suggest = true }))
     end
-    return session_module().comment_current(cmd_opts)
+    return session_module().comment_current(command_options)
 end
 
 local function create_comment_scope_options()

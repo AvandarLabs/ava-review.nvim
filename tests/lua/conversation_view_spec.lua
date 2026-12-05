@@ -29,11 +29,11 @@ jpr.info = function(message)
     infos[#infos + 1] = message
 end
 
-local function find_tab_win_by_buf_name(tab, substring)
-    for _, candidate_win in ipairs(vim.api.nvim_tabpage_list_wins(tab)) do
-        local name = vim.api.nvim_buf_get_name(vim.api.nvim_win_get_buf(candidate_win))
+local function find_tab_window_by_buffer_name(tab, substring)
+    for _, candidate_window in ipairs(vim.api.nvim_tabpage_list_wins(tab)) do
+        local name = vim.api.nvim_buf_get_name(vim.api.nvim_win_get_buf(candidate_window))
         if name:find(substring, 1, true) ~= nil then
-            return candidate_win
+            return candidate_window
         end
     end
     return nil
@@ -47,7 +47,7 @@ local context = {
     worktree = worktree,
     errors = errors,
     infos = infos,
-    find_tab_win_by_buf_name = find_tab_win_by_buf_name,
+    find_tab_window_by_buffer_name = find_tab_window_by_buffer_name,
 }
 
 dofile(root .. "/tests/lua/conversation_view_spec/render_and_compose.lua")(context)

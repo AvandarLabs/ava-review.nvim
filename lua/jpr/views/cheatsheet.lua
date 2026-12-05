@@ -1,5 +1,6 @@
 -- Centered, scrollable keyboard shortcuts cheatsheet modal (`:Jpr keys` and `?`).
 local mouse = require("jpr.mouse")
+local window = require("jpr.tui.wizard.window")
 
 local M = {}
 
@@ -249,21 +250,7 @@ local function create_window_config(layout)
     return config
 end
 
-local function apply_layout_to_buffer(buf, layout)
-    vim.bo[buf].modifiable = true
-    vim.api.nvim_buf_set_lines(buf, 0, -1, false, layout.lines)
-    vim.bo[buf].modifiable = false
-    vim.api.nvim_buf_clear_namespace(buf, namespace, 0, -1)
-    for _, highlight in ipairs(layout.highlights) do
-        vim.api.nvim_buf_set_extmark(buf, namespace, highlight.line, highlight.col_start, {
-            end_col = highlight.col_end,
-            hl_group = highlight.group,
-            strict = false,
-        })
-    end
-end
-
-local function handle_cheatsheet_click()
+local function on_cheatsheet_click()
     local click = mouse.get_click()
     if not click then
         return
@@ -274,13 +261,13 @@ local function handle_cheatsheet_click()
     mouse.set_cursor_from_click(active_state.win, click)
 end
 
-local function bind_cheatsheet_keys(buf)
-    local map_opts = { buffer = buf, nowait = true, silent = true, desc = "Close Jpr keyboard shortcuts" }
+local function bind_cheatsheet_keys(buffer_id)
+    local keymap_options = { buffer = buffer_id, nowait = true, silent = true, desc = "Close Jpr keyboard shortcuts" }
     for _, lhs in ipairs({ "q", "<Esc>", "?" }) do
-        vim.keymap.set("n", lhs, M.close, map_opts)
+        vim.keymap.set("n", lhs, M.close, keymap_options)
     end
-    vim.keymap.set("n", "<LeftMouse>", handle_cheatsheet_click, {
-        buffer = buf,
+    vim.keymap.set("n", "<LeftMouse>", on_cheatsheet_click, {
+        buffer = buffer_id,
         nowait = true,
         silent = true,
         desc = "Place cursor inside cheatsheet or click outside to close",
@@ -325,12 +312,7 @@ function M.close()
     if not state then
         return
     end
-    if state.win and vim.api.nvim_win_is_valid(state.win) then
-        pcall(vim.api.nvim_win_close, state.win, true)
-    end
-    if state.buf and vim.api.nvim_buf_is_valid(state.buf) then
-        pcall(vim.api.nvim_buf_delete, state.buf, { force = true })
-    end
+    window.close_handle(state.win, state.buf)
 end
 
 --- Opens the centered floating keyboard shortcuts cheatsheet, or refreshes and
@@ -342,32 +324,32 @@ function M.open()
     local layout = M.create_layout_from_config(jpr.config)
 
     if M.is_open() then
-        apply_layout_to_buffer(active_state.buf, layout)
+        window.apply_layout_to_buffer(active_state.buf, layout, namespace)
         pcall(vim.api.nvim_win_set_config, active_state.win, create_window_geometry(layout))
         pcall(vim.api.nvim_set_current_win, active_state.win)
         return
     end
 
     M.close()
-    local buf = vim.api.nvim_create_buf(false, true)
-    vim.bo[buf].buftype = "nofile"
-    vim.bo[buf].bufhidden = "wipe"
-    vim.bo[buf].filetype = "jpr-cheatsheet"
-    apply_layout_to_buffer(buf, layout)
+    local buffer_id = vim.api.nvim_create_buf(false, true)
+    vim.bo[buffer_id].buftype = "nofile"
+    vim.bo[buffer_id].bufhidden = "wipe"
+    vim.bo[buffer_id].filetype = "jpr-cheatsheet"
+    window.apply_layout_to_buffer(buffer_id, layout, namespace)
 
-    local is_opened, window_or_error = pcall(vim.api.nvim_open_win, buf, true, create_window_config(layout))
+    local is_opened, window_or_error = pcall(vim.api.nvim_open_win, buffer_id, true, create_window_config(layout))
     if not is_opened then
-        if vim.api.nvim_buf_is_valid(buf) then
-            pcall(vim.api.nvim_buf_delete, buf, { force = true })
+        if vim.api.nvim_buf_is_valid(buffer_id) then
+            pcall(vim.api.nvim_buf_delete, buffer_id, { force = true })
         end
         error(window_or_error)
     end
 
     vim.api.nvim_set_option_value("wrap", true, { win = window_or_error, scope = "local" })
-    local state = { buf = buf, win = window_or_error }
+    local state = { buf = buffer_id, win = window_or_error }
     active_state = state
     register_cleanup_guards(state)
-    bind_cheatsheet_keys(buf)
+    bind_cheatsheet_keys(buffer_id)
 end
 
 return M

@@ -38,21 +38,21 @@ local function setup_session()
 end
 
 local function attach_fake_agent(review, direction)
-    local buf = vim.api.nvim_create_buf(false, true)
-    vim.bo[buf].bufhidden = "hide"
-    local agent_window = require("jpr.agent.window")
-    local win = agent_window.open_for_direction(review, buf, direction, "claude", jpr.config)
-    review.agent = { buf = buf, win = win, job = 999, exited = false, kind = "claude" }
+    local agent_buffer = vim.api.nvim_create_buf(false, true)
+    vim.bo[agent_buffer].bufhidden = "hide"
+    local agent_window_module = require("jpr.agent.window")
+    local agent_window = agent_window_module.open_for_direction(review, agent_buffer, direction, "claude", jpr.config)
+    review.agent = { buf = agent_buffer, win = agent_window, job = 999, exited = false, kind = "claude" }
     layout.reconcile(review, { force = true })
-    return win, buf
+    return agent_window, agent_buffer
 end
 
-local function close_fake_agent(review, agent_win, agent_buf)
-    if agent_win and vim.api.nvim_win_is_valid(agent_win) then
-        pcall(vim.api.nvim_win_close, agent_win, true)
+local function close_fake_agent(review, agent_window, agent_buffer)
+    if agent_window and vim.api.nvim_win_is_valid(agent_window) then
+        pcall(vim.api.nvim_win_close, agent_window, true)
     end
-    if agent_buf and vim.api.nvim_buf_is_valid(agent_buf) then
-        pcall(vim.api.nvim_buf_delete, agent_buf, { force = true })
+    if agent_buffer and vim.api.nvim_buf_is_valid(agent_buffer) then
+        pcall(vim.api.nvim_buf_delete, agent_buffer, { force = true })
     end
     review.agent = nil
 end

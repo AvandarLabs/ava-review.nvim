@@ -1,4 +1,3 @@
-use std::fs;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
@@ -8,7 +7,7 @@ use review_core::ports::Workspace;
 use super::*;
 use crate::GitWorkspace;
 use crate::process::run;
-use crate::test_support::{git, repo};
+use crate::test_support::{commit_file, create_origin_and_worktree, git};
 
 fn create_pr_from_head(head_ref: &str, is_cross_repository: bool) -> PullRequest {
     PullRequest {
@@ -28,38 +27,17 @@ fn create_pr_from_head(head_ref: &str, is_cross_repository: bool) -> PullRequest
     }
 }
 
-fn create_origin_and_worktree() -> (tempfile::TempDir, PathBuf, PathBuf) {
-    let dir = repo();
-    let worktree = dir.path().join("widgets");
-    let origin = dir.path().join("origin.git");
-    git(
-        dir.path(),
-        &["init", "--bare", "-q", "-b", "main", "origin.git"],
-    );
-    git(
-        &worktree,
-        &["remote", "add", "origin", origin.to_str().unwrap()],
-    );
-    git(&worktree, &["push", "-q", "origin", "main:refs/heads/main"]);
+fn create_origin_with_pr_branch() -> (tempfile::TempDir, PathBuf, PathBuf) {
+    let (temp_directory, worktree, origin) = create_origin_and_worktree();
     git(
         &worktree,
         &["push", "-q", "origin", "main:refs/heads/fix/widget"],
     );
-    (dir, worktree, origin)
+    (temp_directory, worktree, origin)
 }
 
-fn commit_change(worktree: &Path, name: &str, body: &str) -> String {
-    fs::write(worktree.join(name), body).unwrap();
-    git(worktree, &["add", name]);
-    git(worktree, &["commit", "-q", "-m", name]);
-    run("git", &["rev-parse", "HEAD"], worktree)
-        .unwrap()
-        .trim()
-        .to_owned()
-}
-
-fn read_ref_sha(repo_dir: &Path, reference: &str) -> String {
-    run("git", &["rev-parse", reference], repo_dir)
+fn read_ref_sha(repo_directory: &Path, reference: &str) -> String {
+    run("git", &["rev-parse", reference], repo_directory)
         .unwrap()
         .trim()
         .to_owned()
@@ -67,7 +45,7 @@ fn read_ref_sha(repo_dir: &Path, reference: &str) -> String {
 
 #[test]
 fn pushes_mismatched_local_branch_when_merge_config_points_to_pr_branch() {
-    let (_dir, worktree, origin) = create_origin_and_worktree();
+    let (_temp_directory, worktree, origin) = create_origin_with_pr_branch();
     let main_sha = read_ref_sha(&origin, "refs/heads/main");
     git(&worktree, &["checkout", "-q", "-b", "pr-7"]);
     git(&worktree, &["config", "branch.pr-7.remote", "origin"]);
@@ -75,7 +53,7 @@ fn pushes_mismatched_local_branch_when_merge_config_points_to_pr_branch() {
         &worktree,
         &["config", "branch.pr-7.merge", "refs/heads/fix/widget"],
     );
-    let expected_sha = commit_change(&worktree, "fix.txt", "patched\n");
+    let expected_sha = commit_file(&worktree, "fix.txt", "patched\n");
 
     let pr = create_pr_from_head("fix/widget", false);
     let pushed_sha = GitWorkspace::new(worktree).push_head(&pr).unwrap();
@@ -87,10 +65,10 @@ fn pushes_mismatched_local_branch_when_merge_config_points_to_pr_branch() {
 
 #[test]
 fn pushes_mismatched_local_branch_when_branch_merge_config_is_unset() {
-    let (_dir, worktree, origin) = create_origin_and_worktree();
+    let (_temp_directory, worktree, origin) = create_origin_with_pr_branch();
     git(&worktree, &["checkout", "-q", "-b", "pr-7"]);
     git(&worktree, &["config", "branch.pr-7.remote", "origin"]);
-    let expected_sha = commit_change(&worktree, "untracked_cfg.txt", "v2\n");
+    let expected_sha = commit_file(&worktree, "untracked_cfg.txt", "v2\n");
 
     let pr = create_pr_from_head("fix/widget", false);
     let pushed_sha = GitWorkspace::new(worktree).push_head(&pr).unwrap();
@@ -101,9 +79,9 @@ fn pushes_mismatched_local_branch_when_branch_merge_config_is_unset() {
 
 #[test]
 fn pushes_detached_head_to_pr_branch_on_origin() {
-    let (_dir, worktree, origin) = create_origin_and_worktree();
+    let (_temp_directory, worktree, origin) = create_origin_with_pr_branch();
     git(&worktree, &["checkout", "-q", "--detach"]);
-    let expected_sha = commit_change(&worktree, "detached.txt", "detached\n");
+    let expected_sha = commit_file(&worktree, "detached.txt", "detached\n");
 
     let pr = create_pr_from_head("fix/widget", false);
     let pushed_sha = GitWorkspace::new(worktree).push_head(&pr).unwrap();
@@ -154,11 +132,12 @@ fn rejects_invalid_head_refs_before_spawning_git_push() {
 }
 
 #[test]
-fn prefers_push_remote_over_branch_remote_and_rejects_unsafe_config_targets() {
-    let (dir, worktree, _origin) = create_origin_and_worktree();
-    let fork = dir.path().join("fork.git");
+fn prefers_push_remote_over_branch_remote() {
+    let (temp_directory, worktree, origin) = create_origin_with_pr_branch();
+    let origin_branch_sha = read_ref_sha(&origin, "refs/heads/fix/widget");
+    let fork = temp_directory.path().join("fork.git");
     git(
-        dir.path(),
+        temp_directory.path(),
         &["init", "--bare", "-q", "-b", "main", "fork.git"],
     );
     git(
@@ -168,27 +147,49 @@ fn prefers_push_remote_over_branch_remote_and_rejects_unsafe_config_targets() {
     git(&worktree, &["checkout", "-q", "-b", "pr-7"]);
     git(&worktree, &["config", "branch.pr-7.remote", "origin"]);
     git(&worktree, &["config", "branch.pr-7.pushRemote", "fork"]);
-    let expected_sha = commit_change(&worktree, "fork.txt", "forked\n");
+    let expected_sha = commit_file(&worktree, "fork.txt", "forked\n");
 
     let pr = create_pr_from_head("fix/widget", false);
-    let pushed_sha = GitWorkspace::new(worktree.clone()).push_head(&pr).unwrap();
+    let pushed_sha = GitWorkspace::new(worktree).push_head(&pr).unwrap();
     assert_eq!(pushed_sha, expected_sha);
     assert_eq!(read_ref_sha(&fork, "refs/heads/fix/widget"), expected_sha);
+    assert_eq!(
+        read_ref_sha(&origin, "refs/heads/fix/widget"),
+        origin_branch_sha
+    );
+}
+
+#[test]
+fn rejects_unsafe_push_remote_and_non_branch_merge_config_targets() {
+    let (_temp_directory, worktree, _origin) = create_origin_with_pr_branch();
+    git(&worktree, &["checkout", "-q", "-b", "pr-7"]);
+    git(&worktree, &["config", "branch.pr-7.remote", "origin"]);
+    let pr = create_pr_from_head("fix/widget", false);
 
     git(
         &worktree,
         &["config", "branch.pr-7.pushRemote", "--upload-pack=bad"],
     );
-    assert!(GitWorkspace::new(worktree.clone()).push_head(&pr).is_err());
+    let unsafe_remote_error = GitWorkspace::new(worktree.clone())
+        .push_head(&pr)
+        .unwrap_err();
+    assert!(
+        format!("{unsafe_remote_error:#}").contains("invalid git push remote"),
+        "{unsafe_remote_error:#}"
+    );
 
     git(&worktree, &["config", "--unset", "branch.pr-7.pushRemote"]);
     git(&worktree, &["config", "branch.pr-7.merge", "refs/tags/v1"]);
-    assert!(GitWorkspace::new(worktree).push_head(&pr).is_err());
+    let non_branch_error = GitWorkspace::new(worktree).push_head(&pr).unwrap_err();
+    assert!(
+        format!("{non_branch_error:#}").contains("refusing to push to non-branch ref"),
+        "{non_branch_error:#}"
+    );
 }
 
 #[test]
 fn refuses_to_push_when_branch_tracks_different_upstream_branch() {
-    let (_dir, worktree, origin) = create_origin_and_worktree();
+    let (_temp_directory, worktree, origin) = create_origin_with_pr_branch();
     let main_sha = read_ref_sha(&origin, "refs/heads/main");
     git(&worktree, &["checkout", "-q", "-b", "pr-7"]);
     git(&worktree, &["config", "branch.pr-7.remote", "origin"]);
@@ -196,7 +197,7 @@ fn refuses_to_push_when_branch_tracks_different_upstream_branch() {
         &worktree,
         &["config", "branch.pr-7.merge", "refs/heads/main"],
     );
-    let _local_sha = commit_change(&worktree, "accidental.txt", "do not land on main\n");
+    let _local_sha = commit_file(&worktree, "accidental.txt", "do not land on main\n");
 
     let pr = create_pr_from_head("fix/widget", false);
     let error = GitWorkspace::new(worktree).push_head(&pr).unwrap_err();
@@ -211,12 +212,12 @@ fn refuses_to_push_when_branch_tracks_different_upstream_branch() {
 
 #[test]
 fn refuses_cross_repository_push_from_detached_head_or_untracked_branch() {
-    let (_dir, worktree, origin) = create_origin_and_worktree();
+    let (_temp_directory, worktree, origin) = create_origin_with_pr_branch();
     let origin_main_sha = read_ref_sha(&origin, "refs/heads/main");
     let fork_pr = create_pr_from_head("main", true);
 
     git(&worktree, &["checkout", "-q", "--detach"]);
-    let _detached_sha = commit_change(&worktree, "fork_detached.txt", "fork commit\n");
+    let _detached_sha = commit_file(&worktree, "fork_detached.txt", "fork commit\n");
     let detached_error = GitWorkspace::new(worktree.clone())
         .push_head(&fork_pr)
         .unwrap_err();
@@ -247,7 +248,7 @@ fn refuses_cross_repository_push_from_detached_head_or_untracked_branch() {
 
 #[test]
 fn refuses_cross_repository_push_when_remote_points_to_base_repository() {
-    let (_dir, worktree, _origin) = create_origin_and_worktree();
+    let (_temp_directory, worktree, _origin) = create_origin_with_pr_branch();
     let fork_pr = create_pr_from_head("main", true);
     git(&worktree, &["checkout", "-q", "-b", "pr-7"]);
     git(&worktree, &["config", "branch.pr-7.remote", "origin"]);
@@ -255,7 +256,7 @@ fn refuses_cross_repository_push_when_remote_points_to_base_repository() {
         &worktree,
         &["config", "branch.pr-7.merge", "refs/heads/main"],
     );
-    let _fork_sha = commit_change(&worktree, "fork_main.txt", "fork commit\n");
+    let _fork_sha = commit_file(&worktree, "fork_main.txt", "fork commit\n");
 
     for base_url in [
         "https://github.com/Octo/Widgets.git",
@@ -289,10 +290,10 @@ fn refuses_cross_repository_push_when_remote_points_to_base_repository() {
     );
 }
 
-fn create_bare_fork_remote(dir: &Path, worktree: &Path) -> PathBuf {
-    let fork = dir.join("contributor-widgets.git");
+fn create_bare_fork_remote(temp_directory: &Path, worktree: &Path) -> PathBuf {
+    let fork = temp_directory.join("contributor-widgets.git");
     git(
-        dir,
+        temp_directory,
         &[
             "init",
             "--bare",
@@ -309,9 +310,9 @@ fn create_bare_fork_remote(dir: &Path, worktree: &Path) -> PathBuf {
 
 #[test]
 fn pushes_cross_repository_pr_when_explicit_fork_remote_is_configured() {
-    let (dir, worktree, origin) = create_origin_and_worktree();
+    let (temp_directory, worktree, origin) = create_origin_with_pr_branch();
     let origin_main_sha = read_ref_sha(&origin, "refs/heads/main");
-    let fork = create_bare_fork_remote(dir.path(), &worktree);
+    let fork = create_bare_fork_remote(temp_directory.path(), &worktree);
 
     let fork_pr = create_pr_from_head("main", true);
     git(&worktree, &["checkout", "-q", "-b", "pr-7"]);
@@ -320,7 +321,7 @@ fn pushes_cross_repository_pr_when_explicit_fork_remote_is_configured() {
         &worktree,
         &["config", "branch.pr-7.merge", "refs/heads/main"],
     );
-    let first_fork_sha = commit_change(&worktree, "fork_ok.txt", "fork 1\n");
+    let first_fork_sha = commit_file(&worktree, "fork_ok.txt", "fork 1\n");
 
     let pushed_sha = GitWorkspace::new(worktree.clone())
         .push_head(&fork_pr)
@@ -332,7 +333,7 @@ fn pushes_cross_repository_pr_when_explicit_fork_remote_is_configured() {
     git(&worktree, &["config", "--unset", "branch.pr-7.merge"]);
     git(&worktree, &["config", "branch.pr-7.remote", "origin"]);
     git(&worktree, &["config", "branch.pr-7.pushRemote", "fork"]);
-    let second_fork_sha = commit_change(&worktree, "fork_ok2.txt", "fork 2\n");
+    let second_fork_sha = commit_file(&worktree, "fork_ok2.txt", "fork 2\n");
     let pushed_via_push_remote = GitWorkspace::new(worktree).push_head(&fork_pr).unwrap();
     assert_eq!(pushed_via_push_remote, second_fork_sha);
     assert_eq!(read_ref_sha(&fork, "refs/heads/main"), second_fork_sha);

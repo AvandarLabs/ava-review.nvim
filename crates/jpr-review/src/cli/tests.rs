@@ -20,7 +20,7 @@ fn local_subcommand_accepts_optional_base_repo_and_no_pr() {
         Some(Command::Local {
             base: None,
             repo: None,
-            no_pr: false,
+            should_skip_pr: false,
         })
     );
     let full = Cli::try_parse_from([
@@ -38,7 +38,7 @@ fn local_subcommand_accepts_optional_base_repo_and_no_pr() {
         Some(Command::Local {
             base: Some("HEAD".into()),
             repo: Some("octo/widgets".into()),
-            no_pr: true,
+            should_skip_pr: true,
         })
     );
 }
@@ -86,7 +86,7 @@ fn checkout_takes_the_repository_it_expects() {
 }
 
 #[test]
-fn serve_accepts_pr_or_local_mode_and_rejects_conflicting_flags() {
+fn serve_accepts_pr_and_local_mode_flags() {
     let pr_cli =
         Cli::try_parse_from(["jpr-review", "serve", "--pr", "7", "--repo", "octo/widgets"])
             .unwrap();
@@ -112,21 +112,22 @@ fn serve_accepts_pr_or_local_mode_and_rejects_conflicting_flags() {
             poll: 60
         })
     );
-    assert!(Cli::try_parse_from(["jpr-review", "serve", "--pr", "7"]).is_err());
-    assert!(
-        Cli::try_parse_from([
+}
+
+#[test]
+fn serve_rejects_missing_repo_and_conflicting_flags() {
+    let invalid_cases: [&[&str]; 3] = [
+        &["jpr-review", "serve", "--pr", "7"],
+        &[
             "jpr-review",
             "serve",
             "--pr",
             "7",
             "--local",
             "--repo",
-            "o/r"
-        ])
-        .is_err()
-    );
-    assert!(
-        Cli::try_parse_from([
+            "o/r",
+        ],
+        &[
             "jpr-review",
             "serve",
             "--pr",
@@ -134,10 +135,12 @@ fn serve_accepts_pr_or_local_mode_and_rejects_conflicting_flags() {
             "--repo",
             "o/r",
             "--base",
-            "main"
-        ])
-        .is_err()
-    );
+            "main",
+        ],
+    ];
+    for args in invalid_cases {
+        assert!(Cli::try_parse_from(args).is_err(), "{args:?}");
+    }
 }
 
 #[test]
@@ -244,9 +247,13 @@ fn prs_uses_default_limit_and_optional_repo() {
 }
 
 #[test]
-fn owners_and_repos_apply_default_limits_and_reject_zero() {
+fn owners_subcommand_needs_no_arguments() {
     let owners = Cli::try_parse_from(["jpr-review", "owners"]).unwrap();
     assert_eq!(owners.command, Some(Command::Owners));
+}
+
+#[test]
+fn repos_applies_default_limit_accepts_owner_and_rejects_zero_limit() {
     let default_repos = Cli::try_parse_from(["jpr-review", "repos"]).unwrap();
     assert_eq!(
         default_repos.command,

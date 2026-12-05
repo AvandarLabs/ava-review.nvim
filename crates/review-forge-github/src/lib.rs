@@ -22,6 +22,17 @@ use serde_json::{Value, json};
 
 pub use gh::{GH_TIMEOUT, Gh};
 
+pub(crate) fn is_safe_path_segment(segment: &str) -> bool {
+    !segment.is_empty()
+        && segment != "."
+        && segment != ".."
+        && !segment.bytes().any(|byte| {
+            matches!(byte, b'/' | b'\\' | b'?' | b'#')
+                || byte.is_ascii_whitespace()
+                || byte.is_ascii_control()
+        })
+}
+
 /// [`Forge`] over the GitHub CLI, for any frontend that reviews GitHub pull
 /// requests. Every call runs as the account `gh` is logged in to, so it needs
 /// no token of its own.
@@ -32,12 +43,13 @@ pub struct GhForge {
 }
 
 impl GhForge {
-    /// Runs `gh` in `dir`. `repo` (`owner/name`) pins the repository
-    /// `gh pr view` looks in; without it `gh` infers it from `dir`'s remotes.
+    /// Runs `gh` in `working_directory`. `repo` (`owner/name`) pins the
+    /// repository `gh pr view` looks in; without it `gh` infers it from
+    /// `working_directory`'s remotes.
     #[must_use]
-    pub fn new(dir: PathBuf, repo: Option<String>) -> Self {
+    pub fn new(working_directory: PathBuf, repo: Option<String>) -> Self {
         Self {
-            gh: Gh::new(dir),
+            gh: Gh::new(working_directory),
             repo: Arc::new(RwLock::new(repo)),
         }
     }
@@ -187,25 +199,25 @@ impl Forge for GhForge {
         })
     }
 
-    fn set_viewed(&self, pr: &PullRequest, path: &str, viewed: bool) -> Result<()> {
-        let mark = if viewed { "viewed" } else { "unviewed" };
+    fn set_viewed(&self, pr: &PullRequest, path: &str, is_viewed: bool) -> Result<()> {
+        let mark = if is_viewed { "viewed" } else { "unviewed" };
         self.graphql(
-            graphql::viewed_flag_to_mutation(viewed),
+            graphql::viewed_flag_to_mutation(is_viewed),
             &json!({ "pr": pr.node_id, "path": path }),
         )
         .with_context(|| format!("marking {path} {mark} on GitHub"))?;
         Ok(())
     }
 
-    fn set_viewed_many(&self, pr: &PullRequest, paths: &[String], viewed: bool) -> Result<()> {
+    fn set_viewed_many(&self, pr: &PullRequest, paths: &[String], is_viewed: bool) -> Result<()> {
         match paths {
             [] => Ok(()),
-            [single] => self.set_viewed(pr, single, viewed),
+            [single] => self.set_viewed(pr, single, is_viewed),
             many => {
-                let mark = if viewed { "viewed" } else { "unviewed" };
+                let mark = if is_viewed { "viewed" } else { "unviewed" };
                 for chunk in many.chunks(graphql::BATCH_VIEWED_CHUNK_SIZE) {
                     let (query, variables) =
-                        graphql::build_batch_viewed_mutation(&pr.node_id, chunk, viewed);
+                        graphql::build_batch_viewed_mutation(&pr.node_id, chunk, is_viewed);
                     self.graphql(&query, &variables).with_context(|| {
                         format!("marking {} files {mark} on GitHub", chunk.len())
                     })?;
@@ -261,18 +273,18 @@ impl Forge for GhForge {
     fn set_resolved(
         &self,
         thread_id: &str,
-        resolved: bool,
+        is_resolved: bool,
     ) -> std::result::Result<(), ForgeWriteError> {
-        self.set_resolved_impl(thread_id, resolved)
+        self.set_resolved_impl(thread_id, is_resolved)
     }
 
     fn set_reaction(
         &self,
         subject_id: &str,
         content: ReactionContent,
-        added: bool,
+        is_added: bool,
     ) -> std::result::Result<Vec<Reaction>, ForgeWriteError> {
-        self.set_reaction_impl(subject_id, content, added)
+        self.set_reaction_impl(subject_id, content, is_added)
     }
 
     fn submit_review(
@@ -287,100 +299,4 @@ impl Forge for GhForge {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn view_args_pin_the_repository_when_known() {
-        let forge = GhForge::new(PathBuf::from("."), Some("octo/widgets".into()));
-        assert_eq!(
-            forge.view_args(7),
-            [
-                "pr",
-                "view",
-                "7",
-                "--json",
-                pr::PR_FIELDS,
-                "--repo",
-                "octo/widgets"
-            ]
-        );
-        let local = GhForge::new(PathBuf::from("."), None);
-        assert_eq!(
-            local.view_args(7),
-            ["pr", "view", "7", "--json", pr::PR_FIELDS]
-        );
-        assert_eq!(
-            local.current_branch_view_args(),
-            ["pr", "view", "--json", pr::PR_FIELDS]
-        );
-        local.pin_repo("upstream-org", "widgets");
-        assert_eq!(
-            local.view_args(7),
-            [
-                "pr",
-                "view",
-                "7",
-                "--json",
-                pr::PR_FIELDS,
-                "--repo",
-                "upstream-org/widgets"
-            ]
-        );
-        assert_eq!(
-            local.current_branch_view_args(),
-            [
-                "pr",
-                "view",
-                "--json",
-                pr::PR_FIELDS,
-                "--repo",
-                "upstream-org/widgets"
-            ]
-        );
-    }
-
-    #[test]
-    fn list_args_includes_state_limit_fields_and_optional_repo() {
-        let without_repo = GhForge::new(PathBuf::from("."), None);
-        assert_eq!(
-            without_repo.list_args(50),
-            vec![
-                "pr",
-                "list",
-                "--state",
-                "open",
-                "--limit",
-                "50",
-                "--json",
-                pr::PR_LIST_FIELDS,
-            ]
-        );
-        let with_repo = GhForge::new(PathBuf::from("."), Some("octo/widgets".into()));
-        assert_eq!(
-            with_repo.list_args(20),
-            vec![
-                "pr",
-                "list",
-                "--state",
-                "open",
-                "--limit",
-                "20",
-                "--json",
-                pr::PR_LIST_FIELDS,
-                "--repo",
-                "octo/widgets",
-            ]
-        );
-    }
-
-    #[test]
-    fn open_pull_requests_rejects_zero_limit() {
-        let forge = GhForge::new(PathBuf::from("."), None);
-        let error = forge.open_pull_requests(0).unwrap_err();
-        assert!(
-            error.to_string().contains("limit must be at least 1"),
-            "{error:#}"
-        );
-    }
-}
+mod tests;

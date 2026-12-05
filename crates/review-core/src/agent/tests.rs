@@ -30,15 +30,70 @@ fn create_message(author: &str, body: &str, viewer_did_author: bool) -> Message 
     message
 }
 
+fn create_candidate_thread(
+    id: &str,
+    origin: Origin,
+    state: ThreadState,
+    agent: AgentThreadState,
+    viewer_did_author: bool,
+) -> Thread {
+    let mut thread = create_local_thread(
+        id,
+        Anchor::line("src/a.rs", 7),
+        state,
+        agent,
+        vec![create_message("pablo", "Note", viewer_did_author)],
+    );
+    thread.origin = origin;
+    thread
+}
+
 #[test]
 fn selects_only_open_unsent_local_threads_ending_with_reviewer_message() {
-    let eligible = create_local_thread(
-        "loc-1",
-        Anchor::line("src/a.rs", 7),
-        ThreadState::Open,
-        AgentThreadState::Unsent,
-        vec![create_message("pablo", "Why clone here?", true)],
-    );
+    let threads = vec![
+        create_candidate_thread(
+            "loc-1",
+            Origin::Local,
+            ThreadState::Open,
+            AgentThreadState::Unsent,
+            true,
+        ),
+        create_candidate_thread(
+            "PRRT_1",
+            Origin::Github,
+            ThreadState::Open,
+            AgentThreadState::Unsent,
+            true,
+        ),
+        create_candidate_thread(
+            "loc-2",
+            Origin::Local,
+            ThreadState::Open,
+            AgentThreadState::Answered,
+            true,
+        ),
+        create_candidate_thread(
+            "loc-3",
+            Origin::Local,
+            ThreadState::Open,
+            AgentThreadState::Unsent,
+            false,
+        ),
+        create_candidate_thread(
+            "loc-4",
+            Origin::Local,
+            ThreadState::Resolved,
+            AgentThreadState::Unsent,
+            true,
+        ),
+    ];
+    let selected = select_dispatchable_threads(&threads, None);
+    assert_eq!(selected.len(), 1);
+    assert_eq!(selected[0].id, "loc-1");
+}
+
+#[test]
+fn targeted_dispatch_includes_open_answered_local_thread_by_id() {
     let answered = create_local_thread(
         "loc-2",
         Anchor::line("src/a.rs", 9),
@@ -49,25 +104,14 @@ fn selects_only_open_unsent_local_threads_ending_with_reviewer_message() {
             create_message("agent", "Needed for Send.", false),
         ],
     );
-    let resolved = create_local_thread(
-        "loc-3",
-        Anchor::line("src/a.rs", 12),
-        ThreadState::Resolved,
-        AgentThreadState::Unsent,
-        vec![create_message("pablo", "Skip", true)],
-    );
-    let threads = vec![eligible, answered, resolved];
-    let selected = select_dispatchable_threads(&threads, None);
-    assert_eq!(selected.len(), 1);
-    assert_eq!(selected[0].id, "loc-1");
-
+    let threads = vec![answered];
     let targeted = select_dispatchable_threads(&threads, Some("loc-2"));
     assert_eq!(targeted.len(), 1);
     assert_eq!(targeted[0].id, "loc-2");
 }
 
 #[test]
-fn formats_anchor_labels_for_all_kinds_and_sides() {
+fn anchor_labels_format_line_range_file_pr_and_base_side_suffix() {
     assert_eq!(
         build_anchor_label_from_anchor(&Anchor::line("src/a.rs", 7)),
         "src/a.rs:L7"
@@ -79,6 +123,10 @@ fn formats_anchor_labels_for_all_kinds_and_sides() {
     assert_eq!(
         build_anchor_label_from_anchor(&Anchor::range("src/a.rs", Side::Right, 7, 9)),
         "src/a.rs:L7-9"
+    );
+    assert_eq!(
+        build_anchor_label_from_anchor(&Anchor::range("src/a.rs", Side::Left, 7, 9)),
+        "src/a.rs:L7-9 (base)"
     );
     assert_eq!(
         build_anchor_label_from_anchor(&Anchor::file("src/a.rs")),

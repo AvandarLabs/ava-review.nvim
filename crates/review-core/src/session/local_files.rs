@@ -19,16 +19,15 @@ impl ReviewSession {
     /// Returns every pull-request file (`is_local_only = false`) followed by
     /// local-only worktree files (`is_local_only = true`).
     pub(super) fn effective_files(&self) -> Vec<(ChangedFile, bool)> {
-        let mut combined = Vec::with_capacity(self.saved.files.len() + self.local_files.len());
-        for file in &self.saved.files {
+        let pr_files = self.saved.files.iter().map(|file| {
             let mut pr_file = file.clone();
             if let Some(old_path) = self.base_cache.renamed_from.get(&pr_file.path) {
                 pr_file.status = FileChangeKind::Renamed;
                 pr_file.previous_path = Some(old_path.clone());
             }
-            combined.push((pr_file, false));
-        }
-        for file in &self.local_files {
+            (pr_file, false)
+        });
+        let local_files = self.local_files.iter().map(|file| {
             let mut local_file = file.clone();
             local_file.viewed = self
                 .saved
@@ -37,9 +36,9 @@ impl ReviewSession {
                 .get(&file.path)
                 .copied()
                 .unwrap_or(ViewedState::Unviewed);
-            combined.push((local_file, true));
-        }
-        combined
+            (local_file, true)
+        });
+        pr_files.chain(local_files).collect()
     }
 
     /// Returns whether `path` is present in either `saved.files` or `local_files`.
@@ -54,8 +53,11 @@ impl ReviewSession {
             && self.local_files.iter().any(|file| file.path == path)
     }
 
-    /// Recomputes `local_files` from the worktree delta since `merge_base`,
-    /// caching line counts per `(path, disk_digest)`. Returns whether the list changed.
+    /// Recomputes `local_files` from the worktree delta since `merge_base` so
+    /// session views and diffs include current local-only changes.
+    ///
+    /// Returns `true` when the local changed-file list differs from the previous
+    /// snapshot, or `false` when unchanged or no base commit is available.
     pub(super) fn refresh_local_files(&mut self) -> bool {
         if !self.has_active_base() || self.prepare_base().is_err() {
             return false;
@@ -70,24 +72,8 @@ impl ReviewSession {
             .iter()
             .map(|file| file.path.clone())
             .collect();
-        let changed_set: BTreeSet<&str> = changed_paths.iter().map(String::as_str).collect();
-        let paired_rename_sources: BTreeSet<String> = self
-            .base_cache
-            .renamed_from
-            .iter()
-            .filter(|(new_path, old_path)| {
-                (saved_paths.contains(*new_path) || changed_set.contains(new_path.as_str()))
-                    && !saved_paths.contains(*old_path)
-                    && self
-                        .ports
-                        .workspace
-                        .file_on_disk(old_path)
-                        .ok()
-                        .flatten()
-                        .is_none()
-            })
-            .map(|(_, old_path)| old_path.clone())
-            .collect();
+        let paired_rename_sources =
+            self.collect_paired_rename_sources(&saved_paths, &changed_paths);
         let mut next_local_files = Vec::new();
         let mut active_local_paths = BTreeSet::new();
         for path in changed_paths {
@@ -104,9 +90,33 @@ impl ReviewSession {
         did_change
     }
 
-    /// Migrates local thread anchors and `local_viewed` entries for `renames`,
-    /// refreshes local worktree files, digests, and git status, and returns the
-    /// updated [`SessionView`].
+    fn collect_paired_rename_sources(
+        &self,
+        saved_paths: &BTreeSet<String>,
+        changed_paths: &[String],
+    ) -> BTreeSet<String> {
+        let changed_set: BTreeSet<&str> = changed_paths.iter().map(String::as_str).collect();
+        self.base_cache
+            .renamed_from
+            .iter()
+            .filter(|(new_path, old_path)| {
+                (saved_paths.contains(*new_path) || changed_set.contains(new_path.as_str()))
+                    && !saved_paths.contains(*old_path)
+                    && self
+                        .ports
+                        .workspace
+                        .file_on_disk(old_path)
+                        .ok()
+                        .flatten()
+                        .is_none()
+            })
+            .map(|(_, old_path)| old_path.clone())
+            .collect()
+    }
+
+    /// Applies frontend-reported `renames` to local review state, refreshes the
+    /// worktree file list, git status, and local thread anchors, publishes any
+    /// resulting session events, and returns the updated [`SessionView`].
     pub fn refresh_worktree(&mut self, renames: &[PathRename]) -> Result<SessionView> {
         for rename in renames {
             validate_safe_relative_path(&rename.old_path)?;
@@ -305,7 +315,7 @@ impl ReviewSession {
             }
         }
         self.saved.local.local_viewed = updated_viewed;
-        let did_migrate_collapsed = self.rewrite_collapsed_dirs(renames);
+        let did_migrate_collapsed = self.rewrite_collapsed_directories(renames);
         (
             did_migrate_threads,
             did_migrate_viewed,
@@ -313,7 +323,7 @@ impl ReviewSession {
         )
     }
 
-    fn rewrite_collapsed_dirs(&mut self, renames: &[PathRename]) -> bool {
+    fn rewrite_collapsed_directories(&mut self, renames: &[PathRename]) -> bool {
         let mut did_change = false;
         let mut updated = BTreeSet::new();
         for path in std::mem::take(&mut self.saved.local.collapsed_dirs) {

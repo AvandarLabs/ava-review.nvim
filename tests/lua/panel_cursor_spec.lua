@@ -6,7 +6,7 @@ package.path = root .. "/lua/?.lua;" .. root .. "/lua/?/init.lua;" .. package.pa
 local contrast = require("jpr.highlights.contrast")
 local panel_cursor = require("jpr.views.panel_cursor")
 
-local function angular_diff_deg(hue_a, hue_b)
+local function angular_difference_degrees(hue_a, hue_b)
     local delta = math.abs(hue_a - hue_b) % (2 * math.pi)
     if delta > math.pi then
         delta = 2 * math.pi - delta
@@ -16,20 +16,20 @@ end
 
 -- Brighten the row background by 5% of the remaining OKLab lightness toward white
 -- so the active row stays distinguishable without washing out text contrast.
-local cursorline_bg = 0x2c323c
-local before_l, before_c, before_h = contrast.rgb_to_oklch(cursorline_bg)
-local bright_bg = contrast.brighten_background(cursorline_bg, 0.05)
-local ten_percent_bright_background = contrast.brighten_background(cursorline_bg, 0.10)
-local after_l, after_c, after_h = contrast.rgb_to_oklch(bright_bg)
-assert(type(bright_bg) == "number", "brighten_background returns an rgb integer")
-assert(math.abs(after_l - (before_l + 0.05 * (1 - before_l))) < 0.02, "background lightness moves 5% toward white")
-assert(after_l > before_l, "brightened background is lighter than CursorLine")
+local cursorline_background = 0x2c323c
+local before_lightness, before_chroma, before_hue = contrast.rgb_to_oklch(cursorline_background)
+local bright_background = contrast.brighten_background(cursorline_background, 0.05)
+local ten_percent_bright_background = contrast.brighten_background(cursorline_background, 0.10)
+local after_lightness, after_chroma, after_hue = contrast.rgb_to_oklch(bright_background)
+assert(type(bright_background) == "number", "brighten_background returns an rgb integer")
+assert(math.abs(after_lightness - (before_lightness + 0.05 * (1 - before_lightness))) < 0.02, "background lightness moves 5% toward white")
+assert(after_lightness > before_lightness, "brightened background is lighter than CursorLine")
 assert(
-    after_l < select(1, contrast.rgb_to_oklch(ten_percent_bright_background)),
+    after_lightness < select(1, contrast.rgb_to_oklch(ten_percent_bright_background)),
     "5% brightened background stays dimmer than a 10% brighten"
 )
-assert(after_c < 0.02 or angular_diff_deg(before_h, after_h) < 8, "background hue stays locked")
-assert(contrast.brighten_background(cursorline_bg, 0) == cursorline_bg, "zero brighten returns the original color")
+assert(after_chroma < 0.02 or angular_difference_degrees(before_hue, after_hue) < 8, "background hue stays locked")
+assert(contrast.brighten_background(cursorline_background, 0) == cursorline_background, "zero brighten returns the original color")
 
 -- Each fragment's contrast against the highlighted background rises by 10%.
 local samples = {
@@ -40,30 +40,30 @@ local samples = {
 }
 local adjusted_by_name = {}
 for _, sample in ipairs(samples) do
-    local adjusted = contrast.increase_contrast(sample.rgb, bright_bg, 0.10)
+    local adjusted = contrast.increase_contrast(sample.rgb, bright_background, 0.10)
     adjusted_by_name[sample.name] = adjusted
-    local before_ratio = contrast.contrast_ratio(sample.rgb, bright_bg)
-    local after_ratio = contrast.contrast_ratio(adjusted, bright_bg)
+    local before_ratio = contrast.contrast_ratio(sample.rgb, bright_background)
+    local after_ratio = contrast.contrast_ratio(adjusted, bright_background)
     local target_ratio = math.min(21, before_ratio * 1.10)
     assert(after_ratio + 1e-3 >= before_ratio, sample.name .. " contrast does not drop")
     local lightness = select(1, contrast.rgb_to_oklch(adjusted))
-    local reached_target = after_ratio + 0.08 >= target_ratio
-    local at_extreme = lightness <= 0.02 or lightness >= 0.98
-    assert(reached_target or at_extreme, ("%s contrast %.3f -> %.3f, target %.3f"):format(sample.name, before_ratio, after_ratio, target_ratio))
+    local has_reached_target = after_ratio + 0.08 >= target_ratio
+    local is_at_extreme = lightness <= 0.02 or lightness >= 0.98
+    assert(has_reached_target or is_at_extreme, ("%s contrast %.3f -> %.3f, target %.3f"):format(sample.name, before_ratio, after_ratio, target_ratio))
     local _, chroma, hue = contrast.rgb_to_oklch(adjusted)
     local _, _, source_hue = contrast.rgb_to_oklch(sample.rgb)
     if chroma > 0.02 and select(2, contrast.rgb_to_oklch(sample.rgb)) > 0.02 then
-        assert(angular_diff_deg(source_hue, hue) < 8, sample.name .. " keeps its OKLab hue")
+        assert(angular_difference_degrees(source_hue, hue) < 8, sample.name .. " keeps its OKLab hue")
     end
 end
 assert(adjusted_by_name.added ~= adjusted_by_name.removed, "added and removed shift differently")
 assert(adjusted_by_name.removed ~= adjusted_by_name.muted, "removed and muted shift differently")
 assert(adjusted_by_name.muted ~= adjusted_by_name.filename, "muted and filename shift differently")
-assert(contrast.increase_contrast(0x98c379, bright_bg, 0) == 0x98c379, "zero contrast boost returns the original color")
+assert(contrast.increase_contrast(0x98c379, bright_background, 0) == 0x98c379, "zero contrast boost returns the original color")
 
-local other_bg = 0xd0d4dc
+local other_background = 0xd0d4dc
 assert(
-    contrast.increase_contrast(0x98c379, bright_bg, 0.10) ~= contrast.increase_contrast(0x98c379, other_bg, 0.10),
+    contrast.increase_contrast(0x98c379, bright_background, 0.10) ~= contrast.increase_contrast(0x98c379, other_background, 0.10),
     "the same green is adjusted against the background it sits on"
 )
 
@@ -92,16 +92,16 @@ local colored = panel_cursor.adjust_fragment_foregrounds(fragments, {
     Normal = 0xabb2bf,
     JprRemoved = 0xe06c75,
     JprOverlap = 0x98c379,
-}, bright_bg)
-local fg_by_group = {}
+}, bright_background)
+local foreground_by_group = {}
 for _, fragment in ipairs(colored) do
     if fragment.group ~= "Normal" or fragment.fg ~= nil then
-        fg_by_group[fragment.group] = fragment.fg
+        foreground_by_group[fragment.group] = fragment.fg
     end
 end
-assert(fg_by_group.JprOverlap ~= fg_by_group.JprRemoved, "fragment foregrounds stay distinct")
+assert(foreground_by_group.JprOverlap ~= foreground_by_group.JprRemoved, "fragment foregrounds stay distinct")
 assert(
-    contrast.contrast_ratio(fg_by_group.JprOverlap, bright_bg) > contrast.contrast_ratio(0x98c379, bright_bg),
+    contrast.contrast_ratio(foreground_by_group.JprOverlap, bright_background) > contrast.contrast_ratio(0x98c379, bright_background),
     "added fragment contrast rises against the highlighted background"
 )
 
@@ -122,12 +122,12 @@ local dark_fragments = {
     { group = "JprRemoved", col_start = 7, col_end = 9, text = "-1" },
     { group = "JprMuted", col_start = 9, col_end = 13, text = "dir/" },
 }
-local dark_adjusted = panel_cursor.adjust_fragment_foregrounds(dark_fragments, dark_palette, bright_bg)
+local dark_adjusted = panel_cursor.adjust_fragment_foregrounds(dark_fragments, dark_palette, bright_background)
 for _, fragment in ipairs(dark_adjusted) do
     local source_rgb = dark_palette[fragment.group]
     local baseline_foreground = contrast.increase_contrast(source_rgb, ten_percent_bright_background, 0.10)
     local baseline_ratio = contrast.contrast_ratio(baseline_foreground, ten_percent_bright_background)
-    local boosted_ratio = contrast.contrast_ratio(fragment.fg, bright_bg)
+    local boosted_ratio = contrast.contrast_ratio(fragment.fg, bright_background)
     assert(
         boosted_ratio >= 4.49,
         ("%s dark fragment must meet WCAG AA 4.5:1, got %.3f"):format(fragment.group, boosted_ratio)
@@ -141,7 +141,7 @@ for _, fragment in ipairs(dark_adjusted) do
         )
     )
     assert(
-        fragment.fg == panel_cursor.boost_selection_foreground(source_rgb, bright_bg),
+        fragment.fg == panel_cursor.boost_selection_foreground(source_rgb, bright_background),
         fragment.group .. " matches boost_selection_foreground"
     )
 end
@@ -171,7 +171,7 @@ for _, fragment in ipairs(light_adjusted) do
     )
 end
 assert(
-    panel_cursor.boost_selection_foreground(nil, bright_bg) == nil,
+    panel_cursor.boost_selection_foreground(nil, bright_background) == nil,
     "boost_selection_foreground returns nil for a non-numeric foreground"
 )
 assert(
@@ -184,8 +184,8 @@ assert(panel_cursor.plan_overflow({ kind = "file", path = "src/a.rs" }, 20, 40, 
 assert(panel_cursor.plan_overflow({ kind = "summary" }, 80, 40, 0, 120) == nil, "non file/dir rows do not overflow")
 local extend = panel_cursor.plan_overflow({ kind = "file", path = "src/long.rs" }, 80, 40, 0, 120)
 assert(extend and extend.kind == "extend" and extend.width == 80, "a line that fits on screen extends past the sidebar")
-local dir_extend = panel_cursor.plan_overflow({ kind = "dir", path = "docs/guides" }, 70, 30, 10, 100)
-assert(dir_extend and dir_extend.kind == "extend", "a long directory extends the same way")
+local directory_extend = panel_cursor.plan_overflow({ kind = "dir", path = "docs/guides" }, 70, 30, 10, 100)
+assert(directory_extend and directory_extend.kind == "extend", "a long directory extends the same way")
 local tooltip = panel_cursor.plan_overflow({ kind = "dir", path = "docs/very/long" }, 200, 40, 0, 100)
 assert(tooltip and tooltip.kind == "tooltip" and tooltip.text == "docs/very/long", "a line wider than the screen becomes a path tooltip")
 
@@ -200,7 +200,7 @@ assert(tooltip_lines[1]:sub(1, 1) == " " and tooltip_lines[1]:sub(-1) == " ", "t
 
 -- Focused panel: hidden cursor, brighter row, boosted fragments, overflow float.
 vim.api.nvim_set_hl(0, "Normal", { fg = 0xabb2bf, bg = 0x282c34 })
-vim.api.nvim_set_hl(0, "CursorLine", { bg = cursorline_bg })
+vim.api.nvim_set_hl(0, "CursorLine", { bg = cursorline_background })
 vim.api.nvim_set_hl(0, "JprAdded", { fg = 0x98c379 })
 vim.api.nvim_set_hl(0, "JprRemoved", { fg = 0xe06c75 })
 
@@ -210,14 +210,14 @@ local short_line = "  short.rs  +1 -0"
 local tooltip_name = ("m"):rep(90)
 local tooltip_line = "  " .. tooltip_name .. "  +2 -2"
 local tooltip_path = "src/" .. tooltip_name .. ".rs"
-local buf = vim.api.nvim_create_buf(false, true)
-vim.api.nvim_buf_set_lines(buf, 0, -1, false, { extend_line, short_line, tooltip_line })
+local panel_buffer = vim.api.nvim_create_buf(false, true)
+vim.api.nvim_buf_set_lines(panel_buffer, 0, -1, false, { extend_line, short_line, tooltip_line })
 vim.cmd("topleft vsplit")
-local win = vim.api.nvim_get_current_win()
-vim.api.nvim_win_set_buf(win, buf)
-vim.api.nvim_win_set_width(win, 24)
-vim.api.nvim_set_option_value("wrap", false, { win = win, scope = "local" })
-vim.api.nvim_set_option_value("cursorline", true, { win = win, scope = "local" })
+local panel_window = vim.api.nvim_get_current_win()
+vim.api.nvim_win_set_buf(panel_window, panel_buffer)
+vim.api.nvim_win_set_width(panel_window, 24)
+vim.api.nvim_set_option_value("wrap", false, { win = panel_window, scope = "local" })
+vim.api.nvim_set_option_value("cursorline", true, { win = panel_window, scope = "local" })
 
 local function spans_for(text, line_index)
     local plus_at = text:find("%+%d+", 1)
@@ -231,8 +231,8 @@ local function spans_for(text, line_index)
 end
 
 local panel = {
-    win = win,
-    buf = buf,
+    win = panel_window,
+    buf = panel_buffer,
     rows = {
         [1] = { kind = "file", path = "src/" .. extend_name .. ".rs" },
         [2] = { kind = "file", path = "short.rs" },
@@ -251,21 +251,21 @@ for _, span in ipairs(spans_for(tooltip_line, 2)) do
 end
 
 local guicursor_before = vim.api.nvim_get_option_value("guicursor", {})
-vim.api.nvim_win_set_cursor(win, { 1, 0 })
+vim.api.nvim_win_set_cursor(panel_window, { 1, 0 })
 panel_cursor.sync(panel)
 
 local hidden_guicursor = vim.api.nvim_get_option_value("guicursor", {})
 assert(hidden_guicursor:find("JprPanelHiddenCursor", 1, true), "focused panel hides the cursor block: " .. hidden_guicursor)
-local winhighlight = vim.api.nvim_get_option_value("winhighlight", { win = win, scope = "local" })
+local winhighlight = vim.api.nvim_get_option_value("winhighlight", { win = panel_window, scope = "local" })
 assert(winhighlight:find("CursorLine:JprPanelCursorLine", 1, true), "row uses the brightened cursorline: " .. winhighlight)
-local cursorline_hl = vim.api.nvim_get_hl(0, { name = "JprPanelCursorLine", link = false })
-assert(cursorline_hl.bg == bright_bg, ("cursorline bg #%06x, expected #%06x"):format(cursorline_hl.bg or 0, bright_bg))
+local cursorline_highlight = vim.api.nvim_get_hl(0, { name = "JprPanelCursorLine", link = false })
+assert(cursorline_highlight.bg == bright_background, ("cursorline bg #%06x, expected #%06x"):format(cursorline_highlight.bg or 0, bright_background))
 
 local selection_namespace = vim.api.nvim_create_namespace("jpr-panel-selection")
-local selection_marks = vim.api.nvim_buf_get_extmarks(buf, selection_namespace, 0, -1, { details = true })
+local selection_marks = vim.api.nvim_buf_get_extmarks(panel_buffer, selection_namespace, 0, -1, { details = true })
 local plus_column = extend_line:find("%+%d+", 1) - 1
-local expected_normal_foreground = panel_cursor.boost_selection_foreground(0xabb2bf, bright_bg)
-local expected_added_foreground = panel_cursor.boost_selection_foreground(0x98c379, bright_bg)
+local expected_normal_foreground = panel_cursor.boost_selection_foreground(0xabb2bf, bright_background)
+local expected_added_foreground = panel_cursor.boost_selection_foreground(0x98c379, bright_background)
 local has_boosted_added = false
 local has_boosted_normal = false
 for _, mark in ipairs(selection_marks) do
@@ -276,7 +276,7 @@ for _, mark in ipairs(selection_marks) do
         assert(type(highlight.fg) == "number", "added span has a numeric foreground")
         assert(highlight.fg == expected_added_foreground, "selected row added span matches boosted selection foreground")
         assert(
-            contrast.contrast_ratio(highlight.fg, bright_bg) >= 4.49,
+            contrast.contrast_ratio(highlight.fg, bright_background) >= 4.49,
             "the selected row boosts the added-count foreground above WCAG AA"
         )
         has_boosted_added = true
@@ -293,7 +293,7 @@ local function overflow_windows()
     local found = {}
     for _, candidate in ipairs(vim.api.nvim_list_wins()) do
         local config = vim.api.nvim_win_get_config(candidate)
-        if config.relative ~= "" and candidate ~= win then
+        if config.relative ~= "" and candidate ~= panel_window then
             found[#found + 1] = candidate
         end
     end
@@ -325,15 +325,15 @@ for _, mark in ipairs(extension_marks) do
     end
 end
 assert(has_extension_boosted_added, "extension float paints boosted fragment highlights")
-assert(vim.api.nvim_get_current_win() == win, "opening the extension leaves the sidebar focused")
+assert(vim.api.nvim_get_current_win() == panel_window, "opening the extension leaves the sidebar focused")
 
-vim.api.nvim_win_set_cursor(win, { 2, 0 })
+vim.api.nvim_win_set_cursor(panel_window, { 2, 0 })
 panel_cursor.sync(panel)
 assert(#overflow_windows() == 0, "a short row closes the overflow window")
-local short_marks = vim.api.nvim_buf_get_extmarks(buf, selection_namespace, { 0, 0 }, { 0, -1 }, { details = true })
+local short_marks = vim.api.nvim_buf_get_extmarks(panel_buffer, selection_namespace, { 0, 0 }, { 0, -1 }, { details = true })
 assert(#short_marks == 0, "leaving the long row clears its contrast marks")
 
-vim.api.nvim_win_set_cursor(win, { 3, 0 })
+vim.api.nvim_win_set_cursor(panel_window, { 3, 0 })
 panel_cursor.sync(panel)
 local tooltip_windows = overflow_windows()
 assert(#tooltip_windows == 1, "a line wider than the screen opens one tooltip")
@@ -347,7 +347,7 @@ for _, tooltip_row in ipairs(vim.api.nvim_buf_get_lines(vim.api.nvim_win_get_buf
 end
 assert(table.concat(tooltip_parts) == tooltip_path, "the tooltip shows the full path")
 local tooltip_highlight = vim.api.nvim_get_hl(0, { name = "JprPanelTooltip", link = false })
-assert(tooltip_highlight.bg == bright_bg, "tooltip shares the sidebar selection background")
+assert(tooltip_highlight.bg == bright_background, "tooltip shares the sidebar selection background")
 assert(
     tooltip_highlight.fg == expected_normal_foreground,
     "tooltip foreground matches the boosted Normal foreground"
@@ -356,8 +356,8 @@ assert(
 panel_cursor.clear(panel)
 assert(#overflow_windows() == 0, "clearing the panel closes the tooltip")
 assert(vim.api.nvim_get_option_value("guicursor", {}) == guicursor_before, "leaving the panel restores the cursor")
-local cleared_highlight = vim.api.nvim_get_option_value("winhighlight", { win = win, scope = "local" })
+local cleared_highlight = vim.api.nvim_get_option_value("winhighlight", { win = panel_window, scope = "local" })
 assert(not cleared_highlight:find("JprPanelCursorLine", 1, true), "leaving the panel restores the row background")
-assert(#vim.api.nvim_buf_get_extmarks(buf, selection_namespace, 0, -1, {}) == 0, "leaving the panel restores fragment colors")
+assert(#vim.api.nvim_buf_get_extmarks(panel_buffer, selection_namespace, 0, -1, {}) == 0, "leaving the panel restores fragment colors")
 
 print("panel_cursor_spec: ok")

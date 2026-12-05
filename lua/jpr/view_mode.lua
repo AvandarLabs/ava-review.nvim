@@ -14,8 +14,8 @@ function M.get()
     if current_mode then
         return current_mode
     end
-    local ok, lines = pcall(vim.fn.readfile, M.path)
-    local saved_mode = ok and lines[1] or nil
+    local is_ok, lines = pcall(vim.fn.readfile, M.path)
+    local saved_mode = is_ok and lines[1] or nil
     current_mode = MODES[saved_mode] and saved_mode or require("jpr").config.view
     return current_mode
 end

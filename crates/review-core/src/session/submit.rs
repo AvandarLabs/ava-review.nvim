@@ -80,7 +80,7 @@ impl ReviewSession {
                 .registry
                 .queued_ops
                 .iter()
-                .any(|op| matches!(op, QueuedCommentOp::SubmitReview { .. }))
+                .any(|operation| matches!(operation, QueuedCommentOp::SubmitReview { .. }))
             {
                 preview.blocked_reason =
                     Some("a review submission is already queued and waiting for GitHub".to_owned());
@@ -133,6 +133,10 @@ impl ReviewSession {
         }
     }
 
+    /// Marks every in-memory draft message as published once a review submission
+    /// lands on the forge.
+    ///
+    /// Called by `ReviewSession::submit_review` and `ReviewSession::replay_submit`.
     pub(super) fn mark_drafts_published(&mut self) {
         for thread in &mut self.threads {
             for message in &mut thread.messages {

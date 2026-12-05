@@ -9,23 +9,27 @@ use super::ReviewSession;
 use crate::viewed::viewed_flag_to_state;
 
 impl ReviewSession {
-    /// Marks `path` viewed (`true`) or unviewed (`false`), here and on the
-    /// forge. Local-only worktree files update `local_viewed` in `local.json`
-    /// without calling or queueing on the forge.
-    pub fn set_viewed(&mut self, path: &str, viewed: bool) -> Result<SessionView> {
-        self.set_viewed_paths(&[path.to_owned()], viewed)
+    /// Marks `path` viewed (`true`) or unviewed (`false`), persisting locally and
+    /// syncing linked pull-request files to the forge (queueing on failure).
+    ///
+    /// Local-only worktree files stay local without contacting the forge. Returns
+    /// the updated [`SessionView`].
+    pub fn set_viewed(&mut self, path: &str, is_viewed: bool) -> Result<SessionView> {
+        self.set_viewed_paths(&[path.to_owned()], is_viewed)
     }
 
-    /// Marks every path in `paths` viewed (`true`) or unviewed (`false`)
-    /// atomically: validates every path before mutating state, batches linked
-    /// PR files needing remote sync into one [`Forge::set_viewed_many`] call,
-    /// updates local-only files in `local.json`, saves once, and emits a single
-    /// [`Event::ViewedChanged`].
-    pub fn set_viewed_paths(&mut self, paths: &[String], viewed: bool) -> Result<SessionView> {
+    /// Marks every path in `paths` viewed (`true`) or unviewed (`false`) as one
+    /// atomic update, rejecting the whole batch if any path is not part of this
+    /// review.
+    ///
+    /// Linked pull-request files sync to the forge (queueing on failure), while
+    /// local-only worktree files stay local. Returns the updated [`SessionView`]
+    /// and emits a single [`Event::ViewedChanged`].
+    pub fn set_viewed_paths(&mut self, paths: &[String], is_viewed: bool) -> Result<SessionView> {
         let unique_paths = deduplicate_paths(paths)?;
         let (linked_paths, local_paths) = self.classify_viewed_paths(&unique_paths)?;
-        let auth_message = self.apply_linked_viewed_paths(&linked_paths, viewed)?;
-        self.apply_local_viewed_paths(&local_paths, viewed);
+        let auth_message = self.apply_linked_viewed_paths(&linked_paths, is_viewed)?;
+        self.apply_local_viewed_paths(&local_paths, is_viewed);
         let view = self.save_and_announce_viewed()?;
         if let Some(message) = auth_message {
             self.publish(&Event::SyncFailed {
@@ -59,20 +63,20 @@ impl ReviewSession {
     fn apply_linked_viewed_paths(
         &mut self,
         linked_paths: &[String],
-        viewed: bool,
+        is_viewed: bool,
     ) -> Result<Option<String>> {
         if linked_paths.is_empty() {
             return Ok(None);
         }
         let pr = self.synced_pr()?.clone();
-        let target_state = viewed_flag_to_state(viewed);
+        let target_state = viewed_flag_to_state(is_viewed);
         let mut forge_paths = Vec::new();
         for path in linked_paths {
             if let Some(file) = self.saved.files.iter_mut().find(|file| file.path == *path) {
-                let needs_remote = file.viewed != target_state
+                let should_sync_remote = file.viewed != target_state
                     || self.saved.registry.queued_viewed.contains_key(path);
                 file.viewed = target_state;
-                if needs_remote {
+                if should_sync_remote {
                     forge_paths.push(path.clone());
                 }
             }
@@ -81,7 +85,11 @@ impl ReviewSession {
             return Ok(None);
         }
         let queue = &mut self.saved.registry.queued_viewed;
-        match self.ports.forge.set_viewed_many(&pr, &forge_paths, viewed) {
+        match self
+            .ports
+            .forge
+            .set_viewed_many(&pr, &forge_paths, is_viewed)
+        {
             Ok(()) => {
                 for path in &forge_paths {
                     queue.remove(path);
@@ -90,15 +98,15 @@ impl ReviewSession {
             }
             Err(error) => {
                 for path in &forge_paths {
-                    queue.insert(path.clone(), viewed);
+                    queue.insert(path.clone(), is_viewed);
                 }
                 Ok(crate::is_auth_error(&error).then(|| format!("{error:#}")))
             }
         }
     }
 
-    fn apply_local_viewed_paths(&mut self, local_paths: &[String], viewed: bool) {
-        let target_state = viewed_flag_to_state(viewed);
+    fn apply_local_viewed_paths(&mut self, local_paths: &[String], is_viewed: bool) {
+        let target_state = viewed_flag_to_state(is_viewed);
         for path in local_paths {
             if let Some(local_file) = self.local_files.iter_mut().find(|file| file.path == *path) {
                 local_file.viewed = target_state;
@@ -161,8 +169,8 @@ impl ReviewSession {
         };
         let mut has_landed = false;
         let mut auth_error = None;
-        for (path, viewed) in self.saved.registry.queued_viewed.clone() {
-            if let Err(error) = self.ports.forge.set_viewed(&pr, &path, viewed) {
+        for (path, is_viewed) in self.saved.registry.queued_viewed.clone() {
+            if let Err(error) = self.ports.forge.set_viewed(&pr, &path, is_viewed) {
                 if crate::is_auth_error(&error) {
                     auth_error = Some(format!("{error:#}"));
                 }
@@ -190,13 +198,11 @@ fn deduplicate_paths(paths: &[String]) -> Result<Vec<String>> {
         bail!("expected at least one file path");
     }
     let mut seen = HashSet::with_capacity(paths.len());
-    let mut unique = Vec::with_capacity(paths.len());
-    for path in paths {
-        if seen.insert(path.as_str()) {
-            unique.push(path.clone());
-        }
-    }
-    Ok(unique)
+    Ok(paths
+        .iter()
+        .filter(|path| seen.insert(path.as_str()))
+        .cloned()
+        .collect())
 }
 
 #[cfg(test)]

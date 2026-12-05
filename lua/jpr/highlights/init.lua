@@ -75,14 +75,14 @@ local LIGHT_FALLBACK_DIFF_HIGHLIGHTS = {
     JprDiffDeleteText = { bg = 0xefb4b8, ctermbg = 217 },
 }
 
-local DARK_CTERM_BG = {
+local DARK_CTERM_BACKGROUNDS = {
     JprDiffAdd = 22,
     JprDiffAddText = 28,
     JprDiffDelete = 52,
     JprDiffDeleteText = 88,
 }
 
-local LIGHT_CTERM_BG = {
+local LIGHT_CTERM_BACKGROUNDS = {
     JprDiffAdd = 194,
     JprDiffAddText = 157,
     JprDiffDelete = 224,
@@ -101,7 +101,7 @@ local KIND_TO_DIFF_GROUP = {
     delete = "JprDiffDelete",
 }
 
-local PRESERVED_STYLE_ATTRS = {
+local PRESERVED_STYLE_ATTRIBUTES = {
     "bold",
     "italic",
     "underline",
@@ -116,7 +116,7 @@ local PRESERVED_STYLE_ATTRS = {
     "nocombine",
 }
 
-local last_applied_diff_bg = {}
+local last_applied_diff_backgrounds = {}
 local contrast_cache = {}
 local registered_derived = {}
 
@@ -177,31 +177,43 @@ function M.blend_rgb(base_rgb, tint_rgb, alpha)
 end
 
 --- Returns whether the active background should be treated as dark so diff
---- tints pick dark- or light-theme palettes, using `normal_bg` luminance when
---- available and falling back to `background_option` (`vim.o.background`).
-function M.is_dark_background(normal_bg, background_option)
-    if type(normal_bg) == "number" then
-        local red, green, blue = rgb_to_channels(normal_bg)
+--- tints pick dark- or light-theme palettes, using `normal_background` luminance
+--- when available and falling back to `background_option` (`vim.o.background`).
+function M.is_dark_background(normal_background, background_option)
+    if type(normal_background) == "number" then
+        local red, green, blue = rgb_to_channels(normal_background)
         return (0.2126 * red + 0.7152 * green + 0.0722 * blue) < 128
     end
     return background_option ~= "light"
 end
 
 --- Creates background-only diff highlight specs (with no `fg`) blended onto
---- `normal_bg`, falling back to dark or light presets when `normal_bg` is nil
---- so syntax foreground colors remain legible across colorschemes.
-function M.create_diff_highlights(normal_bg, background_option)
-    local is_dark = M.is_dark_background(normal_bg, background_option)
-    if type(normal_bg) ~= "number" then
+--- `normal_background`, falling back to dark or light presets when
+--- `normal_background` is nil so syntax foreground colors remain legible.
+function M.create_diff_highlights(normal_background, background_option)
+    local is_dark = M.is_dark_background(normal_background, background_option)
+    if type(normal_background) ~= "number" then
         return vim.deepcopy(is_dark and DARK_FALLBACK_DIFF_HIGHLIGHTS or LIGHT_FALLBACK_DIFF_HIGHLIGHTS)
     end
     local tints = is_dark and DARK_TINTS or LIGHT_TINTS
-    local cterm_bg = is_dark and DARK_CTERM_BG or LIGHT_CTERM_BG
+    local cterm_backgrounds = is_dark and DARK_CTERM_BACKGROUNDS or LIGHT_CTERM_BACKGROUNDS
     return {
-        JprDiffAdd = { bg = M.blend_rgb(normal_bg, tints.add, tints.add_alpha), ctermbg = cterm_bg.JprDiffAdd },
-        JprDiffAddText = { bg = M.blend_rgb(normal_bg, tints.add, tints.add_text_alpha), ctermbg = cterm_bg.JprDiffAddText },
-        JprDiffDelete = { bg = M.blend_rgb(normal_bg, tints.delete, tints.delete_alpha), ctermbg = cterm_bg.JprDiffDelete },
-        JprDiffDeleteText = { bg = M.blend_rgb(normal_bg, tints.delete, tints.delete_text_alpha), ctermbg = cterm_bg.JprDiffDeleteText },
+        JprDiffAdd = {
+            bg = M.blend_rgb(normal_background, tints.add, tints.add_alpha),
+            ctermbg = cterm_backgrounds.JprDiffAdd,
+        },
+        JprDiffAddText = {
+            bg = M.blend_rgb(normal_background, tints.add, tints.add_text_alpha),
+            ctermbg = cterm_backgrounds.JprDiffAddText,
+        },
+        JprDiffDelete = {
+            bg = M.blend_rgb(normal_background, tints.delete, tints.delete_alpha),
+            ctermbg = cterm_backgrounds.JprDiffDelete,
+        },
+        JprDiffDeleteText = {
+            bg = M.blend_rgb(normal_background, tints.delete, tints.delete_text_alpha),
+            ctermbg = cterm_backgrounds.JprDiffDeleteText,
+        },
     }
 end
 
@@ -218,26 +230,26 @@ function M.build_contrast_group_name(source_group, kind)
     return prefix .. encoded
 end
 
-local function get_active_diff_bg(kind, normal_bg)
+local function get_active_diff_background(kind, normal_background)
     local diff_group = KIND_TO_DIFF_GROUP[kind]
     local active_diff = vim.api.nvim_get_hl(0, { name = diff_group, link = false })
     if type(active_diff.bg) == "number" then
         return active_diff.bg
     end
-    local fallback = M.create_diff_highlights(normal_bg, vim.o.background)
+    local fallback = M.create_diff_highlights(normal_background, vim.o.background)
     return fallback[diff_group].bg
 end
 
 local function create_theme_context()
     local normal_highlight = vim.api.nvim_get_hl(0, { name = "Normal", link = false })
-    local add_bg = get_active_diff_bg("add", normal_highlight.bg)
-    local delete_bg = get_active_diff_bg("delete", normal_highlight.bg)
+    local add_background = get_active_diff_background("add", normal_highlight.bg)
+    local delete_background = get_active_diff_background("delete", normal_highlight.bg)
     return {
-        normal_bg = normal_highlight.bg,
-        diff_bg = { add = add_bg, delete = delete_bg },
+        normal_background = normal_highlight.bg,
+        diff_background = { add = add_background, delete = delete_background },
         is_dark = {
-            add = M.is_dark_background(add_bg, vim.o.background),
-            delete = M.is_dark_background(delete_bg, vim.o.background),
+            add = M.is_dark_background(add_background, vim.o.background),
+            delete = M.is_dark_background(delete_background, vim.o.background),
         },
     }
 end
@@ -248,19 +260,19 @@ local function apply_contrast_highlight(source_group, kind, derived_name, theme_
         return false
     end
     local context = theme_context or create_theme_context()
-    local adjusted_fg = contrast.adjust_fg_for_diff_bg(
+    local adjusted_foreground = contrast.adjust_foreground_for_diff_background(
         source_highlight.fg,
-        context.normal_bg,
-        context.diff_bg[kind],
+        context.normal_background,
+        context.diff_background[kind],
         context.is_dark[kind]
     )
     local spec = {
-        fg = adjusted_fg,
-        ctermfg = M.rgb_to_cterm256(adjusted_fg),
+        fg = adjusted_foreground,
+        ctermfg = M.rgb_to_cterm256(adjusted_foreground),
     }
-    for _, attr in ipairs(PRESERVED_STYLE_ATTRS) do
-        if source_highlight[attr] ~= nil then
-            spec[attr] = source_highlight[attr]
+    for _, attribute in ipairs(PRESERVED_STYLE_ATTRIBUTES) do
+        if source_highlight[attribute] ~= nil then
+            spec[attribute] = source_highlight[attribute]
         end
     end
     vim.api.nvim_set_hl(0, derived_name, spec)
@@ -288,7 +300,9 @@ function M.get_contrast_group(source_group, kind)
     return source_group
 end
 
---- Clears the in-memory contrast lookup cache and registered derived entries.
+--- Clears cached contrast-adjusted highlight lookups so subsequent
+--- `get_contrast_group` calls recompute groups from scratch, for example to
+--- isolate highlight state between tests.
 function M.reset_contrast_cache()
     contrast_cache = {}
     registered_derived = {}
@@ -310,17 +324,21 @@ local function refresh_contrast_highlights()
     end
 end
 
+local function is_matching_diff_background_highlight(highlight, expected)
+    return highlight.link == nil
+        and highlight.fg == nil
+        and highlight.ctermfg == nil
+        and highlight.bg == expected.bg
+        and highlight.ctermbg == expected.ctermbg
+end
+
 local function should_update_diff_highlight(group_name)
-    local previous = last_applied_diff_bg[group_name]
-    if previous == nil then
+    local previous_background = last_applied_diff_backgrounds[group_name]
+    if previous_background == nil then
         return false
     end
     local existing_highlight = vim.api.nvim_get_hl(0, { name = group_name, link = true })
-    return existing_highlight.link == nil
-        and existing_highlight.fg == nil
-        and existing_highlight.ctermfg == nil
-        and existing_highlight.bg == previous.bg
-        and existing_highlight.ctermbg == previous.ctermbg
+    return is_matching_diff_background_highlight(existing_highlight, previous_background)
 end
 
 local function apply_diff_highlights()
@@ -330,16 +348,10 @@ local function apply_diff_highlights()
         local is_managed = should_update_diff_highlight(group_name)
         vim.api.nvim_set_hl(0, group_name, { bg = spec.bg, ctermbg = spec.ctermbg, default = not is_managed })
         local applied_highlight = vim.api.nvim_get_hl(0, { name = group_name, link = true })
-        if
-            applied_highlight.link == nil
-            and applied_highlight.fg == nil
-            and applied_highlight.ctermfg == nil
-            and applied_highlight.bg == spec.bg
-            and applied_highlight.ctermbg == spec.ctermbg
-        then
-            last_applied_diff_bg[group_name] = { bg = spec.bg, ctermbg = spec.ctermbg }
+        if is_matching_diff_background_highlight(applied_highlight, spec) then
+            last_applied_diff_backgrounds[group_name] = { bg = spec.bg, ctermbg = spec.ctermbg }
         else
-            last_applied_diff_bg[group_name] = nil
+            last_applied_diff_backgrounds[group_name] = nil
         end
     end
     refresh_contrast_highlights()

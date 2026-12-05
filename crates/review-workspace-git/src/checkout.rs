@@ -25,10 +25,12 @@ pub fn render_custom(template: &str, number: u64) -> String {
 ///
 /// An existing default worktree is reused only when it is on the pull
 /// request's branch; anything else at that path is an error, never removed.
-pub fn checkout_pr(dir: &Path, number: u64, command: &WorktreeCommand) -> Result<PathBuf> {
+pub fn checkout_pr(directory: &Path, number: u64, command: &WorktreeCommand) -> Result<PathBuf> {
     match command {
-        WorktreeCommand::Custom(template) => checkout_custom(dir, &render_custom(template, number)),
-        WorktreeCommand::Default => checkout_default(dir, number),
+        WorktreeCommand::Custom(template) => {
+            checkout_custom(directory, &render_custom(template, number))
+        }
+        WorktreeCommand::Default => checkout_default(directory, number),
     }
 }
 

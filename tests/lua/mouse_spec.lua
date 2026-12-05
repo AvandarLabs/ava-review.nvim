@@ -77,23 +77,23 @@ assert(
 )
 
 -- 4. set_cursor_from_click clamps row/column safely inside a real buffer window.
-local buf = vim.api.nvim_create_buf(false, true)
-vim.api.nvim_buf_set_lines(buf, 0, -1, false, { "alpha", "beta gamma", "delta" })
-local win = vim.api.nvim_get_current_win()
-vim.api.nvim_win_set_buf(win, buf)
-mouse.set_cursor_from_click(win, { winid = win, line = 2, column = 6 })
-local cursor = vim.api.nvim_win_get_cursor(win)
+local test_buffer = vim.api.nvim_create_buf(false, true)
+vim.api.nvim_buf_set_lines(test_buffer, 0, -1, false, { "alpha", "beta gamma", "delta" })
+local test_window = vim.api.nvim_get_current_win()
+vim.api.nvim_win_set_buf(test_window, test_buffer)
+mouse.set_cursor_from_click(test_window, { winid = test_window, line = 2, column = 6 })
+local cursor = vim.api.nvim_win_get_cursor(test_window)
 assert(cursor[1] == 2 and cursor[2] == 5, "places cursor at clicked 1-based line and 0-based col")
-mouse.set_cursor_from_click(win, { winid = win, line = 99, column = 99 })
-local clamped = vim.api.nvim_win_get_cursor(win)
+mouse.set_cursor_from_click(test_window, { winid = test_window, line = 99, column = 99 })
+local clamped = vim.api.nvim_win_get_cursor(test_window)
 assert(clamped[1] == 3 and clamped[2] == 4, "clamps out-of-range line and column safely")
-vim.api.nvim_buf_delete(buf, { force = true })
+vim.api.nvim_buf_delete(test_buffer, { force = true })
 
 -- 5. passthrough forwards the native key with 'n' mode without remapping.
 local fed = {}
 local original_feedkeys = vim.api.nvim_feedkeys
-vim.api.nvim_feedkeys = function(keys, mode, escape_ks)
-    fed[#fed + 1] = { keys = keys, mode = mode, escape_ks = escape_ks }
+vim.api.nvim_feedkeys = function(keys, mode, should_escape_keycodes)
+    fed[#fed + 1] = { keys = keys, mode = mode, should_escape_keycodes = should_escape_keycodes }
 end
 local is_ok, feed_error = pcall(function()
     mouse.passthrough()
@@ -102,7 +102,7 @@ end)
 vim.api.nvim_feedkeys = original_feedkeys
 assert(is_ok, tostring(feed_error))
 assert(#fed == 2, "passthrough invoked nvim_feedkeys twice")
-assert(fed[1].keys == vim.keycode("<LeftMouse>") and fed[1].mode == "n" and fed[1].escape_ks == false, "default LeftMouse passthrough")
-assert(fed[2].keys == vim.keycode("<2-LeftMouse>") and fed[2].mode == "n" and fed[2].escape_ks == false, "2-LeftMouse passthrough")
+assert(fed[1].keys == vim.keycode("<LeftMouse>") and fed[1].mode == "n" and fed[1].should_escape_keycodes == false, "default LeftMouse passthrough")
+assert(fed[2].keys == vim.keycode("<2-LeftMouse>") and fed[2].mode == "n" and fed[2].should_escape_keycodes == false, "2-LeftMouse passthrough")
 
 print("mouse_spec: ok")

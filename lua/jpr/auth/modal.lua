@@ -132,7 +132,7 @@ local function activate_selected(state, callbacks)
     end
 end
 
-local function handle_auth_click(state, callbacks, cancel)
+local function on_auth_click(state, callbacks, cancel)
     local click = mouse.get_click()
     if not click then
         return
@@ -174,7 +174,7 @@ local function bind_modal_keys(state, callbacks)
     for _, lhs in ipairs({ "G", "<End>" }) do map(lhs, function() move_to(#OPTIONS) end) end
     for _, lhs in ipairs({ "<CR>", "l", "<Right>", "<Tab>" }) do map(lhs, confirm) end
     for _, lhs in ipairs({ "q", "<Esc>" }) do map(lhs, cancel) end
-    map("<LeftMouse>", function() handle_auth_click(state, callbacks, cancel) end)
+    map("<LeftMouse>", function() on_auth_click(state, callbacks, cancel) end)
 end
 
 local function register_modal_autocmds(state, callbacks)
@@ -200,10 +200,10 @@ local function register_modal_autocmds(state, callbacks)
                 return
             end
             state.is_open = false
-            local buf = state.buf
+            local buffer_id = state.buf
             state.win, state.buf = nil, nil
             vim.schedule(function()
-                window.close_handle(nil, buf)
+                window.close_handle(nil, buffer_id)
                 callbacks.on_cancel()
             end)
         end,
@@ -216,9 +216,9 @@ function M.close(state)
         return
     end
     state.is_open = false
-    local win, buf = state.win, state.buf
+    local window_id, buffer_id = state.win, state.buf
     state.win, state.buf = nil, nil
-    window.close_handle(win, buf)
+    window.close_handle(window_id, buffer_id)
 end
 
 --- Opens the centered authentication prompt modal and returns its `state`.

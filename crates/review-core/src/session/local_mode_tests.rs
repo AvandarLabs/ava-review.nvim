@@ -5,9 +5,7 @@ use review_model::{
     ReviewEvent, SyncState, ViewMode, ViewedState,
 };
 
-use super::ReviewSession;
-use super::test_support::Fakes;
-use crate::fakes::create_fake_ports;
+use super::test_support::{Fakes, find_file_row};
 
 fn sample_local_context() -> LocalReviewContext {
     LocalReviewContext {
@@ -18,13 +16,16 @@ fn sample_local_context() -> LocalReviewContext {
     }
 }
 
-fn open_local_fakes(fakes: &Fakes) -> ReviewSession {
-    let ports = create_fake_ports(&fakes.forge, &fakes.store, &fakes.workspace, &fakes.clock);
-    ReviewSession::open_local(sample_local_context(), ports).expect("local session opens")
+fn assert_unlinked_pr_error<T: std::fmt::Debug>(result: anyhow::Result<T>) {
+    let error = result.unwrap_err().to_string();
+    assert!(
+        error.contains("not linked to a GitHub pull request yet"),
+        "unexpected error: {error}"
+    );
 }
 
 #[test]
-fn open_local_populates_files_diffs_stream_and_persists_local_viewed_without_calling_forge() {
+fn open_local_populates_files_diffs_and_stream_without_calling_forge() {
     let fakes = Fakes::new(100);
     fakes.forge.fail_with(Some("forge must not be called"));
     fakes.workspace.put_base("src/a.rs", "fn a() {}\n");
@@ -35,8 +36,7 @@ fn open_local_populates_files_diffs_stream_and_persists_local_viewed_without_cal
         .workspace
         .put_disk("src/new.rs", "pub const X: u8 = 1;\n");
 
-    let mut session = open_local_fakes(&fakes);
-    let events = session.subscribe();
+    let mut session = fakes.open_local(sample_local_context());
     let view = session.view();
     assert!(!session.is_linked());
     assert!(view.pr.is_none());
@@ -49,16 +49,26 @@ fn open_local_populates_files_diffs_stream_and_persists_local_viewed_without_cal
     assert_ne!(diff.added.len(), 0);
     let stream = session.stream(ViewMode::Unified).expect("stream succeeds");
     assert_ne!(stream.rows.len(), 0);
+}
 
+#[test]
+fn local_mode_persists_local_viewed_and_dismisses_on_disk_edit() {
+    let fakes = Fakes::new(100);
+    fakes.forge.fail_with(Some("forge must not be called"));
+    fakes.workspace.put_base("src/a.rs", "fn a() {}\n");
+    fakes
+        .workspace
+        .put_disk("src/a.rs", "fn a() {\n    println!(\"hi\");\n}\n");
+
+    let mut session = fakes.open_local(sample_local_context());
+    let events = session.subscribe();
     let updated = session
         .set_viewed("src/a.rs", true)
         .expect("local set_viewed succeeds");
-    let row_a = updated
-        .files
-        .iter()
-        .find(|row| row.path == "src/a.rs")
-        .expect("src/a.rs row");
-    assert_eq!(row_a.viewed, ViewedState::Viewed);
+    assert_eq!(
+        find_file_row(&updated, "src/a.rs").viewed,
+        ViewedState::Viewed
+    );
     assert_eq!(fakes.forge.viewed_calls(), Vec::<(String, bool)>::new());
     assert_eq!(
         fakes
@@ -75,17 +85,14 @@ fn open_local_populates_files_diffs_stream_and_persists_local_viewed_without_cal
         Some(Event::ViewedChanged { .. })
     ));
 
-    // Disk edit transitions local Viewed to Dismissed on refresh.
     fakes
         .workspace
         .put_disk("src/a.rs", "fn a() {\n    println!(\"changed\");\n}\n");
     let refreshed = session.refresh_worktree(&[]).expect("refresh succeeds");
-    let row_a_after = refreshed
-        .files
-        .iter()
-        .find(|row| row.path == "src/a.rs")
-        .expect("src/a.rs row");
-    assert_eq!(row_a_after.viewed, ViewedState::Dismissed);
+    assert_eq!(
+        find_file_row(&refreshed, "src/a.rs").viewed,
+        ViewedState::Dismissed
+    );
 }
 
 #[test]
@@ -93,7 +100,7 @@ fn local_mode_refuses_all_github_only_operations_and_returns_empty_mentions() {
     let fakes = Fakes::new(100);
     fakes.workspace.put_base("src/a.rs", "old\n");
     fakes.workspace.put_disk("src/a.rs", "new\n");
-    let mut session = open_local_fakes(&fakes);
+    let mut session = fakes.open_local(sample_local_context());
 
     assert_eq!(session.mentions(), []);
 
@@ -101,64 +108,29 @@ fn local_mode_refuses_all_github_only_operations_and_returns_empty_mentions() {
         .comment_with_origin(Anchor::line("src/a.rs", 1), "local note", Origin::Local)
         .expect("local comment succeeds");
 
-    let errors = [
-        session
-            .comment(Anchor::line("src/a.rs", 1), "github note")
-            .unwrap_err()
-            .to_string(),
-        session
-            .promote_thread(&local_thread.id, "promoted")
-            .unwrap_err()
-            .to_string(),
-        session
-            .suggest_from_edit("src/a.rs", "fixed\n", 1, None)
-            .unwrap_err()
-            .to_string(),
-        session.submit_preview().unwrap_err().to_string(),
-        session
-            .submit_review(ReviewEvent::Comment, "lgtm")
-            .unwrap_err()
-            .to_string(),
-        session.push().unwrap_err().to_string(),
-        session
-            .retry_message(&local_thread.messages[0].id)
-            .unwrap_err()
-            .to_string(),
-        session
-            .prepare_conflict_resolution(&["src/a.rs".into()], AgentKind::Claude)
-            .unwrap_err()
-            .to_string(),
-    ];
-
-    for error in errors {
-        assert!(
-            error.contains("not linked to a GitHub pull request yet"),
-            "unexpected error: {error}"
-        );
-    }
+    assert_unlinked_pr_error(session.comment(Anchor::line("src/a.rs", 1), "github note"));
+    assert_unlinked_pr_error(session.promote_thread(&local_thread.id, "promoted"));
+    assert_unlinked_pr_error(session.suggest_from_edit("src/a.rs", "fixed\n", 1, None));
+    assert_unlinked_pr_error(session.submit_preview());
+    assert_unlinked_pr_error(session.submit_review(ReviewEvent::Comment, "lgtm"));
+    assert_unlinked_pr_error(session.push());
+    assert_unlinked_pr_error(session.retry_message(&local_thread.messages[0].id));
+    assert_unlinked_pr_error(
+        session.prepare_conflict_resolution(&["src/a.rs".into()], AgentKind::Claude),
+    );
 }
 
 #[test]
-fn local_mode_runs_local_comments_agent_launch_send_and_prepass_end_to_end() {
+fn local_mode_agent_send_includes_branch_context_and_transitions_thread_states() {
     let fakes = Fakes::new(200);
     fakes.workspace.put_base("src/a.rs", "fn a() {}\n");
     fakes.workspace.put_disk("src/a.rs", "fn a() { 1 }\n");
-    let mut session = open_local_fakes(&fakes);
+    let mut session = fakes.open_local(sample_local_context());
 
     let (thread, _) = session
-        .comment_with_origin(
-            Anchor::line("src/a.rs", 1),
-            "please simplify",
-            Origin::Local,
-        )
+        .comment_with_origin(Anchor::line("src/a.rs", 1), "simplify", Origin::Local)
         .expect("local comment succeeds");
     assert_eq!(thread.origin, Origin::Local);
-
-    let plan = session
-        .prepare_agent_launch(AgentKind::Codex)
-        .expect("agent launch plan succeeds");
-    assert!(!plan.is_resume);
-    assert_ne!(plan.session_id, "");
 
     let dispatch = session
         .prepare_send(None, AgentKind::Codex)
@@ -190,6 +162,20 @@ fn local_mode_runs_local_comments_agent_launch_send_and_prepass_end_to_end() {
         .agent_reply(&thread.id, "Simplified.", None)
         .expect("agent_reply succeeds");
     assert_eq!(replied_thread.agent, Some(AgentThreadState::Answered));
+}
+
+#[test]
+fn local_mode_prepass_includes_branch_context_and_writes_local_findings() {
+    let fakes = Fakes::new(200);
+    fakes.workspace.put_base("src/a.rs", "fn a() {}\n");
+    fakes.workspace.put_disk("src/a.rs", "fn a() { 1 }\n");
+    let mut session = fakes.open_local(sample_local_context());
+
+    let plan = session
+        .prepare_agent_launch(AgentKind::Codex)
+        .expect("agent launch plan succeeds");
+    assert!(!plan.is_resume);
+    assert_ne!(plan.session_id, "");
 
     let prepass = session
         .prepare_prepass(AgentKind::Codex)
@@ -213,13 +199,13 @@ fn local_mode_refreshes_base_sha_when_base_ref_moves() {
     fakes.workspace.set_ref_sha("develop", "base000");
     fakes.workspace.put_base("src/a.rs", "v1\n");
     fakes.workspace.put_disk("src/a.rs", "v2\n");
-    let mut session = open_local_fakes(&fakes);
+    let mut session = fakes.open_local(sample_local_context());
     assert_eq!(
         session
             .view()
             .local_context
             .as_ref()
-            .map(|ctx| ctx.base_sha.as_str()),
+            .map(|context| context.base_sha.as_str()),
         Some("base000")
     );
 
@@ -229,7 +215,7 @@ fn local_mode_refreshes_base_sha_when_base_ref_moves() {
         refreshed
             .local_context
             .as_ref()
-            .map(|ctx| ctx.base_sha.as_str()),
+            .map(|context| context.base_sha.as_str()),
         Some("newbase99")
     );
     assert!(fakes.workspace.merge_base_calls() >= 2);

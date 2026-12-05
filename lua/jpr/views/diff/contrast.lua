@@ -24,7 +24,7 @@ local DIFF_HL_TO_KIND = {
 
 local contrast_namespace = vim.api.nvim_create_namespace("jpr-diff-contrast")
 local tracked_windows = {}
-local unified_lines_by_buf = {}
+local unified_lines_by_buffer = {}
 local is_provider_installed = false
 
 local function is_lsp_namespace(namespace_name)
@@ -33,26 +33,26 @@ local function is_lsp_namespace(namespace_name)
         or vim.startswith(namespace_name, "vim.lsp.")
 end
 
-local function is_buffer_referenced_by_unified_window(buf)
-    for win, entry in pairs(tracked_windows) do
-        if entry.mode == "unified" and entry.buf == buf and vim.api.nvim_win_is_valid(win) then
+local function is_buffer_referenced_by_unified_window(buffer_id)
+    for window_id, entry in pairs(tracked_windows) do
+        if entry.mode == "unified" and entry.buf == buffer_id and vim.api.nvim_win_is_valid(window_id) then
             return true
         end
     end
     return false
 end
 
-local function prune_unreferenced_unified_buffer(buf)
-    if buf == nil then
+local function prune_unreferenced_unified_buffer(buffer_id)
+    if buffer_id == nil then
         return
     end
-    if not vim.api.nvim_buf_is_valid(buf) or not is_buffer_referenced_by_unified_window(buf) then
-        unified_lines_by_buf[buf] = nil
+    if not vim.api.nvim_buf_is_valid(buffer_id) or not is_buffer_referenced_by_unified_window(buffer_id) then
+        unified_lines_by_buffer[buffer_id] = nil
     end
 end
 
-local function collect_split_diff_kinds(win, topline, botline)
-    local is_ok, kinds = pcall(vim.api.nvim_win_call, win, function()
+local function collect_split_diff_kinds(window_id, topline, botline)
+    local is_ok, kinds = pcall(vim.api.nvim_win_call, window_id, function()
         local found = {}
         for row = topline, botline do
             local highlight_id = vim.fn.diff_hlID(row + 1, 1)
@@ -68,9 +68,9 @@ local function collect_split_diff_kinds(win, topline, botline)
     return is_ok and kinds or {}
 end
 
-local function collect_diff_kinds(entry, win, buf, topline, botline)
+local function collect_diff_kinds(entry, window_id, buffer_id, topline, botline)
     if entry.mode == "unified" then
-        local added_lines = entry.buf == buf and unified_lines_by_buf[buf] or nil
+        local added_lines = entry.buf == buffer_id and unified_lines_by_buffer[buffer_id] or nil
         if not added_lines then
             return {}
         end
@@ -82,11 +82,11 @@ local function collect_diff_kinds(entry, win, buf, topline, botline)
         end
         return kinds
     end
-    return collect_split_diff_kinds(win, topline, botline)
+    return collect_split_diff_kinds(window_id, topline, botline)
 end
 
-local function filter_eligible_lines(buf, diff_kinds, topline, botline)
-    local lines = vim.api.nvim_buf_get_lines(buf, topline, botline + 1, false)
+local function filter_eligible_lines(buffer_id, diff_kinds, topline, botline)
+    local lines = vim.api.nvim_buf_get_lines(buffer_id, topline, botline + 1, false)
     local eligible_kinds, line_lengths = {}, {}
     for row, kind in pairs(diff_kinds) do
         local line_text = lines[row - topline + 1]
@@ -160,10 +160,10 @@ local function collect_tree_captures(viewport, tree, language, capture_cache)
                 capture_cache[cache_key] = highlight_group
             end
             if highlight_group then
-                local capture_meta = metadata and metadata[capture_id]
+                local capture_metadata = metadata and metadata[capture_id]
                 local start_row, start_col, end_row, end_col
-                if capture_meta and capture_meta.range then
-                    local range = vim.treesitter.get_range(node, viewport.buf, capture_meta)
+                if capture_metadata and capture_metadata.range then
+                    local range = vim.treesitter.get_range(node, viewport.buf, capture_metadata)
                     start_row, start_col, end_row, end_col = range[1], range[2], range[4], range[5]
                 else
                     start_row, start_col, end_row, end_col = node:range()
@@ -231,11 +231,11 @@ local function map_block_spans_to_contrast(spans_by_line, line_index_map)
     return contrast_block
 end
 
---- Builds per-block, per-line contrast-adjusted Treesitter spans for removed
+--- Creates per-block, per-line contrast-adjusted Treesitter spans for removed
 --- virtual lines in `diff`, skipping lines over `MAX_LINE_BYTES` and capping
 --- total parsed lines across blocks.
-function M.build_removed_syntax_by_block(buf, diff)
-    local language = stream_syntax.get_language_from_filetype(vim.bo[buf].filetype)
+function M.create_removed_syntax_by_block(buffer_id, diff)
+    local language = stream_syntax.get_language_from_filetype(vim.bo[buffer_id].filetype)
     if not language then
         return nil
     end
@@ -262,23 +262,23 @@ function M.build_removed_syntax_by_block(buf, diff)
 end
 
 --- Collects contrast-adjusted ephemeral extmark specs for visible diff rows in
---- `[topline, botline]` of tracked window `win`. Returns `{}` when `win` is not
---- tracked, bounds are invalid, or no eligible diff rows are in view.
-function M.collect_viewport_marks(win, buf, topline, botline)
-    local entry = tracked_windows[win]
-    if not entry or not vim.api.nvim_buf_is_valid(buf) or topline < 0 or botline < topline then
+--- `[topline, botline]` of tracked window `window_id`. Returns `{}` when
+--- `window_id` is not tracked, bounds are invalid, or no eligible diff rows are in view.
+function M.collect_viewport_marks(window_id, buffer_id, topline, botline)
+    local entry = tracked_windows[window_id]
+    if not entry or not vim.api.nvim_buf_is_valid(buffer_id) or topline < 0 or botline < topline then
         return {}
     end
-    local diff_kinds = collect_diff_kinds(entry, win, buf, topline, botline)
+    local diff_kinds = collect_diff_kinds(entry, window_id, buffer_id, topline, botline)
     if next(diff_kinds) == nil then
         return {}
     end
-    local eligible_kinds, line_lengths = filter_eligible_lines(buf, diff_kinds, topline, botline)
+    local eligible_kinds, line_lengths = filter_eligible_lines(buffer_id, diff_kinds, topline, botline)
     if next(eligible_kinds) == nil then
         return {}
     end
     local viewport = {
-        buf = buf,
+        buf = buffer_id,
         topline = topline,
         botline = botline,
         eligible_kinds = eligible_kinds,
@@ -296,10 +296,10 @@ local function install_cleanup_autocmds()
     vim.api.nvim_create_autocmd("BufWipeout", {
         group = group,
         callback = function(event)
-            unified_lines_by_buf[event.buf] = nil
-            for win, entry in pairs(tracked_windows) do
+            unified_lines_by_buffer[event.buf] = nil
+            for window_id, entry in pairs(tracked_windows) do
                 if entry.mode == "unified" and entry.buf == event.buf then
-                    tracked_windows[win] = nil
+                    tracked_windows[window_id] = nil
                 end
             end
         end,
@@ -307,9 +307,9 @@ local function install_cleanup_autocmds()
     vim.api.nvim_create_autocmd("WinClosed", {
         group = group,
         callback = function(event)
-            local closed_win = tonumber(event.match)
-            if closed_win then
-                M.detach_window(closed_win)
+            local closed_window = tonumber(event.match)
+            if closed_window then
+                M.detach_window(closed_window)
             end
         end,
     })
@@ -323,9 +323,9 @@ local function ensure_provider()
     install_cleanup_autocmds()
     vim.api.nvim_set_decoration_provider(contrast_namespace, {
         on_start = function()
-            for win, entry in pairs(tracked_windows) do
-                if not vim.api.nvim_win_is_valid(win) then
-                    tracked_windows[win] = nil
+            for window_id, entry in pairs(tracked_windows) do
+                if not vim.api.nvim_win_is_valid(window_id) then
+                    tracked_windows[window_id] = nil
                     if entry.mode == "unified" then
                         prune_unreferenced_unified_buffer(entry.buf)
                     end
@@ -333,12 +333,12 @@ local function ensure_provider()
             end
             return next(tracked_windows) ~= nil
         end,
-        on_win = function(_, win, buf, topline, botline)
-            if not tracked_windows[win] then
+        on_win = function(_, window_id, buffer_id, topline, botline)
+            if not tracked_windows[window_id] then
                 return false
             end
-            for _, mark in ipairs(M.collect_viewport_marks(win, buf, topline, botline)) do
-                pcall(vim.api.nvim_buf_set_extmark, buf, contrast_namespace, mark.row, mark.col_start, {
+            for _, mark in ipairs(M.collect_viewport_marks(window_id, buffer_id, topline, botline)) do
+                pcall(vim.api.nvim_buf_set_extmark, buffer_id, contrast_namespace, mark.row, mark.col_start, {
                     end_col = mark.col_end,
                     hl_group = mark.hl_group,
                     priority = mark.priority,
@@ -351,34 +351,34 @@ local function ensure_provider()
     })
 end
 
---- Tracks `win` displaying unified file overlay `buf` with `added_lines`
---- (`{ [row0] = "add" }`).
-function M.attach_unified(win, buf, added_lines)
+--- Tracks `window_id` displaying unified file overlay `buffer_id` with
+--- `added_lines` (`{ [row0] = "add" }`).
+function M.attach_unified(window_id, buffer_id, added_lines)
     ensure_provider()
-    tracked_windows[win] = { mode = "unified", buf = buf }
-    unified_lines_by_buf[buf] = added_lines
+    tracked_windows[window_id] = { mode = "unified", buf = buffer_id }
+    unified_lines_by_buffer[buffer_id] = added_lines
 end
 
---- Tracks `win` displaying a `:diffthis` split diff side.
-function M.attach_split(win)
+--- Tracks `window_id` displaying a `:diffthis` split diff side.
+function M.attach_split(window_id)
     ensure_provider()
-    tracked_windows[win] = { mode = "split" }
+    tracked_windows[window_id] = { mode = "split" }
 end
 
---- Stops tracking `win` in the viewport contrast provider and prunes its
+--- Stops tracking `window_id` in the viewport contrast provider and prunes its
 --- unified buffer map when no other unified window displays that buffer.
-function M.detach_window(win)
-    local entry = tracked_windows[win]
-    tracked_windows[win] = nil
+function M.detach_window(window_id)
+    local entry = tracked_windows[window_id]
+    tracked_windows[window_id] = nil
     if entry and entry.mode == "unified" then
         prune_unreferenced_unified_buffer(entry.buf)
     end
 end
 
---- Drops unified added-line tracking for `buf` once no valid unified diff
+--- Drops unified added-line tracking for `buffer_id` once no valid unified diff
 --- window still displays it.
-function M.clear_buffer(buf)
-    prune_unreferenced_unified_buffer(buf)
+function M.clear_buffer(buffer_id)
+    prune_unreferenced_unified_buffer(buffer_id)
 end
 
 return M

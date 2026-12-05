@@ -23,44 +23,44 @@ local WINDOW_OPTIONS = {
     cursorbind = false,
 }
 
-local card_lines_by_buf = {}
+local card_lines_by_buffer = {}
 
---- Remembers `card_lines` (1-based line number to `{ part, is_reply }`) for `buf`.
-function M.attach(buf, card_lines)
-    card_lines_by_buf[buf] = card_lines
+--- Remembers `card_lines` (1-based line number to `{ part, is_reply }`) for `buffer_id`.
+function M.attach(buffer_id, card_lines)
+    card_lines_by_buffer[buffer_id] = card_lines
 end
 
---- Forgets `buf`'s card lines once the buffer is wiped.
-function M.detach(buf)
-    card_lines_by_buf[buf] = nil
+--- Forgets `buffer_id`'s card lines once the buffer is wiped.
+function M.detach(buffer_id)
+    card_lines_by_buffer[buffer_id] = nil
 end
 
-local function is_cursor_line(win, line_number)
-    return vim.api.nvim_get_option_value("cursorline", { win = win })
-        and vim.api.nvim_win_get_cursor(win)[1] == line_number
+local function is_cursor_line(window_id, line_number)
+    return vim.api.nvim_get_option_value("cursorline", { win = window_id })
+        and vim.api.nvim_win_get_cursor(window_id)[1] == line_number
 end
 
 --- Evaluates the gutter for the screen row being drawn (`v:lnum`, `v:virtnum`)
 --- in `g:statusline_winid`, or a blank gutter when that window is gone.
 function M.render()
-    local win = vim.g.statusline_winid
-    if type(win) ~= "number" or not vim.api.nvim_win_is_valid(win) then
+    local window_id = vim.g.statusline_winid
+    if type(window_id) ~= "number" or not vim.api.nvim_win_is_valid(window_id) then
         return card_gutter.build_gutter_text(nil)
     end
-    local card_lines = card_lines_by_buf[vim.api.nvim_win_get_buf(win)] or {}
+    local card_lines = card_lines_by_buffer[vim.api.nvim_win_get_buf(window_id)] or {}
     local line_number = vim.v.lnum
     return card_gutter.build_gutter_text(card_lines[line_number], {
         virtnum = vim.v.virtnum,
-        is_cursor_line = is_cursor_line(win, line_number),
+        is_cursor_line = is_cursor_line(window_id, line_number),
     })
 end
 
---- Sets the card view's options on `win` with `scope = "local"`, which Neovim
---- keeps per buffer in a window, so call it after the conversation buffer is
---- shown in `win`.
-function M.apply_window_options(win)
+--- Sets the card view's options on `window_id` with `scope = "local"`, which
+--- Neovim keeps per buffer in a window, so call it after the conversation
+--- buffer is shown in `window_id`.
+function M.apply_window_options(window_id)
     for name, value in pairs(WINDOW_OPTIONS) do
-        vim.api.nvim_set_option_value(name, value, { win = win, scope = "local" })
+        vim.api.nvim_set_option_value(name, value, { win = window_id, scope = "local" })
     end
 end
 

@@ -1,5 +1,6 @@
 -- Open-PR listing and pull-request checkout/tab-reuse commands attached onto `jpr.session`.
 local crash = require("jpr.session.crash")
+local session_core = require("jpr.session.core")
 
 local M = {}
 
@@ -7,10 +8,10 @@ local function jpr()
     return require("jpr")
 end
 
-local function collect_open_tab_numbers(session_mod, repo)
+local function collect_open_tab_numbers(session_module, repo)
     local open_numbers = {}
     local target_repo = type(repo) == "string" and repo ~= "" and repo:lower() or nil
-    for tab, existing in pairs(session_mod.by_tab) do
+    for tab, existing in pairs(session_module.by_tab) do
         if vim.api.nvim_tabpage_is_valid(tab) and type(existing.number) == "number" then
             local existing_repo = type(existing.repo) == "string" and existing.repo:lower() or nil
             local is_same_repo = not target_repo or existing_repo == target_repo
@@ -22,7 +23,7 @@ local function collect_open_tab_numbers(session_mod, repo)
     return open_numbers
 end
 
-local function handle_prs_cli_exit(result, on_result, on_error, options, retry_fn)
+local function on_prs_cli_exit(result, on_result, on_error, options, on_retry)
     if type(options.is_active) == "function" and not options.is_active() then
         return
     end
@@ -35,7 +36,7 @@ local function handle_prs_cli_exit(result, on_result, on_error, options, retry_f
                     if type(options.on_reopen) == "function" then
                         options.on_reopen()
                     else
-                        retry_fn()
+                        on_retry()
                     end
                 end,
                 on_cancel = function()
@@ -53,8 +54,8 @@ local function handle_prs_cli_exit(result, on_result, on_error, options, retry_f
     on_result(prs)
 end
 
-local function list_open_prs_from_cli(on_result, on_error, opts)
-    local options = opts or {}
+local function list_open_prs_from_cli(on_result, on_error, options)
+    options = options or {}
     local binary_path = jpr().binary_path()
     if vim.fn.executable(binary_path) ~= 1 then
         return on_error("jpr-review binary is missing; run :Lazy build jpr-nvim")
@@ -68,7 +69,7 @@ local function list_open_prs_from_cli(on_result, on_error, opts)
         args,
         { cwd = vim.fn.getcwd(), text = true },
         vim.schedule_wrap(function(result)
-            handle_prs_cli_exit(result, on_result, on_error, options, function()
+            on_prs_cli_exit(result, on_result, on_error, options, function()
                 list_open_prs_from_cli(on_result, on_error, options)
             end)
         end)
@@ -91,18 +92,12 @@ local function build_checkout_args(number, repo)
 end
 
 local function parse_checkout_output(stdout)
-    local last_line
-    for line in (stdout or ""):gmatch("[^\n]+") do
-        if vim.trim(line) ~= "" then
-            last_line = line
-        end
+    local info, last_line_or_error = session_core.parse_last_json_line(stdout, "checkout")
+    if not info then
+        return nil, last_line_or_error
     end
-    if not last_line then
-        return nil, "jpr-review checkout printed nothing"
-    end
-    local is_decoded, info = pcall(vim.json.decode, last_line)
-    if not is_decoded or type(info) ~= "table" or not info.worktree or not info.repo then
-        return nil, "unexpected checkout output: " .. last_line
+    if not info.worktree or not info.repo then
+        return nil, "unexpected checkout output: " .. last_line_or_error
     end
     return info
 end
@@ -117,18 +112,6 @@ end
 local function close_tab_if_not_last(tab)
     if vim.api.nvim_tabpage_is_valid(tab) and #vim.api.nvim_list_tabpages() > 1 then
         vim.cmd.tabclose(vim.api.nvim_tabpage_get_number(tab))
-    end
-end
-
-local function wipe_initial_empty_buffer(buf)
-    if
-        buf
-        and vim.api.nvim_buf_is_valid(buf)
-        and vim.api.nvim_buf_get_name(buf) == ""
-        and not vim.bo[buf].modified
-        and #vim.fn.win_findbuf(buf) == 0
-    then
-        pcall(vim.api.nvim_buf_delete, buf, { force = true })
     end
 end
 
@@ -171,13 +154,13 @@ local function does_session_match_pr(existing, number, repo)
     return not repo or (type(existing.repo) == "string" and existing.repo:lower() == repo:lower())
 end
 
-local function find_existing_tab(session_mod, number, repo)
+local function find_existing_tab(session_module, number, repo)
     local current_tab = vim.api.nvim_get_current_tabpage()
-    local current_session = session_mod.by_tab[current_tab]
+    local current_session = session_module.by_tab[current_tab]
     if current_session and vim.api.nvim_tabpage_is_valid(current_tab) and does_session_match_pr(current_session, number, repo) then
         return current_tab
     end
-    for tab, existing in pairs(session_mod.by_tab) do
+    for tab, existing in pairs(session_module.by_tab) do
         if vim.api.nvim_tabpage_is_valid(tab) and does_session_match_pr(existing, number, repo) then
             return tab
         end
@@ -259,7 +242,7 @@ end
 
 local open_pull_request
 
-local function on_checkout_exit(session_mod, pending_key, number, repo, pending_session, stderr_chunks, result)
+local function on_checkout_exit(session_module, pending_key, number, repo, pending_session, stderr_chunks, result)
     local loading = require("jpr.views.loading")
     local was_active = pending_by_key[pending_key] == pending_session
     if was_active then
@@ -279,23 +262,23 @@ local function on_checkout_exit(session_mod, pending_key, number, repo, pending_
             return auth.prompt_and_resume({
                 is_background = false,
                 on_authenticated = function()
-                    open_pull_request(session_mod, number, repo)
+                    open_pull_request(session_module, number, repo)
                 end,
             })
         end
         return jpr().error(stderr ~= "" and stderr or "checkout failed")
     end
-    local info, parse_error = session_mod.parse_checkout(result.stdout)
+    local info, parse_error = session_module.parse_checkout(result.stdout)
     if not info then
         loading.close(pending_session)
         close_tab_if_not_last(pending_session.tab)
         return jpr().error(parse_error)
     end
-    session_mod.start(info, pending_session)
+    session_module.start(info, pending_session)
 end
 
-open_pull_request = function(session_mod, number, repo)
-    local existing_tab = find_existing_tab(session_mod, number, repo)
+open_pull_request = function(session_module, number, repo)
+    local existing_tab = find_existing_tab(session_module, number, repo)
     if existing_tab then
         return vim.api.nvim_set_current_tabpage(existing_tab)
     end
@@ -310,7 +293,7 @@ open_pull_request = function(session_mod, number, repo)
         vim.cmd("tabnew")
     end)
     local tab = vim.api.nvim_get_current_tabpage()
-    local initial_buf = vim.api.nvim_get_current_buf()
+    local initial_buffer = vim.api.nvim_get_current_buf()
     local pending_key = build_pending_key(number, repo)
     local pending_session = { number = number, repo = repo, tab = tab, pending_key = pending_key }
     pending_by_key[pending_key] = pending_session
@@ -319,14 +302,14 @@ open_pull_request = function(session_mod, number, repo)
         stage = 1,
         detail = ("Looking up pull request #%d..."):format(number),
     })
-    wipe_initial_empty_buffer(initial_buf)
+    session_core.wipe_clean_unnamed_buffer(initial_buffer)
     local stderr_chunks, on_stderr = create_stderr_collector(pending_key, pending_session)
     local is_started, process_or_error = pcall(
         vim.system,
-        session_mod.checkout_args(number, repo),
+        session_module.checkout_args(number, repo),
         { cwd = vim.fn.getcwd(), text = true, stderr = on_stderr },
         vim.schedule_wrap(function(result)
-            on_checkout_exit(session_mod, pending_key, number, repo, pending_session, stderr_chunks, result)
+            on_checkout_exit(session_module, pending_key, number, repo, pending_session, stderr_chunks, result)
         end)
     )
     if not is_started then
@@ -338,21 +321,53 @@ open_pull_request = function(session_mod, number, repo)
     pending_session.process = process_or_error
 end
 
---- Attaches PR listing, checkout argument building/parsing, and `:Jpr open`
---- handlers onto `session_mod`.
-function M.attach(session_mod)
-    session_mod.open_tab_numbers = function(repo)
-        return collect_open_tab_numbers(session_mod, repo)
+local function attach_pending_helpers(session_module)
+    --- Returns a lookup set (`{ [pr_number] = true }`) of PR numbers open in
+    --- valid tabs, optionally scoped to `repo`, for marking open PRs in pickers.
+    session_module.open_tab_numbers = function(repo)
+        return collect_open_tab_numbers(session_module, repo)
     end
-    session_mod.has_pending_tab = has_pending_tab
-    session_mod.close_pending_tab = close_pending_tab
-    session_mod.is_pending_buf_key_taken = is_pending_buf_key_taken
-    session_mod.cancel_closed_pending_tabs = cancel_closed_pending_tabs
-    session_mod.list_open_prs = list_open_prs_from_cli
-    session_mod.checkout_args = build_checkout_args
-    session_mod.parse_checkout = parse_checkout_output
-    session_mod.open = function(number, repo)
-        return open_pull_request(session_mod, number, repo)
+
+    --- Returns whether `tab` currently hosts an in-flight `:Jpr open` checkout
+    --- loading screen, used by command context and palette filtering.
+    session_module.has_pending_tab = has_pending_tab
+
+    --- Cancels any pending checkout on `tab` and closes the tab when other
+    --- tabpages exist, returning whether a pending checkout was closed.
+    session_module.close_pending_tab = close_pending_tab
+
+    --- Returns whether another valid pending checkout tab already uses
+    --- `candidate` as its buffer-name key. Called by `jpr.session.buf_key`.
+    session_module.is_pending_buf_key_taken = is_pending_buf_key_taken
+
+    --- Cancels pending checkout processes whose loading tab has been closed.
+    --- Called by `jpr.session.forget_closed_tabs` and `TabClosed`.
+    session_module.cancel_closed_pending_tabs = cancel_closed_pending_tabs
+end
+
+--- Attaches PR listing, checkout argument building/parsing, and `:Jpr open`
+--- handlers onto `session_module`.
+function M.attach(session_module)
+    attach_pending_helpers(session_module)
+
+    --- Runs `jpr-review prs` asynchronously and passes the decoded pull request
+    --- list to `on_result(prs)` or an error message to `on_error(message)`,
+    --- prompting interactive GitHub auth and retrying when needed.
+    session_module.list_open_prs = list_open_prs_from_cli
+
+    --- Builds the argv list for `jpr-review checkout --pr <number>`, including
+    --- optional `--repo` and configured `--worktree-cmd` flags.
+    session_module.checkout_args = build_checkout_args
+
+    --- Parses the final non-empty JSON line from `jpr-review checkout` stdout
+    --- and returns the checkout info table, or `nil, error_message` on invalid
+    --- output.
+    session_module.parse_checkout = parse_checkout_output
+
+    --- `:Jpr open <number> [repo]`: focuses an existing tab for pull request
+    --- `number` or checks it out asynchronously in a new review tab.
+    session_module.open = function(number, repo)
+        return open_pull_request(session_module, number, repo)
     end
 end
 

@@ -1,7 +1,7 @@
 use super::*;
 
 #[test]
-fn the_fake_workspace_answers_from_memory() {
+fn fake_workspace_returns_seeded_files_renames_and_merge_base() {
     let workspace = FakeWorkspace::default();
     workspace.put_base("src/old.rs", "base\n");
     workspace.put_disk("src/a.rs", "disk\n");
@@ -12,7 +12,6 @@ fn the_fake_workspace_answers_from_memory() {
         workspace.file_at(FAKE_MERGE_BASE, "src/old.rs").unwrap(),
         Some(b"base\n".to_vec())
     );
-    assert!(workspace.file_at("other", "src/old.rs").is_err());
     assert_eq!(
         workspace.file_on_disk("src/a.rs").unwrap(),
         Some(b"disk\n".to_vec())
@@ -22,6 +21,18 @@ fn the_fake_workspace_answers_from_memory() {
         workspace.renames(FAKE_MERGE_BASE).unwrap(),
         [("src/old.rs".to_owned(), "src/a.rs".to_owned())]
     );
+}
+
+#[test]
+fn fake_workspace_file_at_errors_for_unknown_ref() {
+    let workspace = FakeWorkspace::default();
+    workspace.put_base("src/old.rs", "base\n");
+    assert!(workspace.file_at("other", "src/old.rs").is_err());
+}
+
+#[test]
+fn fake_workspace_fail_with_causes_merge_base_to_error() {
+    let workspace = FakeWorkspace::default();
     workspace.fail_with(Some("no network"));
     assert!(workspace.merge_base("base000").is_err());
 }
@@ -49,7 +60,7 @@ fn list_changed_files_since_detects_modified_untracked_and_deleted_files_sorted(
 }
 
 #[test]
-fn fake_workspace_derives_dirty_status_and_records_pushed_refs() {
+fn fake_workspace_derives_dirty_status_from_modified_disk_files() {
     let workspace = FakeWorkspace::default();
     assert_eq!(workspace.head_commit().unwrap(), "abc123");
     assert_eq!(
@@ -62,7 +73,11 @@ fn fake_workspace_derives_dirty_status_and_records_pushed_refs() {
     let derived = workspace.worktree_status(Some("abc123")).unwrap();
     assert!(derived.is_dirty);
     assert_eq!(derived.modified_paths, vec!["src/a.rs"]);
+}
 
+#[test]
+fn fake_workspace_push_head_records_refs_clears_ahead_and_obeys_failure_override() {
+    let workspace = FakeWorkspace::default();
     let pr = crate::fakes::sample_pr();
     workspace.set_head_commit("def456");
     workspace.set_worktree_status(Some(review_model::WorktreeStatus {

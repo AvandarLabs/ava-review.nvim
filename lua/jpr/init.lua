@@ -97,10 +97,10 @@ function M.bind_global_keys()
     keymaps.bind_global_keys(M.config)
 end
 
---- Configures the plugin from a user's `opts` (see `defaults`), for example
+--- Configures the plugin from a user's `options` (see `defaults`), for example
 --- from `require("jpr").setup({ worktree_cmd = "wt pr {n}" })`.
-function M.setup(opts)
-    M.config = vim.tbl_deep_extend("force", vim.deepcopy(M.defaults), opts or {})
+function M.setup(options)
+    M.config = vim.tbl_deep_extend("force", vim.deepcopy(M.defaults), options or {})
     M.define_highlights()
     M.bind_global_keys()
 end
@@ -110,34 +110,38 @@ function M.binary_path()
     return require("jpr.binary").get_binary_path_from_config(M.config)
 end
 
---- Binds review-wide session keys on `buf`, skipping any entry set to `false` or empty.
-function M.bind_session_keys(buf)
-    keymaps.bind_session_keys(M.config, buf)
+--- Binds review-wide session keys on `buffer`, skipping any entry set to `false` or empty.
+function M.bind_session_keys(buffer)
+    keymaps.bind_session_keys(M.config, buffer)
 end
 
---- Binds configured comment, thread, and review session keys in buffer `buf`.
-function M.bind_buffer_keys(buf)
-    keymaps.bind_buffer_keys(M.config, buf)
+--- Binds configured comment, thread, and review session keys in `buffer`.
+function M.bind_buffer_keys(buffer)
+    keymaps.bind_buffer_keys(M.config, buffer)
 end
 
---- Binds `keys.full_diff` on a non-changed worktree buffer `buf` with an expr guard.
-function M.bind_tab_aware_full_diff_key(buf)
-    keymaps.bind_tab_aware_full_diff_key(M.config, buf)
+--- Binds `keys.full_diff` on non-changed worktree `buffer` so it runs only in
+--- active review tabs and falls through to the native key elsewhere.
+function M.bind_tab_aware_full_diff_key(buffer)
+    keymaps.bind_tab_aware_full_diff_key(M.config, buffer)
 end
 
---- Binds `keys.pr_comment` on a non-changed worktree buffer `buf` with an expr guard.
-function M.bind_tab_aware_pr_comment_key(buf)
-    keymaps.bind_tab_aware_pr_comment_key(M.config, buf)
+--- Binds `keys.pr_comment` on non-changed worktree `buffer` so it runs only in
+--- active review tabs and falls through to the native key elsewhere.
+function M.bind_tab_aware_pr_comment_key(buffer)
+    keymaps.bind_tab_aware_pr_comment_key(M.config, buffer)
 end
 
---- Binds `keys.comment_mode` on a non-changed worktree buffer `buf` with an expr guard.
-function M.bind_tab_aware_comment_mode_key(buf)
-    keymaps.bind_tab_aware_comment_mode_key(M.config, buf)
+--- Binds `keys.comment_mode` on non-changed worktree `buffer` so it runs only
+--- in active review tabs and falls through to the native key elsewhere.
+function M.bind_tab_aware_comment_mode_key(buffer)
+    keymaps.bind_tab_aware_comment_mode_key(M.config, buffer)
 end
 
---- Binds `keys.toggle_panel` on a non-changed worktree buffer `buf` with an expr guard.
-function M.bind_tab_aware_toggle_panel_key(buf)
-    keymaps.bind_tab_aware_toggle_panel_key(M.config, buf)
+--- Binds `keys.toggle_panel` on non-changed worktree `buffer` so it runs only
+--- in active review tabs and falls through to the native key elsewhere.
+function M.bind_tab_aware_toggle_panel_key(buffer)
+    keymaps.bind_tab_aware_toggle_panel_key(M.config, buffer)
 end
 
 --- The PR number in a `:Jpr open` argument: `123`, `#123`, or a pull request URL.
@@ -169,8 +173,8 @@ function M.info(message)
 end
 
 --- Starts an animated top-right progress toast and returns its lifecycle handle.
-function M.progress(message, opts)
-    return require("jpr.notify").progress(message, opts)
+function M.progress(message, options)
+    return require("jpr.notify").progress(message, options)
 end
 
 --- Short statusline summary for the current tab's review session, or `""`.
@@ -182,9 +186,9 @@ function M.statusline()
     return require("jpr.render.statusline").build_statusline_from_session(session_module.current())
 end
 
---- Dispatches `:Jpr [subcommand [arg]]` with optional command options `cmd_opts`.
-function M.command(fargs, cmd_opts)
-    return dispatch.command(M, fargs, cmd_opts)
+--- Dispatches `:Jpr [subcommand [arg]]` with optional `command_options`.
+function M.command(fargs, command_options)
+    return dispatch.command(M, fargs, command_options)
 end
 
 --- Dispatches a `<Plug>(jpr-*)` action `name` to the active review session.

@@ -206,17 +206,44 @@ impl FakeForge {
     }
 }
 
+fn check_read_failure(state: &ForgeState) -> Result<()> {
+    if let Some(message) = &state.auth_failure {
+        return Err(anyhow::Error::new(crate::ForgeAuthError::new(
+            message.clone(),
+        )));
+    }
+    if let Some(message) = state.failure.as_ref().or(state.read_failure.as_ref()) {
+        return Err(anyhow!("{message}"));
+    }
+    Ok(())
+}
+
+fn check_write_failure(state: &ForgeState) -> Result<()> {
+    if let Some(message) = &state.auth_failure {
+        return Err(anyhow::Error::new(crate::ForgeAuthError::new(
+            message.clone(),
+        )));
+    }
+    if let Some(message) = state.failure.as_ref().or(state.write_failure.as_ref()) {
+        return Err(anyhow!("{message}"));
+    }
+    Ok(())
+}
+
+fn apply_viewed_mark(state: &mut ForgeState, path: &str, is_viewed: bool) {
+    state.viewed_calls.push((path.to_owned(), is_viewed));
+    let marked = crate::viewed::viewed_flag_to_state(is_viewed);
+    for file in &mut state.snapshot.files {
+        if file.path == path {
+            file.viewed = marked;
+        }
+    }
+}
+
 impl Forge for FakeForge {
     fn pull_request(&self, number: u64) -> Result<PullRequest> {
         let state = self.lock();
-        if let Some(message) = &state.auth_failure {
-            return Err(anyhow::Error::new(crate::ForgeAuthError::new(
-                message.clone(),
-            )));
-        }
-        if let Some(message) = state.failure.as_ref().or(state.read_failure.as_ref()) {
-            return Err(anyhow!("{message}"));
-        }
+        check_read_failure(&state)?;
         state
             .pr
             .clone()
@@ -226,14 +253,7 @@ impl Forge for FakeForge {
 
     fn current_branch_pr(&self) -> Result<Option<PullRequest>> {
         let state = self.lock();
-        if let Some(message) = &state.auth_failure {
-            return Err(anyhow::Error::new(crate::ForgeAuthError::new(
-                message.clone(),
-            )));
-        }
-        if let Some(message) = state.failure.as_ref().or(state.read_failure.as_ref()) {
-            return Err(anyhow!("{message}"));
-        }
+        check_read_failure(&state)?;
         Ok(match &state.current_branch_pr {
             CurrentBranchPr::UsePr => state.pr.clone(),
             CurrentBranchPr::Override(overridden) => overridden.as_deref().cloned(),
@@ -246,61 +266,28 @@ impl Forge for FakeForge {
 
     fn fetch(&self, _pr: &PullRequest) -> Result<ForgeSnapshot> {
         let mut state = self.lock();
-        if let Some(message) = &state.auth_failure {
-            return Err(anyhow::Error::new(crate::ForgeAuthError::new(
-                message.clone(),
-            )));
-        }
-        if let Some(message) = state.failure.as_ref().or(state.read_failure.as_ref()) {
-            return Err(anyhow!("{message}"));
-        }
+        check_read_failure(&state)?;
         state.fetches += 1;
         Ok(state.snapshot.clone())
     }
 
-    fn set_viewed(&self, _pr: &PullRequest, path: &str, viewed: bool) -> Result<()> {
+    fn set_viewed(&self, _pr: &PullRequest, path: &str, is_viewed: bool) -> Result<()> {
         let mut state = self.lock();
-        if let Some(message) = &state.auth_failure {
-            return Err(anyhow::Error::new(crate::ForgeAuthError::new(
-                message.clone(),
-            )));
-        }
-        if let Some(message) = state.failure.as_ref().or(state.write_failure.as_ref()) {
-            return Err(anyhow!("{message}"));
-        }
-        state.viewed_calls.push((path.to_owned(), viewed));
-        let marked = crate::viewed::viewed_flag_to_state(viewed);
-        for file in &mut state.snapshot.files {
-            if file.path == path {
-                file.viewed = marked;
-            }
-        }
+        check_write_failure(&state)?;
+        apply_viewed_mark(&mut state, path, is_viewed);
         drop(state);
         Ok(())
     }
 
-    fn set_viewed_many(&self, _pr: &PullRequest, paths: &[String], viewed: bool) -> Result<()> {
+    fn set_viewed_many(&self, _pr: &PullRequest, paths: &[String], is_viewed: bool) -> Result<()> {
         if paths.is_empty() {
             return Ok(());
         }
         let mut state = self.lock();
-        if let Some(message) = &state.auth_failure {
-            return Err(anyhow::Error::new(crate::ForgeAuthError::new(
-                message.clone(),
-            )));
-        }
-        if let Some(message) = state.failure.as_ref().or(state.write_failure.as_ref()) {
-            return Err(anyhow!("{message}"));
-        }
-        state.viewed_batch_calls.push((paths.to_vec(), viewed));
-        let marked = crate::viewed::viewed_flag_to_state(viewed);
+        check_write_failure(&state)?;
+        state.viewed_batch_calls.push((paths.to_vec(), is_viewed));
         for path in paths {
-            state.viewed_calls.push((path.clone(), viewed));
-            for file in &mut state.snapshot.files {
-                if file.path == *path {
-                    file.viewed = marked;
-                }
-            }
+            apply_viewed_mark(&mut state, path, is_viewed);
         }
         drop(state);
         Ok(())
@@ -352,18 +339,18 @@ impl Forge for FakeForge {
     fn set_resolved(
         &self,
         thread_id: &str,
-        resolved: bool,
+        is_resolved: bool,
     ) -> std::result::Result<(), ForgeWriteError> {
-        self.set_resolved_in_memory(thread_id, resolved)
+        self.set_resolved_in_memory(thread_id, is_resolved)
     }
 
     fn set_reaction(
         &self,
         subject_id: &str,
         content: ReactionContent,
-        added: bool,
+        is_added: bool,
     ) -> std::result::Result<Vec<Reaction>, ForgeWriteError> {
-        self.set_reaction_in_memory(subject_id, content, added)
+        self.set_reaction_in_memory(subject_id, content, is_added)
     }
 
     fn submit_review(

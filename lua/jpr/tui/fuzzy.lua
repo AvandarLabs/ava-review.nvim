@@ -41,8 +41,9 @@ local function score_matched_character(haystack, matched_index, previous_match_i
     return delta
 end
 
---- Scores how well `query` matches `candidate` as a case-insensitive subsequence.
---- Returns a positive integer score when matched, or `nil` when not matched.
+--- Scores how well `query` matches `candidate` as a case-insensitive subsequence
+--- for command palette filtering. Returns `0` for blank queries, a positive
+--- integer score when matched, or `nil` when not matched.
 --- @param query string|nil
 --- @param candidate string|nil
 --- @return integer|nil

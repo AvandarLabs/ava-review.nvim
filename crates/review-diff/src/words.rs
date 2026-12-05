@@ -150,10 +150,10 @@ mod tests {
 
     #[test]
     fn tokens_group_words_and_spaces_but_not_punctuation() {
-        let texts: Vec<&str> = text_to_tokens("a_b  (c)")
+        let texts: Vec<&str> = text_to_tokens("a_b  ((c))")
             .into_iter()
             .map(|token| token.1)
             .collect();
-        assert_eq!(texts, ["a_b", "  ", "(", "c", ")"]);
+        assert_eq!(texts, ["a_b", "  ", "(", "(", "c", ")", ")"]);
     }
 }

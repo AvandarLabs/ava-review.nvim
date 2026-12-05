@@ -5,7 +5,7 @@ use std::collections::HashSet;
 use review_model::{MessageSync, ThreadState};
 
 use super::super::ReviewSession;
-use crate::comments::{find_message_mut, toggle_reaction_in_list};
+use crate::comments::{find_message_mut, set_reaction_in_list};
 use crate::ports::QueuedCommentOp;
 
 impl ReviewSession {
@@ -83,13 +83,7 @@ impl ReviewSession {
     ) {
         let canonical_subject_id = self.get_canonical_id_from_id(subject_id);
         if let Some(message) = find_message_mut(&mut self.threads, &canonical_subject_id) {
-            let has_reacted = message
-                .reactions
-                .iter()
-                .any(|reaction| reaction.content == content && reaction.viewer_has_reacted);
-            if is_added != has_reacted {
-                toggle_reaction_in_list(&mut message.reactions, content);
-            }
+            set_reaction_in_list(&mut message.reactions, content, is_added);
         }
     }
 }

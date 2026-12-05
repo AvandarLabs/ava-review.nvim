@@ -148,14 +148,14 @@ end
 --- @param selected_index integer
 --- @param max_width integer
 --- @param context table|nil
---- @param opts table|nil { is_filtered?: boolean }
+--- @param options table|nil { is_filtered?: boolean }
 --- @return table { lines: string[], highlights: table[], cursor_line: integer, item_for_line: table<integer, integer> }
-function M.create_palette_layout_from_commands(commands, selected_index, max_width, context, opts)
+function M.create_palette_layout_from_commands(commands, selected_index, max_width, context, options)
     local layout = { lines = {}, highlights = {}, cursor_line = 1, item_for_line = {} }
     local command_list = schema.get_active_commands(commands, context)
     local width = math.max(1, tonumber(max_width) or 80)
     local has_back = type(context and context.on_back) == "function"
-    local is_filtered = type(opts) == "table" and opts.is_filtered == true
+    local is_filtered = type(options) == "table" and options.is_filtered == true
 
     if #command_list == 0 then
         local empty_label = is_filtered and "  (no matching commands)" or "  (no commands available)"

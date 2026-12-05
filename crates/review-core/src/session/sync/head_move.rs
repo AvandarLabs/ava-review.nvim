@@ -47,13 +47,6 @@ fn build_short_sha_from_sha(sha: &str) -> &str {
     sha.get(..7).unwrap_or(sha)
 }
 
-fn fast_forward_result_to_head_move(result: Result<FastForwardOutcome>) -> HeadMoveSummary {
-    result.map_or_else(
-        |error| HeadMoveSummary::create_with_message(HeadMoveOutcome::Failed, format!("{error:#}")),
-        fast_forward_outcome_to_head_move,
-    )
-}
-
 fn fast_forward_outcome_to_head_move(outcome: FastForwardOutcome) -> HeadMoveSummary {
     match outcome {
         FastForwardOutcome::AlreadyAtTarget { .. } => {
@@ -93,6 +86,12 @@ fn fast_forward_outcome_to_head_move(outcome: FastForwardOutcome) -> HeadMoveSum
 }
 
 impl ReviewSession {
+    /// Checks whether `pr_head_sha` differs from the previously tracked or
+    /// reopened local `HEAD` commit and records any pending head move on the
+    /// session.
+    ///
+    /// Returns `Some(prior_sha)` when a head move needs handling, or `None` when
+    /// the head commit has not changed. Called by `ReviewSession::apply_pull`.
     pub(super) fn track_head_move_for_sync(&mut self, pr_head_sha: &str) -> Option<String> {
         let previous_head_sha = self
             .saved
@@ -107,13 +106,30 @@ impl ReviewSession {
         moved_from
     }
 
+    /// Advances the local worktree toward `pr_head_sha`, re-anchors affected
+    /// local threads when non-conflicting updates land, publishes
+    /// [`Event::HeadMoved`], and returns the refreshed [`SessionView`].
+    ///
+    /// Called by `ReviewSession::apply_pull` when the pull request's head commit
+    /// moves from `previous_sha` to `pr_head_sha`.
     pub(super) fn handle_head_moved(
         &mut self,
         previous_sha: &str,
         pr_head_sha: &str,
     ) -> Result<SessionView> {
-        let summary =
-            fast_forward_result_to_head_move(self.ports.workspace.fast_forward_to(pr_head_sha));
+        let summary = self
+            .ports
+            .workspace
+            .fast_forward_to(pr_head_sha)
+            .map_or_else(
+                |error| {
+                    HeadMoveSummary::create_with_message(
+                        HeadMoveOutcome::Failed,
+                        format!("{error:#}"),
+                    )
+                },
+                fast_forward_outcome_to_head_move,
+            );
         if matches!(
             summary.outcome,
             HeadMoveOutcome::AlreadyAtTarget

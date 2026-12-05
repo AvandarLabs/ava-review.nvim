@@ -17,20 +17,20 @@ use crate::process::{create_command, get_stdout_from_output};
 /// can hold the pipes open long after.
 const PIPE_GRACE: Duration = Duration::from_secs(1);
 
-/// Runs `program` in `dir` with nobody at the keyboard, and returns its
+/// Runs `program` in `directory` with nobody at the keyboard, and returns its
 /// stdout as text or fails with its stderr.
 ///
 /// Git's terminal prompts are off (`GIT_TERMINAL_PROMPT=0`), and the program
-/// is killed once `timeout` passes. See [`isolates_process_group`] for what
-/// else the kill reaches.
+/// is killed once `timeout` passes. See [`should_isolate_process_group`] for
+/// what else the kill reaches.
 pub fn run_unattended(
     program: &str,
     args: &[&str],
-    dir: &Path,
+    directory: &Path,
     timeout: Duration,
 ) -> Result<String> {
-    let isolate = isolates_process_group(has_terminal());
-    run_unattended_with(program, args, dir, timeout, isolate)
+    let should_isolate = should_isolate_process_group(has_terminal());
+    run_unattended_with(program, args, directory, timeout, should_isolate)
 }
 
 /// Whether an unattended command gets its own process group, which the
@@ -43,7 +43,7 @@ pub fn run_unattended(
 /// `jobstop` stop the command and its helpers with the engine. The timeout
 /// then kills only the program itself.
 #[must_use]
-pub const fn isolates_process_group(has_terminal: bool) -> bool {
+pub const fn should_isolate_process_group(has_terminal: bool) -> bool {
     has_terminal
 }
 
@@ -52,28 +52,28 @@ fn has_terminal() -> bool {
     cfg!(unix) && std::fs::File::open("/dev/tty").is_ok()
 }
 
-/// [`run_unattended`], in its own process group when `isolate` is set.
+/// [`run_unattended`], in its own process group when `should_isolate` is set.
 pub fn run_unattended_with(
     program: &str,
     args: &[&str],
-    dir: &Path,
+    directory: &Path,
     timeout: Duration,
-    isolate: bool,
+    should_isolate: bool,
 ) -> Result<String> {
-    let mut command = create_command(program, args, dir);
+    let mut command = create_command(program, args, directory);
     command
         .env("GIT_TERMINAL_PROMPT", "0")
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
     #[cfg(unix)]
-    if isolate {
+    if should_isolate {
         std::os::unix::process::CommandExt::process_group(&mut command, 0);
     }
     let child = command
         .spawn()
         .with_context(|| format!("running {program}"))?;
-    let output = wait_with_timeout(child, timeout, isolate)
+    let output = wait_with_timeout(child, timeout, should_isolate)
         .with_context(|| format!("running {program} {}", args.join(" ")))?;
     get_stdout_from_output(program, args, output)
         .map(|stdout| String::from_utf8_lossy(&stdout).into_owned())
@@ -96,7 +96,7 @@ fn build_timeout_message(timeout: Duration, is_kill_missing: bool, stderr: &str)
 /// Waits for `child` like [`Child::wait_with_output`], but stops it once
 /// `timeout` passes, and stops reading its pipes [`PIPE_GRACE`] after it
 /// has gone.
-fn wait_with_timeout(mut child: Child, timeout: Duration, isolate: bool) -> Result<Output> {
+fn wait_with_timeout(mut child: Child, timeout: Duration, should_isolate: bool) -> Result<Output> {
     // Drain both pipes while waiting, so a large answer cannot block it.
     let stdout = PipeReader::start(child.stdout.take());
     let stderr = PipeReader::start(child.stderr.take());
@@ -106,7 +106,7 @@ fn wait_with_timeout(mut child: Child, timeout: Duration, isolate: bool) -> Resu
             break status;
         }
         if Instant::now() >= give_up_at {
-            let is_kill_missing = stop(&mut child, isolate);
+            let is_kill_missing = stop(&mut child, should_isolate);
             let stderr_text = String::from_utf8_lossy(&stderr.finish(PIPE_GRACE)).into_owned();
             bail!(
                 "{}",
@@ -122,11 +122,11 @@ fn wait_with_timeout(mut child: Child, timeout: Duration, isolate: bool) -> Resu
     })
 }
 
-/// Kills `child`, and when it was `isolate`d, the process group it leads, so
-/// a helper it started (such as ssh waiting at a prompt) does not outlive
+/// Kills `child`, and when `should_isolate` is set, the process group it leads,
+/// so a helper it started (such as ssh waiting at a prompt) does not outlive
 /// it. Returns whether `kill` was needed for that but could not be run.
-fn stop(child: &mut Child, isolate: bool) -> bool {
-    let is_kill_missing = cfg!(unix) && isolate && kill_process_group(child.id()).is_err();
+fn stop(child: &mut Child, should_isolate: bool) -> bool {
+    let is_kill_missing = cfg!(unix) && should_isolate && kill_process_group(child.id()).is_err();
     let _ = child.kill();
     let _ = child.wait();
     is_kill_missing
@@ -196,12 +196,12 @@ mod tests {
 
     #[test]
     fn only_an_engine_with_a_terminal_isolates_its_commands() {
-        assert!(isolates_process_group(true));
-        assert!(!isolates_process_group(false));
+        assert!(should_isolate_process_group(true));
+        assert!(!should_isolate_process_group(false));
     }
 
     #[test]
-    fn a_timeout_names_what_could_not_be_stopped_and_what_the_program_said() {
+    fn build_timeout_message_includes_duration_stderr_and_missing_kill_warning() {
         let timeout = Duration::from_millis(500);
         assert_eq!(
             build_timeout_message(timeout, false, ""),
@@ -217,22 +217,28 @@ mod tests {
 
     #[test]
     fn unattended_commands_have_git_prompts_turned_off() {
-        let dir = tempfile::tempdir().unwrap();
+        let temp_directory = tempfile::tempdir().unwrap();
         let script = "printf %s \"$GIT_TERMINAL_PROMPT\"";
-        let stdout = run_unattended("sh", &["-c", script], dir.path(), Duration::from_secs(5));
+        let stdout = run_unattended(
+            "sh",
+            &["-c", script],
+            temp_directory.path(),
+            Duration::from_secs(5),
+        );
         assert_eq!(stdout.unwrap(), "0");
     }
 
     #[test]
     fn an_unattended_command_past_its_timeout_is_stopped_with_what_it_said() {
-        let dir = tempfile::tempdir().unwrap();
+        let temp_directory = tempfile::tempdir().unwrap();
         let started = Instant::now();
         let timeout = Duration::from_millis(200);
         // The script holds `6*7`, not `42`, so finding `42` proves the
         // message carries what the program said, not its command line.
         let script = "echo stuck-at-$((6*7)) >&2; sleep 30";
         let error =
-            run_unattended_with("sh", &["-c", script], dir.path(), timeout, true).unwrap_err();
+            run_unattended_with("sh", &["-c", script], temp_directory.path(), timeout, true)
+                .unwrap_err();
         assert!(
             started.elapsed() < Duration::from_secs(5),
             "{:?}",
@@ -249,11 +255,12 @@ mod tests {
         if !is_kill_available() {
             return;
         }
-        let dir = tempfile::tempdir().unwrap();
-        let pid_file = dir.path().join("helper.pid");
+        let temp_directory = tempfile::tempdir().unwrap();
+        let pid_file = temp_directory.path().join("helper.pid");
         let script = format!("sleep 30 & echo $! > '{}'; wait", pid_file.display());
         let timeout = Duration::from_millis(300);
-        run_unattended_with("sh", &["-c", &script], dir.path(), timeout, true).unwrap_err();
+        run_unattended_with("sh", &["-c", &script], temp_directory.path(), timeout, true)
+            .unwrap_err();
         let helper_pid = wait_for_pid(&pid_file);
         assert!(
             is_eventually_gone(&helper_pid),
@@ -264,23 +271,26 @@ mod tests {
     #[cfg(unix)]
     #[test]
     fn a_command_stays_in_the_engines_process_group_unless_isolated() {
-        let dir = tempfile::tempdir().unwrap();
+        let temp_directory = tempfile::tempdir().unwrap();
         let engine_group = get_process_group_from_pid(&std::process::id().to_string());
         let script = "ps -o pgid= -p $$";
         let timeout = Duration::from_secs(5);
-        let shared = run_unattended_with("sh", &["-c", script], dir.path(), timeout, false);
+        let shared =
+            run_unattended_with("sh", &["-c", script], temp_directory.path(), timeout, false);
         assert_eq!(shared.unwrap().trim(), engine_group);
-        let isolated = run_unattended_with("sh", &["-c", script], dir.path(), timeout, true);
+        let isolated =
+            run_unattended_with("sh", &["-c", script], temp_directory.path(), timeout, true);
         assert_ne!(isolated.unwrap().trim(), engine_group);
     }
 
     #[test]
     fn output_held_open_by_a_helper_is_not_waited_for_forever() {
-        let dir = tempfile::tempdir().unwrap();
+        let temp_directory = tempfile::tempdir().unwrap();
         let started = Instant::now();
         let timeout = Duration::from_secs(20);
         let script = "sleep 10 & echo $!";
-        let stdout = run_unattended_with("sh", &["-c", script], dir.path(), timeout, false);
+        let stdout =
+            run_unattended_with("sh", &["-c", script], temp_directory.path(), timeout, false);
         let elapsed = started.elapsed();
         let helper_pid = stdout.unwrap();
         stop_helper(helper_pid.trim());

@@ -1,20 +1,23 @@
 //! Local-only threads, agent replies, and promotion to GitHub drafts.
 
 use anyhow::{Context, Result, bail};
-use review_diff::FileText;
 use review_model::{
     AgentThreadState, Anchor, AnchorKind, Message, Origin, ReactionContent, SessionView, Side,
     Thread, ThreadState,
 };
 
 use super::ReviewSession;
+use crate::agent::is_forbidden_github_thread_target;
 use crate::comments::toggle_reaction_in_list;
-use crate::reanchor::extract_snapshot_from_text;
+use crate::reanchor::capture_workspace_snapshot;
 
 impl ReviewSession {
-    /// Creates a review thread or PR conversation comment with `origin`
-    /// (`Origin::Github` drafts/publishes on the forge; `Origin::Local` stores
-    /// locally in `local.json` without touching GitHub).
+    /// Creates a review thread or pull-request conversation comment with `origin`,
+    /// returning the created [`Thread`] and updated [`SessionView`].
+    ///
+    /// `Origin::Github` drafts or publishes through the forge, while
+    /// `Origin::Local` stays strictly in the local session store without touching
+    /// GitHub.
     pub fn comment_with_origin(
         &mut self,
         anchor: Anchor,
@@ -48,7 +51,8 @@ impl ReviewSession {
         if body.trim().is_empty() {
             bail!("reply body cannot be empty");
         }
-        if self.is_forbidden_github_thread_target(thread_id) {
+        if is_forbidden_github_thread_target(thread_id, &self.saved.registry.id_map, &self.threads)
+        {
             bail!(
                 "refusing to reply to GitHub thread {thread_id}: agent replies are allowed only on local threads"
             );
@@ -70,6 +74,11 @@ impl ReviewSession {
         thread.agent = Some(AgentThreadState::Answered);
         let updated = thread.clone();
         let view = self.save_and_announce_threads()?;
+        self.publish_agent_replied_event(&updated, reply_author, &view);
+        Ok((updated, view))
+    }
+
+    fn publish_agent_replied_event(&mut self, updated: &Thread, author: &str, view: &SessionView) {
         let line = updated
             .anchor
             .start
@@ -77,12 +86,11 @@ impl ReviewSession {
             .and_then(|value| u32::try_from(value).ok());
         self.publish(&review_model::Event::AgentReplied {
             thread_id: updated.id.clone(),
-            author: reply_author.to_owned(),
+            author: author.to_owned(),
             file: updated.anchor.file.clone(),
             line,
             view: Box::new(view.clone()),
         });
-        Ok((updated, view))
     }
 
     /// Promotes local `thread_id` into a new GitHub thread (draft code thread
@@ -172,24 +180,10 @@ impl ReviewSession {
             bail!("message body cannot be empty");
         }
         let timestamp = self.ports.clock.now().to_string();
-        let thread = self
-            .threads
-            .iter_mut()
-            .find(|item| {
-                item.origin == Origin::Local
-                    && item.messages.iter().any(|message| message.id == message_id)
-            })
-            .with_context(|| format!("unknown local message {message_id}"))?;
-        let message = thread
-            .messages
-            .iter_mut()
-            .find(|item| item.id == message_id)
-            .context("message disappeared")?;
-        body.clone_into(&mut message.body);
-        message.updated = timestamp;
-        let updated = thread.clone();
-        let view = self.save_and_announce_threads()?;
-        Ok((updated, view))
+        self.mutate_local_message(message_id, |message| {
+            body.clone_into(&mut message.body);
+            message.updated = timestamp;
+        })
     }
 
     /// Deletes local `message_id` and reconciles the thread's agent state.
@@ -247,6 +241,16 @@ impl ReviewSession {
         message_id: &str,
         content: ReactionContent,
     ) -> Result<(Thread, SessionView)> {
+        self.mutate_local_message(message_id, |message| {
+            toggle_reaction_in_list(&mut message.reactions, content);
+        })
+    }
+
+    fn mutate_local_message(
+        &mut self,
+        message_id: &str,
+        update: impl FnOnce(&mut Message),
+    ) -> Result<(Thread, SessionView)> {
         let thread = self
             .threads
             .iter_mut()
@@ -260,7 +264,7 @@ impl ReviewSession {
             .iter_mut()
             .find(|item| item.id == message_id)
             .context("message disappeared")?;
-        toggle_reaction_in_list(&mut message.reactions, content);
+        update(message);
         let updated = thread.clone();
         let view = self.save_and_announce_threads()?;
         Ok((updated, view))
@@ -304,13 +308,7 @@ impl ReviewSession {
 
     /// Reads the UTF-8 line snapshot for `anchor` from worktree `path` when within the diff cap.
     pub(super) fn capture_disk_snapshot(&self, path: &str, anchor: &Anchor) -> Option<String> {
-        let bytes = self.ports.workspace.file_on_disk(path).ok().flatten()?;
-        if bytes.len() > super::diffs::MAX_DIFF_BYTES {
-            return None;
-        }
-        let text = FileText::from_bytes(Some(bytes));
-        let content = text.as_text()?;
-        extract_snapshot_from_text(content, anchor)
+        capture_workspace_snapshot(self.ports.workspace.as_ref(), path, anchor)
     }
 
     /// Creates a local [`Message`] stamped with the session clock and author.
@@ -335,17 +333,6 @@ impl ReviewSession {
         let mut message = Message::create_with_sync(id, &author, body, &timestamp, None);
         message.viewer_did_author = viewer_did_author;
         message
-    }
-
-    fn is_forbidden_github_thread_target(&self, thread_id: &str) -> bool {
-        let canonical = self.get_canonical_id_from_id(thread_id);
-        self.find_thread(thread_id)
-            .or_else(|| self.find_thread(&canonical))
-            .is_some_and(|thread| thread.origin != Origin::Local)
-            || thread_id.starts_with("PRRT_")
-            || thread_id.starts_with("IC_")
-            || thread_id.starts_with("PRRC_")
-            || thread_id.starts_with("tmp-")
     }
 }
 

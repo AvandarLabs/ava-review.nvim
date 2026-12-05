@@ -65,13 +65,13 @@ local function append_progress_lines(layout, progress)
     if type(progress) ~= "table" then
         return
     end
-    local total = math.max(0, math.floor(tonumber(progress.total) or 0))
-    if total <= 0 then
+    local total_files = math.max(0, math.floor(tonumber(progress.total) or 0))
+    if total_files <= 0 then
         return
     end
     local progress_bar = panel_render.create_progress_bar_from_counts(
         progress.completed or 0,
-        total,
+        total_files,
         PROGRESS_BAR_WIDTH,
         "files"
     )
@@ -118,9 +118,9 @@ function M.create_layout_from_state(state)
     return layout
 end
 
-local function style_window(win)
+local function style_window(window)
     local function set_option(name, value)
-        vim.api.nvim_set_option_value(name, value, { win = win, scope = "local" })
+        vim.api.nvim_set_option_value(name, value, { win = window, scope = "local" })
     end
     set_option("number", false)
     set_option("relativenumber", false)
@@ -198,23 +198,23 @@ function M.open(session, initial_state)
     state.stage = state.stage or 1
     state.spinner_index = state.spinner_index or 0
 
-    local buf = vim.api.nvim_create_buf(false, true)
-    local buf_key = require("jpr.session").buf_key(session)
-    pcall(vim.api.nvim_buf_set_name, buf, "jpr://loading/" .. buf_key)
-    vim.bo[buf].filetype = "jpr-loading"
-    vim.bo[buf].bufhidden = "wipe"
-    vim.bo[buf].modifiable = false
+    local buffer = vim.api.nvim_create_buf(false, true)
+    local buffer_key = require("jpr.session").buf_key(session)
+    pcall(vim.api.nvim_buf_set_name, buffer, "jpr://loading/" .. buffer_key)
+    vim.bo[buffer].filetype = "jpr-loading"
+    vim.bo[buffer].bufhidden = "wipe"
+    vim.bo[buffer].modifiable = false
 
-    local win = vim.api.nvim_get_current_win()
-    vim.api.nvim_win_set_buf(win, buf)
-    style_window(win)
+    local window = vim.api.nvim_get_current_win()
+    vim.api.nvim_win_set_buf(window, buffer)
+    style_window(window)
 
-    local record = { buf = buf, win = win, state = state, timer = nil }
+    local record = { buf = buffer, win = window, state = state, timer = nil }
     session.loading = record
     render_record(record)
 
     vim.api.nvim_create_autocmd("BufWipeout", {
-        buffer = buf,
+        buffer = buffer,
         once = true,
         callback = function()
             stop_timer(record)
@@ -224,7 +224,7 @@ function M.open(session, initial_state)
         end,
     })
     start_spinner_timer(session, record)
-    return buf
+    return buffer
 end
 
 --- Merges `patch` into `session.loading.state` and re-renders the loading view.
@@ -239,10 +239,10 @@ function M.update(session, patch)
     render_record(record)
 end
 
---- Whether `buf` is the active loading buffer belonging to `session`.
-function M.is_loading_buffer(session, buf)
+--- Whether `buffer` is the active loading buffer belonging to `session`.
+function M.is_loading_buffer(session, buffer)
     local record = session and session.loading
-    return record ~= nil and record.buf == buf and vim.api.nvim_buf_is_valid(buf)
+    return record ~= nil and record.buf == buffer and vim.api.nvim_buf_is_valid(buffer)
 end
 
 --- Stops the spinner timer, wipes the loading buffer cleanly without closing

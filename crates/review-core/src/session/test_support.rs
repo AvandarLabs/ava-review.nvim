@@ -1,7 +1,7 @@
 //! Fixtures shared by the session's tests: a session over fakes that the
 //! test keeps handles to.
 
-use review_model::ViewedState;
+use review_model::{FileRow, LocalReviewContext, SessionView, ViewedState};
 
 use super::ReviewSession;
 use crate::fakes::{
@@ -43,6 +43,20 @@ impl Fakes {
         session.sync().expect("the sync succeeds");
         session
     }
+
+    /// An unlinked local worktree review session over these fakes.
+    pub fn open_local(&self, context: LocalReviewContext) -> ReviewSession {
+        let ports = create_fake_ports(&self.forge, &self.store, &self.workspace, &self.clock);
+        ReviewSession::open_local(context, ports).expect("local session opens")
+    }
+}
+
+/// Finds the file row matching `path` in `view.files`, panicking if missing.
+pub fn find_file_row<'a>(view: &'a SessionView, path: &str) -> &'a FileRow {
+    view.files
+        .iter()
+        .find(|row| row.path == path)
+        .unwrap_or_else(|| panic!("{path} should appear in view.files"))
 }
 
 /// What the fake forge reports: one thread, a viewed `src/a.rs` and an

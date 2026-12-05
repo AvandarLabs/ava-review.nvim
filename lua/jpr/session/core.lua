@@ -86,11 +86,11 @@ local function clear_shared_keys(target)
     end
 end
 
---- Creates (or upgrades `opts.target_table` in-place into) a per-tab
+--- Creates (or upgrades `options.target_table` in-place into) a per-tab
 --- `TabSession` facade proxying `SHARED_CORE_KEYS` to `core`, and registers it
 --- in `core.tabs[tab]`.
-function M.create_tab_session(core, tab, opts)
-    local options = type(opts) == "table" and opts or {}
+function M.create_tab_session(core, tab, options)
+    options = type(options) == "table" and options or {}
     local tab_session = type(options.target_table) == "table" and options.target_table or {}
     clear_shared_keys(tab_session)
     rawset(tab_session, "core", core)
@@ -122,7 +122,8 @@ function M.create_tab_session(core, tab, opts)
     return tab_session
 end
 
-local function extract_core(session_or_core)
+--- Returns the shared `ReviewCore` for `session_or_core`, or nil for plain-table doubles.
+function M.get_core(session_or_core)
     if type(session_or_core) ~= "table" then
         return nil
     end
@@ -136,11 +137,6 @@ local function extract_core(session_or_core)
     return nil
 end
 
---- Returns the shared `ReviewCore` for `session_or_core`, or nil for plain-table doubles.
-function M.get_core(session_or_core)
-    return extract_core(session_or_core)
-end
-
 --- Returns all valid, non-closing sibling `TabSession`s belonging to
 --- `session_or_core` in ascending tab-handle order. Falls back to `{ session }`
 --- for plain-table test doubles without a `ReviewCore`.
@@ -148,7 +144,7 @@ function M.list_tabs(session_or_core)
     if type(session_or_core) ~= "table" then
         return {}
     end
-    local core = extract_core(session_or_core)
+    local core = M.get_core(session_or_core)
     if not core then
         if session_or_core.closing then
             return {}
@@ -208,8 +204,8 @@ function M.is_same_review(first, second)
     if type(first) ~= "table" or type(second) ~= "table" then
         return false
     end
-    local first_core = extract_core(first)
-    local second_core = extract_core(second)
+    local first_core = M.get_core(first)
+    local second_core = M.get_core(second)
     if first_core ~= nil and second_core ~= nil then
         return first_core == second_core
     end
@@ -219,6 +215,61 @@ function M.is_same_review(first, second)
         return first_repo == second_repo
     end
     return false
+end
+
+--- Builds the deduplication key for interactive GitHub auth prompts triggered
+--- by `sync` errors on `session` or its shared core.
+function M.build_sync_auth_key(session)
+    local core = M.get_core(session)
+    if core ~= nil then
+        return "sync:core-" .. tostring(core.id)
+    end
+    return "sync:" .. tostring(session.tab)
+end
+
+--- Runs `action` on every live tab of `target` (or on `target` itself when no
+--- live tabs remain).
+function M.for_each_tab(target, action)
+    local tabs = M.list_tabs(target)
+    if #tabs == 0 then
+        return action(target)
+    end
+    for _, tab_session in ipairs(tabs) do
+        action(tab_session)
+    end
+end
+
+--- Force-deletes `buffer` if it is a valid, unnamed, unmodified buffer not
+--- currently displayed in any window.
+function M.wipe_clean_unnamed_buffer(buffer)
+    if
+        buffer
+        and vim.api.nvim_buf_is_valid(buffer)
+        and vim.api.nvim_buf_get_name(buffer) == ""
+        and not vim.bo[buffer].modified
+        and #vim.fn.win_findbuf(buffer) == 0
+    then
+        pcall(vim.api.nvim_buf_delete, buffer, { force = true })
+    end
+end
+
+--- Decodes the final non-blank JSON object line from `stdout`, returning
+--- `(decoded_table, last_line)` or `(nil, error_message)` for `command_label`.
+function M.parse_last_json_line(stdout, command_label)
+    local last_line
+    for line in (stdout or ""):gmatch("[^\n]+") do
+        if vim.trim(line) ~= "" then
+            last_line = line
+        end
+    end
+    if not last_line then
+        return nil, ("jpr-review %s printed nothing"):format(command_label)
+    end
+    local is_decoded, info = pcall(vim.json.decode, last_line)
+    if not is_decoded or type(info) ~= "table" then
+        return nil, ("unexpected %s output: %s"):format(command_label, last_line)
+    end
+    return info, last_line
 end
 
 return M

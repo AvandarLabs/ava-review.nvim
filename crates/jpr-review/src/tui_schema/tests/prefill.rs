@@ -139,39 +139,48 @@ fn assert_partial_state_path_prefill(specs: &[CommandSpec]) {
 }
 
 #[test]
-fn target_commands_respect_env_and_explicit_repo_rules() {
-    let env = |socket, pr| TargetEnv { socket, pr };
+fn threads_prefill_skips_prompt_when_jpr_socket_env_is_set() {
     let bare_threads = Command::Threads {
         pr: None,
         repo: None,
         socket: None,
         is_local_only: true,
     };
+    let empty_env = TargetEnv {
+        socket: None,
+        pr: None,
+    };
     let (command_id, answers) =
-        initial_answers_for_missing_inputs_with_env(&bare_threads, env(None, None))
+        initial_answers_for_missing_inputs_with_env(&bare_threads, empty_env)
             .expect("threads without target needs interactive input");
     assert_eq!(command_id, "threads");
     assert_eq!(answers, answers_from(&[("is_local_only", "true")]));
 
+    let socket_env = TargetEnv {
+        socket: Some("/tmp/jpr.sock"),
+        pr: None,
+    };
     assert_eq!(
-        initial_answers_for_missing_inputs_with_env(
-            &bare_threads,
-            env(Some("/tmp/jpr.sock"), None),
-        ),
+        initial_answers_for_missing_inputs_with_env(&bare_threads, socket_env),
         None
     );
+}
 
+#[test]
+fn threads_prefill_prompts_for_pr_and_ignores_env_when_repo_flag_is_explicit() {
     let repo_only_threads = Command::Threads {
         pr: None,
         repo: Some("octo/widgets".into()),
         socket: None,
         is_local_only: false,
     };
-    let (_, repo_answers) = initial_answers_for_missing_inputs_with_env(
-        &repo_only_threads,
-        env(Some("/tmp/jpr.sock"), Some("99")),
-    )
-    .expect("explicit --repo without --pr must still ask for pr");
+    let ambient_env = TargetEnv {
+        socket: Some("/tmp/jpr.sock"),
+        pr: Some("99"),
+    };
+    let (_, repo_answers) =
+        initial_answers_for_missing_inputs_with_env(&repo_only_threads, ambient_env)
+            .expect("explicit --repo without --pr must still ask for pr");
     assert_eq!(
         repo_answers,
         answers_from(&[

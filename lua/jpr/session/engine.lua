@@ -1,5 +1,5 @@
 -- Engine process spawning, protocol/version handshake, and read-only fallback.
-local core_mod = require("jpr.session.core")
+local session_core = require("jpr.session.core")
 local crash = require("jpr.session.crash")
 local progress = require("jpr.session.progress")
 local rpc = require("jpr.rpc")
@@ -28,18 +28,8 @@ local function build_serve_args_from_session(session)
     }
 end
 
-local function forget_all_tabs(target, forget)
-    local tabs = core_mod.list_tabs(target)
-    if #tabs == 0 then
-        return forget(target)
-    end
-    for _, tab_session in ipairs(tabs) do
-        forget(tab_session)
-    end
-end
-
 local function is_target_closing(target)
-    local core = core_mod.get_core(target)
+    local core = session_core.get_core(target)
     if core ~= nil then
         return core.closing == true
     end
@@ -53,7 +43,7 @@ local function fail_handshake(session, client, error_message, forget)
         local log_path = crash.append_crash_log(session.number, "handshake", error_message, session.branch)
         return crash.transition_to_read_only(session, "handshake", log_path, error_message)
     end
-    forget_all_tabs(session, forget)
+    session_core.for_each_tab(session, forget)
     return jpr().error(error_message)
 end
 
@@ -82,16 +72,16 @@ local function build_handshake_error_from_result(result)
     return nil
 end
 
-local function handshake(session_mod, session, client, forget)
-    local core = core_mod.get_core(session)
+local function handshake(session_module, session, client, forget)
+    local core = session_core.get_core(session)
     local params = { protocolVersion = rpc.PROTOCOL_VERSION, client = "jpr.nvim" }
     client:request("initialize", params, function(init_error, result)
-        local active = (core and core_mod.find_preferred_tab(core)) or session
+        local active = (core and session_core.find_preferred_tab(core)) or session
         if is_target_closing(active) or active.client ~= client then
             return
         end
         if init_error then
-            if client.exited then
+            if client.is_exited then
                 return
             end
             local clean_message = crash.build_clean_text_from_raw(init_error.message)
@@ -102,51 +92,52 @@ local function handshake(session_mod, session, client, forget)
             return fail_handshake(active, client, handshake_error, forget)
         end
         active.ready = true
-        for _, tab_session in ipairs(core_mod.list_tabs(active)) do
+        for _, tab_session in ipairs(session_core.list_tabs(active)) do
             if tab_session.loading then
                 require("jpr.views.loading").update(tab_session, { stage = 3 })
             end
         end
         client:request("snapshot", nil, function(_, view)
-            local live = (core and core_mod.find_preferred_tab(core)) or active
+            local live = (core and session_core.find_preferred_tab(core)) or active
             if is_target_closing(live) or live.client ~= client then
                 return
             end
             if view then
-                session_mod.show(live, view)
+                session_module.show(live, view)
             end
         end)
         if active.mode ~= "local" then
-            session_mod.sync(active)
+            session_module.sync(active)
         end
     end)
 end
 
---- Spawns `jpr-review serve` for `session`, registers it in `session_mod.by_tab`,
---- and runs the protocol/version handshake. Callbacks bind to the shared
---- `ReviewCore` when present so closing one tab never orphans sibling tabs.
-function M.spawn(session_mod, session, forget)
-    local core = core_mod.get_core(session)
+--- Spawns `jpr-review serve` for `session`, registers it in
+--- `session_module.by_tab`, and starts the protocol/version handshake. Returns
+--- whether the process started. Callbacks bind to the shared `ReviewCore` when
+--- present so closing one tab never orphans sibling tabs.
+function M.spawn(session_module, session, forget)
+    local core = session_core.get_core(session)
     local spawned_client
     local client, spawn_error = rpc.start(build_serve_args_from_session(session), {
         cwd = session.worktree,
         on_notification = function(method, params)
-            local active = (core and core_mod.find_preferred_tab(core)) or session
+            local active = (core and session_core.find_preferred_tab(core)) or session
             if not active or is_target_closing(active) or active.client ~= spawned_client then
                 return
             end
-            session_mod.on_notification(active, method, params)
+            session_module.on_notification(active, method, params)
         end,
         on_exit = function(code, stderr)
-            local active = (core and core_mod.find_preferred_tab(core)) or session
+            local active = (core and session_core.find_preferred_tab(core)) or session
             if active then
-                session_mod.on_exit(active, code, stderr, spawned_client)
+                session_module.on_exit(active, code, stderr, spawned_client)
             end
         end,
     })
     if not client then
         if not session.has_restarted then
-            forget_all_tabs(session, forget)
+            session_core.for_each_tab(session, forget)
             local clean_spawn_error = crash.build_clean_text_from_raw(spawn_error)
             jpr().error(clean_spawn_error ~= "" and clean_spawn_error or "could not start the review engine")
         end
@@ -155,15 +146,14 @@ function M.spawn(session_mod, session, forget)
     spawned_client = client
     session.client = client
     if session.tab ~= nil then
-        session_mod.by_tab[session.tab] = session
+        session_module.by_tab[session.tab] = session
     end
-    handshake(session_mod, session, client, forget)
+    handshake(session_module, session, client, forget)
     return true
 end
 
---- Shuts down `core`'s shared engine process, cancels its stream progress
---- toast, and detaches its shared `BufWritePost` augroup once the last tab
---- closes.
+--- Tears down `core`'s shared engine process and releases core-scoped hooks
+--- and progress state once its last tab closes. Called by `jpr.session.forget_tab`.
 function M.shutdown_core(core)
     if not core or core.closing then
         return
@@ -185,7 +175,7 @@ function M.stop_unique_clients(by_tab)
     local stopped = {}
     for _, active in pairs(by_tab) do
         active.closing = true
-        local core = core_mod.get_core(active)
+        local core = session_core.get_core(active)
         if core then
             core.closing = true
         end

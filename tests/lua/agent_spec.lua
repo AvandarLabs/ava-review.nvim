@@ -33,17 +33,21 @@ local function create_fake_agent_script(script_path, metadata_log, capture_file)
 end
 
 
-local function setup_session_environment()
-    view_mode.path = vim.fn.tempname()
-    local engine_log = vim.fn.tempname()
+local function create_fake_agent_workspace()
+    local worktree = vim.fn.tempname()
     local metadata_log = vim.fn.tempname()
     local capture_file = vim.fn.tempname()
-    local worktree = vim.fn.tempname()
     vim.fn.mkdir(worktree, "p")
     vim.fn.writefile({ "hello", "new" }, worktree .. "/README.md")
     local fake_agent = worktree .. "/fake-agent.sh"
     create_fake_agent_script(fake_agent, metadata_log, capture_file)
+    return worktree, fake_agent, metadata_log, capture_file
+end
 
+local function setup_session_environment()
+    view_mode.path = vim.fn.tempname()
+    local engine_log = vim.fn.tempname()
+    local worktree, fake_agent, metadata_log, capture_file = create_fake_agent_workspace()
     vim.env.FAKE_ENGINE_LOG = engine_log
     jpr.setup({
         binary = root .. "/tests/lua/fixtures/fake_engine.sh",
@@ -58,20 +62,13 @@ local function setup_session_environment()
         agent_ready_timeout_ms = 200,
     })
 
-    local errors = {}
-    local infos = {}
-    jpr.error = function(message)
-        errors[#errors + 1] = message
-    end
-    jpr.info = function(message)
-        infos[#infos + 1] = message
-    end
+    local errors, infos = {}, {}
+    jpr.error = function(message) errors[#errors + 1] = message end
+    jpr.info = function(message) infos[#infos + 1] = message end
 
     session.start({ worktree = worktree, repo = "octo/widgets", number = 7 })
     local review = session.current()
-    assert(vim.wait(3000, function()
-        return review.view.pr ~= nil
-    end), "session syncs")
+    assert(vim.wait(3000, function() return review.view.pr ~= nil end), "session syncs")
 
     return {
         review = review,

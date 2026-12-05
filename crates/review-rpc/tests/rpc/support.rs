@@ -1,38 +1,19 @@
 //! Shared server harness and socket helpers for `rpc` integration tests.
 
-use std::io::{BufRead, BufReader, Cursor, Read, Write};
-use std::os::unix::net::UnixStream;
-use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::io::{BufReader, Cursor, Read, Write};
 use std::sync::{Arc, Mutex, mpsc};
 use std::thread::{self, JoinHandle};
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use review_core::ReviewSession;
-use review_core::fakes::{
-    FakeForge, FakeWorkspace, FixedClock, MemoryStore, changed_file, create_fake_ports,
-    github_thread, sample_pr,
-};
-use review_core::ports::ForgeSnapshot;
-use review_model::ViewedState;
+use review_core::fakes::{FakeForge, FakeWorkspace, FixedClock, MemoryStore, create_fake_ports};
 use review_rpc::{ServeOptions, serve};
 use serde_json::Value;
 
-static NEXT_SOCKET_SEQUENCE: AtomicU64 = AtomicU64::new(1);
-
-/// Creates a fake forge seeded with one thread and one file.
-pub fn forge() -> FakeForge {
-    FakeForge::new(
-        sample_pr(),
-        ForgeSnapshot {
-            head_sha: "abc123".into(),
-            has_pending_review: false,
-            threads: vec![github_thread("T1", "src/a.rs")],
-            files: vec![changed_file("src/a.rs", ViewedState::Viewed)],
-            ..ForgeSnapshot::default()
-        },
-    )
-}
+pub use crate::common::{
+    build_request_with_params, connect_socket, create_temp_socket_path, forge, parse_json_lines,
+    request, response, socket_call,
+};
 
 /// Default `ServeOptions` for integration tests.
 pub fn default_options() -> ServeOptions {
@@ -43,16 +24,6 @@ pub fn default_options() -> ServeOptions {
         socket_path: None,
         watch_every: None,
     }
-}
-
-/// Formats a JSON-RPC request line without `params`.
-pub fn request(id: u64, method: &str) -> String {
-    format!("{{\"jsonrpc\":\"2.0\",\"id\":{id},\"method\":\"{method}\"}}\n")
-}
-
-/// Formats a JSON-RPC request line with raw JSON `params`.
-pub fn build_request_with_params(id: u64, method: &str, params: &str) -> String {
-    format!("{{\"jsonrpc\":\"2.0\",\"id\":{id},\"method\":\"{method}\",\"params\":{params}}}\n")
 }
 
 /// Runs `serve` over an in-memory input script and returns parsed JSON lines.
@@ -66,20 +37,7 @@ pub fn run_script(input: &str, fake_forge: &FakeForge) -> Vec<Value> {
         &default_options(),
     )
     .unwrap();
-    let bytes = output.lock().unwrap().clone();
-    String::from_utf8(bytes)
-        .unwrap()
-        .lines()
-        .map(|line| serde_json::from_str(line).unwrap())
-        .collect()
-}
-
-/// Finds the JSON response matching `id` in `messages`.
-pub fn response(messages: &[Value], id: u64) -> &Value {
-    messages
-        .iter()
-        .find(|message| message["id"] == id)
-        .unwrap_or_else(|| panic!("no response {id} in {messages:?}"))
+    parse_json_lines(output.lock().unwrap().clone())
 }
 
 struct ChannelReader {
@@ -89,7 +47,7 @@ struct ChannelReader {
 }
 
 impl Read for ChannelReader {
-    fn read(&mut self, out: &mut [u8]) -> std::io::Result<usize> {
+    fn read(&mut self, output_buffer: &mut [u8]) -> std::io::Result<usize> {
         while self.position >= self.buffer.len() {
             let Ok(chunk) = self.receiver.recv() else {
                 return Ok(0);
@@ -97,10 +55,11 @@ impl Read for ChannelReader {
             self.buffer = chunk;
             self.position = 0;
         }
-        let count = out.len().min(self.buffer.len() - self.position);
-        out[..count].copy_from_slice(&self.buffer[self.position..self.position + count]);
-        self.position += count;
-        Ok(count)
+        let bytes_to_copy = output_buffer.len().min(self.buffer.len() - self.position);
+        output_buffer[..bytes_to_copy]
+            .copy_from_slice(&self.buffer[self.position..self.position + bytes_to_copy]);
+        self.position += bytes_to_copy;
+        Ok(bytes_to_copy)
     }
 }
 
@@ -182,50 +141,6 @@ pub fn spawn_live_server(session: Arc<Mutex<ReviewSession>>, options: ServeOptio
         stdout_receiver,
         handle,
     }
-}
-
-/// RAII guard that removes a temporary Unix socket path on drop.
-pub struct SocketPathGuard(pub PathBuf);
-
-impl Drop for SocketPathGuard {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_file(&self.0);
-    }
-}
-
-/// Allocates a unique temporary socket path under `/tmp`.
-pub fn temp_socket_path() -> SocketPathGuard {
-    let sequence = NEXT_SOCKET_SEQUENCE.fetch_add(1, Ordering::Relaxed);
-    SocketPathGuard(PathBuf::from(format!(
-        "/tmp/jpr-rpc-{}-{sequence}.sock",
-        std::process::id()
-    )))
-}
-
-/// Polls until a Unix socket accepts connections and returns the stream.
-pub fn connect_socket(path: &Path) -> UnixStream {
-    let deadline = Instant::now() + Duration::from_secs(3);
-    loop {
-        if let Ok(stream) = UnixStream::connect(path) {
-            return stream;
-        }
-        assert!(
-            Instant::now() < deadline,
-            "timed out connecting to {}",
-            path.display()
-        );
-        thread::sleep(Duration::from_millis(10));
-    }
-}
-
-/// Sends one JSON-RPC line over `stream` and reads the single-line response.
-pub fn socket_call(stream: &mut UnixStream, line: &str) -> Value {
-    stream.write_all(line.as_bytes()).unwrap();
-    stream.flush().unwrap();
-    let mut reader = BufReader::new(stream.try_clone().unwrap());
-    let mut response_line = String::new();
-    reader.read_line(&mut response_line).unwrap();
-    serde_json::from_str(response_line.trim_end()).unwrap()
 }
 
 /// Opens a `ReviewSession` paired with a pre-populated `FakeWorkspace`.

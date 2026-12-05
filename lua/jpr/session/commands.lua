@@ -1,6 +1,6 @@
 -- User-facing `:Jpr` session actions (`sync`, `push`, `close`, `toggle`,
 -- `stream`, `agent`, `send`, `prepass`) attached onto `jpr.session`.
-local core_mod = require("jpr.session.core")
+local session_core = require("jpr.session.core")
 local crash = require("jpr.session.crash")
 local progress = require("jpr.session.progress")
 
@@ -10,24 +10,8 @@ local function jpr()
     return require("jpr")
 end
 
-local function run_with_current(session_mod, action)
-    local session = session_mod.current()
-    if not session then
-        return jpr().error("no pull request is open in this tab")
-    end
-    return action(session)
-end
-
-local function build_sync_auth_key(session)
-    local core = core_mod.get_core(session)
-    if core ~= nil then
-        return "sync:core-" .. tostring(core.id)
-    end
-    return "sync:" .. tostring(session.tab)
-end
-
-local function handle_sync_error(session_mod, session, progress_handle, sync_error)
-    for _, tab_session in ipairs(core_mod.list_tabs(session)) do
+local function on_sync_error(session_module, session, progress_handle, sync_error)
+    for _, tab_session in ipairs(session_core.list_tabs(session)) do
         if tab_session.loading then
             require("jpr.views.loading").close(tab_session)
         end
@@ -38,12 +22,12 @@ local function handle_sync_error(session_mod, session, progress_handle, sync_err
             progress_handle:cancel()
         end
         return auth.prompt_and_resume({
-            key = build_sync_auth_key(session),
+            key = session_core.build_sync_auth_key(session),
             is_background = false,
             on_authenticated = function()
-                local live = core_mod.find_preferred_tab(session)
+                local live = session_core.find_preferred_tab(session)
                 if live and not live.closing and live.client then
-                    session_mod.sync(live)
+                    session_module.sync(live)
                 end
             end,
         })
@@ -62,9 +46,9 @@ local function handle_sync_error(session_mod, session, progress_handle, sync_err
     return jpr().error(failure_message)
 end
 
-local function sync_session(session_mod, session)
+local function sync_session(session_module, session)
     if session.is_read_only then
-        return session_mod.report_read_only(session)
+        return session_module.report_read_only(session)
     end
     if not session.client then
         local reopen_hint = session.number and (":Jpr open %d"):format(session.number) or ":Jpr local"
@@ -81,19 +65,19 @@ local function sync_session(session_mod, session)
             return
         end
         if sync_error then
-            return handle_sync_error(session_mod, session, progress_handle, sync_error)
+            return on_sync_error(session_module, session, progress_handle, sync_error)
         end
         if progress_handle then
             progress_handle:cancel()
         end
-        session_mod.show(session, view)
+        session_module.show(session, view)
     end)
 end
 
-local function push_session(session_mod, session)
-    session_mod.request(session, "push", nil, function(result)
+local function push_session(session_module, session)
+    session_module.request(session, "push", nil, function(result)
         if type(result) == "table" and type(result.view) == "table" then
-            session_mod.show(session, result.view)
+            session_module.show(session, result.view)
         end
         local sync_error = type(result) == "table" and crash.build_clean_text_from_raw(result.syncError) or ""
         if sync_error ~= "" then
@@ -107,11 +91,11 @@ local function push_session(session_mod, session)
     })
 end
 
-local function refresh_worktree_session(session_mod, session, renames, on_done)
+local function refresh_worktree_session(session_module, session, renames, on_done)
     local params = (type(renames) == "table" and #renames > 0) and { renames = renames } or vim.empty_dict()
-    session_mod.request(session, "refreshWorktree", params, function(view)
+    session_module.request(session, "refreshWorktree", params, function(view)
         if type(view) == "table" then
-            session_mod.show(session, view)
+            session_module.show(session, view)
         end
         if type(on_done) == "function" then
             on_done(view)
@@ -123,8 +107,8 @@ local function refresh_worktree_session(session_mod, session, renames, on_done)
     end)
 end
 
-local function redraw_all_session_views(session_mod, mode)
-    for _, session in pairs(session_mod.by_tab) do
+local function redraw_all_session_views(session_module, mode)
+    for _, session in pairs(session_module.by_tab) do
         if session.client and not session.is_read_only then
             require("jpr.views.diff").redraw_all(session)
             require("jpr.views.stream").refresh(session, true)
@@ -133,32 +117,32 @@ local function redraw_all_session_views(session_mod, mode)
     jpr().success(("%s view"):format(mode))
 end
 
-local function find_agent_session(session_mod)
-    local current_buf = vim.api.nvim_get_current_buf()
-    if vim.bo[current_buf].buftype == "terminal" then
-        for _, candidate in pairs(session_mod.by_tab or {}) do
-            if candidate.agent and candidate.agent.buf == current_buf then
+local function find_agent_session(session_module)
+    local current_buffer = vim.api.nvim_get_current_buf()
+    if vim.bo[current_buffer].buftype == "terminal" then
+        for _, candidate in pairs(session_module.by_tab or {}) do
+            if candidate.agent and candidate.agent.buf == current_buffer then
                 return candidate
             end
         end
     end
-    local current_session = session_mod.current()
+    local current_session = session_module.current()
     if current_session then
         return current_session
     end
-    for _, candidate in pairs(session_mod.by_tab or {}) do
-        if candidate.agent and candidate.agent.buf == current_buf then
+    for _, candidate in pairs(session_module.by_tab or {}) do
+        if candidate.agent and candidate.agent.buf == current_buffer then
             return candidate
         end
     end
     return nil
 end
 
-local function attach_agent_commands(session_mod)
+local function attach_agent_commands(session_module)
     --- `:Jpr agent [claude|codex]`: toggles the interactive agent terminal panel
     --- for the current review, optionally selecting the provider when opening.
-    function session_mod.agent_current(agent_kind)
-        local session = find_agent_session(session_mod)
+    function session_module.agent_current(agent_kind)
+        local session = find_agent_session(session_module)
         if not session then
             return jpr().error("no pull request is open in this tab")
         end
@@ -166,43 +150,43 @@ local function attach_agent_commands(session_mod)
     end
 
     --- `:Jpr send`: sends unsent local review threads to the interactive agent panel.
-    function session_mod.send_current()
-        return run_with_current(session_mod, function(session)
+    function session_module.send_current()
+        return session_module.with_current(function(session)
             require("jpr.agent").send(session)
         end)
     end
 
     --- `:Jpr prepass`: sends a pre-pass review prompt to the interactive agent panel.
-    function session_mod.prepass_current()
-        return run_with_current(session_mod, function(session)
+    function session_module.prepass_current()
+        return session_module.with_current(function(session)
             require("jpr.agent").prepass(session)
         end)
     end
 end
 
-local function find_editor_win_for_viewed(session, origin_win)
+local function find_editor_window_for_viewed(session, origin_window)
     if session.diff and session.diff.splits then
-        for editor_win, split_info in pairs(session.diff.splits) do
-            if split_info.base_win == origin_win then
-                return editor_win
+        for editor_window, split_info in pairs(session.diff.splits) do
+            if split_info.base_win == origin_window then
+                return editor_window
             end
         end
     end
-    return origin_win
+    return origin_window
 end
 
-local function toggle_viewed_in_session(session_mod, session)
-    local buf = vim.api.nvim_get_current_buf()
-    if session.panel and buf == session.panel.buf then
+local function toggle_viewed_in_session(session_module, session)
+    local buffer = vim.api.nvim_get_current_buf()
+    if session.panel and buffer == session.panel.buf then
         return require("jpr.views.panel").toggle_viewed_under_cursor(session)
     end
     local stream_buffers = session.stream and session.stream.buffers
-    if stream_buffers and (buf == stream_buffers.main or buf == stream_buffers.left) then
+    if stream_buffers and (buffer == stream_buffers.main or buffer == stream_buffers.left) then
         return require("jpr.views.stream").toggle_viewed(session)
     end
-    local path = vim.b[buf].jpr_base_path
+    local path = vim.b[buffer].jpr_base_path
     if type(path) ~= "string" or path == "" then
-        path = require("jpr.views.diff").buffer_to_changed_path(session, buf)
+        path = require("jpr.views.diff").buffer_to_changed_path(session, buffer)
     end
     if not path then
         return jpr().error("move to a changed file, directory, or the full diff view to toggle viewed")
@@ -213,107 +197,133 @@ local function toggle_viewed_in_session(session_mod, session)
             viewed = file.viewed
         end
     end
-    local target_win = find_editor_win_for_viewed(session, vim.api.nvim_get_current_win())
-    local target_viewed = viewed ~= "VIEWED"
-    session_mod.request(session, "setViewed", { path = path, viewed = target_viewed }, function(updated_view)
-        if target_viewed then
+    local target_window = find_editor_window_for_viewed(session, vim.api.nvim_get_current_win())
+    local should_mark_viewed = viewed ~= "VIEWED"
+    session_module.request(session, "setViewed", { path = path, viewed = should_mark_viewed }, function(updated_view)
+        if should_mark_viewed then
             require("jpr.views.panel").advance_after_viewed(session, updated_view, { path }, {
                 focus_next = true,
-                target_win = target_win,
+                target_win = target_window,
             })
         end
     end)
 end
 
-local function close_current_session(session_mod, forget)
+local function close_current_session(session_module, forget)
     local current_tab = vim.api.nvim_get_current_tabpage()
-    if not session_mod.current() and session_mod.close_pending_tab and session_mod.close_pending_tab(current_tab) then
+    if not session_module.current() and session_module.close_pending_tab and session_module.close_pending_tab(current_tab) then
         return
     end
-    return run_with_current(session_mod, function(session)
+    return session_module.with_current(function(session)
         forget(session, true)
     end)
 end
 
-local function set_session_view_mode(session_mod, mode)
+local function set_session_view_mode(session_module, mode)
     if mode ~= "unified" and mode ~= "split" then
         return jpr().error(("invalid diff view %q; expected unified or split"):format(tostring(mode)))
     end
     require("jpr.view_mode").set(mode)
-    redraw_all_session_views(session_mod, mode)
+    redraw_all_session_views(session_module, mode)
 end
 
-local function attach_view_commands(session_mod, forget)
-    session_mod.close_current = function()
-        return close_current_session(session_mod, forget)
+local function attach_mode_and_close_commands(session_module, forget)
+    --- `:Jpr close`: closes the current tab's review session, or cancels and
+    --- closes a pending checkout tab.
+    session_module.close_current = function()
+        return close_current_session(session_module, forget)
     end
-    session_mod.toggle_view = function()
-        redraw_all_session_views(session_mod, require("jpr.view_mode").toggle())
+
+    --- `:Jpr toggle`: flips the diff view mode between `"unified"` and `"split"`
+    --- and redraws every live review session.
+    session_module.toggle_view = function()
+        redraw_all_session_views(session_module, require("jpr.view_mode").toggle())
     end
-    session_mod.set_view_mode = function(mode)
-        return set_session_view_mode(session_mod, mode)
+
+    --- `:Jpr toggle <unified|split>`: sets the diff view mode to `mode` and
+    --- redraws every live review session, reporting an error for invalid values.
+    session_module.set_view_mode = function(mode)
+        return set_session_view_mode(session_module, mode)
     end
-    session_mod.stream_current = function()
-        return run_with_current(session_mod, function(session)
+
+    --- `:Jpr stream` / `gF`: opens and focuses the full branch diff stream for
+    --- the current review tab.
+    session_module.stream_current = function()
+        return session_module.with_current(function(session)
             require("jpr.views.stream").show(session, { focus = true })
         end)
     end
-    session_mod.panel_current = function()
-        return run_with_current(session_mod, function(session)
+end
+
+local function attach_panel_and_layout_commands(session_module)
+    --- `:Jpr panel` / `gP`: toggles the file-tree sidebar panel for the current
+    --- review tab.
+    session_module.panel_current = function()
+        return session_module.with_current(function(session)
             require("jpr.views.panel").toggle(session)
         end)
     end
-    session_mod.panel_open_current = function(target_mode)
-        return run_with_current(session_mod, function(session)
+
+    --- Opens the sidebar item under the cursor in `target_mode` (`"tab"`,
+    --- `"vsplit"`, or `"split"`) for the current review tab.
+    session_module.panel_open_current = function(target_mode)
+        return session_module.with_current(function(session)
             require("jpr.views.panel").open_under_cursor(session, target_mode)
         end)
     end
-    session_mod.reset_layout_current = function()
-        return run_with_current(session_mod, function(session)
+
+    --- `:Jpr reset-layout` / `<C-w>=`: restores default sidebar and agent sizes
+    --- and equalizes editor splits in the current review tab.
+    session_module.reset_layout_current = function()
+        return session_module.with_current(function(session)
             require("jpr.views.layout").reset(session)
         end)
     end
-    session_mod.toggle_viewed_current = function()
-        return run_with_current(session_mod, function(session)
-            toggle_viewed_in_session(session_mod, session)
+
+    --- `gv`: toggles GitHub viewed status for the changed file, directory, or
+    --- stream section under the cursor in the current review tab.
+    session_module.toggle_viewed_current = function()
+        return session_module.with_current(function(session)
+            toggle_viewed_in_session(session_module, session)
         end)
     end
 end
 
 --- Attaches sync, push, close, view-toggle, stream, and coding-agent command
---- handlers onto `session_mod`, delegating teardown to `forget`.
-function M.attach(session_mod, forget)
+--- handlers onto `session_module`, delegating teardown to `forget`.
+function M.attach(session_module, forget)
     --- Asks the engine to sync `session` with GitHub now; the panel, the stream
     --- and the diffs redraw from the answer, and a failure is reported to the
     --- user.
-    function session_mod.sync(session)
-        return sync_session(session_mod, session)
+    function session_module.sync(session)
+        return sync_session(session_module, session)
     end
 
     --- Pushes local commits on `HEAD` to `session`'s pull request branch and
     --- refreshes the session view.
-    function session_mod.push(session)
-        return push_session(session_mod, session)
+    function session_module.push(session)
+        return push_session(session_module, session)
     end
 
     --- Sends `refreshWorktree` to the engine with optional `renames` pairs,
     --- redraws the panel, diffs, and stream, and invokes `on_done(view, err)`.
-    function session_mod.refresh_worktree(session, renames, on_done)
-        return refresh_worktree_session(session_mod, session, renames, on_done)
+    function session_module.refresh_worktree(session, renames, on_done)
+        return refresh_worktree_session(session_module, session, renames, on_done)
     end
 
     --- `:Jpr sync`: syncs the current tab's session now.
-    function session_mod.sync_current()
-        return run_with_current(session_mod, session_mod.sync)
+    function session_module.sync_current()
+        return session_module.with_current(session_module.sync)
     end
 
     --- `:Jpr push`: pushes local `HEAD` commits for the current tab's review session.
-    function session_mod.push_current()
-        return run_with_current(session_mod, session_mod.push)
+    function session_module.push_current()
+        return session_module.with_current(session_module.push)
     end
 
-    attach_view_commands(session_mod, forget)
-    attach_agent_commands(session_mod)
+    attach_mode_and_close_commands(session_module, forget)
+    attach_panel_and_layout_commands(session_module)
+    attach_agent_commands(session_module)
 end
 
 return M

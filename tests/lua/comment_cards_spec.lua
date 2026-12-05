@@ -111,7 +111,7 @@ local function find_specs(layout, line_number)
     end, layout.extmarks)
 end
 
-local function find_line_hl_group(layout, line_number)
+local function find_line_highlight_group(layout, line_number)
     for _, spec in ipairs(find_specs(layout, line_number)) do
         if spec.opts.line_hl_group then
             return spec.opts.line_hl_group
@@ -120,7 +120,7 @@ local function find_line_hl_group(layout, line_number)
     return nil
 end
 
-local function find_virt_chunks(layout, line_number, position)
+local function find_virtual_text_chunks(layout, line_number, position)
     for _, spec in ipairs(find_specs(layout, line_number)) do
         if spec.opts.virt_text_pos == position then
             return spec.opts.virt_text, spec.opts.priority
@@ -195,26 +195,26 @@ for line_number, part in ipairs(expected_parts) do
     if part ~= "bottom" then
         expected_group = line_number >= 11 and "JprCommentReplyCardLine" or "JprCommentCardLine"
     end
-    assert(find_line_hl_group(layout, line_number) == expected_group, line_number .. ": card background")
+    assert(find_line_highlight_group(layout, line_number) == expected_group, line_number .. ": card background")
 end
 
 local rule = string.rep("─", 30)
-assert(vim.deep_equal(find_virt_chunks(layout, 1, "eol"), { { rule, "JprCommentGutter" } }), vim.inspect(find_specs(layout, 1)))
-assert(vim.deep_equal(find_virt_chunks(layout, 11, "eol"), { { rule, "JprCommentReplyGutter" } }), vim.inspect(find_specs(layout, 11)))
-assert(vim.deep_equal(find_virt_chunks(layout, 10, "overlay"), { { rule, "JprCommentRail" } }), vim.inspect(find_specs(layout, 10)))
-assert(vim.deep_equal(find_virt_chunks(layout, 17, "overlay"), { { rule, "JprCommentReplyRail" } }), vim.inspect(find_specs(layout, 17)))
-assert(find_virt_chunks(layout, 1, "inline") == nil and find_virt_chunks(layout, 3, "inline") == nil, "root lines get no inline padding")
-assert(vim.deep_equal(find_virt_chunks(layout, 9, "inline"), { { "👍 2*", "JprReactionActive" } }), vim.inspect(find_specs(layout, 9)))
+assert(vim.deep_equal(find_virtual_text_chunks(layout, 1, "eol"), { { rule, "JprCommentGutter" } }), vim.inspect(find_specs(layout, 1)))
+assert(vim.deep_equal(find_virtual_text_chunks(layout, 11, "eol"), { { rule, "JprCommentReplyGutter" } }), vim.inspect(find_specs(layout, 11)))
+assert(vim.deep_equal(find_virtual_text_chunks(layout, 10, "overlay"), { { rule, "JprCommentRail" } }), vim.inspect(find_specs(layout, 10)))
+assert(vim.deep_equal(find_virtual_text_chunks(layout, 17, "overlay"), { { rule, "JprCommentReplyRail" } }), vim.inspect(find_specs(layout, 17)))
+assert(find_virtual_text_chunks(layout, 1, "inline") == nil and find_virtual_text_chunks(layout, 3, "inline") == nil, "root lines get no inline padding")
+assert(vim.deep_equal(find_virtual_text_chunks(layout, 9, "inline"), { { "👍 2*", "JprReactionActive" } }), vim.inspect(find_specs(layout, 9)))
 for _, line_number in ipairs({ 11, 15, 17 }) do
-    assert(find_virt_chunks(layout, line_number, "inline") == nil, line_number .. ": reply lines get no inline padding: " .. vim.inspect(find_specs(layout, line_number)))
+    assert(find_virtual_text_chunks(layout, line_number, "inline") == nil, line_number .. ": reply lines get no inline padding: " .. vim.inspect(find_specs(layout, line_number)))
 end
-local reply_error_chunks, inline_priority = find_virt_chunks(layout, 12, "inline")
+local reply_error_chunks, inline_priority = find_virtual_text_chunks(layout, 12, "inline")
 assert(
     vim.deep_equal(reply_error_chunks, { { "error: rate limited", "JprError" } }) and inline_priority == 0,
     "a reply's sync error is inline text with no padding chunk: " .. vim.inspect(find_specs(layout, 12))
 )
 assert(
-    vim.deep_equal(find_virt_chunks(layout, 13, "inline"), { { recover_note, "JprThreadDraft" } }),
+    vim.deep_equal(find_virtual_text_chunks(layout, 13, "inline"), { { recover_note, "JprThreadDraft" } }),
     vim.inspect(find_specs(layout, 13))
 )
 assert(has_highlight(layout, 1, "JprAuthor") and has_highlight(layout, 11, "JprThreadFailed"), vim.inspect(layout.highlights))
@@ -243,7 +243,7 @@ threads.append_card_message(
     { rule_width = 8 }
 )
 assert(
-    vim.deep_equal(find_virt_chunks(root_error_layout, 2, "inline"), { { "error: rate limited", "JprError" } }),
+    vim.deep_equal(find_virtual_text_chunks(root_error_layout, 2, "inline"), { { "error: rate limited", "JprError" } }),
     "a root card's sync error has no indent chunk: " .. vim.inspect(find_specs(root_error_layout, 2))
 )
 

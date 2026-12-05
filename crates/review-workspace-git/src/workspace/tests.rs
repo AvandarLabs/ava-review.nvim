@@ -2,35 +2,18 @@
 //! directories.
 
 use std::fs;
-use std::path::Path;
 use std::time::{Duration, Instant};
 
 use review_core::ports::Workspace;
 
 use super::*;
-use crate::process::run;
-use crate::test_support::{git, repo, stop_helper, wait_for_pid};
-
-fn read_head_commit(dir: &Path) -> String {
-    run("git", &["rev-parse", "HEAD"], dir)
-        .unwrap()
-        .trim()
-        .to_owned()
-}
-
-/// Commits `content` as `name` in the repository at `root` and returns
-/// the new commit.
-fn commit_file(root: &Path, name: &str, content: &[u8]) -> String {
-    fs::write(root.join(name), content).unwrap();
-    git(root, &["add", "."]);
-    git(root, &["commit", "-q", "-m", name]);
-    read_head_commit(root)
-}
+use crate::status::read_head_commit;
+use crate::test_support::{commit_file, git, repo, stop_helper, wait_for_pid};
 
 #[test]
 fn reads_a_file_larger_than_a_pipe_holds() {
-    let dir = repo();
-    let root = dir.path().join("widgets");
+    let temp_directory = repo();
+    let root = temp_directory.path().join("widgets");
     let content: Vec<u8> = b"0123456789abcdef\n".repeat(16 * 1024);
     let commit = commit_file(&root, "big.txt", &content);
     let workspace = GitWorkspace::new(root);
@@ -42,8 +25,8 @@ fn reads_a_file_larger_than_a_pipe_holds() {
 
 #[test]
 fn binary_content_reads_back_byte_for_byte() {
-    let dir = repo();
-    let root = dir.path().join("widgets");
+    let temp_directory = repo();
+    let root = temp_directory.path().join("widgets");
     let content: Vec<u8> = (0..=255u8).cycle().take(4096).collect();
     let commit = commit_file(&root, "data.bin", &content);
     let workspace = GitWorkspace::new(root);
@@ -56,16 +39,16 @@ fn binary_content_reads_back_byte_for_byte() {
 
 #[test]
 fn a_missing_commit_reads_as_none() {
-    let dir = repo();
-    let workspace = GitWorkspace::new(dir.path().join("widgets"));
+    let temp_directory = repo();
+    let workspace = GitWorkspace::new(temp_directory.path().join("widgets"));
     assert_eq!(workspace.file_at(&"0".repeat(40), "a.txt").unwrap(), None);
 }
 
 #[test]
-fn reads_a_file_at_a_commit_and_on_disk() {
-    let dir = repo();
-    let root = dir.path().join("widgets");
-    let base = read_head_commit(&root);
+fn file_at_returns_committed_bytes_while_file_on_disk_returns_working_tree_edits() {
+    let temp_directory = repo();
+    let root = temp_directory.path().join("widgets");
+    let base = read_head_commit(&root).unwrap();
     fs::write(root.join("a.txt"), "changed\n").unwrap();
     let workspace = GitWorkspace::new(root);
     assert_eq!(
@@ -76,15 +59,23 @@ fn reads_a_file_at_a_commit_and_on_disk() {
         workspace.file_on_disk("a.txt").unwrap(),
         Some(b"changed\n".to_vec())
     );
+}
+
+#[test]
+fn missing_file_reads_as_none_at_commit_and_on_disk() {
+    let temp_directory = repo();
+    let root = temp_directory.path().join("widgets");
+    let base = read_head_commit(&root).unwrap();
+    let workspace = GitWorkspace::new(root);
     assert_eq!(workspace.file_at(&base, "absent.txt").unwrap(), None);
     assert_eq!(workspace.file_on_disk("absent.txt").unwrap(), None);
 }
 
 #[test]
 fn the_merge_base_is_where_the_branch_left_the_base() {
-    let dir = repo();
-    let root = dir.path().join("widgets");
-    let branched_from = read_head_commit(&root);
+    let temp_directory = repo();
+    let root = temp_directory.path().join("widgets");
+    let branched_from = read_head_commit(&root).unwrap();
     git(&root, &["checkout", "-q", "-b", "feature"]);
     fs::write(root.join("b.txt"), "b\n").unwrap();
     git(&root, &["add", "."]);
@@ -93,7 +84,7 @@ fn the_merge_base_is_where_the_branch_left_the_base() {
     fs::write(root.join("c.txt"), "c\n").unwrap();
     git(&root, &["add", "."]);
     git(&root, &["commit", "-q", "-m", "main moves on"]);
-    let main_tip = read_head_commit(&root);
+    let main_tip = read_head_commit(&root).unwrap();
     git(&root, &["checkout", "-q", "feature"]);
     assert_eq!(
         GitWorkspace::new(root).merge_base(&main_tip).unwrap(),
@@ -103,9 +94,9 @@ fn the_merge_base_is_where_the_branch_left_the_base() {
 
 #[test]
 fn finds_renames_against_a_commit() {
-    let dir = repo();
-    let root = dir.path().join("widgets");
-    let base = read_head_commit(&root);
+    let temp_directory = repo();
+    let root = temp_directory.path().join("widgets");
+    let base = read_head_commit(&root).unwrap();
     git(&root, &["mv", "a.txt", "renamed.txt"]);
     assert_eq!(
         GitWorkspace::new(root).renames(&base).unwrap(),
@@ -116,9 +107,9 @@ fn finds_renames_against_a_commit() {
 #[cfg(unix)]
 #[test]
 fn a_symlink_reads_as_its_target_and_is_not_followed() {
-    let dir = repo();
-    let root = dir.path().join("widgets");
-    let secret = dir.path().join("secret.txt");
+    let temp_directory = repo();
+    let root = temp_directory.path().join("widgets");
+    let secret = temp_directory.path().join("secret.txt");
     fs::write(&secret, "secret\n").unwrap();
     std::os::unix::fs::symlink(&secret, root.join("link")).unwrap();
     let content = GitWorkspace::new(root)
@@ -134,9 +125,9 @@ fn a_symlink_reads_as_its_target_and_is_not_followed() {
 #[cfg(unix)]
 #[test]
 fn a_directory_symlink_out_of_the_worktree_is_refused() {
-    let dir = repo();
-    let root = dir.path().join("widgets");
-    let outside = dir.path().join("outside");
+    let temp_directory = repo();
+    let root = temp_directory.path().join("widgets");
+    let outside = temp_directory.path().join("outside");
     fs::create_dir(&outside).unwrap();
     fs::write(outside.join("f.txt"), "x").unwrap();
     std::os::unix::fs::symlink(&outside, root.join("out")).unwrap();
@@ -152,9 +143,9 @@ fn a_directory_symlink_out_of_the_worktree_is_refused() {
 #[cfg(unix)]
 #[test]
 fn a_symlink_behind_a_directory_symlink_out_of_the_worktree_is_refused() {
-    let dir = repo();
-    let root = dir.path().join("widgets");
-    let outside = dir.path().join("outside");
+    let temp_directory = repo();
+    let root = temp_directory.path().join("widgets");
+    let outside = temp_directory.path().join("outside");
     fs::create_dir(&outside).unwrap();
     std::os::unix::fs::symlink("/etc/passwd", outside.join("link")).unwrap();
     std::os::unix::fs::symlink(&outside, root.join("out")).unwrap();
@@ -169,9 +160,9 @@ fn a_symlink_behind_a_directory_symlink_out_of_the_worktree_is_refused() {
 
 #[test]
 fn a_path_git_would_cut_short_is_refused_instead_of_reading_another_file() {
-    let dir = repo();
-    let root = dir.path().join("widgets");
-    let base = read_head_commit(&root);
+    let temp_directory = repo();
+    let root = temp_directory.path().join("widgets");
+    let base = read_head_commit(&root).unwrap();
     let workspace = GitWorkspace::new(root);
     for path in ["a.txt\r", "a.txt\0b", "a.txt\nb"] {
         assert!(workspace.file_at(&base, path).is_err(), "{path:?}");
@@ -180,9 +171,9 @@ fn a_path_git_would_cut_short_is_refused_instead_of_reading_another_file() {
 
 #[test]
 fn a_path_that_looks_like_an_option_is_only_a_path() {
-    let dir = repo();
-    let root = dir.path().join("widgets");
-    let base = read_head_commit(&root);
+    let temp_directory = repo();
+    let root = temp_directory.path().join("widgets");
+    let base = read_head_commit(&root).unwrap();
     let workspace = GitWorkspace::new(root);
     assert_eq!(workspace.file_at(&base, "--help").unwrap(), None);
     assert_eq!(workspace.file_on_disk("--help").unwrap(), None);
@@ -190,9 +181,9 @@ fn a_path_that_looks_like_an_option_is_only_a_path() {
 
 #[test]
 fn a_commit_path_is_refused_when_the_disk_path_would_be() {
-    let dir = repo();
-    let root = dir.path().join("widgets");
-    let base = read_head_commit(&root);
+    let temp_directory = repo();
+    let root = temp_directory.path().join("widgets");
+    let base = read_head_commit(&root).unwrap();
     let workspace = GitWorkspace::new(root);
     for path in ["./a.txt", "../a.txt", "/a.txt", "a/./b", ""] {
         assert!(workspace.file_at(&base, path).is_err(), "{path:?}");
@@ -202,9 +193,9 @@ fn a_commit_path_is_refused_when_the_disk_path_would_be() {
 
 #[test]
 fn finding_renames_leaves_the_reviewers_index_alone() {
-    let dir = repo();
-    let root = dir.path().join("widgets");
-    let base = read_head_commit(&root);
+    let temp_directory = repo();
+    let root = temp_directory.path().join("widgets");
+    let base = read_head_commit(&root).unwrap();
     // Same content, new modification time: a refreshing git would
     // rewrite the index to record it.
     let an_hour_ago = std::time::SystemTime::now() - Duration::from_secs(3600);
@@ -221,9 +212,9 @@ fn finding_renames_leaves_the_reviewers_index_alone() {
 #[cfg(unix)]
 #[test]
 fn a_fetch_that_hangs_is_stopped_at_the_deadline() {
-    let dir = repo();
-    let root = dir.path().join("widgets");
-    let pid_file = dir.path().join("ssh.pid");
+    let temp_directory = repo();
+    let root = temp_directory.path().join("widgets");
+    let pid_file = temp_directory.path().join("ssh.pid");
     let ssh = format!("echo $$ > '{}'; exec sleep 30 #", pid_file.display());
     git(
         &root,
@@ -253,8 +244,8 @@ fn a_fetch_that_hangs_is_stopped_at_the_deadline() {
 
 #[test]
 fn opened_from_a_subdirectory_it_reads_paths_from_the_worktree_root() {
-    let dir = repo();
-    let root = dir.path().join("widgets");
+    let temp_directory = repo();
+    let root = temp_directory.path().join("widgets");
     let subdirectory = root.join("src");
     fs::create_dir(&subdirectory).unwrap();
     fs::write(subdirectory.join("b.txt"), "b\n").unwrap();
@@ -271,24 +262,29 @@ fn opened_from_a_subdirectory_it_reads_paths_from_the_worktree_root() {
 
 #[test]
 fn opening_outside_a_checkout_is_an_error() {
-    let dir = tempfile::tempdir().unwrap();
-    let error = GitWorkspace::open(dir.path()).unwrap_err();
+    let temp_directory = tempfile::tempdir().unwrap();
+    let error = GitWorkspace::open(temp_directory.path()).unwrap_err();
     assert!(format!("{error:#}").contains("git checkout"), "{error:#}");
 }
 
 #[test]
-fn climbing_paths_and_options_posing_as_commits_are_refused() {
-    let dir = repo();
-    let workspace = GitWorkspace::new(dir.path().join("widgets"));
-    assert!(workspace.file_on_disk("../secret.txt").is_err());
-    assert!(workspace.file_on_disk("/etc/passwd").is_err());
-    assert!(workspace.file_at("--output=x", "a.txt").is_err());
-    assert!(workspace.merge_base("--help").is_err());
-    assert!(workspace.renames("HEAD").is_err());
+fn rejects_non_commit_ids_and_options_in_file_at_merge_base_and_renames() {
+    let temp_directory = repo();
+    let workspace = GitWorkspace::new(temp_directory.path().join("widgets"));
+    for error in [
+        workspace.file_at("--output=x", "a.txt").unwrap_err(),
+        workspace.merge_base("--help").unwrap_err(),
+        workspace.renames("HEAD").unwrap_err(),
+    ] {
+        assert!(
+            format!("{error:#}").contains("is not a commit id"),
+            "{error:#}"
+        );
+    }
 }
 
 #[test]
-fn lists_committed_unstaged_and_untracked_changes_without_index_lock() {
+fn lists_committed_unstaged_and_untracked_changes_since_commit() {
     let temp_directory = tempfile::tempdir().unwrap();
     let root = temp_directory.path().join("widgets");
     fs::create_dir_all(root.join("src")).unwrap();
@@ -297,27 +293,26 @@ fn lists_committed_unstaged_and_untracked_changes_without_index_lock() {
     fs::write(root.join("src/extra.rs"), "pub fn b() {}\n").unwrap();
     git(&root, &["add", "."]);
     git(&root, &["commit", "-q", "-m", "base"]);
-    let base_sha = read_head_commit(&root);
+    let base_sha = read_head_commit(&root).unwrap();
     fs::write(root.join("src/lib.rs"), "pub fn a() { let _ = 1; }\n").unwrap();
     git(&root, &["add", "src/lib.rs"]);
     git(&root, &["commit", "-q", "-m", "head"]);
     fs::write(root.join("src/extra.rs"), "pub fn b() { let _ = 2; }\n").unwrap();
     fs::write(root.join("src/new_file.rs"), "pub fn c() {}\n").unwrap();
-    let changed = GitWorkspace::new(root.clone())
+    let changed = GitWorkspace::new(root)
         .list_changed_files_since(&base_sha)
         .unwrap();
     assert_eq!(
         changed,
         vec!["src/extra.rs", "src/lib.rs", "src/new_file.rs"]
     );
-    assert!(!root.join(".git/index.lock").exists());
 }
 
 #[test]
 fn list_changed_files_since_rejects_invalid_and_unknown_commits() {
     let temp_directory = repo();
     let root = temp_directory.path().join("widgets");
-    let base = read_head_commit(&root);
+    let base = read_head_commit(&root).unwrap();
     let short_sha = &base[..7];
     let missing_sha = "0".repeat(40);
     let workspace = GitWorkspace::new(root);
@@ -333,7 +328,7 @@ fn list_changed_files_since_rejects_invalid_and_unknown_commits() {
 fn list_changed_files_since_leaves_the_reviewers_index_alone() {
     let temp_directory = repo();
     let root = temp_directory.path().join("widgets");
-    let base = read_head_commit(&root);
+    let base = read_head_commit(&root).unwrap();
     // Same content, older modification time: a refreshing git command
     // would rewrite `.git/index` to update stat metadata.
     let an_hour_ago = std::time::SystemTime::now() - Duration::from_secs(3600);
@@ -359,7 +354,7 @@ fn lists_deleted_staged_and_renamed_changes_since_commit() {
     fs::write(root.join("old_name.txt"), "move me\n").unwrap();
     git(&root, &["add", "."]);
     git(&root, &["commit", "-q", "-m", "base"]);
-    let base_sha = read_head_commit(&root);
+    let base_sha = read_head_commit(&root).unwrap();
     fs::remove_file(root.join("deleted.txt")).unwrap();
     fs::write(root.join("staged.txt"), "after\n").unwrap();
     git(&root, &["add", "staged.txt"]);

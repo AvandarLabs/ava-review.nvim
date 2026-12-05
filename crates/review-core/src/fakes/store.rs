@@ -17,6 +17,7 @@ struct MemoryStoreState {
     retarget_failure: Option<String>,
     retargeted_prs: Vec<(String, String, u64)>,
     finalized_retarget_count: usize,
+    save_count: usize,
 }
 
 /// A store that keeps the snapshot and rounds in memory, for tests that open a
@@ -61,6 +62,12 @@ impl MemoryStore {
         self.lock().finalized_retarget_count
     }
 
+    /// How many times [`ReviewStore::save`] succeeded.
+    #[must_use]
+    pub fn save_count(&self) -> usize {
+        self.lock().save_count
+    }
+
     fn lock(&self) -> MutexGuard<'_, MemoryStoreState> {
         self.state
             .lock()
@@ -79,6 +86,7 @@ impl ReviewStore for MemoryStore {
             return Err(anyhow!("{message}"));
         }
         state.snapshot = snapshot.clone();
+        state.save_count += 1;
         drop(state);
         Ok(())
     }

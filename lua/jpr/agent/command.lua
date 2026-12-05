@@ -110,11 +110,9 @@ function M.can_use_cli_initial_prompt(kind, prompt)
         and #prompt <= M.MAX_CLI_PROMPT_BYTES
 end
 
-local function append_list(target, extra)
-    for _, item in ipairs(extra) do
-        target[#target + 1] = item
-    end
-    return target
+--- Converts an agent `kind` (`"codex"` or `"claude"`) to its display label.
+function M.agent_kind_to_display_name(kind)
+    return kind == "codex" and "Codex" or "Claude"
 end
 
 local function argv_contains_flag(argv, flag)
@@ -144,11 +142,11 @@ end
 local function append_configured_claude_flags(argv, config)
     local model = trimmed_config_string(config, "claude_model")
     if model and not argv_contains_flag(argv, "--model") then
-        append_list(argv, { "--model", model })
+        vim.list_extend(argv, { "--model", model })
     end
     local effort = trimmed_config_string(config, "claude_effort")
     if effort and not argv_contains_flag(argv, "--effort") then
-        append_list(argv, { "--effort", effort })
+        vim.list_extend(argv, { "--effort", effort })
     end
     return argv
 end
@@ -199,7 +197,7 @@ local function append_configured_codex_flags(argv, config)
     if argv_overrides_codex_composer_keymap(argv) then
         return argv
     end
-    return append_list(argv, CODEX_QUEUE_KEYMAP_ARGS)
+    return vim.list_extend(argv, CODEX_QUEUE_KEYMAP_ARGS)
 end
 
 --- Creates the terminal argv for launching or resuming the configured agent CLI
@@ -214,7 +212,7 @@ function M.create_launch_argv_from_plan(config, worktree, launch_plan, home_dire
         local argv = M.parse_command_argv(active_config.codex_cmd, "codex")
         append_configured_codex_flags(argv, active_config)
         if is_resume and has_session_id then
-            return append_list(argv, { "resume", plan.sessionId })
+            return vim.list_extend(argv, { "resume", plan.sessionId })
         end
         return argv
     end
@@ -222,13 +220,13 @@ function M.create_launch_argv_from_plan(config, worktree, launch_plan, home_dire
     append_configured_claude_flags(argv, active_config)
     if has_session_id then
         if is_resume and M.has_claude_transcript(worktree, plan.sessionId, home_directory) then
-            append_list(argv, { "--resume", plan.sessionId })
+            vim.list_extend(argv, { "--resume", plan.sessionId })
         else
-            append_list(argv, { "--session-id", plan.sessionId })
+            vim.list_extend(argv, { "--session-id", plan.sessionId })
         end
     end
     if M.can_use_cli_initial_prompt(kind, initial_prompt) then
-        append_list(argv, { "--", initial_prompt })
+        vim.list_extend(argv, { "--", initial_prompt })
     end
     return argv
 end
@@ -244,13 +242,13 @@ local function read_file_bytes(path)
     return data
 end
 
-local function build_claude_settings_path(home_directory, claude_config_dir)
-    if type(claude_config_dir) == "string" and claude_config_dir ~= "" then
-        return claude_config_dir .. "/settings.json"
+local function build_claude_settings_path(home_directory, claude_config_directory)
+    if type(claude_config_directory) == "string" and claude_config_directory ~= "" then
+        return claude_config_directory .. "/settings.json"
     end
-    local env_dir = claude_config_dir == nil and vim.env.CLAUDE_CONFIG_DIR or nil
-    if type(env_dir) == "string" and env_dir ~= "" then
-        return env_dir .. "/settings.json"
+    local env_config_directory = claude_config_directory == nil and vim.env.CLAUDE_CONFIG_DIR or nil
+    if type(env_config_directory) == "string" and env_config_directory ~= "" then
+        return env_config_directory .. "/settings.json"
     end
     local target_home = (type(home_directory) == "string" and home_directory ~= "")
         and home_directory
@@ -262,8 +260,8 @@ local function build_claude_settings_path(home_directory, claude_config_dir)
 end
 
 --- Whether Claude Code's settings file enables `"editorMode": "vim"`.
-function M.is_claude_vim_mode_enabled(home_directory, claude_config_dir)
-    local settings_path = build_claude_settings_path(home_directory, claude_config_dir)
+function M.is_claude_vim_mode_enabled(home_directory, claude_config_directory)
+    local settings_path = build_claude_settings_path(home_directory, claude_config_directory)
     if not settings_path then
         return false
     end
@@ -271,8 +269,8 @@ function M.is_claude_vim_mode_enabled(home_directory, claude_config_dir)
     if type(raw) ~= "string" or raw == "" then
         return false
     end
-    local ok, decoded = pcall(vim.json.decode, raw)
-    return ok and type(decoded) == "table" and decoded.editorMode == "vim"
+    local is_decoded, decoded = pcall(vim.json.decode, raw)
+    return is_decoded and type(decoded) == "table" and decoded.editorMode == "vim"
 end
 
 --- Extracts compact anchor preview labels from a numbered send `prompt`,

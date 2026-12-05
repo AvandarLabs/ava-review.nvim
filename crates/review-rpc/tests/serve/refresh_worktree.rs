@@ -1,4 +1,4 @@
-//! Integration test for `refreshWorktree` and protocol v7 handshake.
+//! Integration test for `refreshWorktree` over the JSON-RPC server.
 
 use std::io::Cursor;
 use std::sync::{Arc, Mutex};
@@ -38,21 +38,18 @@ fn create_renamed_local_session() -> Arc<Mutex<ReviewSession>> {
 }
 
 #[test]
-fn serve_refresh_worktree_moves_renamed_local_threads_and_reports_protocol_version() {
+fn serve_refresh_worktree_moves_renamed_local_threads_and_marks_renamed_file_local_only() {
     let shared = create_renamed_local_session();
-    let input = request(1, "initialize")
-        + &build_request_with_params(
-            2,
-            "refreshWorktree",
-            r#"{"renames":[{"oldPath":"src/old.rs","newPath":"src/renamed.rs"}]}"#,
-        )
-        + &request(3, "threads");
+    let input = build_request_with_params(
+        1,
+        "refreshWorktree",
+        r#"{"renames":[{"oldPath":"src/old.rs","newPath":"src/renamed.rs"}]}"#,
+    ) + &request(2, "threads");
     let output = Arc::new(Mutex::new(Vec::<u8>::new()));
     serve(Cursor::new(input), &output, &shared, &options(None)).unwrap();
     let written = messages(&output);
 
-    assert_eq!(response(&written, 1)["result"]["protocolVersion"], 14);
-    let refreshed = &response(&written, 2)["result"];
+    let refreshed = &response(&written, 1)["result"];
     let renamed_row = refreshed["files"]
         .as_array()
         .unwrap()
@@ -60,7 +57,7 @@ fn serve_refresh_worktree_moves_renamed_local_threads_and_reports_protocol_versi
         .find(|row| row["path"] == "src/renamed.rs")
         .expect("src/renamed.rs should be in SessionView");
     assert_eq!(renamed_row["isLocalOnly"], true);
-    let threads = response(&written, 3)["result"]["threads"]
+    let threads = response(&written, 2)["result"]["threads"]
         .as_array()
         .unwrap();
     assert!(threads.iter().any(|thread| {

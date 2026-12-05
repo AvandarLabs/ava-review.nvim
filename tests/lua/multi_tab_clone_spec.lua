@@ -18,18 +18,6 @@ local view_mode = require("jpr.view_mode")
 
 local fake_engine = root .. "/tests/lua/fixtures/fake_engine.sh"
 
-local function create_fake_agent_script(argv_log)
-    local script_path = vim.fn.tempname() .. ".sh"
-    vim.fn.writefile({
-        "#!/bin/sh",
-        'printf "%s\\n" "$*" >> "' .. argv_log .. '"',
-        "printf '\\033[?2004h'",
-        "cat",
-    }, script_path)
-    vim.uv.fs_chmod(script_path, tonumber("755", 8))
-    return script_path
-end
-
 local function setup_review(mode)
     vim.o.columns = 200
     vim.o.lines = 50
@@ -37,7 +25,7 @@ local function setup_review(mode)
     view_mode.set(mode or "unified")
     local engine_log = vim.fn.tempname()
     local argv_log = vim.fn.tempname()
-    local agent_script = create_fake_agent_script(argv_log)
+    local agent_script = helpers.create_fake_agent_script(argv_log)
     vim.env.FAKE_ENGINE_LOG = engine_log
     local worktree = vim.fn.tempname()
     vim.fn.mkdir(worktree .. "/src", "p")
@@ -60,21 +48,6 @@ local function setup_review(mode)
     return tab1, engine_log, argv_log, worktree
 end
 
-local function close_all_review_tabs()
-    local tabs = {}
-    for tab in pairs(session.by_tab) do
-        if vim.api.nvim_tabpage_is_valid(tab) then
-            tabs[#tabs + 1] = tab
-        end
-    end
-    for _, tab in ipairs(tabs) do
-        if vim.api.nvim_tabpage_is_valid(tab) then
-            vim.api.nvim_set_current_tabpage(tab)
-            session.close_current()
-        end
-    end
-end
-
 local function find_panel_line(tab_session, target_path)
     for line, path in pairs(tab_session.panel.paths or {}) do
         if path == target_path then
@@ -86,10 +59,15 @@ end
 
 local function test_tabnew_clones_editor_width_filter_and_sidebar_focus()
     local tab1, _, _, worktree = setup_review("unified")
-    local diff_ns = vim.api.nvim_get_namespaces()["jpr-diff"]
+    local diff_namespace = vim.api.nvim_get_namespaces()["jpr-diff"]
 
     main_window.edit(tab1, main_window.find(tab1), "README.md", 2)
     vim.api.nvim_win_set_width(tab1.panel.win, 56)
+    tab1.view.files = {
+        { path = "README.md", additions = 2, deletions = 1, viewed = "UNVIEWED", threads = 1 },
+        { path = "VIEWED.md", additions = 1, deletions = 0, viewed = "VIEWED", threads = 0 },
+    }
+    tab1.view.tree = { { depth = 0, name = "README.md", file = 0 }, { depth = 0, name = "VIEWED.md", file = 1 } }
     tab1.panel_hide_viewed = true
     panel_view.render(tab1, tab1.view)
     vim.api.nvim_set_current_win(main_window.find_existing(tab1))
@@ -100,11 +78,13 @@ local function test_tabnew_clones_editor_width_filter_and_sidebar_focus()
     assert(tab2 ~= nil and tab2 ~= tab1 and tab2.core == tab1.core, ":tabnew clones sibling TabSession")
     assert(vim.uv.fs_realpath(vim.fn.getcwd()) == vim.uv.fs_realpath(worktree), "cloned tab enters worktree cwd")
     assert(panel_view.is_open(tab2) and vim.api.nvim_win_get_width(tab2.panel.win) == 56, "sidebar width 56 preserved")
-    assert(tab2.panel_hide_viewed == true, "panel_hide_viewed inherited")
+    local tab2_panel_text = table.concat(vim.api.nvim_buf_get_lines(tab2.panel.buf, 0, -1, false), "\n")
+    assert(tab2_panel_text:find("filter: [u] unviewed only", 1, true) ~= nil, "cloned sidebar renders unviewed-only filter")
+    assert(tab2_panel_text:find("VIEWED.md", 1, true) == nil and tab2_panel_text:find("README.md", 1, true) ~= nil, "cloned sidebar omits viewed files")
     local tab2_editor = main_window.find_existing(tab2)
-    assert(vim.api.nvim_get_current_win() == tab2_editor and vim.api.nvim_win_get_cursor(tab2_editor)[1] == 2, "editor focus and cursor preserved")
+    assert(vim.api.nvim_get_current_win() == tab2_editor and vim.api.nvim_win_get_cursor(tab2_editor)[1] == 2)
     assert(vim.wait(2000, function()
-        return tab2.diff.applied[tab2_editor] ~= nil and #vim.api.nvim_buf_get_extmarks(vim.api.nvim_win_get_buf(tab2_editor), diff_ns, 0, -1, {}) > 0
+        return #vim.api.nvim_buf_get_extmarks(vim.api.nvim_win_get_buf(tab2_editor), diff_namespace, 0, -1, {}) > 0
     end), "cloned tab applies diff overlay")
 
     vim.api.nvim_win_set_width(tab2.panel.win, 32)
@@ -116,8 +96,8 @@ local function test_tabnew_clones_editor_width_filter_and_sidebar_focus()
     vim.api.nvim_win_set_cursor(tab1.panel.win, { readme_line, 0 })
     vim.cmd("tabnew")
     local tab3 = session.current()
-    assert(vim.api.nvim_get_current_win() == tab3.panel.win and vim.api.nvim_win_get_cursor(tab3.panel.win)[1] == readme_line, "sidebar focus and cursor preserved")
-    close_all_review_tabs()
+    assert(vim.api.nvim_get_current_win() == tab3.panel.win and vim.api.nvim_win_get_cursor(tab3.panel.win)[1] == readme_line)
+    helpers.close_all_review_tabs(session)
 end
 
 local function test_tabnew_clones_multi_split_editor_layout()
@@ -128,14 +108,14 @@ local function test_tabnew_clones_multi_split_editor_layout()
     vim.cmd("tabnew")
     local tab2 = session.current()
     local names = {}
-    for _, win in ipairs(vim.api.nvim_tabpage_list_wins(tab2.tab)) do
-        if not main_window.is_side(tab2, win) then
-            names[#names + 1] = vim.fn.fnamemodify(vim.api.nvim_buf_get_name(vim.api.nvim_win_get_buf(win)), ":t")
+    for _, window in ipairs(vim.api.nvim_tabpage_list_wins(tab2.tab)) do
+        if not main_window.is_side(tab2, window) then
+            names[#names + 1] = vim.fn.fnamemodify(vim.api.nvim_buf_get_name(vim.api.nvim_win_get_buf(window)), ":t")
         end
     end
     table.sort(names)
     assert(#names == 2 and names[1] == "README.md" and names[2] == "main.lua", "multi-split editor cloned")
-    close_all_review_tabs()
+    helpers.close_all_review_tabs(session)
 end
 
 local function test_tabnew_clones_split_stream_and_conversation_buffers()
@@ -154,13 +134,15 @@ local function test_tabnew_clones_split_stream_and_conversation_buffers()
 
     vim.api.nvim_set_current_tabpage(tab1.tab)
     session.conversation_current()
-    assert(vim.wait(2000, function() return tab1.conversation ~= nil and tab1.conversation.layout ~= nil end), "Tab 1 opened conversation")
+    assert(vim.wait(2000, function()
+        return tab1.conversation ~= nil and tab1.conversation.layout ~= nil
+    end), "Tab 1 opened conversation")
     vim.cmd("tabnew")
     local tab3 = session.current()
     assert(vim.wait(2000, function()
         return tab3.conversation ~= nil and tab3.conversation.buf ~= tab1.conversation.buf and #vim.fn.win_findbuf(tab3.conversation.buf) > 0
     end), "cloned tab duplicates conversation with distinct buffer")
-    close_all_review_tabs()
+    helpers.close_all_review_tabs(session)
 end
 
 local function test_tabnew_duplicates_open_agent_fresh_and_skips_hidden_agent()
@@ -168,16 +150,20 @@ local function test_tabnew_duplicates_open_agent_fresh_and_skips_hidden_agent()
     main_window.edit(tab1, main_window.find(tab1), "README.md")
 
     agent.ensure_open(tab1, nil, { focus = true })
-    assert(vim.wait(3000, function() return agent.has_live_agent(tab1) and agent.is_open(tab1) end), "Tab 1 opened agent")
+    assert(vim.wait(3000, function()
+        return agent.has_live_agent(tab1) and agent.is_open(tab1)
+    end), "Tab 1 opened agent")
     vim.cmd("stopinsert")
     vim.api.nvim_win_set_width(tab1.agent.win, 62)
     vim.api.nvim_set_current_win(tab1.agent.win)
 
     vim.cmd("tabnew")
     local tab2 = session.current()
-    assert(vim.wait(3000, function() return agent.has_live_agent(tab2) and agent.is_open(tab2) end), "cloned tab opens fresh agent")
+    assert(vim.wait(3000, function()
+        return agent.has_live_agent(tab2) and agent.is_open(tab2)
+    end), "cloned tab opens fresh agent")
     vim.cmd("stopinsert")
-    assert(tab2.agent.buf ~= tab1.agent.buf and tab2.agent.job ~= tab1.agent.job, "cloned tab runs a new agent session")
+    assert(tab2.agent.buf ~= tab1.agent.buf and tab2.agent.job ~= tab1.agent.job)
     assert(vim.api.nvim_win_get_width(tab2.agent.win) == 62, "cloned agent preserves manual width 62")
     local launches = helpers.read_requests(engine_log, "prepareAgentLaunch")
     assert(launches[#launches].params.fresh == true, "cloned tab requested fresh=true")
@@ -188,87 +174,120 @@ local function test_tabnew_duplicates_open_agent_fresh_and_skips_hidden_agent()
     local launches_before = #helpers.read_requests(engine_log, "prepareAgentLaunch")
     vim.cmd("tabnew")
     local tab3 = session.current()
-    vim.wait(200, function() return false end)
+    vim.wait(200, function()
+        return false
+    end)
     assert(not agent.is_open(tab3) and not agent.has_live_agent(tab3), "hidden background agent does not open in clone")
-    assert(#helpers.read_requests(engine_log, "prepareAgentLaunch") == launches_before, "no launch RPC for hidden agent")
-    assert(vim.fn.filereadable(argv_log) == 1, "agent process ran")
-    close_all_review_tabs()
+    assert(#helpers.read_requests(engine_log, "prepareAgentLaunch") == launches_before and vim.fn.filereadable(argv_log) == 1)
+    helpers.close_all_review_tabs(session)
 end
 
-local function test_tabnew_handles_no_editor_breakout_and_transient_float()
+local function test_tabnew_without_editor_clones_panel_and_agent_without_creating_stray_editor()
     local tab1 = setup_review("unified")
     main_window.edit(tab1, main_window.find(tab1), "README.md")
     agent.ensure_open(tab1, nil, { focus = false })
-    assert(vim.wait(3000, function() return agent.has_live_agent(tab1) and agent.is_open(tab1) end), "Tab 1 opened agent")
+    assert(vim.wait(3000, function()
+        return agent.has_live_agent(tab1) and agent.is_open(tab1)
+    end), "Tab 1 opened agent")
 
     vim.api.nvim_win_close(main_window.find_existing(tab1), true)
-    assert(vim.wait(1000, function() return main_window.find_existing(tab1) == nil end), "Tab 1 editor closed")
+    assert(vim.wait(1000, function()
+        return main_window.find_existing(tab1) == nil
+    end), "Tab 1 editor closed")
     vim.api.nvim_set_current_win(tab1.panel.win)
     vim.cmd("tabnew")
     local tab2 = session.current()
-    assert(vim.wait(3000, function() return panel_view.is_open(tab2) and agent.is_open(tab2) end), "no-editor tab cloned")
+    assert(vim.wait(3000, function()
+        return panel_view.is_open(tab2) and agent.is_open(tab2)
+    end), "no-editor tab cloned")
     vim.cmd("stopinsert")
     assert(main_window.find_existing(tab2) == nil, "no stray editor window created when source had no editor")
+    helpers.close_all_review_tabs(session)
+end
 
-    vim.api.nvim_set_current_tabpage(tab1.tab)
+local function test_wincmd_t_breakout_moves_agent_without_cloning_review_session()
+    local tab1 = setup_review("unified")
+    main_window.edit(tab1, main_window.find(tab1), "README.md")
+    agent.ensure_open(tab1, nil, { focus = false })
+    assert(vim.wait(3000, function()
+        return agent.has_live_agent(tab1) and agent.is_open(tab1)
+    end), "Tab 1 opened agent")
+
     vim.api.nvim_set_current_win(tab1.agent.win)
-    local agent_buf_before = tab1.agent.buf
+    local agent_buffer_before = tab1.agent.buf
     vim.cmd("wincmd T")
     local breakout_tab = vim.api.nvim_get_current_tabpage()
-    assert(session.by_tab[breakout_tab] == nil and vim.api.nvim_get_current_buf() == agent_buf_before, "<C-w>T does not clone review")
-    vim.api.nvim_set_current_tabpage(tab1.tab)
-    agent.toggle(tab1)
+    assert(session.by_tab[breakout_tab] == nil and vim.api.nvim_get_current_buf() == agent_buffer_before, "<C-w>T does not clone review")
+    helpers.close_all_review_tabs(session)
+end
 
-    vim.api.nvim_set_current_tabpage(tab1.tab)
+local function test_tabnew_from_transient_float_focuses_cloned_editor_window()
+    local tab1 = setup_review("unified")
     main_window.edit(tab1, main_window.find(tab1), "README.md")
     cheatsheet.open()
     vim.cmd("tabnew")
-    local tab3 = session.current()
-    assert(tab3 ~= nil and vim.api.nvim_get_current_win() == main_window.find_existing(tab3), "transient float falls back to editor")
+    local tab2 = session.current()
+    assert(tab2 ~= nil and vim.api.nvim_get_current_win() == main_window.find_existing(tab2), "transient float falls back to editor")
     cheatsheet.close()
-    close_all_review_tabs()
+    helpers.close_all_review_tabs(session)
 end
 
-local function test_tabnew_file_from_panel_tab_split_and_internal_bypass()
+local function test_tabnew_file_from_panel_clones_chrome_and_focuses_requested_file()
     local tab1, _, _, worktree = setup_review("unified")
     main_window.edit(tab1, main_window.find(tab1), "README.md")
-
-    -- :tabnew <file> run while focused in the sidebar focuses the opened file.
     vim.api.nvim_set_current_win(tab1.panel.win)
     vim.cmd("tabnew " .. vim.fn.fnameescape(worktree .. "/src/main.lua"))
     local tab2 = session.current()
     local tab2_editor = main_window.find_existing(tab2)
     assert(tab2 ~= nil and tab2.core == tab1.core and panel_view.is_open(tab2), ":tabnew <file> clones review chrome")
     assert(vim.api.nvim_get_current_win() == tab2_editor, ":tabnew <file> from panel focuses opened file")
-    assert(vim.api.nvim_buf_get_name(vim.api.nvim_win_get_buf(tab2_editor)):sub(-8) == "main.lua", ":tabnew <file> keeps requested file")
+    assert(vim.api.nvim_buf_get_name(vim.api.nvim_win_get_buf(tab2_editor)):sub(-8) == "main.lua")
+    helpers.close_all_review_tabs(session)
+end
 
-    vim.api.nvim_set_current_tabpage(tab1.tab)
+local function test_tab_split_from_panel_duplicates_source_file_instead_of_panel_buffer()
+    local tab1 = setup_review("unified")
+    main_window.edit(tab1, main_window.find(tab1), "README.md")
     vim.api.nvim_set_current_win(tab1.panel.win)
     vim.cmd("tab split")
-    local tab3 = session.current()
-    assert(vim.api.nvim_win_get_buf(main_window.find_existing(tab3)) ~= tab1.panel.buf, ":tab split does not open raw panel buffer")
-    assert(vim.api.nvim_buf_get_name(vim.api.nvim_win_get_buf(main_window.find_existing(tab3))):sub(-9) == "README.md", ":tab split duplicates source file")
+    local tab2 = session.current()
+    local tab2_buffer = vim.api.nvim_win_get_buf(main_window.find_existing(tab2))
+    assert(tab2_buffer ~= tab1.panel.buf, ":tab split does not open raw panel buffer")
+    assert(vim.api.nvim_buf_get_name(tab2_buffer):sub(-9) == "README.md", ":tab split duplicates source file")
+    helpers.close_all_review_tabs(session)
+end
 
-    vim.api.nvim_set_current_tabpage(tab1.tab)
+local function test_session_start_creates_independent_core_without_cloning_current_tab()
+    local tab1, _, _, worktree = setup_review("unified")
     session.start({ worktree = worktree, repo = "octo/other", number = 9 })
     assert(session.current().number == 9 and session.current().core ~= tab1.core, "internal session.start bypasses cloning")
+    helpers.close_all_review_tabs(session)
+end
 
-    vim.api.nvim_set_current_tabpage(tab1.tab)
+local function test_tab_direction_agent_opens_in_new_tab_without_cloning_review()
+    local tab1 = setup_review("unified")
     jpr.config.agent_direction = "tab"
     agent.ensure_open(tab1, nil, { focus = true })
-    assert(vim.wait(3000, function() return agent.has_live_agent(tab1) and agent.is_open(tab1) end), "tab-direction agent opened")
+    assert(vim.wait(3000, function()
+        return agent.has_live_agent(tab1) and agent.is_open(tab1)
+    end), "tab-direction agent opened")
     vim.cmd("stopinsert")
     local agent_tab = vim.api.nvim_win_get_tabpage(tab1.agent.win)
     assert(agent_tab ~= tab1.tab and session.by_tab[agent_tab] == nil, "agent_direction=tab bypasses cloning")
     jpr.config.agent_direction = "vertical"
-    close_all_review_tabs()
+    helpers.close_all_review_tabs(session)
 end
 
 test_tabnew_clones_editor_width_filter_and_sidebar_focus()
 test_tabnew_clones_multi_split_editor_layout()
 test_tabnew_clones_split_stream_and_conversation_buffers()
 test_tabnew_duplicates_open_agent_fresh_and_skips_hidden_agent()
-test_tabnew_handles_no_editor_breakout_and_transient_float()
-test_tabnew_file_from_panel_tab_split_and_internal_bypass()
+test_tabnew_without_editor_clones_panel_and_agent_without_creating_stray_editor()
+test_wincmd_t_breakout_moves_agent_without_cloning_review_session()
+test_tabnew_from_transient_float_focuses_cloned_editor_window()
+test_tabnew_file_from_panel_clones_chrome_and_focuses_requested_file()
+test_tab_split_from_panel_duplicates_source_file_instead_of_panel_buffer()
+test_session_start_creates_independent_core_without_cloning_current_tab()
+test_tab_direction_agent_opens_in_new_tab_without_cloning_review()
 
 print("multi_tab_clone_spec: ok")

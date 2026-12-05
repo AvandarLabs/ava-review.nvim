@@ -3,16 +3,16 @@ local threads_render = require("jpr.render.threads")
 
 local M = {}
 
-local function is_left_stream_window(session, win)
+local function is_left_stream_window(session, window)
     local stream = session.stream
     if not stream then
         return false
     end
-    if stream.left_win == win then
+    if stream.left_win == window then
         return true
     end
-    local left_buf = stream.buffers and stream.buffers.left
-    return left_buf ~= nil and vim.api.nvim_win_is_valid(win) and vim.api.nvim_win_get_buf(win) == left_buf
+    local left_buffer = stream.buffers and stream.buffers.left
+    return left_buffer ~= nil and vim.api.nvim_win_is_valid(window) and vim.api.nvim_win_get_buf(window) == left_buffer
 end
 
 local function collect_anchor_entries(layout, first_line, last_line)
@@ -71,12 +71,12 @@ local function create_unified_anchor_from_entries(file, entries)
     return nil
 end
 
-local function create_split_anchor_from_entries(file, entries, is_left_win)
-    local side = is_left_win and "LEFT" or "RIGHT"
+local function create_split_anchor_from_entries(file, entries, is_left_window)
+    local side = is_left_window and "LEFT" or "RIGHT"
     local lines = {}
     for _, entry in ipairs(entries) do
         local line_number
-        if is_left_win then
+        if is_left_window then
             line_number = entry.left_line
         else
             line_number = entry.right_line
@@ -91,31 +91,31 @@ local function create_split_anchor_from_entries(file, entries, is_left_win)
     return create_anchor_from_lines(file, side, lines)
 end
 
-local function threads_at_cursor(session, line, win)
+local function threads_at_cursor(session, line, window)
     local layout = session.stream and session.stream.layout
     if not layout then
         return {}
     end
-    local target_win = win or vim.api.nvim_get_current_win()
-    local cursor_line = line or vim.api.nvim_win_get_cursor(target_win)[1]
+    local target_window = window or vim.api.nvim_get_current_win()
+    local cursor_line = line or vim.api.nvim_win_get_cursor(target_window)[1]
     local bucket = layout.threads_by_line[cursor_line] or {}
     local anchor = layout.anchors[cursor_line]
     if #bucket == 0 or layout.mode ~= "split" or (anchor and anchor.kind == "file") then
         return bucket
     end
-    local want_left = is_left_stream_window(session, target_win)
+    local is_left_window = is_left_stream_window(session, target_window)
     return vim.tbl_filter(function(thread)
-        return threads_render.is_left_thread(thread) == want_left
+        return threads_render.is_left_thread(thread) == is_left_window
     end, bucket)
 end
 
-local function anchor_at_range(session, win, line1, line2)
+local function anchor_at_range(session, window, line1, line2)
     local layout = session.stream and session.stream.layout
     if not layout then
         return nil
     end
-    local target_win = win or vim.api.nvim_get_current_win()
-    local first_input = line1 or vim.api.nvim_win_get_cursor(target_win)[1]
+    local target_window = window or vim.api.nvim_get_current_win()
+    local first_input = line1 or vim.api.nvim_win_get_cursor(target_window)[1]
     local second_input = line2 or first_input
     local first_line = math.min(first_input, second_input)
     local last_line = math.max(first_input, second_input)
@@ -128,15 +128,24 @@ local function anchor_at_range(session, win, line1, line2)
         return nil
     end
     if layout.mode == "split" then
-        return create_split_anchor_from_entries(file, entries, is_left_stream_window(session, target_win))
+        return create_split_anchor_from_entries(file, entries, is_left_stream_window(session, target_window))
     end
     return create_unified_anchor_from_entries(file, entries)
 end
 
---- Attaches `threads_at_cursor` and `anchor_at_range` onto `stream_mod`.
-function M.attach(stream_mod)
-    stream_mod.threads_at_cursor = threads_at_cursor
-    stream_mod.anchor_at_range = anchor_at_range
+--- Attaches `threads_at_cursor` and `anchor_at_range` onto `stream_view`.
+function M.attach(stream_view)
+    --- Returns the review threads anchored at 1-based `line` (defaulting to the
+    --- cursor line in `window` or the current window) in `session`'s stream, or
+    --- `{}` when none exist. In split mode, line threads are filtered to the
+    --- side shown by `window`.
+    stream_view.threads_at_cursor = threads_at_cursor
+
+    --- Resolves the 1-based line range `line1..line2` (defaulting to the cursor
+    --- line in `window` or the current window) in `session`'s stream into a
+    --- comment anchor (`{ file, kind, side, start?, ["end"]? }`), or nil when
+    --- the range is not commentable (such as headers, mixed sides, or cross-file spans).
+    stream_view.anchor_at_range = anchor_at_range
 end
 
 return M

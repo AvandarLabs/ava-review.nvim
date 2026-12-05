@@ -25,15 +25,15 @@ local function read_fence(line)
     if not run or #indent > 3 then
         return nil
     end
-    return { indent = indent, char = run:sub(1, 1), length = #run, rest = line:sub(#indent + #run + 1) }
+    return { indent = indent, character = run:sub(1, 1), length = #run, rest = line:sub(#indent + #run + 1) }
 end
 
 local function can_open_fence(fence)
-    return fence.char ~= "`" or not fence.rest:find("`", 1, true)
+    return fence.character ~= "`" or not fence.rest:find("`", 1, true)
 end
 
 local function is_closing_fence(fence, open_fence)
-    return fence.char == open_fence.char and fence.length >= open_fence.length and vim.trim(fence.rest) == ""
+    return fence.character == open_fence.character and fence.length >= open_fence.length and vim.trim(fence.rest) == ""
 end
 
 -- Advances the open fence `open_fence` (nil outside code) past `line`, and
@@ -117,7 +117,7 @@ function M.close_unterminated_blocks(lines)
     end
     local closed = vim.list_extend({}, lines or {})
     if state.fence ~= nil then
-        closed[#closed + 1] = state.fence.indent .. string.rep(state.fence.char, state.fence.length)
+        closed[#closed + 1] = state.fence.indent .. string.rep(state.fence.character, state.fence.length)
     elseif state.raw ~= nil then
         closed[#closed + 1] = state.raw.indent .. "</" .. state.raw.tag .. ">"
     end

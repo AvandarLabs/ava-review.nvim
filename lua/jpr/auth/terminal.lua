@@ -6,21 +6,13 @@ local M = {}
 local TERMINAL_TITLE = " GitHub CLI Login (gh auth login) "
 local TERMINAL_FOOTER = " Complete sign-in in terminal · resumes automatically when done "
 
-local function get_terminal_dimensions()
-    local max_width = math.max(24, vim.o.columns - 4)
-    local max_height = math.max(10, vim.o.lines - 4)
-    local width = math.min(max_width, math.max(math.min(64, max_width), math.floor(vim.o.columns * 0.8)))
-    local height = math.min(max_height, math.max(math.min(18, max_height), math.floor(vim.o.lines * 0.75)))
-    return width, height
-end
-
 local function close_terminal_handles(state)
     if vim.fn.mode(1):sub(1, 1) == "t" then
         pcall(vim.cmd, "stopinsert")
     end
-    local win, buf = state.win, state.buf
+    local window_id, buffer_id = state.win, state.buf
     state.win, state.buf = nil, nil
-    window.close_handle(win, buf)
+    window.close_handle(window_id, buffer_id)
 end
 
 --- Stops any active `gh auth login` terminal job and closes its floating window.
@@ -60,15 +52,15 @@ end
 --- is closed manually.
 function M.open(on_finished)
     require("jpr").define_highlights()
-    local buf = vim.api.nvim_create_buf(false, true)
-    vim.bo[buf].bufhidden = "wipe"
-    local width, height = get_terminal_dimensions()
-    local win = vim.api.nvim_open_win(
-        buf,
+    local buffer_id = vim.api.nvim_create_buf(false, true)
+    vim.bo[buffer_id].bufhidden = "wipe"
+    local width, height = window.get_terminal_float_dimensions(64)
+    local window_id = vim.api.nvim_open_win(
+        buffer_id,
         true,
         window.create_window_config(width, height, TERMINAL_TITLE, TERMINAL_FOOTER)
     )
-    local state = { buf = buf, win = win, job = nil, is_settled = false }
+    local state = { buf = buffer_id, win = window_id, job = nil, is_settled = false }
     local settle = create_terminal_settler(state, on_finished)
 
     local is_started, job_id = pcall(vim.fn.jobstart, { "gh", "auth", "login" }, {
@@ -83,7 +75,7 @@ function M.open(on_finished)
     end
     state.job = job_id
     vim.api.nvim_create_autocmd({ "WinClosed", "BufWipeout" }, {
-        buffer = buf,
+        buffer = buffer_id,
         once = true,
         callback = function()
             settle(nil)

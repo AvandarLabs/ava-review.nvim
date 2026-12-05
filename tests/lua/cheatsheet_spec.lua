@@ -3,6 +3,7 @@ local root = vim.fs.dirname(vim.fs.dirname(vim.fs.dirname(vim.fn.fnamemodify(deb
 package.path = root .. "/lua/?.lua;" .. root .. "/lua/?/init.lua;" .. package.path
 
 dofile(root .. "/plugin/jpr.lua")
+local helpers = dofile(root .. "/tests/lua/support/helpers.lua")
 
 local jpr = require("jpr")
 local cheatsheet = require("jpr.views.cheatsheet")
@@ -15,7 +16,7 @@ local function join_layout_lines(layout)
     return table.concat(layout.lines, "\n")
 end
 
-local function find_highlight(layout, line_index, needle, expected_group)
+local function has_highlight(layout, line_index, needle, expected_group)
     local line = layout.lines[line_index + 1] or ""
     local match_start = line:find(needle, 1, true)
     if not match_start then
@@ -47,27 +48,13 @@ end
 
 local function count_cheatsheet_windows()
     local window_count = 0
-    for _, win in ipairs(vim.api.nvim_list_wins()) do
-        local buf = vim.api.nvim_win_get_buf(win)
-        if vim.bo[buf].filetype == "jpr-cheatsheet" then
+    for _, window in ipairs(vim.api.nvim_list_wins()) do
+        local buffer = vim.api.nvim_win_get_buf(window)
+        if vim.bo[buffer].filetype == "jpr-cheatsheet" then
             window_count = window_count + 1
         end
     end
     return window_count
-end
-
-local function press_normal_key(lhs)
-    local keys = vim.api.nvim_replace_termcodes(lhs, true, false, true)
-    vim.api.nvim_feedkeys(keys, "xt", false)
-end
-
-local function buffer_has_normal_map(buf, lhs)
-    for _, mapping in ipairs(vim.api.nvim_buf_get_keymap(buf, "n")) do
-        if mapping.lhs == lhs then
-            return mapping
-        end
-    end
-    return nil
 end
 
 local EXPECTED_DEFAULT_ITEMS = {
@@ -148,36 +135,36 @@ local function test_default_layout_contains_all_sections_and_real_keybindings()
     end
 
     local panel_header_line = find_line_index(layout.lines, "PR Sidebar Panel")
-    assert(panel_header_line ~= nil and find_highlight(layout, panel_header_line, "PR Sidebar Panel", "JprTitle"), "section header uses JprTitle")
+    assert(panel_header_line ~= nil and has_highlight(layout, panel_header_line, "PR Sidebar Panel", "JprTitle"), "section header uses JprTitle")
 
     local comment_line = find_line_index(layout.lines, "New draft comment")
-    assert(comment_line ~= nil and find_highlight(layout, comment_line, "gc", "JprHunk"), "active key uses JprHunk")
+    assert(comment_line ~= nil and has_highlight(layout, comment_line, "gc", "JprHunk"), "active key uses JprHunk")
 
     local stream_collapse_line = find_line_index(layout.lines, "Collapse file diff on file header (stream)")
     assert(
-        stream_collapse_line ~= nil and find_highlight(layout, stream_collapse_line, "h / <Left>", "JprHunk"),
+        stream_collapse_line ~= nil and has_highlight(layout, stream_collapse_line, "h / <Left>", "JprHunk"),
         "stream collapse row renders h / <Left> in JprHunk"
     )
     local stream_expand_line = find_line_index(layout.lines, "Expand collapsed file diff (stream)")
     assert(
-        stream_expand_line ~= nil and find_highlight(layout, stream_expand_line, "l / <Right>", "JprHunk"),
+        stream_expand_line ~= nil and has_highlight(layout, stream_expand_line, "l / <Right>", "JprHunk"),
         "stream expand row renders l / <Right> in JprHunk"
     )
     local stream_fold_line = find_line_index(layout.lines, "Open / close / toggle file diff fold (stream)")
     assert(
-        stream_fold_line ~= nil and find_highlight(layout, stream_fold_line, "zo / zc / za", "JprHunk"),
+        stream_fold_line ~= nil and has_highlight(layout, stream_fold_line, "zo / zc / za", "JprHunk"),
         "stream fold row renders zo / zc / za in JprHunk"
     )
 end
 
-local function assert_key_highlight(layout, desc_substr, expected_key, expected_group)
-    local row_line = find_line_index(layout.lines, desc_substr)
-    assert(row_line ~= nil, "missing cheatsheet row for: " .. desc_substr)
+local function assert_key_highlight(layout, description_substring, expected_key, expected_group)
+    local row_line = find_line_index(layout.lines, description_substring)
+    assert(row_line ~= nil, "missing cheatsheet row for: " .. description_substring)
     assert(layout.lines[row_line + 1]:find(expected_key, 1, true) ~= nil, "row renders " .. expected_key)
-    assert(find_highlight(layout, row_line, expected_key, expected_group), expected_key .. " uses " .. expected_group)
+    assert(has_highlight(layout, row_line, expected_key, expected_group), expected_key .. " uses " .. expected_group)
 end
 
-local function test_custom_and_disabled_keys_render_dynamically()
+local function test_custom_keys_render_in_jpr_hunk_and_disabled_keys_render_muted_disabled()
     local custom_config = {
         keys = {
             comment = "<leader>c",
@@ -213,7 +200,7 @@ local function test_custom_and_disabled_keys_render_dynamically()
     assert_key_highlight(layout, "Toggle default comment mode", "(disabled)", "JprMuted")
 end
 
-local function test_open_idempotency_window_properties_and_close_keys()
+local function test_open_creates_readonly_editor_float_with_title_and_footer()
     jpr.setup({})
     assert(cheatsheet.is_open() == false, "closed initially")
 
@@ -221,50 +208,59 @@ local function test_open_idempotency_window_properties_and_close_keys()
     assert(cheatsheet.is_open() == true, "open() sets is_open() to true")
     assert(count_cheatsheet_windows() == 1, "opens exactly one cheatsheet window")
 
-    local first_win = vim.api.nvim_get_current_win()
-    local first_buf = vim.api.nvim_win_get_buf(first_win)
-    local win_config = vim.api.nvim_win_get_config(first_win)
-    assert(win_config.relative == "editor", "cheatsheet floats relative to editor")
-    assert(vim.bo[first_buf].filetype == "jpr-cheatsheet", "filetype is jpr-cheatsheet")
-    assert(vim.bo[first_buf].modifiable == false, "buffer is non-modifiable")
-    assert(vim.bo[first_buf].bufhidden == "wipe", "bufhidden is wipe")
+    local first_window = vim.api.nvim_get_current_win()
+    local first_buffer = vim.api.nvim_win_get_buf(first_window)
+    local window_config = vim.api.nvim_win_get_config(first_window)
+    assert(window_config.relative == "editor", "cheatsheet floats relative to editor")
+    assert(vim.bo[first_buffer].filetype == "jpr-cheatsheet", "filetype is jpr-cheatsheet")
+    assert(vim.bo[first_buffer].modifiable == false, "buffer is non-modifiable")
+    assert(vim.bo[first_buffer].bufhidden == "wipe", "bufhidden is wipe")
 
-    local title_text = type(win_config.title) == "table" and win_config.title[1][1] or tostring(win_config.title or "")
+    local title_text = type(window_config.title) == "table" and window_config.title[1][1] or tostring(window_config.title or "")
     assert(title_text:find("Jpr · Keyboard Shortcuts", 1, true) ~= nil, "window title set: " .. title_text)
     if vim.fn.has("nvim-0.10") == 1 then
-        local footer_text = type(win_config.footer) == "table" and win_config.footer[1][1] or tostring(win_config.footer or "")
+        local footer_text = type(window_config.footer) == "table" and window_config.footer[1][1] or tostring(window_config.footer or "")
         assert(footer_text:find("[j/k] scroll", 1, true) ~= nil, "window footer set: " .. footer_text)
     end
+    cheatsheet.close()
+end
 
-    -- Calling open() again after changing config refreshes the existing modal without duplicating windows.
+local function test_repeated_open_refreshes_existing_window_without_duplicating()
+    jpr.setup({})
+    cheatsheet.open()
+    local first_window = vim.api.nvim_get_current_win()
+    local first_buffer = vim.api.nvim_win_get_buf(first_window)
+
     jpr.setup({ keys = { comment = "<leader>k" } })
     cheatsheet.open()
     assert(cheatsheet.is_open() == true, "second open() keeps modal open")
     assert(count_cheatsheet_windows() == 1, "second open() does not create duplicate window")
-    assert(vim.api.nvim_get_current_win() == first_win, "second open() focuses existing window")
-    local refreshed_text = table.concat(vim.api.nvim_buf_get_lines(first_buf, 0, -1, false), "\n")
+    assert(vim.api.nvim_get_current_win() == first_window, "second open() focuses existing window")
+    local refreshed_text = table.concat(vim.api.nvim_buf_get_lines(first_buffer, 0, -1, false), "\n")
     assert(refreshed_text:find("<leader>k", 1, true) ~= nil, "second open() refreshes buffer with updated config")
+    cheatsheet.close()
     jpr.setup({})
+end
 
+local function test_q_esc_and_question_mark_close_cheatsheet()
     for _, close_key in ipairs({ "q", "<Esc>", "?" }) do
         cheatsheet.open()
         assert(cheatsheet.is_open() == true, "opened before closing with " .. close_key)
-        press_normal_key(close_key)
+        helpers.press_key(close_key)
         assert(cheatsheet.is_open() == false, close_key .. " closes cheatsheet")
         assert(count_cheatsheet_windows() == 0, "no cheatsheet windows remain after " .. close_key)
     end
 end
 
 local function test_palette_launches_keyboard_shortcuts_command()
-    local helpers = dofile(root .. "/tests/lua/support/helpers.lua")
     local wizard = require("jpr.tui.wizard")
     jpr.command({})
     assert(wizard.is_open() == true, "bare :Jpr opens palette")
-    press_normal_key("G")
+    helpers.press_key("G")
     local palette_text = helpers.palette_results_text()
     assert(palette_text:find("▸ Keyboard Shortcuts  [keys]", 1, true) ~= nil, "keys command highlighted in palette: " .. palette_text)
     assert(palette_text:find("Show all keyboard shortcuts", 1, true) ~= nil, "keys hover help visible")
-    press_normal_key("<CR>")
+    helpers.press_key("<CR>")
     assert(wizard.is_open() == false, "palette closes on confirm")
     assert(cheatsheet.is_open() == true, "confirming keys in palette opens cheatsheet")
     cheatsheet.close()
@@ -291,21 +287,21 @@ local function test_jpr_keys_command_opens_cheatsheet_without_session_and_reject
     )
 end
 
-local function assert_buffer_question_mark_opens_cheatsheet(buf, win, label)
-    local mapping = buffer_has_normal_map(buf, "?")
+local function assert_buffer_question_mark_opens_cheatsheet(buffer, window, label)
+    local mapping = helpers.find_buffer_map(buffer, "n", "?")
     assert(mapping ~= nil and mapping.desc == "Show Jpr keyboard shortcuts", label .. " maps ?")
-    vim.api.nvim_set_current_win(win)
-    press_normal_key("?")
+    vim.api.nvim_set_current_win(window)
+    helpers.press_key("?")
     assert(cheatsheet.is_open() == true, "? in " .. label .. " opens cheatsheet")
-    press_normal_key("?")
+    helpers.press_key("?")
     assert(cheatsheet.is_open() == false, "? in cheatsheet closes it after " .. label)
 end
 
 local function test_question_mark_opens_cheatsheet_in_ui_buffers_only()
-    local source_buf = vim.api.nvim_create_buf(false, true)
-    jpr.bind_buffer_keys(source_buf)
-    assert(buffer_has_normal_map(source_buf, "?") == nil, "editable source buffers must not override ?")
-    vim.api.nvim_buf_delete(source_buf, { force = true })
+    local source_buffer = vim.api.nvim_create_buf(false, true)
+    jpr.bind_buffer_keys(source_buffer)
+    assert(helpers.find_buffer_map(source_buffer, "n", "?") == nil, "editable source buffers must not override ?")
+    vim.api.nvim_buf_delete(source_buffer, { force = true })
 
     view_mode.path = vim.fn.tempname()
     vim.env.FAKE_ENGINE_LOG = vim.fn.tempname()
@@ -322,12 +318,12 @@ local function test_question_mark_opens_cheatsheet_in_ui_buffers_only()
 
     assert_buffer_question_mark_opens_cheatsheet(review.panel.buf, review.panel.win, "panel")
 
-    local stream_buf = review.stream.buffers.main
-    assert_buffer_question_mark_opens_cheatsheet(stream_buf, vim.fn.win_findbuf(stream_buf)[1], "stream")
+    local stream_buffer = review.stream.buffers.main
+    assert_buffer_question_mark_opens_cheatsheet(stream_buffer, vim.fn.win_findbuf(stream_buffer)[1], "stream")
 
     conversation_view.show(review)
-    local conversation_buf = review.conversation.buf
-    assert_buffer_question_mark_opens_cheatsheet(conversation_buf, vim.fn.win_findbuf(conversation_buf)[1], "conversation")
+    local conversation_buffer = review.conversation.buf
+    assert_buffer_question_mark_opens_cheatsheet(conversation_buffer, vim.fn.win_findbuf(conversation_buffer)[1], "conversation")
 
     session.close_current()
     jpr.setup({})
@@ -338,13 +334,13 @@ local function test_cheatsheet_mouse_outside_click_closes_and_inside_stays_open(
     local is_ok, test_error = pcall(function()
         cheatsheet.open()
         assert(cheatsheet.is_open() == true, "cheatsheet opens for mouse test")
-        local cheatsheet_win = vim.api.nvim_get_current_win()
-        vim.fn.getmousepos = function() return { winid = cheatsheet_win, line = 2, column = 3 } end
-        press_normal_key("<LeftMouse>")
+        local cheatsheet_window = vim.api.nvim_get_current_win()
+        vim.fn.getmousepos = function() return { winid = cheatsheet_window, line = 2, column = 3 } end
+        helpers.press_key("<LeftMouse>")
         assert(cheatsheet.is_open() == true, "clicking inside cheatsheet keeps it open")
 
         vim.fn.getmousepos = function() return { winid = 999999, line = 1, column = 1 } end
-        press_normal_key("<LeftMouse>")
+        helpers.press_key("<LeftMouse>")
         assert(cheatsheet.is_open() == false, "clicking outside cheatsheet closes it")
     end)
     vim.fn.getmousepos = original_getmousepos
@@ -353,8 +349,10 @@ local function test_cheatsheet_mouse_outside_click_closes_and_inside_stays_open(
 end
 
 test_default_layout_contains_all_sections_and_real_keybindings()
-test_custom_and_disabled_keys_render_dynamically()
-test_open_idempotency_window_properties_and_close_keys()
+test_custom_keys_render_in_jpr_hunk_and_disabled_keys_render_muted_disabled()
+test_open_creates_readonly_editor_float_with_title_and_footer()
+test_repeated_open_refreshes_existing_window_without_duplicating()
+test_q_esc_and_question_mark_close_cheatsheet()
 test_palette_launches_keyboard_shortcuts_command()
 test_jpr_keys_command_opens_cheatsheet_without_session_and_rejects_extra_args()
 test_question_mark_opens_cheatsheet_in_ui_buffers_only()

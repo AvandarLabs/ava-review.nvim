@@ -26,12 +26,12 @@ pub(super) enum LineRead {
 pub(super) fn read_bounded_line(
     stream: &mut UnixStream,
     buffer: &mut Vec<u8>,
-    stopped: &AtomicBool,
+    is_stopped: &AtomicBool,
 ) -> std::io::Result<LineRead> {
     read_bounded_line_with_limits(
         stream,
         buffer,
-        stopped,
+        is_stopped,
         MAX_SOCKET_LINE_BYTES,
         CLIENT_IDLE_TIMEOUT,
         CLIENT_LINE_TIMEOUT,
@@ -41,12 +41,12 @@ pub(super) fn read_bounded_line(
 fn read_bounded_line_with_limits(
     stream: &mut UnixStream,
     buffer: &mut Vec<u8>,
-    stopped: &AtomicBool,
+    is_stopped: &AtomicBool,
     max_bytes: usize,
     idle_timeout: Duration,
     line_timeout: Duration,
 ) -> std::io::Result<LineRead> {
-    if stopped.load(Ordering::Acquire) {
+    if is_stopped.load(Ordering::Acquire) {
         return Ok(LineRead::Stopped);
     }
     if let Some(outcome) = take_buffered_line(buffer, max_bytes, false) {
@@ -56,7 +56,7 @@ fn read_bounded_line_with_limits(
     let mut last_activity = line_started;
     let mut chunk = [0_u8; 4096];
     while last_activity.elapsed() < idle_timeout && line_started.elapsed() < line_timeout {
-        if stopped.load(Ordering::Acquire) {
+        if is_stopped.load(Ordering::Acquire) {
             return Ok(LineRead::Stopped);
         }
         match stream.read(&mut chunk) {
@@ -112,15 +112,15 @@ const fn is_retryable_io_error(kind: ErrorKind) -> bool {
 pub(super) fn write_socket_reply(
     stream: &mut UnixStream,
     message: &Value,
-    stopped: &AtomicBool,
+    is_stopped: &AtomicBool,
 ) -> Result<()> {
-    write_socket_reply_with_timeout(stream, message, stopped, CLIENT_IDLE_TIMEOUT)
+    write_socket_reply_with_timeout(stream, message, is_stopped, CLIENT_IDLE_TIMEOUT)
 }
 
 fn write_socket_reply_with_timeout(
     stream: &mut UnixStream,
     message: &Value,
-    stopped: &AtomicBool,
+    is_stopped: &AtomicBool,
     write_timeout: Duration,
 ) -> Result<()> {
     let mut line = serde_json::to_vec(message).context("encoding socket reply")?;
@@ -128,7 +128,7 @@ fn write_socket_reply_with_timeout(
     let started = Instant::now();
     let mut written = 0;
     while written < line.len() {
-        if stopped.load(Ordering::Acquire) {
+        if is_stopped.load(Ordering::Acquire) {
             bail!("socket server stopped while writing reply");
         }
         if started.elapsed() >= write_timeout {
@@ -172,7 +172,7 @@ mod tests {
 
     #[test]
     fn bounded_line_reader_rejects_oversized_and_non_utf8_lines() {
-        let stopped = AtomicBool::new(false);
+        let is_stopped = AtomicBool::new(false);
         let (mut writer, mut reader) = UnixStream::pair().unwrap();
         reader
             .set_read_timeout(Some(Duration::from_millis(10)))
@@ -182,7 +182,7 @@ mod tests {
         let too_long = read_bounded_line_with_limits(
             &mut reader,
             &mut buffer,
-            &stopped,
+            &is_stopped,
             5,
             Duration::from_millis(200),
             Duration::from_millis(500),
@@ -195,7 +195,7 @@ mod tests {
         let bad_utf8 = read_bounded_line_with_limits(
             &mut reader,
             &mut buffer,
-            &stopped,
+            &is_stopped,
             64,
             Duration::from_millis(200),
             Duration::from_millis(500),
@@ -205,24 +205,35 @@ mod tests {
     }
 
     #[test]
-    fn bounded_line_reader_enforces_idle_and_total_line_timeouts() {
-        let stopped = AtomicBool::new(false);
+    fn bounded_line_reader_enforces_idle_timeout() {
+        let is_stopped = AtomicBool::new(false);
+        let (_writer, mut reader) = UnixStream::pair().unwrap();
+        reader
+            .set_read_timeout(Some(Duration::from_millis(10)))
+            .unwrap();
+        let mut buffer = Vec::new();
+        let started = Instant::now();
+        let idle = read_bounded_line_with_limits(
+            &mut reader,
+            &mut buffer,
+            &is_stopped,
+            64,
+            Duration::from_millis(25),
+            Duration::from_secs(5),
+        )
+        .unwrap();
+        assert_eq!(idle, LineRead::TimedOut);
+        assert!(started.elapsed() < Duration::from_millis(250));
+    }
+
+    #[test]
+    fn bounded_line_reader_enforces_total_line_timeout_under_trickled_bytes() {
+        let is_stopped = AtomicBool::new(false);
         let (mut writer, mut reader) = UnixStream::pair().unwrap();
         reader
             .set_read_timeout(Some(Duration::from_millis(10)))
             .unwrap();
         let mut buffer = Vec::new();
-        let idle = read_bounded_line_with_limits(
-            &mut reader,
-            &mut buffer,
-            &stopped,
-            64,
-            Duration::from_millis(25),
-            Duration::from_millis(500),
-        )
-        .unwrap();
-        assert_eq!(idle, LineRead::TimedOut);
-
         let trickle_handle = thread::spawn(move || {
             for _ in 0..8 {
                 let _ = writer.write_all(b"a");
@@ -232,7 +243,7 @@ mod tests {
         let trickle = read_bounded_line_with_limits(
             &mut reader,
             &mut buffer,
-            &stopped,
+            &is_stopped,
             64,
             Duration::from_millis(200),
             Duration::from_millis(50),
@@ -244,28 +255,28 @@ mod tests {
 
     #[test]
     fn write_socket_reply_aborts_on_timeout_and_stop_when_peer_stalls() {
-        let stopped = Arc::new(AtomicBool::new(false));
+        let is_stopped = Arc::new(AtomicBool::new(false));
         let (mut writer, _reader) = UnixStream::pair().unwrap();
         fill_socket_send_buffer(&mut writer);
 
         let timed_out = write_socket_reply_with_timeout(
             &mut writer,
             &json!({ "ok": true }),
-            &stopped,
+            &is_stopped,
             Duration::from_millis(25),
         );
         assert!(timed_out.is_err());
 
-        let cancel_flag = Arc::clone(&stopped);
+        let cancel_is_stopped = Arc::clone(&is_stopped);
         let cancel_handle = thread::spawn(move || {
             thread::sleep(Duration::from_millis(20));
-            cancel_flag.store(true, Ordering::Release);
+            cancel_is_stopped.store(true, Ordering::Release);
         });
         let started = Instant::now();
         let aborted = write_socket_reply_with_timeout(
             &mut writer,
             &json!({ "ok": true }),
-            &stopped,
+            &is_stopped,
             Duration::from_secs(5),
         );
         assert!(aborted.is_err());

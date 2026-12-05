@@ -3,7 +3,27 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use anyhow::{Result, bail};
+use review_diff::FileText;
 use review_model::{Anchor, AnchorKind, ChangedFile, LocalAnchorUpdate, Origin, Side, Thread};
+
+use crate::ports::Workspace;
+
+/// Reads the line snapshot for `anchor` from worktree `path` on disk when the
+/// file is non-binary text within the diff size cap.
+#[must_use]
+pub fn capture_workspace_snapshot(
+    workspace: &dyn Workspace,
+    path: &str,
+    anchor: &Anchor,
+) -> Option<String> {
+    let bytes = workspace.file_on_disk(path).ok().flatten()?;
+    if bytes.len() > crate::session::MAX_DIFF_BYTES {
+        return None;
+    }
+    let text = FileText::from_bytes(Some(bytes));
+    let content = text.as_text()?;
+    extract_snapshot_from_text(content, anchor)
+}
 
 /// Extracts the exact lines covered by `anchor` (`start..=end`, 1-based) from
 /// `text`, returning `None` for non-line anchors or out-of-bounds spans.
@@ -74,7 +94,7 @@ fn find_closest_window(
     haystack: &[&str],
     needle: &[&str],
     preferred_one_based: usize,
-    use_trimmed: bool,
+    should_trim: bool,
 ) -> Option<usize> {
     if needle.is_empty() || haystack.len() < needle.len() {
         return None;
@@ -82,18 +102,18 @@ fn find_closest_window(
     let preferred_index = preferred_one_based.saturating_sub(1);
     (0..=(haystack.len() - needle.len()))
         .filter(|&start| {
-            windows_equal(
+            are_windows_equal(
                 &haystack[start..(start + needle.len())],
                 needle,
-                use_trimmed,
+                should_trim,
             )
         })
         .min_by_key(|&start| start.abs_diff(preferred_index))
 }
 
-fn windows_equal(left: &[&str], right: &[&str], use_trimmed: bool) -> bool {
+fn are_windows_equal(left: &[&str], right: &[&str], should_trim: bool) -> bool {
     left.iter().zip(right).all(|(left_line, right_line)| {
-        if use_trimmed {
+        if should_trim {
             left_line.trim() == right_line.trim()
         } else {
             left_line == right_line
@@ -178,17 +198,17 @@ pub(crate) fn collect_changed_digest_paths(
     previous_digests: &BTreeMap<String, u64>,
     current_digests: &BTreeMap<String, u64>,
 ) -> Vec<String> {
-    let mut changed_paths = BTreeSet::new();
-    for (path, digest) in current_digests {
-        if previous_digests.get(path) != Some(digest) {
-            changed_paths.insert(path.clone());
-        }
-    }
-    for path in previous_digests.keys() {
-        if !current_digests.contains_key(path) {
-            changed_paths.insert(path.clone());
-        }
-    }
+    let changed_paths: BTreeSet<String> = current_digests
+        .iter()
+        .filter(|(path, digest)| previous_digests.get(*path) != Some(*digest))
+        .map(|(path, _)| path)
+        .chain(
+            previous_digests
+                .keys()
+                .filter(|path| !current_digests.contains_key(*path)),
+        )
+        .cloned()
+        .collect();
     changed_paths.into_iter().collect()
 }
 
@@ -208,10 +228,10 @@ pub(crate) fn hash_bounded_file_bytes(bytes: &[u8], max_bytes: usize) -> u64 {
     hash
 }
 
-fn has_forbidden_path_char(ch: char) -> bool {
-    ch.is_control()
+fn is_forbidden_path_character(character: char) -> bool {
+    character.is_control()
         || matches!(
-            ch,
+            character,
             '\u{2028}' | '\u{2029}' | '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}'
         )
 }
@@ -222,7 +242,7 @@ pub fn validate_safe_relative_path(path: &str) -> Result<()> {
     if path.is_empty()
         || path.starts_with('/')
         || path.contains('\\')
-        || path.chars().any(has_forbidden_path_char)
+        || path.chars().any(is_forbidden_path_character)
         || path.split('/').any(|segment| {
             segment.is_empty()
                 || segment == "."

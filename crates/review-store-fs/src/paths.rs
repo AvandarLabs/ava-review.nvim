@@ -20,7 +20,7 @@ pub fn state_dir(
 ) -> Result<PathBuf> {
     check_component("owner", owner)?;
     check_component("repository name", repo)?;
-    let base = build_state_base_dir(xdg_state_home, home).join(app);
+    let base = build_state_base_directory(xdg_state_home, home).join(app);
     Ok(base.join(owner).join(repo).join(format!("pr-{number}")))
 }
 
@@ -38,8 +38,8 @@ pub fn local_state_dir(
     worktree_root: &Path,
     branch: &str,
 ) -> Result<PathBuf> {
-    let base = build_state_base_dir(xdg_state_home, home).join(app);
-    let repo_dir = if let Some((owner, repo)) = owner_repo {
+    let base = build_state_base_directory(xdg_state_home, home).join(app);
+    let repo_directory = if let Some((owner, repo)) = owner_repo {
         check_component("owner", owner)?;
         check_component("repository name", repo)?;
         base.join(owner).join(repo)
@@ -48,20 +48,20 @@ pub fn local_state_dir(
             .file_name()
             .and_then(|name| name.to_str())
             .unwrap_or("repo");
-        let dir_slug = sanitize_slug(root_name, 32, "repo");
+        let directory_slug = sanitize_slug(root_name, 32, "repo");
         let root_hash = fnv1a_hash32(worktree_root.as_os_str().as_encoded_bytes());
         base.join("_local")
-            .join(format!("{dir_slug}-{root_hash:08x}"))
+            .join(format!("{directory_slug}-{root_hash:08x}"))
     };
     let branch_slug = sanitize_slug(branch, 40, "branch");
     let mut hash_input = worktree_root.as_os_str().as_encoded_bytes().to_vec();
     hash_input.push(0);
     hash_input.extend_from_slice(branch.as_bytes());
     let branch_hash = fnv1a_hash32(&hash_input);
-    Ok(repo_dir.join(format!("local-{branch_slug}-{branch_hash:08x}")))
+    Ok(repo_directory.join(format!("local-{branch_slug}-{branch_hash:08x}")))
 }
 
-fn build_state_base_dir(xdg_state_home: Option<&Path>, home: &Path) -> PathBuf {
+fn build_state_base_directory(xdg_state_home: Option<&Path>, home: &Path) -> PathBuf {
     xdg_state_home
         .filter(|path| path.is_absolute())
         .map_or_else(|| home.join(".local").join("state"), Path::to_path_buf)
@@ -69,14 +69,14 @@ fn build_state_base_dir(xdg_state_home: Option<&Path>, home: &Path) -> PathBuf {
 
 fn sanitize_slug(raw: &str, max_len: usize, fallback: &str) -> String {
     let mut slug = String::new();
-    let mut previous_was_dash = false;
-    for ch in raw.chars() {
-        if ch.is_ascii_alphanumeric() || matches!(ch, '.' | '_' | '-') {
-            slug.push(ch);
-            previous_was_dash = false;
-        } else if !previous_was_dash {
+    let mut was_previous_dash = false;
+    for character in raw.chars() {
+        if character.is_ascii_alphanumeric() || matches!(character, '.' | '_' | '-') {
+            slug.push(character);
+            was_previous_dash = false;
+        } else if !was_previous_dash {
             slug.push('-');
-            previous_was_dash = true;
+            was_previous_dash = true;
         }
         if slug.len() >= max_len {
             break;
@@ -90,7 +90,10 @@ fn sanitize_slug(raw: &str, max_len: usize, fallback: &str) -> String {
     }
 }
 
-fn fnv1a_hash32(bytes: &[u8]) -> u32 {
+/// Computes the 32-bit FNV-1a digest of `bytes` for short deterministic path
+/// suffixes such as collision-free state directory and daemon socket names.
+#[must_use]
+pub fn fnv1a_hash32(bytes: &[u8]) -> u32 {
     let mut hash = 0x811c_9dc5_u32;
     for &byte in bytes {
         hash ^= u32::from(byte);
@@ -114,7 +117,7 @@ fn check_component(label: &str, value: &str) -> Result<()> {
 mod tests {
     use super::*;
 
-    fn widgets_dir(xdg_state_home: Option<&Path>) -> PathBuf {
+    fn widgets_directory(xdg_state_home: Option<&Path>) -> PathBuf {
         state_dir(
             xdg_state_home,
             Path::new("/home/u"),
@@ -122,6 +125,22 @@ mod tests {
             "octo",
             "widgets",
             7,
+        )
+        .unwrap()
+    }
+
+    fn build_test_local_state_directory(
+        owner_repo: Option<(&str, &str)>,
+        worktree_root: &str,
+        branch: &str,
+    ) -> PathBuf {
+        local_state_dir(
+            Some(Path::new("/x/state")),
+            Path::new("/home/u"),
+            "jpr",
+            owner_repo,
+            Path::new(worktree_root),
+            branch,
         )
         .unwrap()
     }
@@ -134,7 +153,7 @@ mod tests {
     #[test]
     fn state_dir_prefers_an_absolute_xdg_state_home() {
         assert_eq!(
-            widgets_dir(Some(Path::new("/x/state"))),
+            widgets_directory(Some(Path::new("/x/state"))),
             PathBuf::from("/x/state/jpr/octo/widgets/pr-7")
         );
     }
@@ -142,7 +161,7 @@ mod tests {
     #[test]
     fn state_dir_ignores_a_relative_xdg_state_home() {
         assert_eq!(
-            widgets_dir(Some(Path::new("rel"))),
+            widgets_directory(Some(Path::new("rel"))),
             PathBuf::from("/home/u/.local/state/jpr/octo/widgets/pr-7")
         );
     }
@@ -150,7 +169,7 @@ mod tests {
     #[test]
     fn state_dir_defaults_under_home() {
         assert_eq!(
-            widgets_dir(None),
+            widgets_directory(None),
             PathBuf::from("/home/u/.local/state/jpr/octo/widgets/pr-7")
         );
     }
@@ -183,60 +202,46 @@ mod tests {
     }
 
     #[test]
-    fn local_state_dir_places_repo_scoped_and_remote_less_worktrees_in_collision_free_paths() {
-        let with_repo = local_state_dir(
-            Some(Path::new("/x/state")),
-            Path::new("/home/u"),
-            "jpr",
+    fn local_state_dir_separates_case_and_worktree_collisions() {
+        let with_repo = build_test_local_state_directory(
             Some(("octo", "widgets")),
-            Path::new("/work/widgets"),
+            "/work/widgets",
             "feat/auth",
-        )
-        .unwrap();
+        );
         let with_repo_text = with_repo.to_string_lossy();
         assert!(
             with_repo_text.starts_with("/x/state/jpr/octo/widgets/local-feat-auth-"),
             "{with_repo_text}"
         );
 
-        let different_case = local_state_dir(
-            Some(Path::new("/x/state")),
-            Path::new("/home/u"),
-            "jpr",
+        let different_case = build_test_local_state_directory(
             Some(("octo", "widgets")),
-            Path::new("/work/widgets"),
+            "/work/widgets",
             "feat/Auth",
-        )
-        .unwrap();
+        );
         assert_ne!(with_repo, different_case);
 
-        let different_worktree = local_state_dir(
-            Some(Path::new("/x/state")),
-            Path::new("/home/u"),
-            "jpr",
+        let different_worktree = build_test_local_state_directory(
             Some(("octo", "widgets")),
-            Path::new("/work/widgets-2"),
+            "/work/widgets-2",
             "feat/auth",
-        )
-        .unwrap();
+        );
         assert_ne!(with_repo, different_worktree);
+    }
 
-        let without_repo = local_state_dir(
-            Some(Path::new("/x/state")),
-            Path::new("/home/u"),
-            "jpr",
-            None,
-            Path::new("/work/my repo"),
-            "///",
-        )
-        .unwrap();
+    #[test]
+    fn local_state_dir_uses_local_namespace_and_fallback_branch_slug_without_remote() {
+        let without_repo = build_test_local_state_directory(None, "/work/my repo", "///");
         let without_repo_text = without_repo.to_string_lossy();
         assert!(
             without_repo_text.contains("/_local/my-repo-")
                 && without_repo_text.contains("/local-branch-"),
             "{without_repo_text}"
         );
+    }
 
+    #[test]
+    fn local_state_dir_rejects_escaping_owner_or_repo_components() {
         assert!(
             local_state_dir(
                 None,

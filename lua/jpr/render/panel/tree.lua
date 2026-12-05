@@ -17,14 +17,14 @@ function M.create_flat_tree_from_files(files)
     return rows
 end
 
---- Collects all descendant changed file paths under `dir_path` together with
+--- Collects all descendant changed file paths under `directory_path` together with
 --- the target viewed flag (`true` if any descendant is not `VIEWED`, `false` if
 --- all descendants are already `VIEWED`), or `nil` when zero files match.
-function M.collect_directory_toggle_from_files(files, dir_path)
-    if type(dir_path) ~= "string" then
+function M.collect_directory_toggle_from_files(files, directory_path)
+    if type(directory_path) ~= "string" then
         return nil
     end
-    local normalized = dir_path:gsub("/+$", "")
+    local normalized = directory_path:gsub("/+$", "")
     if normalized == "" then
         return nil
     end
@@ -88,50 +88,50 @@ end
 
 --- A changed file still needs review unless it is marked `VIEWED`.
 --- `DISMISSED` stays visible: the diff moved after the last review.
-local function file_needs_review(file)
+local function is_file_unviewed(file)
     return type(file) == "table" and file.viewed ~= "VIEWED"
 end
 
 --- Returns true when `files` is non-empty and every entry is marked `VIEWED`.
-function M.every_file_is_viewed(files)
+function M.are_all_files_viewed(files)
     if type(files) ~= "table" or #files == 0 then
         return false
     end
     for _, file in ipairs(files) do
-        if file_needs_review(file) then
+        if is_file_unviewed(file) then
             return false
         end
     end
     return true
 end
 
-local function directory_needs_review(tree, dir_index, dir_depth, files)
-    for index = dir_index + 1, #tree do
+local function has_unviewed_descendant_file(tree, directory_index, directory_depth, files)
+    for index = directory_index + 1, #tree do
         local descendant = tree[index]
-        if descendant.depth <= dir_depth then
+        if descendant.depth <= directory_depth then
             break
         end
         local file = descendant.file ~= nil and files[descendant.file + 1] or nil
-        if file_needs_review(file) then
+        if is_file_unviewed(file) then
             return true
         end
     end
     return false
 end
 
-local function row_is_hidden_as_viewed(row, index, tree, files)
+local function is_row_hidden_as_viewed(row, index, tree, files)
     if row.file ~= nil then
-        return not file_needs_review(files[row.file + 1])
+        return not is_file_unviewed(files[row.file + 1])
     end
-    return not directory_needs_review(tree, index, row.depth, files)
+    return not has_unviewed_descendant_file(tree, index, row.depth, files)
 end
 
-local function count_descendant_viewed_files(tree, dir_index, dir_depth, files)
+local function count_descendant_viewed_files(tree, directory_index, directory_depth, files)
     local viewed_count = 0
     local total_count = 0
-    for index = dir_index + 1, #tree do
+    for index = directory_index + 1, #tree do
         local descendant = tree[index]
-        if descendant.depth <= dir_depth then
+        if descendant.depth <= directory_depth then
             break
         end
         local file = descendant.file ~= nil and files[descendant.file + 1] or nil
@@ -184,7 +184,15 @@ local function add_directory_highlights(content, line, indent_bytes, text_bytes,
     add_muted_span(content, line, mark_end, text_bytes)
 end
 
-local function add_directory_line(content, row, dir_path, parent_dir, is_collapsed, viewed_count, total_count)
+local function add_directory_line(
+    content,
+    row,
+    directory_path,
+    parent_directory,
+    is_collapsed,
+    viewed_count,
+    total_count
+)
     local indent = ("  "):rep(row.depth)
     local label, is_complete, indicator_bytes =
         build_directory_label(header.one_line(row.name), is_collapsed, viewed_count, total_count)
@@ -194,25 +202,25 @@ local function add_directory_line(content, row, dir_path, parent_dir, is_collaps
     add_directory_highlights(content, line_1based - 1, #indent, #text, is_complete, indicator_bytes)
     content.rows[line_1based] = {
         kind = "dir",
-        path = dir_path,
+        path = directory_path,
         depth = row.depth,
-        parent_dir = parent_dir,
+        parent_dir = parent_directory,
         is_collapsed = is_collapsed,
     }
     content.selectable_lines[#content.selectable_lines + 1] = line_1based
 end
 
-local function is_directory_collapsed(collapsed_dirs, parent_dir, segment, dir_path)
-    if collapsed_dirs[dir_path] == true then
+local function is_directory_collapsed(collapsed_directories, parent_directory, segment, directory_path)
+    if collapsed_directories[directory_path] == true then
         return true
     end
     if segment:find("/", 1, true) == nil then
         return false
     end
-    local current_path = parent_dir
+    local current_path = parent_directory
     for part in segment:gmatch("[^/]+") do
         current_path = current_path and (current_path .. "/" .. part) or part
-        if collapsed_dirs[current_path] == true then
+        if collapsed_directories[current_path] == true then
             return true
         end
     end
@@ -220,10 +228,10 @@ local function is_directory_collapsed(collapsed_dirs, parent_dir, segment, dir_p
 end
 
 --- Appends all visible directory and file rows from `view` onto `content`.
-function M.render_tree_rows(content, view, collapsed_dirs, is_unlinked_local, hide_viewed)
+function M.render_tree_rows(content, view, collapsed_directories, is_unlinked_local, should_hide_viewed)
     local files = view.files or {}
     local tree = view.tree or M.create_flat_tree_from_files(files)
-    local dir_stack = {}
+    local directory_stack = {}
     local skip_depth = nil
     for index, row in ipairs(tree) do
         if skip_depth ~= nil then
@@ -232,29 +240,29 @@ function M.render_tree_rows(content, view, collapsed_dirs, is_unlinked_local, hi
             end
             skip_depth = nil
         end
-        while #dir_stack > 0 and dir_stack[#dir_stack].depth >= row.depth do
-            dir_stack[#dir_stack] = nil
+        while #directory_stack > 0 and directory_stack[#directory_stack].depth >= row.depth do
+            directory_stack[#directory_stack] = nil
         end
-        if hide_viewed and row_is_hidden_as_viewed(row, index, tree, files) then
+        if should_hide_viewed and is_row_hidden_as_viewed(row, index, tree, files) then
             if row.file == nil then
                 skip_depth = row.depth
             end
             goto continue
         end
-        local parent_dir = #dir_stack > 0 and dir_stack[#dir_stack].path or nil
+        local parent_directory = #directory_stack > 0 and directory_stack[#directory_stack].path or nil
         local file = row.file and files[row.file + 1]
         if file then
-            file_row.add_file_line(content, file, row.name, ("  "):rep(row.depth), row.depth, parent_dir, is_unlinked_local)
+            file_row.add_file_line(content, file, row.name, ("  "):rep(row.depth), row.depth, parent_directory, is_unlinked_local)
         else
             local segment = tostring(row.name):gsub("/+$", "")
-            local dir_path = parent_dir and (parent_dir .. "/" .. segment) or segment
-            local is_collapsed = is_directory_collapsed(collapsed_dirs, parent_dir, segment, dir_path)
+            local directory_path = parent_directory and (parent_directory .. "/" .. segment) or segment
+            local is_collapsed = is_directory_collapsed(collapsed_directories, parent_directory, segment, directory_path)
             local viewed_count, total_count = count_descendant_viewed_files(tree, index, row.depth, files)
-            add_directory_line(content, row, dir_path, parent_dir, is_collapsed, viewed_count, total_count)
+            add_directory_line(content, row, directory_path, parent_directory, is_collapsed, viewed_count, total_count)
             if is_collapsed then
                 skip_depth = row.depth
             else
-                dir_stack[#dir_stack + 1] = { depth = row.depth, path = dir_path }
+                directory_stack[#directory_stack + 1] = { depth = row.depth, path = directory_path }
             end
         end
         ::continue::

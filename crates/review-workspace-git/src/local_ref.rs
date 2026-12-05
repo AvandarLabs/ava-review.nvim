@@ -29,12 +29,12 @@ pub trait BranchProbe {
 }
 
 struct GitBranchProbe<'a> {
-    dir: &'a Path,
+    directory: &'a Path,
 }
 
 impl<'a> GitBranchProbe<'a> {
-    const fn new(dir: &'a Path) -> Self {
-        Self { dir }
+    const fn new(directory: &'a Path) -> Self {
+        Self { directory }
     }
 }
 
@@ -44,7 +44,7 @@ impl BranchProbe for GitBranchProbe<'_> {
         run_bytes_unlocked(
             "git",
             &["rev-parse", "--verify", "--quiet", &target],
-            self.dir,
+            self.directory,
         )
         .is_ok()
     }
@@ -58,7 +58,7 @@ impl BranchProbe for GitBranchProbe<'_> {
                 "--short",
                 "refs/remotes/origin/HEAD",
             ],
-            self.dir,
+            self.directory,
         )
         .ok()?;
         let trimmed = String::from_utf8_lossy(&bytes).trim().to_owned();
@@ -80,9 +80,9 @@ pub fn validate_git_ref(reference: &str) -> Result<()> {
     Ok(())
 }
 
-/// Resolves the default base branch (`develop` if present, else `main`, with
+/// Finds the default base branch (`develop` if present, else `main`, with
 /// `origin/*`, `origin/HEAD`, and `master` fallbacks).
-pub fn resolve_default_base_branch(probe: &impl BranchProbe) -> Result<String> {
+pub fn find_default_base_branch(probe: &impl BranchProbe) -> Result<String> {
     const CANDIDATES: [(&str, &str); 4] = [
         ("refs/heads/develop", "develop"),
         ("refs/remotes/origin/develop", "origin/develop"),
@@ -112,12 +112,17 @@ pub fn resolve_default_base_branch(probe: &impl BranchProbe) -> Result<String> {
     )
 }
 
-/// Resolves `reference` to a full commit SHA inside `dir` without taking index locks.
-pub fn resolve_ref_commit(dir: &Path, reference: &str) -> Result<String> {
+/// Resolves `reference` to a full commit SHA inside `directory` without taking
+/// index locks.
+pub fn resolve_ref_commit(directory: &Path, reference: &str) -> Result<String> {
     validate_git_ref(reference)?;
     let target = format!("{reference}^{{commit}}");
-    let bytes = run_bytes_unlocked("git", &["rev-parse", "--verify", "--quiet", &target], dir)
-        .with_context(|| format!("could not resolve base ref {reference:?} to a commit"))?;
+    let bytes = run_bytes_unlocked(
+        "git",
+        &["rev-parse", "--verify", "--quiet", &target],
+        directory,
+    )
+    .with_context(|| format!("could not resolve base ref {reference:?} to a commit"))?;
     let sha = String::from_utf8_lossy(&bytes).trim().to_owned();
     if !is_commit_id(&sha) {
         bail!("git returned an unexpected commit id {sha:?} for {reference:?}");
@@ -125,15 +130,15 @@ pub fn resolve_ref_commit(dir: &Path, reference: &str) -> Result<String> {
     Ok(sha)
 }
 
-/// Returns the checked-out branch name in `dir`, or `detached-<short-sha>`.
-pub fn read_current_branch(dir: &Path) -> Result<String> {
-    let bytes = run_bytes_unlocked("git", &["branch", "--show-current"], dir)
+/// Returns the checked-out branch name in `directory`, or `detached-<short-sha>`.
+pub fn read_current_branch(directory: &Path) -> Result<String> {
+    let bytes = run_bytes_unlocked("git", &["branch", "--show-current"], directory)
         .context("reading the current git branch")?;
     let name = String::from_utf8_lossy(&bytes).trim().to_owned();
     if !name.is_empty() {
         return Ok(name);
     }
-    let short_bytes = run_bytes_unlocked("git", &["rev-parse", "--short", "HEAD"], dir)
+    let short_bytes = run_bytes_unlocked("git", &["rev-parse", "--short", "HEAD"], directory)
         .context("reading short HEAD commit for detached worktree")?;
     let short_sha = String::from_utf8_lossy(&short_bytes).trim().to_owned();
     if short_sha.is_empty() {
@@ -142,13 +147,13 @@ pub fn read_current_branch(dir: &Path) -> Result<String> {
     Ok(format!("detached-{short_sha}"))
 }
 
-/// Inspects the worktree containing `dir`, resolving its root, current branch,
-/// base ref (explicit or auto-detected), and base commit SHA.
+/// Inspects the worktree containing `directory`, returning its root, current
+/// branch, base ref (explicit or auto-detected), and base commit SHA.
 pub fn inspect_local_worktree(
-    dir: &Path,
+    directory: &Path,
     explicit_base: Option<&str>,
 ) -> Result<LocalWorktreeInfo> {
-    let top_bytes = run_bytes_unlocked("git", &["rev-parse", "--show-toplevel"], dir)
+    let top_bytes = run_bytes_unlocked("git", &["rev-parse", "--show-toplevel"], directory)
         .context("finding the worktree's root (is this a git checkout?)")?;
     let worktree = PathBuf::from(
         String::from_utf8_lossy(&top_bytes)
@@ -161,7 +166,7 @@ pub fn inspect_local_worktree(
             validate_git_ref(reference)?;
             reference.to_owned()
         }
-        None => resolve_default_base_branch(&GitBranchProbe::new(&worktree))?,
+        None => find_default_base_branch(&GitBranchProbe::new(&worktree))?,
     };
     let base_sha = resolve_ref_commit(&worktree, &base_ref)?;
     Ok(LocalWorktreeInfo {
@@ -194,61 +199,40 @@ mod tests {
         }
     }
 
+    fn assert_default_base(
+        refs: &[&'static str],
+        origin_head: Option<&'static str>,
+        expected: &str,
+    ) {
+        let probe = FakeProbe {
+            refs: refs.to_vec(),
+            origin_head,
+        };
+        assert_eq!(find_default_base_branch(&probe).unwrap(), expected);
+    }
+
     #[test]
     fn default_base_prefers_develop_then_origin_develop_then_main_then_fallbacks() {
-        let with_develop = FakeProbe {
-            refs: vec!["refs/heads/develop", "refs/heads/main"],
-            origin_head: None,
-        };
-        assert_eq!(
-            resolve_default_base_branch(&with_develop).unwrap(),
-            "develop"
+        assert_default_base(&["refs/heads/develop", "refs/heads/main"], None, "develop");
+        assert_default_base(
+            &["refs/remotes/origin/develop", "refs/heads/main"],
+            None,
+            "origin/develop",
         );
-
-        let with_origin_develop = FakeProbe {
-            refs: vec!["refs/remotes/origin/develop", "refs/heads/main"],
-            origin_head: None,
-        };
-        assert_eq!(
-            resolve_default_base_branch(&with_origin_develop).unwrap(),
-            "origin/develop"
+        assert_default_base(&["refs/heads/main", "refs/heads/master"], None, "main");
+        assert_default_base(&["refs/remotes/origin/main"], None, "origin/main");
+        assert_default_base(
+            &["origin/trunk", "refs/heads/master"],
+            Some("origin/trunk"),
+            "origin/trunk",
         );
-
-        let with_main = FakeProbe {
-            refs: vec!["refs/heads/main", "refs/heads/master"],
-            origin_head: None,
-        };
-        assert_eq!(resolve_default_base_branch(&with_main).unwrap(), "main");
-
-        let with_origin_main = FakeProbe {
-            refs: vec!["refs/remotes/origin/main"],
-            origin_head: None,
-        };
-        assert_eq!(
-            resolve_default_base_branch(&with_origin_main).unwrap(),
-            "origin/main"
-        );
-
-        let with_origin_head = FakeProbe {
-            refs: vec!["origin/trunk", "refs/heads/master"],
-            origin_head: Some("origin/trunk"),
-        };
-        assert_eq!(
-            resolve_default_base_branch(&with_origin_head).unwrap(),
-            "origin/trunk"
-        );
-
-        let with_master = FakeProbe {
-            refs: vec!["refs/heads/master"],
-            origin_head: None,
-        };
-        assert_eq!(resolve_default_base_branch(&with_master).unwrap(), "master");
+        assert_default_base(&["refs/heads/master"], None, "master");
 
         let empty = FakeProbe {
             refs: Vec::new(),
             origin_head: None,
         };
-        let error = resolve_default_base_branch(&empty).unwrap_err();
+        let error = find_default_base_branch(&empty).unwrap_err();
         assert!(error.to_string().contains("--base"), "{error:#}");
     }
 
@@ -264,8 +248,8 @@ mod tests {
 
     #[test]
     fn inspect_local_worktree_auto_detects_branch_and_resolves_base_sha() {
-        let dir = repo();
-        let root = dir.path().join("widgets");
+        let temp_directory = repo();
+        let root = temp_directory.path().join("widgets");
         let main_info = inspect_local_worktree(&root, None).unwrap();
         assert_eq!(main_info.branch, "main");
         assert_eq!(main_info.base_ref, "main");
@@ -292,8 +276,8 @@ mod tests {
 
     #[test]
     fn git_workspace_resolve_ref_returns_full_commit_sha_and_rejects_flags() {
-        let dir = repo();
-        let root = dir.path().join("widgets");
+        let temp_directory = repo();
+        let root = temp_directory.path().join("widgets");
         let workspace = GitWorkspace::open(&root).unwrap();
         let head_sha = workspace.resolve_ref("HEAD").unwrap();
         assert_eq!(head_sha, workspace.head_commit().unwrap());

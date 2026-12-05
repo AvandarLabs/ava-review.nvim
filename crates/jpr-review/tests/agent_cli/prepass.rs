@@ -1,6 +1,4 @@
 use std::fs;
-use std::io::Write;
-use std::process::{Command, Stdio};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -110,25 +108,12 @@ fn fallback_ignores_empty_env_vars_and_captures_git_worktree_snapshot() {
     let environment = TestEnvironment::create();
     let repo_directory = environment.root.path().join("worktree");
     init_git_worktree(&repo_directory);
-    let mut child = Command::new(env!("CARGO_BIN_EXE_jpr-review"))
-        .args(["prepass-write", "--pr", "7"])
-        .current_dir(&repo_directory)
-        .env("HOME", &environment.home)
-        .env("XDG_STATE_HOME", &environment.state)
-        .env("JPR_PR", "")
-        .env("JPR_SOCKET", "")
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()
-        .expect("spawn prepass-write");
-    child
-        .stdin
-        .take()
-        .expect("stdin")
-        .write_all(sample_findings_json().as_bytes())
-        .expect("stdin");
-    let output = child.wait_with_output().expect("wait prepass-write");
+    let output = environment.run_in_directory(
+        &repo_directory,
+        &["prepass-write", "--pr", "7"],
+        Some(&sample_findings_json()),
+        &[("JPR_PR", ""), ("JPR_SOCKET", "")],
+    );
     assert_success(&output, "prepass-write empty env");
     let parsed: Value = serde_json::from_slice(&output.stdout).expect("json");
     assert_eq!(parsed["threads"][0]["anchor"]["snapshot"], "let bound = 2;");

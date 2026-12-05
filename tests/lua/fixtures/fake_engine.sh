@@ -1,7 +1,7 @@
 #!/bin/sh
 # A stand-in for `jpr-review serve` in the Lua specs: answers by method name and
 # ignores its arguments. FAKE_ENGINE_PROTOCOL overrides the protocol version it
-# reports (default 7); FAKE_ENGINE_VERSION overrides its server version (default
+# reports (default 14); FAKE_ENGINE_VERSION overrides its server version (default
 # test). When FAKE_ENGINE_LOG names a file, every request line is appended to
 # it, so a spec can check what the plugin sent. A fileDiff for BROKEN.md fails,
 # and one for NULL.md answers null. A setViewed for BROKEN.md fails too.
@@ -13,24 +13,24 @@ view_empty='{"files":[],"tree":[],"viewedCount":0,"threadCount":0,"draftCount":0
 view_local_unsent='{"pr":'"$pr"',"files":[{"path":"README.md","additions":2,"deletions":1,"viewed":"UNVIEWED","threads":1}],"tree":'"$tree"',"viewedCount":0,"threadCount":1,"draftCount":0,"conversationCount":1,"localUnsentCount":1,"queuedCount":0,"sync":{"state":"synced","at":1}}'
 anchor_line='{"file":"README.md","kind":"line","side":"RIGHT","start":2,"end":2,"commit":"head1","snapshot":"new"}'
 anchor_pr='{"file":null,"kind":"pr","side":"RIGHT","start":null,"end":null,"commit":null,"snapshot":null}'
-msg_code='{"id":"M1","author":"alice","body":"nit: rename this","created":"2026-11-20T00:00:00Z","updated":"2026-11-20T00:00:00Z","sync":"published","viewerDidAuthor":false,"reactions":[]}'
-msg_reacted='{"id":"M1","author":"alice","body":"nit: rename this","created":"2026-11-20T00:00:00Z","updated":"2026-11-20T00:00:00Z","sync":"published","viewerDidAuthor":false,"reactions":[{"content":"THUMBS_UP","count":1,"viewerHasReacted":true}]}'
-msg_pr='{"id":"M_PR1","author":"alice","body":"Overall looks clean!","created":"2026-11-20T00:00:00Z","updated":"2026-11-20T00:00:00Z","sync":"published","viewerDidAuthor":false,"reactions":[]}'
-msg_local='{"id":"loc-m-1","author":"reviewer","body":"please check this","created":"2026-11-20T00:00:00Z","updated":"2026-11-20T00:00:00Z","viewerDidAuthor":true,"reactions":[]}'
-thread_code='{"id":"T1","origin":"github","anchor":'"$anchor_line"',"state":"open","outdated":false,"messages":['"$msg_code"']}'
-thread_resolved='{"id":"T1","origin":"github","anchor":'"$anchor_line"',"state":"resolved","outdated":false,"messages":['"$msg_code"']}'
-thread_reacted='{"id":"T1","origin":"github","anchor":'"$anchor_line"',"state":"open","outdated":false,"messages":['"$msg_reacted"']}'
-thread_pr='{"id":"T_PR","origin":"github","anchor":'"$anchor_pr"',"state":"open","outdated":false,"messages":['"$msg_pr"']}'
-thread_local='{"id":"loc-1","origin":"local","anchor":'"$anchor_line"',"state":"open","outdated":false,"messages":['"$msg_local"'],"agent":{"state":"unsent"}}'
-thread_preview='{"threadId":"T1","origin":"github","anchor":'"$anchor_line"',"displayLine":2,"kind":"published","state":"open","outdated":false,"messageCount":1,"firstAuthor":"alice","snippet":"nit: rename this","messages":['"$msg_code"']}'
+message_code='{"id":"M1","author":"alice","body":"nit: rename this","created":"2026-11-20T00:00:00Z","updated":"2026-11-20T00:00:00Z","sync":"published","viewerDidAuthor":false,"reactions":[]}'
+message_reacted='{"id":"M1","author":"alice","body":"nit: rename this","created":"2026-11-20T00:00:00Z","updated":"2026-11-20T00:00:00Z","sync":"published","viewerDidAuthor":false,"reactions":[{"content":"THUMBS_UP","count":1,"viewerHasReacted":true}]}'
+message_pr='{"id":"M_PR1","author":"alice","body":"Overall looks clean!","created":"2026-11-20T00:00:00Z","updated":"2026-11-20T00:00:00Z","sync":"published","viewerDidAuthor":false,"reactions":[]}'
+message_local='{"id":"loc-m-1","author":"reviewer","body":"please check this","created":"2026-11-20T00:00:00Z","updated":"2026-11-20T00:00:00Z","viewerDidAuthor":true,"reactions":[]}'
+thread_code='{"id":"T1","origin":"github","anchor":'"$anchor_line"',"state":"open","outdated":false,"messages":['"$message_code"']}'
+thread_resolved='{"id":"T1","origin":"github","anchor":'"$anchor_line"',"state":"resolved","outdated":false,"messages":['"$message_code"']}'
+thread_reacted='{"id":"T1","origin":"github","anchor":'"$anchor_line"',"state":"open","outdated":false,"messages":['"$message_reacted"']}'
+thread_pr='{"id":"T_PR","origin":"github","anchor":'"$anchor_pr"',"state":"open","outdated":false,"messages":['"$message_pr"']}'
+thread_local='{"id":"loc-1","origin":"local","anchor":'"$anchor_line"',"state":"open","outdated":false,"messages":['"$message_local"'],"agent":{"state":"unsent"}}'
+thread_preview='{"threadId":"T1","origin":"github","anchor":'"$anchor_line"',"displayLine":2,"kind":"published","state":"open","outdated":false,"messageCount":1,"firstAuthor":"alice","snippet":"nit: rename this","messages":['"$message_code"']}'
 # README.md is "hello\nold\n" at the base and "hello\nnew\n" on disk.
 file_diff='{"path":"README.md","binary":false,"baseText":"hello\nold\n","added":[{"line":2,"words":[{"start":0,"end":3}]}],"removed":[{"above":2,"lines":[{"text":"old","words":[{"start":0,"end":3}]}]}],"threads":['"$thread_preview"']}'
 head_rows='{"kind":"file","path":"README.md","additions":2,"deletions":1,"viewed":"UNVIEWED","folded":false},{"kind":"hunk","path":"README.md","header":"@@ -1,2 +1,2 @@","target":1}'
-hello='{"kind":"line","path":"README.md","left":{"line":1,"text":"hello","change":"context","words":[]},"right":{"line":1,"text":"hello","change":"context","words":[]},"target":1}'
-old='{"line":2,"text":"old","change":"removed","words":[{"start":0,"end":3}]}'
-new='{"line":2,"text":"new","change":"added","words":[{"start":0,"end":3}]}'
-stream_unified='{"mode":"unified","rows":['"$head_rows,$hello"',{"kind":"line","path":"README.md","left":'"$old"',"right":null,"target":2},{"kind":"line","path":"README.md","left":null,"right":'"$new"',"target":2}]}'
-stream_split='{"mode":"split","rows":['"$head_rows,$hello"',{"kind":"line","path":"README.md","left":'"$old"',"right":'"$new"',"target":2}]}'
+context_row='{"kind":"line","path":"README.md","left":{"line":1,"text":"hello","change":"context","words":[]},"right":{"line":1,"text":"hello","change":"context","words":[]},"target":1}'
+removed_line='{"line":2,"text":"old","change":"removed","words":[{"start":0,"end":3}]}'
+added_line='{"line":2,"text":"new","change":"added","words":[{"start":0,"end":3}]}'
+stream_unified='{"mode":"unified","rows":['"$head_rows,$context_row"',{"kind":"line","path":"README.md","left":'"$removed_line"',"right":null,"target":2},{"kind":"line","path":"README.md","left":null,"right":'"$added_line"',"target":2}]}'
+stream_split='{"mode":"split","rows":['"$head_rows,$context_row"',{"kind":"line","path":"README.md","left":'"$removed_line"',"right":'"$added_line"',"target":2}]}'
 submit_preview='{"draftCount":1,"drafts":[{"threadId":"T1","messageId":"M1","anchor":'"$anchor_line"',"snippet":"nit: rename this"}],"canApproveOrRequestChanges":true,"blockedReason":null}'
 suggested_edit='{"anchor":'"$anchor_line"',"suggestionBody":"```suggestion\nbetter\n```","revertedText":"hello\nnew\n"}'
 profile_claude='{"kind":"claude","pasteStyle":"bracketed","submitKey":"enter","submitDelayMs":200}'
@@ -54,7 +54,7 @@ agent_kind() {
     *) printf 'claude' ;;
   esac
 }
-fresh_agent_seq=1
+fresh_agent_sequence=1
 while IFS= read -r line; do
   if [ -n "$FAKE_ENGINE_LOG" ]; then printf '%s\n' "$line" >> "$FAKE_ENGINE_LOG"; fi
   id=$(printf '%s' "$line" | sed -n 's/.*"id":\([0-9]*\).*/\1/p')
@@ -118,8 +118,8 @@ while IFS= read -r line; do
     *'"method":"submitPreview"'*) reply "$submit_preview" ;;
     *'"method":"submitReview"'*) announce threadsChanged "$view_synced"; reply "$view_synced" ;;
     *'"method":"prepareAgentLaunch"'*'"fresh":true'*|*'"fresh":true'*'"method":"prepareAgentLaunch"'*)
-      fresh_agent_seq=$((fresh_agent_seq + 1))
-      fresh_hex=$(printf '%012x' "$fresh_agent_seq")
+      fresh_agent_sequence=$((fresh_agent_sequence + 1))
+      fresh_hex=$(printf '%012x' "$fresh_agent_sequence")
       reply '{"kind":"'"$(agent_kind "$line")"'","sessionId":"00000000-0000-4000-8000-'"$fresh_hex"'","isResume":false,"socket":"/tmp/jpr-fake.sock","profile":'"$(agent_profile "$line")"'}' ;;
     *'"method":"prepareAgentLaunch"'*)
       reply '{"kind":"'"$(agent_kind "$line")"'","sessionId":"00000000-0000-4000-8000-000000000001","isResume":false,"socket":"/tmp/jpr-fake.sock","profile":'"$(agent_profile "$line")"'}' ;;

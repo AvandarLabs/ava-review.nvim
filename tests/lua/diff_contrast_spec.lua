@@ -15,44 +15,44 @@ vim.api.nvim_set_hl(0, "@lsp.type.comment", { fg = 0x5c6370 })
 jpr.define_highlights()
 
 -- Non-tracked window produces zero viewport contrast marks and negative bounds are safe.
-local plain_win = vim.api.nvim_get_current_win()
-local plain_buf = vim.api.nvim_create_buf(false, true)
-vim.api.nvim_buf_set_lines(plain_buf, 0, -1, false, { "local untouched = 1" })
-vim.api.nvim_win_set_buf(plain_win, plain_buf)
-assert(#diff_contrast.collect_viewport_marks(plain_win, plain_buf, 0, 0) == 0, "untracked window emits no marks")
-assert(#diff_contrast.collect_viewport_marks(plain_win, plain_buf, -1, 0) == 0, "negative topline returns empty")
+local plain_window = vim.api.nvim_get_current_win()
+local plain_buffer = vim.api.nvim_create_buf(false, true)
+vim.api.nvim_buf_set_lines(plain_buffer, 0, -1, false, { "local untouched = 1" })
+vim.api.nvim_win_set_buf(plain_window, plain_buffer)
+assert(#diff_contrast.collect_viewport_marks(plain_window, plain_buffer, 0, 0) == 0, "untracked window emits no marks")
+assert(#diff_contrast.collect_viewport_marks(plain_window, plain_buffer, -1, 0) == 0, "negative topline returns empty")
 
 -- Unified file overlay: Normal (45), Treesitter (115), single-line and multi-line
 -- LSP (135), >1000-byte skip on added and removed lines, and removed virtual lines.
-local unified_buf = vim.api.nvim_create_buf(false, true)
+local unified_buffer = vim.api.nvim_create_buf(false, true)
 local long_added_line = "local huge = '" .. ("x"):rep(1100) .. "'"
 local long_removed_line = "local old_huge = '" .. ("y"):rep(1100) .. "'"
-vim.api.nvim_buf_set_lines(unified_buf, 0, -1, false, {
+vim.api.nvim_buf_set_lines(unified_buffer, 0, -1, false, {
     "local keep = 1",
     "local added = 42",
     "local middle_comment",
     long_added_line,
 })
-vim.bo[unified_buf].filetype = "lua"
-vim.api.nvim_win_set_buf(plain_win, unified_buf)
-vim.treesitter.start(unified_buf, "lua")
+vim.bo[unified_buffer].filetype = "lua"
+vim.api.nvim_win_set_buf(plain_window, unified_buffer)
+vim.treesitter.start(unified_buffer, "lua")
 
 local fake_lsp_namespace = vim.api.nvim_create_namespace("vim.lsp.semantic_tokens.test")
-vim.api.nvim_buf_set_extmark(unified_buf, fake_lsp_namespace, 1, 6, {
+vim.api.nvim_buf_set_extmark(unified_buffer, fake_lsp_namespace, 1, 6, {
     end_col = 11,
     hl_group = "@lsp.type.variable",
     priority = 125,
 })
 -- Multi-line LSP token starting on row 0 (col 10) and ending on row 3 (col 5),
 -- overlapping visible row 2 (full 20 bytes) when viewport is restricted to [2, 2].
-vim.api.nvim_buf_set_extmark(unified_buf, fake_lsp_namespace, 0, 10, {
+vim.api.nvim_buf_set_extmark(unified_buffer, fake_lsp_namespace, 0, 10, {
     end_row = 3,
     end_col = 5,
     hl_group = "@lsp.type.comment",
     priority = 125,
 })
 
-diff_view.draw_overlay(unified_buf, {
+diff_view.draw_overlay(unified_buffer, {
     added = {
         { line = 2, words = { { start = 14, ["end"] = 16 } } },
         { line = 3, words = {} },
@@ -67,9 +67,9 @@ diff_view.draw_overlay(unified_buf, {
             },
         },
     },
-}, plain_win)
+}, plain_window)
 
-local unified_marks = diff_contrast.collect_viewport_marks(plain_win, unified_buf, 0, 3)
+local unified_marks = diff_contrast.collect_viewport_marks(plain_window, unified_buffer, 0, 3)
 local has_normal_45, has_treesitter_115, has_lsp_135 = false, false, false
 for _, mark in ipairs(unified_marks) do
     assert(mark.row == 1 or mark.row == 2, "only short added rows 1 and 2 receive marks, got row " .. tostring(mark.row))
@@ -89,7 +89,7 @@ assert(has_treesitter_115, "unified added line gets Treesitter contrast at prior
 assert(has_lsp_135, "unified added line gets LSP semantic-token contrast at priority 135")
 
 -- Multi-line LSP token overlapping viewport [2, 2] spans full row 2 without truncation.
-local middle_viewport_marks = diff_contrast.collect_viewport_marks(plain_win, unified_buf, 2, 2)
+local middle_viewport_marks = diff_contrast.collect_viewport_marks(plain_window, unified_buffer, 2, 2)
 local has_multiline_lsp = false
 for _, mark in ipairs(middle_viewport_marks) do
     if mark.row == 2 and mark.priority == 135 and mark.col_start == 0 and mark.col_end == #"local middle_comment" then
@@ -100,20 +100,20 @@ assert(has_multiline_lsp, "multi-line LSP token spanning topline..botline covers
 
 -- Verify short removed virtual line has syntax contrast and oversized removed line skips syntax parsing.
 local diff_namespace = vim.api.nvim_create_namespace("jpr-diff")
-local found_removed_keyword, found_removed_word, found_oversized_single_chunk = false, false, false
-for _, mark in ipairs(vim.api.nvim_buf_get_extmarks(unified_buf, diff_namespace, 0, -1, { details = true })) do
-    local virt_lines = mark[4].virt_lines
-    if virt_lines then
-        for _, chunk in ipairs(virt_lines[1]) do
-            local text, chunk_hl = chunk[1], chunk[2]
-            if text == "local" and type(chunk_hl) == "table" and chunk_hl[1] == "JprDiffDelete" and vim.startswith(chunk_hl[2], "JprDiffDeleteFg_") then
-                found_removed_keyword = true
+local has_removed_keyword, has_removed_word, has_oversized_single_chunk = false, false, false
+for _, mark in ipairs(vim.api.nvim_buf_get_extmarks(unified_buffer, diff_namespace, 0, -1, { details = true })) do
+    local virtual_lines = mark[4].virt_lines
+    if virtual_lines then
+        for _, chunk in ipairs(virtual_lines[1]) do
+            local text, chunk_highlight = chunk[1], chunk[2]
+            if text == "local" and type(chunk_highlight) == "table" and chunk_highlight[1] == "JprDiffDelete" and vim.startswith(chunk_highlight[2], "JprDiffDeleteFg_") then
+                has_removed_keyword = true
             end
-            if text == "7" and type(chunk_hl) == "table" and chunk_hl[1] == "JprDiffDeleteText" and vim.startswith(chunk_hl[2], "JprDiffDeleteFg_") then
-                found_removed_word = true
+            if text == "7" and type(chunk_highlight) == "table" and chunk_highlight[1] == "JprDiffDeleteText" and vim.startswith(chunk_highlight[2], "JprDiffDeleteFg_") then
+                has_removed_word = true
             end
         end
-        local oversized_chunks = virt_lines[2]
+        local oversized_chunks = virtual_lines[2]
         if
             oversized_chunks
             and #oversized_chunks == 1
@@ -122,24 +122,24 @@ for _, mark in ipairs(vim.api.nvim_buf_get_extmarks(unified_buf, diff_namespace,
             and oversized_chunks[1][2][1] == "JprDiffDelete"
             and vim.startswith(oversized_chunks[1][2][2], "JprDiffDeleteFg_")
         then
-            found_oversized_single_chunk = true
+            has_oversized_single_chunk = true
         end
     end
 end
-assert(found_removed_keyword, "removed virtual line highlights keyword with contrast-lifted JprDiffDeleteFg_*")
-assert(found_removed_word, "removed virtual line highlights changed word with JprDiffDeleteText + contrast fg")
-assert(found_oversized_single_chunk, "oversized removed line (>1000 bytes) skips syntax splitting while keeping Normal contrast")
+assert(has_removed_keyword, "removed virtual line highlights keyword with contrast-lifted JprDiffDeleteFg_*")
+assert(has_removed_word, "removed virtual line highlights changed word with JprDiffDeleteText + contrast fg")
+assert(has_oversized_single_chunk, "oversized removed line (>1000 bytes) skips syntax splitting while keeping Normal contrast")
 
 -- Unknown filetype removed virtual line receives Normal-lifted contrast without error.
-local unknown_buf = vim.api.nvim_create_buf(false, true)
-vim.api.nvim_buf_set_lines(unknown_buf, 0, -1, false, { "after" })
-vim.bo[unknown_buf].filetype = ""
-vim.api.nvim_win_set_buf(plain_win, unknown_buf)
-diff_view.draw_overlay(unknown_buf, {
+local unknown_buffer = vim.api.nvim_create_buf(false, true)
+vim.api.nvim_buf_set_lines(unknown_buffer, 0, -1, false, { "after" })
+vim.bo[unknown_buffer].filetype = ""
+vim.api.nvim_win_set_buf(plain_window, unknown_buffer)
+diff_view.draw_overlay(unknown_buffer, {
     added = {},
     removed = { { above = 1, lines = { { text = "before", words = {} } } } },
-}, plain_win)
-local unknown_marks = vim.api.nvim_buf_get_extmarks(unknown_buf, diff_namespace, 0, -1, { details = true })
+}, plain_window)
+local unknown_marks = vim.api.nvim_buf_get_extmarks(unknown_buffer, diff_namespace, 0, -1, { details = true })
 local unknown_chunk = unknown_marks[1][4].virt_lines[1][1]
 assert(
     unknown_chunk[1] == "before"
@@ -151,63 +151,63 @@ assert(
 
 -- Twin unified windows sharing one buffer: clearing one keeps the other active,
 -- and diff_view.clear detaches the last window cleanly.
-vim.api.nvim_win_set_buf(plain_win, unified_buf)
-diff_contrast.attach_unified(plain_win, unified_buf, { [1] = "add" })
+vim.api.nvim_win_set_buf(plain_window, unified_buffer)
+diff_contrast.attach_unified(plain_window, unified_buffer, { [1] = "add" })
 vim.cmd("vsplit")
-local twin_win = vim.api.nvim_get_current_win()
-diff_contrast.attach_unified(twin_win, unified_buf, { [1] = "add" })
-diff_contrast.detach_window(twin_win)
-diff_contrast.clear_buffer(unified_buf)
-assert(#diff_contrast.collect_viewport_marks(plain_win, unified_buf, 0, 2) > 0, "other unified window retains buffer lines")
-vim.api.nvim_win_close(twin_win, true)
+local twin_window = vim.api.nvim_get_current_win()
+diff_contrast.attach_unified(twin_window, unified_buffer, { [1] = "add" })
+diff_contrast.detach_window(twin_window)
+diff_contrast.clear_buffer(unified_buffer)
+assert(#diff_contrast.collect_viewport_marks(plain_window, unified_buffer, 0, 2) > 0, "other unified window retains buffer lines")
+vim.api.nvim_win_close(twin_window, true)
 
 local mock_session = {
     diff = {
-        applied = { [plain_win] = { buf = unified_buf, mode = "unified" } },
+        applied = { [plain_window] = { buf = unified_buffer, mode = "unified" } },
         splits = {},
         saved_signcolumn = {},
     },
 }
-diff_view.clear(mock_session, plain_win)
-assert(#diff_contrast.collect_viewport_marks(plain_win, unified_buf, 0, 2) == 0, "diff_view.clear detaches unified window")
+diff_view.clear(mock_session, plain_window)
+assert(#diff_contrast.collect_viewport_marks(plain_window, unified_buffer, 0, 2) == 0, "diff_view.clear detaches unified window")
 
 -- BufWipeout automatically clears tracked unified buffer state.
-local wipe_buf = vim.api.nvim_create_buf(false, true)
-vim.api.nvim_buf_set_lines(wipe_buf, 0, -1, false, { "local temp = 1" })
-vim.api.nvim_win_set_buf(plain_win, wipe_buf)
-diff_contrast.attach_unified(plain_win, wipe_buf, { [0] = "add" })
-assert(#diff_contrast.collect_viewport_marks(plain_win, wipe_buf, 0, 0) > 0, "attached before wipeout")
-vim.api.nvim_win_set_buf(plain_win, plain_buf)
-vim.api.nvim_buf_delete(wipe_buf, { force = true })
-assert(#diff_contrast.collect_viewport_marks(plain_win, wipe_buf, 0, 0) == 0, "BufWipeout clears tracked unified buffer")
+local wipe_buffer = vim.api.nvim_create_buf(false, true)
+vim.api.nvim_buf_set_lines(wipe_buffer, 0, -1, false, { "local temp = 1" })
+vim.api.nvim_win_set_buf(plain_window, wipe_buffer)
+diff_contrast.attach_unified(plain_window, wipe_buffer, { [0] = "add" })
+assert(#diff_contrast.collect_viewport_marks(plain_window, wipe_buffer, 0, 0) > 0, "attached before wipeout")
+vim.api.nvim_win_set_buf(plain_window, plain_buffer)
+vim.api.nvim_buf_delete(wipe_buffer, { force = true })
+assert(#diff_contrast.collect_viewport_marks(plain_window, wipe_buffer, 0, 0) == 0, "BufWipeout clears tracked unified buffer")
 
--- Split :diffthis: both base_win (unfocused) and head_win (focused) compute
+-- Split :diffthis: both base_window (unfocused) and head_window (focused) compute
 -- their own independent diff_hlID lines and contrast marks, and diff_view.clear cleans up both.
 vim.cmd("tabnew")
-local base_buf = vim.api.nvim_create_buf(false, true)
-local head_buf = vim.api.nvim_create_buf(false, true)
-vim.api.nvim_buf_set_lines(base_buf, 0, -1, false, { "local same = 1", "local old_value = 1" })
-vim.api.nvim_buf_set_lines(head_buf, 0, -1, false, { "local same = 1", "local new_value = 2" })
-vim.bo[base_buf].filetype = "lua"
-vim.bo[head_buf].filetype = "lua"
+local base_buffer = vim.api.nvim_create_buf(false, true)
+local head_buffer = vim.api.nvim_create_buf(false, true)
+vim.api.nvim_buf_set_lines(base_buffer, 0, -1, false, { "local same = 1", "local old_value = 1" })
+vim.api.nvim_buf_set_lines(head_buffer, 0, -1, false, { "local same = 1", "local new_value = 2" })
+vim.bo[base_buffer].filetype = "lua"
+vim.bo[head_buffer].filetype = "lua"
 
-local base_win = vim.api.nvim_get_current_win()
-vim.api.nvim_win_set_buf(base_win, base_buf)
-vim.treesitter.start(base_buf, "lua")
+local base_window = vim.api.nvim_get_current_win()
+vim.api.nvim_win_set_buf(base_window, base_buffer)
+vim.treesitter.start(base_buffer, "lua")
 vim.cmd("diffthis")
 
 vim.cmd("vsplit")
-local head_win = vim.api.nvim_get_current_win()
-vim.api.nvim_win_set_buf(head_win, head_buf)
-vim.treesitter.start(head_buf, "lua")
+local head_window = vim.api.nvim_get_current_win()
+vim.api.nvim_win_set_buf(head_window, head_buffer)
+vim.treesitter.start(head_buffer, "lua")
 vim.cmd("diffthis")
 
-diff_contrast.attach_split(base_win)
-diff_contrast.attach_split(head_win)
+diff_contrast.attach_split(base_window)
+diff_contrast.attach_split(head_window)
 
-vim.api.nvim_set_current_win(head_win)
-local base_marks = diff_contrast.collect_viewport_marks(base_win, base_buf, 0, 1)
-local head_marks = diff_contrast.collect_viewport_marks(head_win, head_buf, 0, 1)
+vim.api.nvim_set_current_win(head_window)
+local base_marks = diff_contrast.collect_viewport_marks(base_window, base_buffer, 0, 1)
+local head_marks = diff_contrast.collect_viewport_marks(head_window, head_buffer, 0, 1)
 assert(#base_marks > 0, "unfocused base split window emits contrast marks on changed line")
 assert(#head_marks > 0, "focused head split window emits contrast marks on changed line")
 for _, mark in ipairs(base_marks) do
@@ -220,20 +220,20 @@ end
 vim.cmd("redraw!")
 local split_session = {
     diff = {
-        applied = { [head_win] = { buf = head_buf, mode = "split" } },
-        splits = { [head_win] = { base_win = base_win, base_buf = base_buf, saved_winhighlight = "" } },
+        applied = { [head_window] = { buf = head_buffer, mode = "split" } },
+        splits = { [head_window] = { base_win = base_window, base_buf = base_buffer, saved_winhighlight = "" } },
         saved_signcolumn = {},
     },
 }
-diff_view.clear(split_session, head_win)
-assert(#diff_contrast.collect_viewport_marks(base_win, base_buf, 0, 1) == 0, "diff_view.clear detaches base split")
-assert(#diff_contrast.collect_viewport_marks(head_win, head_buf, 0, 1) == 0, "diff_view.clear detaches head split")
+diff_view.clear(split_session, head_window)
+assert(#diff_contrast.collect_viewport_marks(base_window, base_buffer, 0, 1) == 0, "diff_view.clear detaches base split")
+assert(#diff_contrast.collect_viewport_marks(head_window, head_buffer, 0, 1) == 0, "diff_view.clear detaches head split")
 
 -- Clean up scratch tab and buffers.
 vim.cmd("tabclose")
-for _, scratch_buf in ipairs({ unified_buf, unknown_buf, base_buf, head_buf }) do
-    if vim.api.nvim_buf_is_valid(scratch_buf) then
-        pcall(vim.api.nvim_buf_delete, scratch_buf, { force = true })
+for _, scratch_buffer in ipairs({ unified_buffer, unknown_buffer, base_buffer, head_buffer }) do
+    if vim.api.nvim_buf_is_valid(scratch_buffer) then
+        pcall(vim.api.nvim_buf_delete, scratch_buffer, { force = true })
     end
 end
 

@@ -200,9 +200,9 @@ local function assert_restore_conflict_resolve_myself_opens_safe_worktree_path(c
     vim.fn.writefile({ "[core]" }, context.worktree .. "/.git/config")
     local original_select = vim.ui.select
     local captured_items, captured_prompt
-    vim.ui.select = function(items, opts, on_choice)
+    vim.ui.select = function(items, options, on_choice)
         captured_items = items
-        captured_prompt = opts and opts.prompt or ""
+        captured_prompt = options and options.prompt or ""
         on_choice("Resolve myself")
     end
 
@@ -219,8 +219,8 @@ local function assert_restore_conflict_resolve_myself_opens_safe_worktree_path(c
 
     assert(vim.deep_equal(captured_items, { "Resolve myself", "Ask agent to resolve" }), "conflict prompt choices")
     assert(captured_prompt:find("1 file", 1, true) ~= nil, "only safe non-.git relative paths counted: " .. tostring(captured_prompt))
-    local main_win = require("jpr.views.main_window").find(context.review)
-    local opened_name = vim.api.nvim_buf_get_name(vim.api.nvim_win_get_buf(main_win))
+    local main_window = require("jpr.views.main_window").find(context.review)
+    local opened_name = vim.api.nvim_buf_get_name(vim.api.nvim_win_get_buf(main_window))
     assert(
         vim.fn.resolve(opened_name) == vim.fn.resolve(context.worktree .. "/README.md"),
         "Resolve myself opens safe conflictedPaths[1] in main window: " .. opened_name
@@ -295,12 +295,12 @@ local function write_healed_engine_fixtures(context)
     vim.fn.writefile({ healed_stream }, context.stream_override_file)
 end
 
-local function buffer_has_healed_diff_extmark(buf, diff_namespace)
-    local lines = vim.api.nvim_buf_get_lines(buf, 0, -1, false)
+local function has_healed_diff_extmark(buffer, diff_namespace)
+    local lines = vim.api.nvim_buf_get_lines(buffer, 0, -1, false)
     if not vim.deep_equal(lines, { "hello", "healed line 2", "healed line 3" }) then
         return false
     end
-    local marks = vim.api.nvim_buf_get_extmarks(buf, diff_namespace, 0, -1, { details = true })
+    local marks = vim.api.nvim_buf_get_extmarks(buffer, diff_namespace, 0, -1, { details = true })
     return vim.inspect(marks):find("healed%-base") ~= nil
 end
 
@@ -321,17 +321,17 @@ local function assert_self_healed_head_moved_redraws_unified_diff_and_stream(con
     assert(vim.wait(3000, function()
         return require("jpr.views.stream").is_visible(context.review)
     end), "initial stream visible")
-    local stream_win = vim.fn.win_findbuf(context.review.stream.buffers.main)[1]
+    local stream_window = vim.fn.win_findbuf(context.review.stream.buffers.main)[1]
 
-    local file_win = vim.api.nvim_open_win(0, true, { split = "below", win = stream_win })
+    local file_window = vim.api.nvim_open_win(0, true, { split = "below", win = stream_window })
     vim.cmd.edit(vim.fn.fnameescape(context.worktree .. "/README.md"))
-    local readme_buf = vim.api.nvim_win_get_buf(file_win)
+    local readme_buffer = vim.api.nvim_win_get_buf(file_window)
     local diff_namespace = vim.api.nvim_create_namespace("jpr-diff")
     local def_view = vim.deepcopy(context.review.view)
     def_view.pr.headSha = "def456"
     emit_head_moved(context.review, "def456", "failed", def_view)
     assert(vim.wait(3000, function()
-        local has_marks = #vim.api.nvim_buf_get_extmarks(readme_buf, diff_namespace, 0, -1, {}) > 0
+        local has_marks = #vim.api.nvim_buf_get_extmarks(readme_buffer, diff_namespace, 0, -1, {}) > 0
         return has_marks and (context.review.stream.key or ""):find("def456", 1, true) ~= nil
     end), "Sync #1 failed headMoved draws pre-heal diff and stream at headSha=def456")
 
@@ -339,26 +339,26 @@ local function assert_self_healed_head_moved_redraws_unified_diff_and_stream(con
     write_healed_engine_fixtures(context)
     emit_head_moved(context.review, "def456", "fastForwarded", vim.deepcopy(def_view))
     assert(vim.wait(3000, function()
-        return buffer_has_healed_diff_extmark(readme_buf, diff_namespace)
+        return has_healed_diff_extmark(readme_buffer, diff_namespace)
     end), "Sync #2 self-healed fastForwarded redraws unified diff overlay")
     assert(vim.wait(3000, function()
         local lines = vim.api.nvim_buf_get_lines(context.review.stream.buffers.main, 0, -1, false)
         return table.concat(lines, "\n"):find("healed-stream-line", 1, true) ~= nil
     end), "Sync #2 self-healed fastForwarded force-refreshes jpr://stream")
-    vim.api.nvim_win_close(file_win, true)
+    vim.api.nvim_win_close(file_window, true)
 end
 
 local function assert_self_healed_head_moved_refreshes_split_base_buffer(context)
     vim.fn.delete(context.diff_override_file)
     vim.fn.delete(context.stream_override_file)
     session.toggle_view()
-    local main_win = require("jpr.views.main_window").find(context.review)
-    require("jpr.views.main_window").edit(context.review, main_win, "README.md")
+    local main_window = require("jpr.views.main_window").find(context.review)
+    require("jpr.views.main_window").edit(context.review, main_window, "README.md")
     local split_view = vim.deepcopy(context.review.view)
     split_view.pr.headSha = "splitdef"
     emit_head_moved(context.review, "splitdef", "failed", split_view)
     assert(vim.wait(3000, function()
-        local split_record = context.review.diff.splits[main_win]
+        local split_record = context.review.diff.splits[main_window]
         return split_record ~= nil and vim.api.nvim_buf_is_valid(split_record.base_buf)
     end), "Sync #1 failed headMoved opens initial split base buffer")
 
@@ -370,7 +370,7 @@ local function assert_self_healed_head_moved_refreshes_split_base_buffer(context
     emit_head_moved(context.review, "splitdef", "restoreConflict", vim.deepcopy(split_view), { "README.md" })
     vim.ui.select = original_select
     assert(vim.wait(3000, function()
-        local split_record = context.review.diff.splits[main_win]
+        local split_record = context.review.diff.splits[main_window]
         local is_valid = split_record and vim.api.nvim_buf_is_valid(split_record.base_buf)
         return is_valid and vim.deep_equal(vim.api.nvim_buf_get_lines(split_record.base_buf, 0, -1, false), { "hello", "healed-base" })
     end), "Sync #2 self-healed restoreConflict refreshes split base buffer")

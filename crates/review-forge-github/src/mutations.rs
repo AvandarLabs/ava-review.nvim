@@ -57,22 +57,11 @@ fn build_thread_variables(pr_id: &str, review_id: &str, anchor: &Anchor, body: &
     Value::Object(input)
 }
 
-fn is_safe_path_segment(segment: &str) -> bool {
-    !segment.is_empty()
-        && segment != "."
-        && segment != ".."
-        && !segment.bytes().any(|byte| {
-            matches!(byte, b'/' | b'\\' | b'?' | b'#')
-                || byte.is_ascii_whitespace()
-                || byte.is_ascii_control()
-        })
-}
-
 fn build_rest_reply_endpoint(
     pr: &PullRequest,
     root_database_id: &str,
 ) -> std::result::Result<String, ForgeWriteError> {
-    if !is_safe_path_segment(&pr.owner) || !is_safe_path_segment(&pr.repo) {
+    if !crate::is_safe_path_segment(&pr.owner) || !crate::is_safe_path_segment(&pr.repo) {
         return Err(ForgeWriteError::Rejected(format!(
             "invalid repository path segment: {}/{}",
             pr.owner, pr.repo
@@ -154,6 +143,15 @@ fn parse_rest_reply(stdout: &str) -> Result<Message> {
 }
 
 impl GhForge {
+    fn graphql_write(
+        &self,
+        query: &str,
+        variables: &Value,
+    ) -> std::result::Result<Value, ForgeWriteError> {
+        self.graphql(query, variables)
+            .map_err(|error| classify_write_error(&error))
+    }
+
     fn ensure_pending_review(
         &self,
         pr: &PullRequest,
@@ -166,9 +164,7 @@ impl GhForge {
             "pr": pr.node_id,
             "commit": (!pr.head_sha.is_empty()).then_some(pr.head_sha.as_str()),
         });
-        let data = self
-            .graphql(ADD_PENDING_REVIEW, &variables)
-            .map_err(|err| classify_write_error(&err))?;
+        let data = self.graphql_write(ADD_PENDING_REVIEW, &variables)?;
         data.pointer("/addPullRequestReview/pullRequestReview/id")
             .and_then(Value::as_str)
             .map(str::to_owned)
@@ -184,9 +180,7 @@ impl GhForge {
     ) -> std::result::Result<CreatedReviewThread, ForgeWriteError> {
         let review_id = self.ensure_pending_review(pr, pending_review_id)?;
         let input = build_thread_variables(&pr.node_id, &review_id, anchor, body);
-        let data = self
-            .graphql(ADD_REVIEW_THREAD, &json!({ "input": input }))
-            .map_err(|err| classify_write_error(&err))?;
+        let data = self.graphql_write(ADD_REVIEW_THREAD, &json!({ "input": input }))?;
         let thread_node = data
             .pointer("/addPullRequestReviewThread/thread")
             .ok_or_else(|| ForgeWriteError::Rejected("GitHub returned no review thread".into()))?;
@@ -204,12 +198,10 @@ impl GhForge {
         pr: &PullRequest,
         body: &str,
     ) -> std::result::Result<Thread, ForgeWriteError> {
-        let data = self
-            .graphql(
-                ADD_ISSUE_COMMENT,
-                &json!({ "pr": pr.node_id, "body": body }),
-            )
-            .map_err(|err| classify_write_error(&err))?;
+        let data = self.graphql_write(
+            ADD_ISSUE_COMMENT,
+            &json!({ "pr": pr.node_id, "body": body }),
+        )?;
         let node = data
             .pointer("/addComment/commentEdge/node")
             .ok_or_else(|| ForgeWriteError::Rejected("GitHub returned no issue comment".into()))?;
@@ -237,9 +229,7 @@ impl GhForge {
         thread_id: &str,
         body: &str,
     ) -> std::result::Result<Message, ForgeWriteError> {
-        let pending_data = self
-            .graphql(PENDING_REVIEW, &json!({ "pr": pr.node_id }))
-            .map_err(|err| classify_write_error(&err))?;
+        let pending_data = self.graphql_write(PENDING_REVIEW, &json!({ "pr": pr.node_id }))?;
         let existing = parse_pending_review(&pending_data);
         let review_id = self.ensure_pending_review(pr, existing.as_deref())?;
         self.reply_in_pending_review(&review_id, thread_id, body)
@@ -257,7 +247,7 @@ impl GhForge {
             &["api", &endpoint, "--method", "POST", "--input", "-"],
             Some(&json!({ "body": body })),
         ) {
-            Ok(stdout) => parse_rest_reply(&stdout).map_err(|err| classify_write_error(&err)),
+            Ok(stdout) => parse_rest_reply(&stdout).map_err(|error| classify_write_error(&error)),
             Err(error) if is_pending_review_rest_conflict(&format!("{error:#}")) => {
                 self.reply_in_fetched_pending_review(pr, thread_id, body)
             }
@@ -272,9 +262,7 @@ impl GhForge {
         body: &str,
     ) -> std::result::Result<Message, ForgeWriteError> {
         let variables = json!({ "review": review_id, "thread": thread_id, "body": body });
-        let data = self
-            .graphql(ADD_THREAD_REPLY, &variables)
-            .map_err(|err| classify_write_error(&err))?;
+        let data = self.graphql_write(ADD_THREAD_REPLY, &variables)?;
         data.pointer("/addPullRequestReviewThreadReply/comment")
             .and_then(parse_comment)
             .ok_or_else(|| ForgeWriteError::Rejected("GitHub returned no reply comment".into()))
@@ -294,9 +282,7 @@ impl GhForge {
                 "/updatePullRequestReviewComment/pullRequestReviewComment",
             )
         };
-        let data = self
-            .graphql(mutation, &json!({ "id": message_id, "body": body }))
-            .map_err(|err| classify_write_error(&err))?;
+        let data = self.graphql_write(mutation, &json!({ "id": message_id, "body": body }))?;
         data.pointer(pointer)
             .and_then(parse_comment)
             .ok_or_else(|| ForgeWriteError::Rejected("GitHub returned no updated comment".into()))
@@ -312,23 +298,21 @@ impl GhForge {
         } else {
             DELETE_REVIEW_COMMENT
         };
-        self.graphql(mutation, &json!({ "id": message_id }))
-            .map_err(|err| classify_write_error(&err))?;
+        self.graphql_write(mutation, &json!({ "id": message_id }))?;
         Ok(())
     }
 
     pub(super) fn set_resolved_impl(
         &self,
         thread_id: &str,
-        resolved: bool,
+        is_resolved: bool,
     ) -> std::result::Result<(), ForgeWriteError> {
-        let mutation = if resolved {
+        let mutation = if is_resolved {
             RESOLVE_THREAD
         } else {
             UNRESOLVE_THREAD
         };
-        self.graphql(mutation, &json!({ "id": thread_id }))
-            .map_err(|err| classify_write_error(&err))?;
+        self.graphql_write(mutation, &json!({ "id": thread_id }))?;
         Ok(())
     }
 
@@ -336,17 +320,15 @@ impl GhForge {
         &self,
         subject_id: &str,
         content: ReactionContent,
-        added: bool,
+        is_added: bool,
     ) -> std::result::Result<Vec<Reaction>, ForgeWriteError> {
-        let (mutation, pointer) = if added {
+        let (mutation, pointer) = if is_added {
             (ADD_REACTION, "/addReaction")
         } else {
             (REMOVE_REACTION, "/removeReaction")
         };
         let variables = json!({ "id": subject_id, "content": content.as_str() });
-        let data = self
-            .graphql(mutation, &variables)
-            .map_err(|err| classify_write_error(&err))?;
+        let data = self.graphql_write(mutation, &variables)?;
         let container = data
             .pointer(pointer)
             .ok_or_else(|| ForgeWriteError::Rejected("GitHub returned no reactionGroups".into()))?;
@@ -368,8 +350,7 @@ impl GhForge {
                 "event": event.as_str(),
                 "body": optional_body,
             });
-            self.graphql(SUBMIT_PENDING_REVIEW, &variables)
-                .map_err(|err| classify_write_error(&err))?;
+            self.graphql_write(SUBMIT_PENDING_REVIEW, &variables)?;
         } else {
             let variables = json!({
                 "pr": pr.node_id,
@@ -377,8 +358,7 @@ impl GhForge {
                 "event": event.as_str(),
                 "body": optional_body,
             });
-            self.graphql(SUBMIT_DIRECT_REVIEW, &variables)
-                .map_err(|err| classify_write_error(&err))?;
+            self.graphql_write(SUBMIT_DIRECT_REVIEW, &variables)?;
         }
         Ok(())
     }

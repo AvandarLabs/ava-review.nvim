@@ -9,19 +9,19 @@ use review_core::ports::ForgeSnapshot;
 
 use super::*;
 
-static NEXT_UNIT_SOCK: AtomicU64 = AtomicU64::new(1);
+static NEXT_UNIT_SOCKET_SEQUENCE: AtomicU64 = AtomicU64::new(1);
 
-struct TempDirGuard(PathBuf);
+struct TempDirectoryGuard(PathBuf);
 
-impl Drop for TempDirGuard {
+impl Drop for TempDirectoryGuard {
     fn drop(&mut self) {
         let _ = fs::remove_dir_all(&self.0);
     }
 }
 
-fn create_unit_temp_directory(label: &str) -> TempDirGuard {
-    let sequence = NEXT_UNIT_SOCK.fetch_add(1, Ordering::Relaxed);
-    TempDirGuard(PathBuf::from(format!(
+fn create_unit_temp_directory(label: &str) -> TempDirectoryGuard {
+    let sequence = NEXT_UNIT_SOCKET_SEQUENCE.fetch_add(1, Ordering::Relaxed);
+    TempDirectoryGuard(PathBuf::from(format!(
         "/tmp/jpr-sock-{label}-{}-{sequence}",
         std::process::id()
     )))
@@ -118,13 +118,17 @@ fn socket_server_sets_0700_dir_and_0600_socket_permissions() {
 #[test]
 fn socket_server_tightens_existing_parent_dir_without_touching_symlinks() {
     let temp_directory = create_unit_temp_directory("existing");
-    let existing_sub = temp_directory.0.join("existing");
-    fs::create_dir_all(&existing_sub).unwrap();
-    fs::set_permissions(&existing_sub, Permissions::from_mode(0o755)).unwrap();
+    let existing_subdirectory = temp_directory.0.join("existing");
+    fs::create_dir_all(&existing_subdirectory).unwrap();
+    fs::set_permissions(&existing_subdirectory, Permissions::from_mode(0o755)).unwrap();
 
-    let socket_path = existing_sub.join("jpr.sock");
+    let socket_path = existing_subdirectory.join("jpr.sock");
     let server = SocketServer::start(&socket_path, create_test_shared(), "1.0.0".into()).unwrap();
-    let mode = fs::metadata(&existing_sub).unwrap().permissions().mode() & 0o777;
+    let mode = fs::metadata(&existing_subdirectory)
+        .unwrap()
+        .permissions()
+        .mode()
+        & 0o777;
     assert_eq!(mode, 0o700);
     server.stop_and_join();
 
@@ -133,22 +137,22 @@ fn socket_server_tightens_existing_parent_dir_without_touching_symlinks() {
     fs::set_permissions(&link_target, Permissions::from_mode(0o755)).unwrap();
     let link_parent = temp_directory.0.join("link_parent");
     symlink(&link_target, &link_parent).unwrap();
-    let linked_sock = link_parent.join("jpr.sock");
-    prepare_socket_path(&linked_sock).unwrap();
+    let linked_socket_path = link_parent.join("jpr.sock");
+    prepare_socket_path(&linked_socket_path).unwrap();
     let target_mode = fs::metadata(&link_target).unwrap().permissions().mode() & 0o777;
     assert_eq!(target_mode, 0o755);
 }
 
 #[test]
 fn blank_line_spam_disconnects_client_without_eof() {
-    let stopped = AtomicBool::new(false);
+    let is_stopped = AtomicBool::new(false);
     let (mut client, server_stream) = UnixStream::pair().unwrap();
     let blanks = "\n".repeat(MAX_CONSECUTIVE_BLANK_LINES);
     client.write_all(blanks.as_bytes()).unwrap();
     client.flush().unwrap();
 
     let started = Instant::now();
-    handle_socket_client(server_stream, &stopped, &create_test_shared(), "1.0.0");
+    handle_socket_client(server_stream, &is_stopped, &create_test_shared(), "1.0.0");
     assert!(started.elapsed() < Duration::from_secs(1));
     drop(client);
 }

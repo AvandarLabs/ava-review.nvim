@@ -210,10 +210,10 @@ local function assert_build_lua_yields_progress_under_lazy_async_and_preserves_c
         package.loaded["lazy.async"] = { running = function() return {} end }
         return with_temporary_env(env_overrides, function()
             local build_thread = coroutine.create(assert(loadfile(plugin_directory .. "/build.lua")))
-            local first_ok, yielded_value = coroutine.resume(build_thread)
-            assert(first_ok and coroutine.status(build_thread) == "suspended", "lazy.async coroutine must suspend with progress")
-            local second_ok, second_error = coroutine.resume(build_thread)
-            assert(second_ok and coroutine.status(build_thread) == "dead", "second resume failed: " .. tostring(second_error))
+            local is_first_ok, yielded_value = coroutine.resume(build_thread)
+            assert(is_first_ok and coroutine.status(build_thread) == "suspended", "lazy.async coroutine must suspend with progress")
+            local is_second_ok, second_error = coroutine.resume(build_thread)
+            assert(is_second_ok and coroutine.status(build_thread) == "dead", "second resume failed: " .. tostring(second_error))
             return yielded_value
         end)
     end)
@@ -274,20 +274,20 @@ local function assert_build_lua_reports_remediation_when_cargo_is_missing_or_une
     vim.fn.mkdir(empty_home, "p")
     write_corrupt_executable(corrupt_cargo_directory .. "/cargo")
 
-    local missing_ok, missing_error = pcall(run_plugin_build_with_env, plugin_directory, {
+    local is_missing_ok, missing_error = pcall(run_plugin_build_with_env, plugin_directory, {
         PATH = temp_directory .. "/empty-bin",
         CARGO_HOME = false,
         HOME = empty_home,
     })
-    assert(not missing_ok and tostring(missing_error):find("https://rustup.rs", 1, true) ~= nil, "missing cargo mentions rustup.rs")
+    assert(not is_missing_ok and tostring(missing_error):find("https://rustup.rs", 1, true) ~= nil, "missing cargo mentions rustup.rs")
     assert(tostring(missing_error):find(":Lazy build jpr-nvim", 1, true) ~= nil, "missing cargo mentions :Lazy build jpr-nvim")
 
-    local corrupt_ok, corrupt_error = pcall(run_plugin_build_with_env, plugin_directory, {
+    local is_corrupt_ok, corrupt_error = pcall(run_plugin_build_with_env, plugin_directory, {
         PATH = corrupt_cargo_directory .. ":/usr/bin:/bin",
         CARGO_HOME = false,
         HOME = empty_home,
     })
-    assert(not corrupt_ok and tostring(corrupt_error):find("jpr-nvim:", 1, true) ~= nil, "corrupt cargo reports jpr-nvim error: " .. tostring(corrupt_error))
+    assert(not is_corrupt_ok and tostring(corrupt_error):find("jpr-nvim:", 1, true) ~= nil, "corrupt cargo reports jpr-nvim error: " .. tostring(corrupt_error))
     assert(tostring(corrupt_error):find(":Lazy build jpr-nvim", 1, true) ~= nil, "corrupt cargo mentions :Lazy build jpr-nvim")
 end
 
@@ -299,22 +299,22 @@ local function assert_build_lua_reports_remediation_when_cargo_build_fails_or_om
     vim.fn.mkdir(empty_home, "p")
     create_fake_cargo(cargo_bin_directory, cargo_log)
 
-    local fail_ok, fail_error = pcall(run_plugin_build_with_env, plugin_directory, {
+    local is_fail_ok, fail_error = pcall(run_plugin_build_with_env, plugin_directory, {
         PATH = cargo_bin_directory .. ":/usr/bin:/bin",
         CARGO_HOME = false,
         HOME = empty_home,
         FAKE_CARGO_MODE = "fail",
     })
-    assert(not fail_ok and tostring(fail_error):find("error[E0001]: broken rust build", 1, true) ~= nil, "includes cargo stderr")
+    assert(not is_fail_ok and tostring(fail_error):find("error[E0001]: broken rust build", 1, true) ~= nil, "includes cargo stderr")
     assert(tostring(fail_error):find(":Lazy build jpr-nvim", 1, true) ~= nil, "failed cargo mentions :Lazy build jpr-nvim")
 
-    local nobin_ok, nobin_error = pcall(run_plugin_build_with_env, plugin_directory, {
+    local is_missing_binary_ok, nobin_error = pcall(run_plugin_build_with_env, plugin_directory, {
         PATH = cargo_bin_directory .. ":/usr/bin:/bin",
         CARGO_HOME = false,
         HOME = empty_home,
         FAKE_CARGO_MODE = "nobin",
     })
-    assert(not nobin_ok and tostring(nobin_error):find(":Lazy build jpr-nvim", 1, true) ~= nil, "missing output mentions :Lazy build jpr-nvim")
+    assert(not is_missing_binary_ok and tostring(nobin_error):find(":Lazy build jpr-nvim", 1, true) ~= nil, "missing output mentions :Lazy build jpr-nvim")
 end
 
 local function run_health_check_with_stubs(binary_path)

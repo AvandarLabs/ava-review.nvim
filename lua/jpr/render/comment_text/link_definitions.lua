@@ -80,9 +80,9 @@ local function read_definition_key(line)
     return build_label_key(label)
 end
 
---- Whether a definition may start on the line after `line`: a definition
---- cannot interrupt a paragraph, so only a blank line, a heading, a full HTML
---- comment, or another definition may come right before one.
+--- Returns whether a non-definition `line` (blank line, ATX heading, or
+--- single-line HTML comment) may precede a link reference definition without
+--- being interrupted as paragraph text.
 local function can_precede_definition(line)
     local heading_marks = line:match("^ ? ? ?(#+)%s") or line:match("^ ? ? ?(#+)$")
     return vim.trim(line) == ""
@@ -134,8 +134,7 @@ local function build_block_view(state, line)
 end
 
 --- Advances the fenced code, raw HTML, and `$$` display math block state past
---- `line`. `block_state.advance_close_state` does not track math, so a `$$`
---- opener without its closer on the same line is tracked here.
+--- `line` and returns the updated state table.
 local function advance_block_state(state, line)
     if state.math ~= nil then
         return block_state.has_block_closer(state.math, line, 1) and {} or state
@@ -145,6 +144,8 @@ local function advance_block_state(state, line)
     if state.fence ~= nil or state.raw ~= nil or next(state_after) ~= nil then
         return state_after
     end
+    -- `block_state.advance_close_state` does not track math, so an unclosed `$$`
+    -- opener is tracked here.
     local opened, closer_search_from = block_state.open_raw_block(block_view)
     if opened ~= nil and opened.kind == "math" and not block_state.has_block_closer(opened, line, closer_search_from) then
         return { math = opened }
@@ -191,9 +192,10 @@ local function classify_line(scan, line, next_line)
     return key
 end
 
---- Classifies every line (see `classify_line`) and collects every line that is
---- not a strippable definition: links on code, math, comment, or kept
---- definition lines count as uses too, so uncertain cases keep the text.
+--- Scans `lines` and returns `definition_keys, searchable_text`, where each
+--- `definition_keys[index]` holds a strippable definition's label key (`false`
+--- or `nil` otherwise) and `searchable_text` joins all non-strippable lines so
+--- references in uncertain lines keep their definitions.
 local function classify_lines(lines)
     local definition_keys, text_lines = {}, {}
     local scan = { block = {}, is_in_comment = false, may_start_definition = true }

@@ -21,15 +21,15 @@ vim.fn.mkdir(worktree, "p")
 vim.fn.writefile({ "hello", "new", "tail" }, worktree .. "/README.md")
 
 local thread_namespace = vim.api.nvim_create_namespace("jpr-threads")
-local function get_thread_marks(buf)
-    return vim.api.nvim_buf_get_extmarks(buf, thread_namespace, 0, -1, { details = true })
+local function get_thread_marks(buffer)
+    return vim.api.nvim_buf_get_extmarks(buffer, thread_namespace, 0, -1, { details = true })
 end
 
 local function find_base_window(tab)
-    for _, win in ipairs(vim.api.nvim_tabpage_list_wins(tab)) do
-        local name = vim.api.nvim_buf_get_name(vim.api.nvim_win_get_buf(win))
+    for _, window in ipairs(vim.api.nvim_tabpage_list_wins(tab)) do
+        local name = vim.api.nvim_buf_get_name(vim.api.nvim_win_get_buf(window))
         if name:find("jpr://base/7/README.md", 1, true) then
-            return win
+            return window
         end
     end
     return nil
@@ -107,10 +107,10 @@ assert(vim.wait(3000, function()
 end), "the review syncs")
 
 local diff_view = require("jpr.views.diff")
-local win = main_window.find(review)
-main_window.edit(review, win, "README.md", 1)
-vim.api.nvim_set_option_value("signcolumn", "no", { win = win, scope = "local" })
-local buf = vim.api.nvim_win_get_buf(win)
+local file_window = main_window.find(review)
+main_window.edit(review, file_window, "README.md", 1)
+vim.api.nvim_set_option_value("signcolumn", "no", { win = file_window, scope = "local" })
+local file_buffer = vim.api.nvim_win_get_buf(file_window)
 local mock_state = create_mock_state(review)
 
 local context = {
@@ -122,8 +122,8 @@ local context = {
     helpers = helpers,
     log = log,
     review = review,
-    win = win,
-    buf = buf,
+    file_window = file_window,
+    file_buffer = file_buffer,
     get_thread_marks = get_thread_marks,
     find_base_window = find_base_window,
     mock_state = mock_state,
@@ -135,7 +135,7 @@ dofile(root .. "/tests/lua/threads_view_spec/live_anchors.lua")(context)
 review.client.request = mock_state.original_request
 
 session.close_current()
-assert(#get_thread_marks(buf) == 0, "closing session clears jpr-threads extmarks")
-assert(#threads_view.threads_at_cursor(review, buf, 2) == 0, "closing session clears file buffer threads")
+assert(#get_thread_marks(file_buffer) == 0, "closing session clears jpr-threads extmarks")
+assert(#threads_view.threads_at_cursor(review, file_buffer, 2) == 0, "closing session clears file buffer threads")
 
 print("threads_view_spec: ok")

@@ -110,7 +110,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn parses_a_request_with_and_without_params() {
+    fn parse_request_extracts_id_method_and_params() {
         let request =
             parse_request(r#"{"jsonrpc":"2.0","id":3,"method":"sync","params":{"x":1}}"#).unwrap();
         assert_eq!(
@@ -121,6 +121,10 @@ mod tests {
                 params: json!({ "x": 1 })
             }
         );
+    }
+
+    #[test]
+    fn parse_request_defaults_omitted_params_to_null() {
         let bare = parse_request(r#"{"id":"a","method":"snapshot"}"#).unwrap();
         assert_eq!(bare.params, Value::Null);
     }
@@ -141,11 +145,15 @@ mod tests {
     }
 
     #[test]
-    fn builds_responses_and_notifications() {
+    fn success_formats_jsonrpc_2_0_result_envelope() {
         assert_eq!(
             success(&json!(1), json!(true)),
             json!({ "jsonrpc": "2.0", "id": 1, "result": true })
         );
+    }
+
+    #[test]
+    fn failure_formats_jsonrpc_2_0_error_envelope() {
         assert_eq!(
             failure(
                 &json!(2),
@@ -153,6 +161,10 @@ mod tests {
             ),
             json!({ "jsonrpc": "2.0", "id": 2, "error": { "code": -32601, "message": "nope" } })
         );
+    }
+
+    #[test]
+    fn notification_formats_jsonrpc_2_0_envelope_without_id() {
         assert_eq!(
             notification("event", json!({ "type": "synced" })),
             json!({ "jsonrpc": "2.0", "method": "event", "params": { "type": "synced" } })

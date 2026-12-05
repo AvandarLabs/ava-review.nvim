@@ -53,10 +53,21 @@ impl TestEnvironment {
         stdin_data: Option<&str>,
         extra_environment: &[(&str, &str)],
     ) -> Output {
+        self.run_in_directory(self.root.path(), args, stdin_data, extra_environment)
+    }
+
+    /// Executes `jpr-review` in `working_directory` with isolated environment variables and optional stdin.
+    pub fn run_in_directory(
+        &self,
+        working_directory: &Path,
+        args: &[&str],
+        stdin_data: Option<&str>,
+        extra_environment: &[(&str, &str)],
+    ) -> Output {
         let mut command = Command::new(env!("CARGO_BIN_EXE_jpr-review"));
         command
             .args(args)
-            .current_dir(self.root.path())
+            .current_dir(working_directory)
             .env("HOME", &self.home)
             .env("XDG_STATE_HOME", &self.state)
             .env_remove("JPR_SOCKET")
@@ -86,7 +97,7 @@ struct ChannelReader {
 }
 
 impl Read for ChannelReader {
-    fn read(&mut self, out: &mut [u8]) -> std::io::Result<usize> {
+    fn read(&mut self, output_buffer: &mut [u8]) -> std::io::Result<usize> {
         while self.position >= self.buffer.len() {
             let Ok(chunk) = self.receiver.recv() else {
                 return Ok(0);
@@ -94,10 +105,11 @@ impl Read for ChannelReader {
             self.buffer = chunk;
             self.position = 0;
         }
-        let count = out.len().min(self.buffer.len() - self.position);
-        out[..count].copy_from_slice(&self.buffer[self.position..self.position + count]);
-        self.position += count;
-        Ok(count)
+        let bytes_to_copy = output_buffer.len().min(self.buffer.len() - self.position);
+        output_buffer[..bytes_to_copy]
+            .copy_from_slice(&self.buffer[self.position..self.position + bytes_to_copy]);
+        self.position += bytes_to_copy;
+        Ok(bytes_to_copy)
     }
 }
 
@@ -147,7 +159,13 @@ fn open_daemon_session() -> Arc<Mutex<ReviewSession>> {
     Arc::new(Mutex::new(session))
 }
 
-/// Spawns a live `review_rpc::serve` daemon listening on `socket_path`.
+/// Spawns a live `review_rpc::serve` daemon backed by a seeded fake session
+/// on `socket_path` and waits until the socket is ready.
+///
+/// Returns `(stdin_sender, stdout_events, handle)` for writing JSON-RPC stdin
+/// lines, reading emitted JSON events, and joining the daemon thread. Use it in
+/// live-socket CLI tests, for example to invoke `jpr-review` against a running
+/// daemon and assert on emitted events before calling [`shutdown_socket_daemon`].
 pub fn spawn_socket_daemon(
     socket_path: &Path,
 ) -> (mpsc::Sender<Vec<u8>>, mpsc::Receiver<Value>, JoinHandle<()>) {
@@ -203,9 +221,9 @@ pub fn assert_success(output: &Output, label: &str) {
     );
 }
 
-/// Spawns `count` concurrent `jpr-review reply` invocations against `loc-1`.
-pub fn spawn_concurrent_replies(environment: &Arc<TestEnvironment>, count: usize) {
-    let handles: Vec<_> = (0..count)
+/// Spawns `reply_count` concurrent `jpr-review reply` invocations against `loc-1`.
+pub fn spawn_concurrent_replies(environment: &Arc<TestEnvironment>, reply_count: usize) {
+    let handles: Vec<_> = (0..reply_count)
         .map(|index| {
             let environment_ref = Arc::clone(environment);
             thread::spawn(move || {

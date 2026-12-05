@@ -17,18 +17,6 @@ local view_mode = require("jpr.view_mode")
 
 local fake_engine = root .. "/tests/lua/fixtures/fake_engine.sh"
 
-local function create_fake_agent_script(argv_log)
-    local script_path = vim.fn.tempname() .. ".sh"
-    vim.fn.writefile({
-        "#!/bin/sh",
-        'printf "%s\\n" "$*" >> "' .. argv_log .. '"',
-        "printf '\\033[?2004h'",
-        "cat",
-    }, script_path)
-    vim.uv.fs_chmod(script_path, tonumber("755", 8))
-    return script_path
-end
-
 local function create_two_tab_review(mode)
     vim.o.columns = 180
     vim.o.lines = 50
@@ -36,7 +24,7 @@ local function create_two_tab_review(mode)
     view_mode.set(mode or "unified")
     local engine_log = vim.fn.tempname()
     local argv_log = vim.fn.tempname()
-    local agent_script = create_fake_agent_script(argv_log)
+    local agent_script = helpers.create_fake_agent_script(argv_log)
     vim.env.FAKE_ENGINE_LOG = engine_log
     local worktree = vim.fn.tempname()
     vim.fn.mkdir(worktree .. "/src", "p")
@@ -74,8 +62,8 @@ local function close_review_tabs(...)
     end
 end
 
-local function insert_local_anchor_and_save(tab_session, win, buf, thread_id, inserted_line)
-    threads_view.draw_on_buffer(tab_session, buf, {
+local function insert_local_anchor_and_save(tab_session, window, buffer, thread_id, inserted_line)
+    threads_view.draw_on_buffer(tab_session, buffer, {
         {
             threadId = thread_id,
             origin = "local",
@@ -86,74 +74,74 @@ local function insert_local_anchor_and_save(tab_session, win, buf, thread_id, in
             messages = { { id = thread_id .. "-msg", body = "note" } },
         },
     })
-    vim.api.nvim_buf_set_lines(buf, 0, 0, false, { inserted_line })
-    vim.api.nvim_win_call(win, function()
+    vim.api.nvim_buf_set_lines(buffer, 0, 0, false, { inserted_line })
+    vim.api.nvim_win_call(window, function()
         vim.cmd("silent write")
     end)
 end
 
 local function test_unified_extmarks_survive_sibling_switch_and_close()
     local tab1, tab2 = create_two_tab_review("unified")
-    local diff_ns = vim.api.nvim_get_namespaces()["jpr-diff"]
-    local thread_ns = vim.api.nvim_get_namespaces()["jpr-threads"]
+    local diff_namespace = vim.api.nvim_get_namespaces()["jpr-diff"]
+    local thread_namespace = vim.api.nvim_get_namespaces()["jpr-threads"]
 
     vim.api.nvim_set_current_tabpage(tab1.tab)
     main_window.edit(tab1, main_window.find(tab1), "README.md")
-    local shared_buf = vim.api.nvim_get_current_buf()
+    local shared_buffer = vim.api.nvim_get_current_buf()
     assert(vim.wait(2000, function()
-        return #vim.api.nvim_buf_get_extmarks(shared_buf, diff_ns, 0, -1, {}) > 0
-            and #vim.api.nvim_buf_get_extmarks(shared_buf, thread_ns, 0, -1, {}) > 0
+        return #vim.api.nvim_buf_get_extmarks(shared_buffer, diff_namespace, 0, -1, {}) > 0
+            and #vim.api.nvim_buf_get_extmarks(shared_buffer, thread_namespace, 0, -1, {}) > 0
     end), "Tab 1 drew diff and thread extmarks on README.md")
 
     vim.api.nvim_set_current_tabpage(tab2.tab)
     main_window.edit(tab2, main_window.find(tab2), "README.md")
-    local tab2_win = main_window.find_existing(tab2)
+    local tab2_window = main_window.find_existing(tab2)
     assert(vim.wait(2000, function()
-        return tab2.diff.applied[tab2_win] ~= nil
+        return tab2.diff.applied[tab2_window] ~= nil
     end), "Tab 2 applied diff on shared README.md buffer")
 
     vim.api.nvim_set_current_tabpage(tab1.tab)
     vim.api.nvim_set_current_win(main_window.find_existing(tab1))
     vim.cmd("enew")
     diff_view.reconcile(tab1)
-    assert(#vim.api.nvim_buf_get_extmarks(shared_buf, diff_ns, 0, -1, {}) > 0, "diff extmarks preserved for Tab 2")
-    assert(#vim.api.nvim_buf_get_extmarks(shared_buf, thread_ns, 0, -1, {}) > 0, "thread extmarks preserved for Tab 2")
+    assert(#vim.api.nvim_buf_get_extmarks(shared_buffer, diff_namespace, 0, -1, {}) > 0, "diff extmarks preserved for Tab 2")
+    assert(#vim.api.nvim_buf_get_extmarks(shared_buffer, thread_namespace, 0, -1, {}) > 0, "thread extmarks preserved for Tab 2")
 
     session.close_current()
-    assert(#vim.api.nvim_buf_get_extmarks(shared_buf, diff_ns, 0, -1, {}) > 0, "closing Tab 1 keeps diff extmarks")
-    assert(#threads_view.threads_at_cursor(tab2, shared_buf, 2) == 1, "Tab 2 keeps thread on line 2 after Tab 1 closes")
+    assert(#vim.api.nvim_buf_get_extmarks(shared_buffer, diff_namespace, 0, -1, {}) > 0, "closing Tab 1 keeps diff extmarks")
+    assert(#threads_view.threads_at_cursor(tab2, shared_buffer, 2) == 1, "Tab 2 keeps thread on line 2 after Tab 1 closes")
     close_review_tabs(tab2)
 end
 
 local function test_split_mode_uses_distinct_bases_and_single_buf_write_post()
     local tab1, tab2, engine_log = create_two_tab_review("split")
-    local thread_ns = vim.api.nvim_get_namespaces()["jpr-threads"]
+    local thread_namespace = vim.api.nvim_get_namespaces()["jpr-threads"]
 
     vim.api.nvim_set_current_tabpage(tab1.tab)
     main_window.edit(tab1, main_window.find(tab1), "README.md")
-    local shared_buf = vim.api.nvim_get_current_buf()
-    local tab1_win = main_window.find_existing(tab1)
-    assert(vim.wait(2000, function() return tab1.diff.splits[tab1_win] ~= nil end), "Tab 1 opened split diff")
+    local shared_buffer = vim.api.nvim_get_current_buf()
+    local tab1_window = main_window.find_existing(tab1)
+    assert(vim.wait(2000, function() return tab1.diff.splits[tab1_window] ~= nil end), "Tab 1 opened split diff")
 
     vim.api.nvim_set_current_tabpage(tab2.tab)
     main_window.edit(tab2, main_window.find(tab2), "README.md")
-    local tab2_win = main_window.find_existing(tab2)
-    assert(vim.wait(2000, function() return tab2.diff.splits[tab2_win] ~= nil end), "Tab 2 opened split diff")
-    assert(tab1.diff.splits[tab1_win].base_buf ~= tab2.diff.splits[tab2_win].base_buf, "distinct base buffers per tab")
+    local tab2_window = main_window.find_existing(tab2)
+    assert(vim.wait(2000, function() return tab2.diff.splits[tab2_window] ~= nil end), "Tab 2 opened split diff")
+    assert(tab1.diff.splits[tab1_window].base_buf ~= tab2.diff.splits[tab2_window].base_buf, "distinct base buffers per tab")
 
     local updates_before = #helpers.read_requests(engine_log, "updateLocalAnchors")
-    insert_local_anchor_and_save(tab1, tab2_win, shared_buf, "loc-9", "inserted")
+    insert_local_anchor_and_save(tab1, tab2_window, shared_buffer, "loc-9", "inserted")
     assert(vim.wait(2000, function() return #helpers.read_requests(engine_log, "updateLocalAnchors") >= updates_before + 1 end), "BufWritePost sent updateLocalAnchors")
     vim.wait(150, function() return false end)
     assert(#helpers.read_requests(engine_log, "updateLocalAnchors") == updates_before + 1, "BufWritePost fires once across tabs")
 
     vim.api.nvim_set_current_tabpage(tab1.tab)
     session.close_current()
-    assert(vim.api.nvim_win_is_valid(tab2.diff.splits[tab2_win].base_win), "Tab 2 split base stays valid")
-    assert(#vim.api.nvim_buf_get_extmarks(shared_buf, thread_ns, 0, -1, {}) > 0, "Tab 2 thread marks survive Tab 1 close")
+    assert(vim.api.nvim_win_is_valid(tab2.diff.splits[tab2_window].base_win), "Tab 2 split base stays valid")
+    assert(#vim.api.nvim_buf_get_extmarks(shared_buffer, thread_namespace, 0, -1, {}) > 0, "Tab 2 thread marks survive Tab 1 close")
 
     local updates_after = #helpers.read_requests(engine_log, "updateLocalAnchors")
-    insert_local_anchor_and_save(tab2, tab2_win, shared_buf, "loc-10", "inserted-again")
+    insert_local_anchor_and_save(tab2, tab2_window, shared_buffer, "loc-10", "inserted-again")
     assert(vim.wait(2000, function() return #helpers.read_requests(engine_log, "updateLocalAnchors") == updates_after + 1 end), "BufWritePost keeps firing after Tab 1 closes")
     close_review_tabs(tab2)
 end

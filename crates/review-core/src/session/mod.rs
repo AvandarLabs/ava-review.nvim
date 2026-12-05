@@ -6,6 +6,8 @@ mod agent_loop;
 mod collapsed;
 mod comments;
 mod diffs;
+#[cfg(test)]
+mod diffs_tests;
 mod link;
 #[cfg(test)]
 mod link_tests;
@@ -22,6 +24,7 @@ mod viewed;
 mod worktree_watch;
 
 use diffs::BaseCache;
+pub use diffs::MAX_DIFF_BYTES;
 pub use local_files::PathRename;
 
 use std::collections::BTreeMap;
@@ -34,7 +37,7 @@ use review_model::{
 };
 
 use crate::ports::{Ports, StoreSnapshot};
-use crate::presenter::session_view;
+use crate::presenter::{SessionViewInput, session_view};
 use crate::viewed::apply_queued;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -78,8 +81,9 @@ impl ReviewSession {
         Self::open_with_target(SessionTarget::Pr { number }, ports)
     }
 
-    /// Opens an unlinked local worktree review session from what its store
-    /// saved, immediately populating local changed files and disk digests.
+    /// Opens an unlinked local worktree review session from what its store saved
+    /// and immediately discovers local changed files against the base ref so the
+    /// initial view reflects the worktree without waiting for a forge sync.
     pub fn open_local(context: LocalReviewContext, ports: Ports) -> Result<Self> {
         let mut session = Self::open_with_target(SessionTarget::Local(Box::new(context)), ports)?;
         session.sync = SyncState::Never;
@@ -212,16 +216,17 @@ impl ReviewSession {
     /// Builds the session status view using a pre-read worktree status.
     pub(super) fn view_with_status(&self, worktree_status: &WorktreeStatus) -> SessionView {
         let effective = self.effective_files();
-        session_view(
-            self.saved.session.pr.as_ref(),
-            self.local_context(),
-            &effective,
-            &self.threads,
-            &self.sync,
-            self.saved.registry.queued_viewed.len() + self.saved.registry.queued_ops.len(),
+        session_view(&SessionViewInput {
+            pr: self.saved.session.pr.as_ref(),
+            local_context: self.local_context(),
+            files: &effective,
+            threads: &self.threads,
+            sync: &self.sync,
+            queued_count: self.saved.registry.queued_viewed.len()
+                + self.saved.registry.queued_ops.len(),
             worktree_status,
-            &self.saved.local.collapsed_dirs,
-        )
+            collapsed_directories: &self.saved.local.collapsed_dirs,
+        })
     }
 
     /// Remote head SHA to compare `HEAD` against, preferring an in-flight

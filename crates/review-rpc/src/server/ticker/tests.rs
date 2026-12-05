@@ -1,6 +1,37 @@
+use review_core::fakes::{
+    FakeForge, FakeWorkspace, FixedClock, MemoryStore, create_fake_ports, sample_pr,
+};
+use review_core::ports::{ForgeSnapshot, ReviewStore, StoreSnapshot};
+use review_model::{Event, LocalReviewContext};
+
 use super::*;
 
 const MINUTE: Duration = Duration::from_secs(60);
+
+fn run_expired_ticker_tick(session: &Mutex<ReviewSession>, config: TickerConfig) {
+    let past = Instant::now()
+        .checked_sub(Duration::from_secs(1))
+        .expect("past instant");
+    let mut last_sync = past;
+    let mut last_retry = past;
+    let mut last_watch = past;
+    run_ticker_tick(
+        session,
+        config,
+        &mut last_sync,
+        &mut last_retry,
+        &mut last_watch,
+    );
+}
+
+fn create_local_context() -> LocalReviewContext {
+    LocalReviewContext {
+        branch: "feat/local".into(),
+        base_ref: "develop".into(),
+        base_sha: "base000".into(),
+        repo: None,
+    }
+}
 
 #[test]
 fn a_full_interval_since_the_last_sync_means_sync() {
@@ -109,26 +140,16 @@ fn watch_ticks_do_not_trigger_retry_when_retry_interval_not_elapsed_or_none() {
 }
 
 #[test]
-fn ticker_skips_sync_and_retry_while_unlinked_but_still_watches_worktree() {
-    use review_core::fakes::{
-        FakeForge, FakeWorkspace, FixedClock, MemoryStore, create_fake_ports, sample_pr,
-    };
-    use review_model::LocalReviewContext;
-
-    let forge = FakeForge::new(sample_pr(), review_core::ports::ForgeSnapshot::default());
+fn ticker_skips_sync_while_unlinked_but_still_watches_worktree() {
+    let forge = FakeForge::new(sample_pr(), ForgeSnapshot::default());
     let store = MemoryStore::default();
     let workspace = FakeWorkspace::default();
     workspace.put_base("src/a.rs", "old\n");
     workspace.put_disk("src/a.rs", "new\n");
     let clock = FixedClock::at(100);
     let ports = create_fake_ports(&forge, &store, &workspace, &clock);
-    let context = LocalReviewContext {
-        branch: "feat/local".into(),
-        base_ref: "develop".into(),
-        base_sha: "base000".into(),
-        repo: None,
-    };
-    let session = Mutex::new(ReviewSession::open_local(context, ports).expect("local opens"));
+    let session =
+        Mutex::new(ReviewSession::open_local(create_local_context(), ports).expect("local opens"));
     workspace.put_disk("src/b.rs", "added\n");
 
     let config = TickerConfig {
@@ -137,20 +158,7 @@ fn ticker_skips_sync_and_retry_while_unlinked_but_still_watches_worktree() {
         watch_every: Some(Duration::from_millis(1)),
         wake_interval: Duration::from_millis(1),
     };
-    let past = Instant::now()
-        .checked_sub(Duration::from_secs(1))
-        .expect("past instant");
-    let mut last_sync = past;
-    let mut last_retry = past;
-    let mut last_watch = past;
-
-    run_ticker_tick(
-        &session,
-        config,
-        &mut last_sync,
-        &mut last_retry,
-        &mut last_watch,
-    );
+    run_expired_ticker_tick(&session, config);
 
     assert_eq!(forge.fetches(), 0, "unlinked ticker must not sync forge");
     let files = session.lock().expect("lock").view().files;
@@ -161,13 +169,51 @@ fn ticker_skips_sync_and_retry_while_unlinked_but_still_watches_worktree() {
 }
 
 #[test]
-fn ticker_background_sync_auth_failure_emits_background_auth_sync_failed() {
-    use review_core::fakes::{
-        FakeForge, FakeWorkspace, FixedClock, MemoryStore, create_fake_ports, sample_pr,
-    };
-    use review_model::Event;
+fn ticker_skips_retry_while_unlinked_even_when_queued_ops_exist() {
+    let forge = FakeForge::new(sample_pr(), ForgeSnapshot::default());
+    let store = MemoryStore::default();
+    let mut snapshot = StoreSnapshot::default();
+    snapshot
+        .registry
+        .queued_viewed
+        .insert("src/a.rs".into(), true);
+    store.save(&snapshot).expect("save queued mark");
+    let workspace = FakeWorkspace::default();
+    let clock = FixedClock::at(100);
+    let ports = create_fake_ports(&forge, &store, &workspace, &clock);
+    let session =
+        Mutex::new(ReviewSession::open_local(create_local_context(), ports).expect("local opens"));
 
-    let forge = FakeForge::new(sample_pr(), review_core::ports::ForgeSnapshot::default());
+    let config = TickerConfig {
+        poll_every: Some(Duration::from_secs(60)),
+        retry_every: Some(Duration::from_millis(1)),
+        watch_every: None,
+        wake_interval: Duration::from_millis(1),
+    };
+    let mut last_sync = Instant::now();
+    let past = Instant::now()
+        .checked_sub(Duration::from_secs(1))
+        .expect("past instant");
+    let mut last_retry = past;
+    let mut last_watch = past;
+    run_ticker_tick(
+        &session,
+        config,
+        &mut last_sync,
+        &mut last_retry,
+        &mut last_watch,
+    );
+
+    assert_eq!(forge.viewed_calls(), Vec::new());
+    assert_eq!(
+        last_retry, past,
+        "unlinked ticker must not advance last_retry"
+    );
+}
+
+#[test]
+fn ticker_background_sync_auth_failure_emits_background_auth_sync_failed() {
+    let forge = FakeForge::new(sample_pr(), ForgeSnapshot::default());
     let store = MemoryStore::default();
     let workspace = FakeWorkspace::default();
     let clock = FixedClock::at(100);
@@ -184,19 +230,7 @@ fn ticker_background_sync_auth_failure_emits_background_auth_sync_failed() {
         watch_every: None,
         wake_interval: Duration::from_millis(1),
     };
-    let past = Instant::now()
-        .checked_sub(Duration::from_secs(1))
-        .expect("past instant");
-    let mut last_sync = past;
-    let mut last_retry = past;
-    let mut last_watch = past;
-    run_ticker_tick(
-        &session_mutex,
-        config,
-        &mut last_sync,
-        &mut last_retry,
-        &mut last_watch,
-    );
+    run_expired_ticker_tick(&session_mutex, config);
     assert_eq!(
         events.try_recv().unwrap(),
         Event::SyncFailed {

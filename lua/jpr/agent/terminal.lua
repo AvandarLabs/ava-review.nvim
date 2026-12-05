@@ -2,6 +2,7 @@
 -- on-demand `toggleterm.nvim` loading (for `TermOpen` mappings and shading),
 -- hide-without-quitting semantics, buffer-local toggle keys, and focus control.
 local agent_window = require("jpr.agent.window")
+local wizard_window = require("jpr.tui.wizard.window")
 
 local M = {}
 
@@ -33,7 +34,7 @@ function M.ensure_toggleterm_hooks(config)
     return package.loaded["toggleterm"] ~= nil
 end
 
-local function bind_agent_buffer_keys(config, buf, on_toggle_hide)
+local function bind_agent_buffer_keys(config, buffer_id, on_toggle_hide)
     if type(on_toggle_hide) ~= "function" then
         return
     end
@@ -41,7 +42,7 @@ local function bind_agent_buffer_keys(config, buf, on_toggle_hide)
     local toggle_key = keys.toggle_agent
     if type(toggle_key) == "string" and toggle_key ~= "" then
         vim.keymap.set("n", toggle_key, on_toggle_hide, {
-            buffer = buf,
+            buffer = buffer_id,
             nowait = true,
             silent = true,
             desc = "Hide Jpr coding agent panel",
@@ -50,7 +51,7 @@ local function bind_agent_buffer_keys(config, buf, on_toggle_hide)
     local panel_key = keys.toggle_panel
     if type(panel_key) == "string" and panel_key ~= "" then
         vim.keymap.set("n", panel_key, "<Plug>(jpr-toggle-panel)", {
-            buffer = buf,
+            buffer = buffer_id,
             remap = true,
             nowait = true,
             silent = true,
@@ -59,7 +60,7 @@ local function bind_agent_buffer_keys(config, buf, on_toggle_hide)
     end
 end
 
-local function apply_toggleterm_window_hooks(config, buf, win, on_toggle_hide)
+local function apply_toggleterm_window_hooks(config, buffer_id, window_id, on_toggle_hide)
     if (type(config) == "table" and config.agent_load_toggleterm == false) or package.loaded["toggleterm"] == nil then
         return
     end
@@ -70,7 +71,7 @@ local function apply_toggleterm_window_hooks(config, buf, win, on_toggle_hide)
     if toggleterm_config.get("shade_terminals") then
         local has_toggleterm_ui, toggleterm_ui = pcall(require, "toggleterm.ui")
         if has_toggleterm_ui and type(toggleterm_ui.hl_term) == "function" then
-            pcall(toggleterm_ui.hl_term, { window = win, id = "JprAgent" })
+            pcall(toggleterm_ui.hl_term, { window = window_id, id = "JprAgent" })
         end
     end
     local open_mapping = toggleterm_config.get("open_mapping")
@@ -80,67 +81,71 @@ local function apply_toggleterm_window_hooks(config, buf, win, on_toggle_hide)
                 pcall(vim.cmd, "stopinsert")
             end
             on_toggle_hide()
-        end, { buffer = buf, nowait = true, silent = true, desc = "Hide Jpr coding agent panel" })
+        end, { buffer = buffer_id, nowait = true, silent = true, desc = "Hide Jpr coding agent panel" })
     end
 end
 
-local function find_remaining_window_for_buf(buf, excluding_win)
-    if not buf or not vim.api.nvim_buf_is_valid(buf) then
+local function find_remaining_window_for_buffer(buffer_id, excluded_window_id)
+    if not buffer_id or not vim.api.nvim_buf_is_valid(buffer_id) then
         return nil
     end
-    for _, candidate in ipairs(vim.fn.win_findbuf(buf)) do
-        if candidate ~= excluding_win and vim.api.nvim_win_is_valid(candidate) then
+    for _, candidate in ipairs(vim.fn.win_findbuf(buffer_id)) do
+        if candidate ~= excluded_window_id and vim.api.nvim_win_is_valid(candidate) then
             return candidate
         end
     end
     return nil
 end
 
-local function attach_win_closed_guard(agent_state, win)
+local function attach_window_closed_guard(agent_state, window_id)
     vim.api.nvim_create_autocmd("WinClosed", {
-        pattern = tostring(win),
+        pattern = tostring(window_id),
         once = true,
         callback = function()
-            if agent_state.win ~= win then
+            if agent_state.win ~= window_id then
                 return
             end
-            local remaining_win = find_remaining_window_for_buf(agent_state.buf, win)
-            agent_state.win = remaining_win
-            if remaining_win then
-                attach_win_closed_guard(agent_state, remaining_win)
+            local remaining_window_id = find_remaining_window_for_buffer(agent_state.buf, window_id)
+            agent_state.win = remaining_window_id
+            if remaining_window_id then
+                attach_window_closed_guard(agent_state, remaining_window_id)
             end
         end,
     })
 end
 
---- Finds the most relevant visible window for `agent_state`: current window if
---- it shows `agent_state.buf`, then a window in `target_tab` (or current tab),
---- then `agent_state.win` showing the buffer, then any other window showing it,
---- falling back to a still-valid `agent_state.win` handle.
+--- Returns the active Neovim window displaying `agent_state`'s terminal buffer
+--- (preferring the current window or `target_tab`), or `nil` when hidden.
+--- Called by `is_open`, `scroll_to_bottom`, `apply_focus_policy`, `show`,
+--- `hide`, and `toggle` in `jpr.agent`.
 function M.find_agent_window(agent_state, target_tab)
     if not agent_state then
         return nil
     end
-    local buf = agent_state.buf
-    if buf and vim.api.nvim_buf_is_valid(buf) then
-        local current_win = vim.api.nvim_get_current_win()
-        if vim.api.nvim_win_is_valid(current_win) and vim.api.nvim_win_get_buf(current_win) == buf then
-            return current_win
+    local buffer_id = agent_state.buf
+    if buffer_id and vim.api.nvim_buf_is_valid(buffer_id) then
+        local current_window_id = vim.api.nvim_get_current_win()
+        if vim.api.nvim_win_is_valid(current_window_id) and vim.api.nvim_win_get_buf(current_window_id) == buffer_id then
+            return current_window_id
         end
         local preferred_tab = (target_tab and vim.api.nvim_tabpage_is_valid(target_tab)) and target_tab
             or vim.api.nvim_get_current_tabpage()
         for _, candidate in ipairs(vim.api.nvim_tabpage_list_wins(preferred_tab)) do
-            if vim.api.nvim_win_is_valid(candidate) and vim.api.nvim_win_get_buf(candidate) == buf then
+            if vim.api.nvim_win_is_valid(candidate) and vim.api.nvim_win_get_buf(candidate) == buffer_id then
                 return candidate
             end
         end
-        if agent_state.win and vim.api.nvim_win_is_valid(agent_state.win) and vim.api.nvim_win_get_buf(agent_state.win) == buf then
+        if
+            agent_state.win
+            and vim.api.nvim_win_is_valid(agent_state.win)
+            and vim.api.nvim_win_get_buf(agent_state.win) == buffer_id
+        then
             return agent_state.win
         end
-        local remaining_win = find_remaining_window_for_buf(buf, nil)
-        if remaining_win then
-            agent_state.win = remaining_win
-            return remaining_win
+        local remaining_window_id = find_remaining_window_for_buffer(buffer_id, nil)
+        if remaining_window_id then
+            agent_state.win = remaining_window_id
+            return remaining_window_id
         end
     end
     if agent_state.win and vim.api.nvim_win_is_valid(agent_state.win) then
@@ -167,45 +172,36 @@ end
 
 --- Scrolls `agent_state`'s visible window to the bottom of its terminal buffer.
 function M.scroll_to_bottom(agent_state)
-    local win = M.find_agent_window(agent_state)
-    if not win or not vim.api.nvim_win_is_valid(win) then
+    local window_id = M.find_agent_window(agent_state)
+    if not window_id or not vim.api.nvim_win_is_valid(window_id) then
         return
     end
     local line_count = vim.api.nvim_buf_line_count(agent_state.buf)
-    pcall(vim.api.nvim_win_set_cursor, win, { math.max(1, line_count), 0 })
+    pcall(vim.api.nvim_win_set_cursor, window_id, { math.max(1, line_count), 0 })
 end
 
-local function apply_focus_policy(agent_state, origin_win, should_focus)
+local function apply_focus_policy(agent_state, origin_window_id, should_focus)
     M.scroll_to_bottom(agent_state)
     if should_focus then
-        local win = M.find_agent_window(agent_state)
-        if win and vim.api.nvim_win_is_valid(win) then
-            pcall(vim.api.nvim_set_current_win, win)
+        local window_id = M.find_agent_window(agent_state)
+        if window_id and vim.api.nvim_win_is_valid(window_id) then
+            pcall(vim.api.nvim_set_current_win, window_id)
             vim.schedule(function()
-                if vim.api.nvim_win_is_valid(win) and vim.api.nvim_get_current_win() == win then
+                if vim.api.nvim_win_is_valid(window_id) and vim.api.nvim_get_current_win() == window_id then
                     pcall(vim.cmd, "startinsert")
                 end
             end)
         end
         return
     end
-    if origin_win and vim.api.nvim_win_is_valid(origin_win) then
-        pcall(vim.api.nvim_set_current_win, origin_win)
+    if origin_window_id and vim.api.nvim_win_is_valid(origin_window_id) then
+        pcall(vim.api.nvim_set_current_win, origin_window_id)
     end
     pcall(vim.cmd, "stopinsert")
 end
 
-local function cleanup_failed_spawn(win, buf)
-    if win and vim.api.nvim_win_is_valid(win) then
-        pcall(vim.api.nvim_win_close, win, true)
-    end
-    if buf and vim.api.nvim_buf_is_valid(buf) then
-        pcall(vim.api.nvim_buf_delete, buf, { force = true })
-    end
-end
-
-local function start_terminal_job(win, buf, argv, cwd, env, is_background_float, options, agent_state)
-    local job_opts = {
+local function start_terminal_job(window_id, buffer_id, argv, cwd, env, is_background_float, options, agent_state)
+    local job_options = {
         term = true,
         cwd = cwd,
         env = (type(env) == "table" and next(env) ~= nil) and env or nil,
@@ -221,97 +217,99 @@ local function start_terminal_job(win, buf, argv, cwd, env, is_background_float,
             end
         end,
     }
-    if is_background_float or not win or not vim.api.nvim_win_is_valid(win) then
-        return pcall(vim.api.nvim_buf_call, buf, function()
-            return vim.fn.jobstart(argv, job_opts)
+    if is_background_float or not window_id or not vim.api.nvim_win_is_valid(window_id) then
+        return pcall(vim.api.nvim_buf_call, buffer_id, function()
+            return vim.fn.jobstart(argv, job_options)
         end)
     end
-    return pcall(vim.api.nvim_win_call, win, function()
-        return vim.fn.jobstart(argv, job_opts)
+    return pcall(vim.api.nvim_win_call, window_id, function()
+        return vim.fn.jobstart(argv, job_options)
     end)
 end
 
-local function create_agent_state(buf, win, kind)
+local function create_agent_state(buffer_id, window_id, kind)
     return {
-        buf = buf,
-        win = win,
+        buf = buffer_id,
+        win = window_id,
         job = 0,
         exited = false,
         kind = kind,
         is_ready = false,
-        ready_scheduled = false,
+        is_ready_scheduled = false,
         is_delivering = false,
         stdout_tail = "",
         pending_dispatches = {},
     }
 end
 
-local function attach_window_integrations(config, agent_state, win, on_toggle_hide)
+local function attach_window_integrations(config, agent_state, window_id, on_toggle_hide)
     bind_agent_buffer_keys(config, agent_state.buf, on_toggle_hide)
-    if win and vim.api.nvim_win_is_valid(win) then
-        apply_toggleterm_window_hooks(config, agent_state.buf, win, on_toggle_hide)
-        attach_win_closed_guard(agent_state, win)
+    if window_id and vim.api.nvim_win_is_valid(window_id) then
+        apply_toggleterm_window_hooks(config, agent_state.buf, window_id, on_toggle_hide)
+        attach_window_closed_guard(agent_state, window_id)
     end
 end
 
 --- Spawns a new built-in `:terminal` running `argv` in `session.worktree`.
-function M.spawn(session, argv, env, opts)
-    local options = type(opts) == "table" and opts or {}
+function M.spawn(session, argv, env, options)
+    local active_options = type(options) == "table" and options or {}
     local config = jpr().config
-    local direction = options.direction or config.agent_direction or "vertical"
-    local should_focus = options.focus == true
-    local origin_win = vim.api.nvim_get_current_win()
-    local size_opts = { width = options.width, height = options.height }
+    local direction = active_options.direction or config.agent_direction or "vertical"
+    local should_focus = active_options.focus == true
+    local origin_window_id = vim.api.nvim_get_current_win()
+    local size_options = { width = active_options.width, height = active_options.height }
 
     M.ensure_toggleterm_hooks(config)
-    local buf = vim.api.nvim_create_buf(false, true)
-    vim.bo[buf].bufhidden = "hide"
+    local buffer_id = vim.api.nvim_create_buf(false, true)
+    vim.bo[buffer_id].bufhidden = "hide"
 
     local is_background_float = direction == "float" and not should_focus
-    local win = nil
+    local window_id = nil
     if not is_background_float then
-        win = agent_window.open_for_direction(session, buf, direction, options.kind, config, size_opts)
-        if not win then
-            cleanup_failed_spawn(nil, buf)
+        window_id = agent_window.open_for_direction(session, buffer_id, direction, active_options.kind, config, size_options)
+        if not window_id then
+            wizard_window.close_handle(nil, buffer_id)
             jpr().error("could not open agent terminal window")
             return nil
         end
     end
 
-    local agent_state = create_agent_state(buf, win, options.kind or config.agent or "claude")
-    local ok, job = start_terminal_job(win, buf, argv, session.worktree, env, is_background_float, options, agent_state)
-    if not ok or type(job) ~= "number" or job <= 0 then
-        cleanup_failed_spawn(win, buf)
+    local agent_state = create_agent_state(buffer_id, window_id, active_options.kind or config.agent or "claude")
+    local is_started, job = start_terminal_job(
+        window_id, buffer_id, argv, session.worktree, env, is_background_float, active_options, agent_state
+    )
+    if not is_started or type(job) ~= "number" or job <= 0 then
+        wizard_window.close_handle(window_id, buffer_id)
         jpr().error("could not start agent terminal: " .. tostring(argv[1]))
         return nil
     end
 
     agent_state.job = job
-    vim.bo[buf].bufhidden = "hide"
-    attach_window_integrations(config, agent_state, win, options.on_toggle_hide)
+    vim.bo[buffer_id].bufhidden = "hide"
+    attach_window_integrations(config, agent_state, window_id, active_options.on_toggle_hide)
     session.agent = agent_state
     require("jpr.views.layout").reconcile(session, { force = true })
-    apply_focus_policy(agent_state, origin_win, should_focus)
+    apply_focus_policy(agent_state, origin_window_id, should_focus)
     return agent_state
 end
 
 --- Shows or reattaches `agent_state`'s live terminal buffer according to
---- `config.agent_direction` and `opts.focus`.
-function M.show(session, agent_state, opts)
-    local options = type(opts) == "table" and opts or {}
+--- `config.agent_direction` and `options.focus`.
+function M.show(session, agent_state, options)
+    local active_options = type(options) == "table" and options or {}
     local config = jpr().config
-    local direction = options.direction or config.agent_direction or "vertical"
-    local should_focus = options.focus == true
-    local origin_win = vim.api.nvim_get_current_win()
-    local size_opts = { width = options.width, height = options.height }
+    local direction = active_options.direction or config.agent_direction or "vertical"
+    local should_focus = active_options.focus == true
+    local origin_window_id = vim.api.nvim_get_current_win()
+    local size_options = { width = active_options.width, height = active_options.height }
 
-    local existing_win = M.find_agent_window(agent_state, session and session.tab)
-    if existing_win then
-        if vim.api.nvim_win_get_buf(existing_win) ~= agent_state.buf then
-            pcall(vim.api.nvim_win_set_buf, existing_win, agent_state.buf)
+    local existing_window_id = M.find_agent_window(agent_state, session and session.tab)
+    if existing_window_id then
+        if vim.api.nvim_win_get_buf(existing_window_id) ~= agent_state.buf then
+            pcall(vim.api.nvim_win_set_buf, existing_window_id, agent_state.buf)
         end
-        apply_focus_policy(agent_state, origin_win, should_focus)
-        return existing_win
+        apply_focus_policy(agent_state, origin_window_id, should_focus)
+        return existing_window_id
     end
 
     if direction == "float" and not should_focus then
@@ -319,45 +317,47 @@ function M.show(session, agent_state, opts)
     end
 
     vim.bo[agent_state.buf].bufhidden = "hide"
-    local win = agent_window.open_for_direction(session, agent_state.buf, direction, agent_state.kind, config, size_opts)
-    if not win then
+    local window_id =
+        agent_window.open_for_direction(session, agent_state.buf, direction, agent_state.kind, config, size_options)
+    if not window_id then
         return nil
     end
-    agent_state.win = win
-    attach_window_integrations(config, agent_state, win, options.on_toggle_hide)
+    agent_state.win = window_id
+    attach_window_integrations(config, agent_state, window_id, active_options.on_toggle_hide)
     require("jpr.views.layout").reconcile(session, { force = true })
-    apply_focus_policy(agent_state, origin_win, should_focus)
-    return win
+    apply_focus_policy(agent_state, origin_window_id, should_focus)
+    return window_id
 end
 
---- Hides `agent_state`'s window without stopping its live job. Handles both
+--- Hides `agent_state`'s window without stopping its live job, supporting both
 --- splits in `session.tab` and dedicated breakout tabs (`agent_direction = "tab"`
---- or `<leader>o`).
+--- or `:tab split`), and returns whether the window was closed. Called by
+--- `toggle` in `jpr.agent`.
 function M.hide(session, agent_state)
-    local win = M.find_agent_window(agent_state, session and session.tab)
-    if not win then
+    local window_id = M.find_agent_window(agent_state, session and session.tab)
+    if not window_id then
         return false
     end
-    local win_tab = vim.api.nvim_win_get_tabpage(win)
-    local tab_wins = vim.api.nvim_tabpage_list_wins(win_tab)
-    if #tab_wins <= 1 then
+    local window_tab = vim.api.nvim_win_get_tabpage(window_id)
+    local tab_windows = vim.api.nvim_tabpage_list_wins(window_tab)
+    if #tab_windows <= 1 then
         local total_tabs = #vim.api.nvim_list_tabpages()
-        if total_tabs <= 1 or win_tab == session.tab then
+        if total_tabs <= 1 or window_tab == session.tab then
             jpr().error("cannot close the last window in the tab")
             return false
         end
     end
     vim.bo[agent_state.buf].bufhidden = "hide"
-    local is_closed = pcall(vim.api.nvim_win_close, win, true)
+    local is_closed = pcall(vim.api.nvim_win_close, window_id, true)
     if not is_closed then
         jpr().error("cannot close the agent window")
         return false
     end
-    agent_state.win = find_remaining_window_for_buf(agent_state.buf, win)
+    agent_state.win = find_remaining_window_for_buffer(agent_state.buf, window_id)
     if agent_state.win then
-        attach_win_closed_guard(agent_state, agent_state.win)
+        attach_window_closed_guard(agent_state, agent_state.win)
     end
-    if win_tab ~= session.tab and session.tab and vim.api.nvim_tabpage_is_valid(session.tab) then
+    if window_tab ~= session.tab and session.tab and vim.api.nvim_tabpage_is_valid(session.tab) then
         pcall(vim.api.nvim_set_current_tabpage, session.tab)
     end
     require("jpr.views.layout").reconcile(session, { force = true })
@@ -378,9 +378,9 @@ function M.close(session, agent_state)
         pcall(vim.fn.jobstop, target.job)
     end
     if target.buf and vim.api.nvim_buf_is_valid(target.buf) then
-        for _, win in ipairs(vim.fn.win_findbuf(target.buf)) do
-            if vim.api.nvim_win_is_valid(win) then
-                pcall(vim.api.nvim_win_close, win, true)
+        for _, window_id in ipairs(vim.fn.win_findbuf(target.buf)) do
+            if vim.api.nvim_win_is_valid(window_id) then
+                pcall(vim.api.nvim_win_close, window_id, true)
             end
         end
         pcall(vim.api.nvim_buf_delete, target.buf, { force = true })

@@ -1,5 +1,5 @@
 -- `:Jpr local [base_ref]` probe, canonical worktree tab reuse, and local/PR dispatch.
-local core_mod = require("jpr.session.core")
+local session_core = require("jpr.session.core")
 local crash = require("jpr.session.crash")
 
 local M = {}
@@ -25,18 +25,12 @@ local function build_local_probe_args(base_ref)
 end
 
 local function parse_local_output(stdout)
-    local last_line
-    for line in (stdout or ""):gmatch("[^\n]+") do
-        if vim.trim(line) ~= "" then
-            last_line = line
-        end
+    local info, last_line_or_error = session_core.parse_last_json_line(stdout, "local")
+    if not info then
+        return nil, last_line_or_error
     end
-    if not last_line then
-        return nil, "jpr-review local printed nothing"
-    end
-    local is_decoded, info = pcall(vim.json.decode, last_line)
-    if not is_decoded or type(info) ~= "table" or type(info.worktree) ~= "string" then
-        return nil, "unexpected local output: " .. last_line
+    if type(info.worktree) ~= "string" then
+        return nil, "unexpected local output: " .. last_line_or_error
     end
     if info.mode ~= "pr" and info.mode ~= "local" then
         return nil, "unexpected local mode: " .. tostring(info.mode)
@@ -44,14 +38,14 @@ local function parse_local_output(stdout)
     return info
 end
 
-local function find_tab_for_worktree(session_mod, worktree)
+local function find_tab_for_worktree(session_module, worktree)
     local target = canonical_path(worktree)
     local current_tab = vim.api.nvim_get_current_tabpage()
-    local current_session = session_mod.by_tab[current_tab]
+    local current_session = session_module.by_tab[current_tab]
     if current_session and vim.api.nvim_tabpage_is_valid(current_tab) and canonical_path(current_session.worktree) == target then
         return current_tab, current_session
     end
-    for tab, existing in pairs(session_mod.by_tab) do
+    for tab, existing in pairs(session_module.by_tab) do
         if vim.api.nvim_tabpage_is_valid(tab) and canonical_path(existing.worktree) == target then
             return tab, existing
         end
@@ -79,8 +73,8 @@ local function build_mismatch_notice(existing, info)
     )
 end
 
-local function handle_local_probe_result(session_mod, info)
-    local existing_tab, existing_session = find_tab_for_worktree(session_mod, info.worktree)
+local function open_from_local_probe_result(session_module, info)
+    local existing_tab, existing_session = find_tab_for_worktree(session_module, info.worktree)
     if existing_tab then
         vim.api.nvim_set_current_tabpage(existing_tab)
         if not is_matching_session(existing_session, info) then
@@ -89,12 +83,12 @@ local function handle_local_probe_result(session_mod, info)
         return
     end
     if info.mode == "pr" then
-        return session_mod.start(info)
+        return session_module.start(info)
     end
-    return session_mod.start_local(info)
+    return session_module.start_local(info)
 end
 
-local function open_local_worktree(session_mod, base_ref)
+local function open_local_worktree(session_module, base_ref)
     local binary_path = jpr().binary_path()
     if vim.fn.executable(binary_path) ~= 1 then
         local clean_binary_path = crash.build_clean_text_from_raw(binary_path)
@@ -111,7 +105,7 @@ local function open_local_worktree(session_mod, base_ref)
                     return auth.prompt_and_resume({
                         is_background = false,
                         on_authenticated = function()
-                            open_local_worktree(session_mod, base_ref)
+                            open_local_worktree(session_module, base_ref)
                         end,
                     })
                 end
@@ -122,7 +116,7 @@ local function open_local_worktree(session_mod, base_ref)
             if not info then
                 return jpr().error(parse_error)
             end
-            handle_local_probe_result(session_mod, info)
+            open_from_local_probe_result(session_module, info)
         end)
     )
     if not is_started then
@@ -138,8 +132,8 @@ local function start_local_session(info, hooks)
         vim.cmd("tabnew")
     end)
     local tab = vim.api.nvim_get_current_tabpage()
-    local placeholder_buf = vim.api.nvim_get_current_buf()
-    local core = core_mod.create_core({
+    local placeholder_buffer = vim.api.nvim_get_current_buf()
+    local core = session_core.create_core({
         mode = "local",
         worktree = info.worktree,
         branch = info.branch,
@@ -154,8 +148,8 @@ local function start_local_session(info, hooks)
             },
         },
     })
-    local session = core_mod.create_tab_session(core, tab, {
-        placeholder_buf = placeholder_buf,
+    local session = session_core.create_tab_session(core, tab, {
+        placeholder_buf = placeholder_buffer,
     })
     local is_tcd_ok, tcd_error = pcall(vim.cmd.tcd, vim.fn.fnameescape(info.worktree))
     if not is_tcd_ok then
@@ -187,17 +181,31 @@ function M.upgrade_local_session_to_pr(session, pr)
     jpr().info(("Linked to PR #%d%s"):format(pr.number, suffix))
 end
 
---- Attaches `:Jpr local [base_ref]` helpers and `start_local` onto `session_mod`.
-function M.attach(session_mod, hooks)
-    session_mod.local_probe_args = build_local_probe_args
-    session_mod.parse_local_output = parse_local_output
-    session_mod.handle_local_probe_result = function(info)
-        return handle_local_probe_result(session_mod, info)
+--- Attaches `:Jpr local [base_ref]` helpers and `start_local` onto `session_module`.
+function M.attach(session_module, hooks)
+    --- Builds the argv list for `jpr-review local`, appending `--base <base_ref>`
+    --- when a non-empty base ref is supplied.
+    session_module.local_probe_args = build_local_probe_args
+
+    --- Parses the final non-empty JSON line from `jpr-review local` stdout and
+    --- returns the probe info table, or `nil, error_message` when invalid.
+    session_module.parse_local_output = parse_local_output
+
+    --- Focuses an existing review tab for `info.worktree` (notifying on mode or
+    --- base mismatch) or starts a new PR or local review session from `info`.
+    session_module.open_from_local_probe_result = function(info)
+        return open_from_local_probe_result(session_module, info)
     end
-    function session_mod.open_local(base_ref)
-        return open_local_worktree(session_mod, base_ref)
+
+    --- `:Jpr local [base_ref]`: probes the current worktree via `jpr-review local`
+    --- and opens or focuses the matching PR or local review tab.
+    function session_module.open_local(base_ref)
+        return open_local_worktree(session_module, base_ref)
     end
-    function session_mod.start_local(info)
+
+    --- Opens a new review tab for an unlinked local worktree described by `info`
+    --- and starts its review engine.
+    function session_module.start_local(info)
         return start_local_session(info, hooks)
     end
 end

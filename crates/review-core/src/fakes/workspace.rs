@@ -20,6 +20,7 @@ struct WorkspaceState {
     disk: HashMap<String, Vec<u8>>,
     renames: Vec<(String, String)>,
     merge_base_calls: usize,
+    file_at_calls: usize,
     failure: Option<String>,
     list_changed_failure: Option<String>,
     disk_read_failures: HashMap<String, String>,
@@ -82,9 +83,11 @@ impl FakeWorkspace {
         self.lock().disk.remove(path);
     }
 
-    /// Records that `old` was renamed to `new` since the merge base.
-    pub fn rename(&self, old: &str, new: &str) {
-        self.lock().renames.push((old.to_owned(), new.to_owned()));
+    /// Records that `old_path` was renamed to `new_path` since the merge base.
+    pub fn rename(&self, old_path: &str, new_path: &str) {
+        self.lock()
+            .renames
+            .push((old_path.to_owned(), new_path.to_owned()));
     }
 
     /// Sets the `HEAD` commit SHA reported by [`Workspace::head_commit`].
@@ -163,6 +166,12 @@ impl FakeWorkspace {
         self.lock().merge_base_calls
     }
 
+    /// How many times a commit file was read via [`Workspace::file_at`].
+    #[must_use]
+    pub fn file_at_calls(&self) -> usize {
+        self.lock().file_at_calls
+    }
+
     /// How many times `HEAD` was looked up via [`Workspace::head_commit`].
     #[must_use]
     pub fn head_commit_calls(&self) -> usize {
@@ -186,20 +195,20 @@ fn collect_changed_paths(
     disk: &HashMap<String, Vec<u8>>,
     commit_files: Option<&HashMap<String, Vec<u8>>>,
 ) -> Vec<String> {
-    let mut changed: BTreeSet<String> = disk
+    let changed: BTreeSet<String> = disk
         .iter()
         .filter(|(path, disk_bytes)| {
             commit_files.and_then(|files| files.get(*path)) != Some(*disk_bytes)
         })
-        .map(|(path, _)| path.clone())
+        .map(|(path, _)| path)
+        .chain(
+            commit_files
+                .into_iter()
+                .flat_map(HashMap::keys)
+                .filter(|path| !disk.contains_key(*path)),
+        )
+        .cloned()
         .collect();
-    if let Some(files) = commit_files {
-        for path in files.keys() {
-            if !disk.contains_key(path) {
-                changed.insert(path.clone());
-            }
-        }
-    }
     changed.into_iter().collect()
 }
 
@@ -216,11 +225,13 @@ impl Workspace for FakeWorkspace {
     }
 
     fn file_at(&self, commit: &str, path: &str) -> Result<Option<Vec<u8>>> {
-        let found = self
-            .lock()
+        let mut state = self.lock();
+        state.file_at_calls += 1;
+        let found = state
             .commits
             .get(commit)
             .map(|files| files.get(path).cloned());
+        drop(state);
         if let Some(bytes) = found {
             return Ok(bytes);
         }

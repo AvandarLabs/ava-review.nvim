@@ -1,6 +1,7 @@
 //! Reading a file the pull request names, which is untrusted: it must stay
 //! inside the worktree.
 
+use std::collections::BTreeSet;
 use std::fs;
 use std::io::ErrorKind;
 use std::path::{Component, Path};
@@ -75,6 +76,24 @@ fn ensure_inside(root: &Path, full_path: &Path, path: &str) -> Result<()> {
     }
 }
 
+/// Returns whether `left` and `right` canonicalize to the same existing filesystem path.
+pub fn is_same_canonical_path(left: &Path, right: &Path) -> bool {
+    matches!(
+        (left.canonicalize(), right.canonicalize()),
+        (Ok(left_canonical), Ok(right_canonical)) if left_canonical == right_canonical
+    )
+}
+
+/// Filters `raw_paths` to safe worktree-relative paths, deduplicated and sorted lexicographically.
+pub fn collect_safe_sorted_paths(raw_paths: impl IntoIterator<Item = String>) -> Vec<String> {
+    raw_paths
+        .into_iter()
+        .filter(|path| path_to_safe_relative(path).is_ok())
+        .collect::<BTreeSet<_>>()
+        .into_iter()
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -120,27 +139,36 @@ mod tests {
 
     #[test]
     fn a_directory_reads_as_nothing() {
-        let dir = tempfile::tempdir().unwrap();
-        fs::create_dir(dir.path().join("submodule")).unwrap();
-        assert_eq!(read_in_worktree(dir.path(), "submodule").unwrap(), None);
+        let temp_directory = tempfile::tempdir().unwrap();
+        fs::create_dir(temp_directory.path().join("submodule")).unwrap();
+        assert_eq!(
+            read_in_worktree(temp_directory.path(), "submodule").unwrap(),
+            None
+        );
     }
 
     #[test]
     fn a_path_under_a_file_reads_as_nothing() {
-        let dir = tempfile::tempdir().unwrap();
-        fs::write(dir.path().join("a.txt"), "a").unwrap();
-        assert_eq!(read_in_worktree(dir.path(), "a.txt/b.txt").unwrap(), None);
+        let temp_directory = tempfile::tempdir().unwrap();
+        fs::write(temp_directory.path().join("a.txt"), "a").unwrap();
+        assert_eq!(
+            read_in_worktree(temp_directory.path(), "a.txt/b.txt").unwrap(),
+            None
+        );
     }
 
     #[cfg(unix)]
     #[test]
     fn a_named_pipe_reads_as_nothing_instead_of_waiting() {
-        let dir = tempfile::tempdir().unwrap();
+        let temp_directory = tempfile::tempdir().unwrap();
         let status = std::process::Command::new("mkfifo")
-            .arg(dir.path().join("pipe"))
+            .arg(temp_directory.path().join("pipe"))
             .status()
             .unwrap();
         assert!(status.success());
-        assert_eq!(read_in_worktree(dir.path(), "pipe").unwrap(), None);
+        assert_eq!(
+            read_in_worktree(temp_directory.path(), "pipe").unwrap(),
+            None
+        );
     }
 }

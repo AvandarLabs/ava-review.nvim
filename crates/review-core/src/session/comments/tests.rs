@@ -44,9 +44,9 @@ fn comment_on_pr_creates_published_conversation_thread_and_updates_count() {
 #[test]
 fn reply_publishes_immediately_when_no_pending_review_and_drafts_once_one_exists() {
     let fakes = Fakes::new(100);
-    let mut snap = create_snapshot();
-    snap.threads[0].messages[0].database_id = Some("55".into());
-    fakes.forge.set_snapshot(snap);
+    let mut snapshot = create_snapshot();
+    snapshot.threads[0].messages[0].database_id = Some("55".into());
+    fakes.forge.set_snapshot(snapshot);
     let mut session = fakes.open_synced();
 
     let (immediate_thread, _) = session.reply("T1", "immediate reply").unwrap();
@@ -77,9 +77,9 @@ fn concurrent_forge_edit_keeps_remote_body_clears_op_and_sets_recoverable_body()
     fakes.forge.fail_writes_with(None);
     let mut updated_remote = github_thread("T1", "src/a.rs");
     updated_remote.messages[0].body = "edited on GitHub".into();
-    let mut snap = create_snapshot();
-    snap.threads = vec![updated_remote];
-    fakes.forge.set_snapshot(snap);
+    let mut snapshot = create_snapshot();
+    snapshot.threads = vec![updated_remote];
+    fakes.forge.set_snapshot(snapshot);
 
     let synced_view = session.sync().unwrap();
     assert_eq!(synced_view.queued_count, 0);
@@ -173,12 +173,12 @@ fn delete_message_persists_announces_and_preserves_thread_on_reject() {
 #[test]
 fn mentions_returns_cached_pull_request_participants_after_sync() {
     let fakes = Fakes::new(100);
-    let mut snap = create_snapshot();
-    snap.mention_candidates = vec![review_model::MentionCandidate {
+    let mut snapshot = create_snapshot();
+    snapshot.mention_candidates = vec![review_model::MentionCandidate {
         login: "alice".into(),
         is_participant: true,
     }];
-    fakes.forge.set_snapshot(snap);
+    fakes.forge.set_snapshot(snapshot);
     let session = fakes.open_synced();
     assert_eq!(session.mentions()[0].login, "alice");
     assert!(session.mentions()[0].is_participant);

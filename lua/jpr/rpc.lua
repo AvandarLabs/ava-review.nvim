@@ -5,9 +5,10 @@ local M = {}
 --- one, or the session refuses the engine.
 M.PROTOCOL_VERSION = 14
 
---- Splits job output into complete lines. `data` follows jobstart's on_stdout
---- contract: the first item continues the pending partial line, and the last
---- item is the new partial line ("" right after a newline).
+--- Splits job output into complete lines and returns `lines, next_pending`.
+--- `data` follows jobstart's `on_stdout` contract: the first item continues
+--- `pending`, and the last item is the new partial line (`""` right after a
+--- newline).
 function M.split_chunks(pending, data)
     local lines = {}
     local current = pending .. (data[1] or "")
@@ -20,8 +21,8 @@ end
 
 --- Decodes one line into a message, or nil and an error.
 function M.decode(line)
-    local ok, message = pcall(vim.json.decode, line, { luanil = { object = true, array = true } })
-    if not ok or type(message) ~= "table" then
+    local is_decoded, message = pcall(vim.json.decode, line, { luanil = { object = true, array = true } })
+    if not is_decoded or type(message) ~= "table" then
         return nil, "invalid JSON from the engine: " .. line
     end
     return message
@@ -30,13 +31,16 @@ end
 local Client = {}
 Client.__index = Client
 
---- Starts `cmd` and returns a client, or nil and an error.
---- opts: cwd, on_notification(method, params), on_exit(code, stderr).
-function M.start(cmd, opts)
-    local self = setmetatable({ next_id = 1, callbacks = {}, pending = "", stderr = {}, opts = opts or {} }, Client)
-    -- jobstart raises, rather than returning -1, when cmd[1] is not executable.
-    local ok, job = pcall(vim.fn.jobstart, cmd, {
-        cwd = self.opts.cwd,
+--- Starts `command` and returns a client, or nil and an error.
+--- `options`: `cwd`, `on_notification(method, params)`, `on_exit(code, stderr)`.
+function M.start(command, options)
+    local self = setmetatable(
+        { next_id = 1, callbacks = {}, pending = "", stderr = {}, options = options or {} },
+        Client
+    )
+    -- jobstart raises, rather than returning -1, when command[1] is not executable.
+    local is_started, job = pcall(vim.fn.jobstart, command, {
+        cwd = self.options.cwd,
         on_stdout = function(_, data)
             self:_on_stdout(data)
         end,
@@ -51,8 +55,8 @@ function M.start(cmd, opts)
             self:_on_exit(code)
         end,
     })
-    if not ok or job <= 0 then
-        return nil, "could not start " .. cmd[1]
+    if not is_started or job <= 0 then
+        return nil, "could not start " .. command[1]
     end
     self.job = job
     return self
@@ -61,24 +65,24 @@ end
 --- Dispatches every complete line. A callback that raises does not stop the
 --- lines after it; the first failure is raised once they have all run.
 function Client:_on_stdout(data)
-    local lines, first_err
+    local lines, first_error
     lines, self.pending = M.split_chunks(self.pending, data)
     for _, line in ipairs(lines) do
         if line ~= "" then
-            local ok, err = pcall(self._dispatch, self, line)
-            first_err = first_err or (not ok and err) or nil
+            local is_dispatched, dispatch_error = pcall(self._dispatch, self, line)
+            first_error = first_error or (not is_dispatched and dispatch_error) or nil
         end
     end
-    if first_err then
-        error(first_err, 0)
+    if first_error then
+        error(first_error, 0)
     end
 end
 
 function Client:_dispatch(line)
-    local message, err = M.decode(line)
+    local message, decode_error = M.decode(line)
     if not message then
-        if self.opts.on_notification then
-            self.opts.on_notification("protocolError", { message = err })
+        if self.options.on_notification then
+            self.options.on_notification("protocolError", { message = decode_error })
         end
         return
     end
@@ -92,25 +96,25 @@ function Client:_dispatch(line)
                 callback(nil, message.result)
             end
         end
-    elseif message.method and self.opts.on_notification then
-        self.opts.on_notification(message.method, message.params)
+    elseif message.method and self.options.on_notification then
+        self.options.on_notification(message.method, message.params)
     end
 end
 
 function Client:_on_exit(code)
-    self.exited = true
+    self.is_exited = true
     for id, callback in pairs(self.callbacks) do
         self.callbacks[id] = nil
         callback({ code = -1, message = ("the engine exited (%d)"):format(code) }, nil)
     end
-    if self.opts.on_exit then
-        self.opts.on_exit(code, table.concat(self.stderr, "\n"))
+    if self.options.on_exit then
+        self.options.on_exit(code, table.concat(self.stderr, "\n"))
     end
 end
 
 --- Sends `method` with `params`; `callback(err, result)` runs on the answer.
 function Client:request(method, params, callback)
-    if self.exited then
+    if self.is_exited then
         return callback({ code = -1, message = "the engine is not running" }, nil)
     end
     local id = self.next_id
@@ -118,8 +122,8 @@ function Client:request(method, params, callback)
     self.callbacks[id] = callback
     local payload = vim.json.encode({ jsonrpc = "2.0", id = id, method = method, params = params or vim.empty_dict() })
     -- A closed channel raises; drop the callback so it cannot fire twice later.
-    local ok, sent = pcall(vim.fn.chansend, self.job, payload .. "\n")
-    if not ok or sent == 0 then
+    local is_sent, sent = pcall(vim.fn.chansend, self.job, payload .. "\n")
+    if not is_sent or sent == 0 then
         self.callbacks[id] = nil
         callback({ code = -1, message = "could not write to the engine" }, nil)
     end
@@ -128,7 +132,7 @@ end
 --- Stops the engine process, unless it already exited. Its `on_exit` still
 --- runs.
 function Client:stop()
-    if not self.exited then
+    if not self.is_exited then
         vim.fn.jobstop(self.job)
     end
 end

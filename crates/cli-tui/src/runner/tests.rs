@@ -2,7 +2,7 @@
 
 use crossterm::event::{KeyCode, KeyEvent, KeyEventKind, KeyModifiers};
 
-use crate::schema::{Answers, CommandSpec};
+use crate::schema::{Answers, CommandSpec, StepKind, StepSpec};
 use crate::state::KeyAction;
 
 use super::keys::{KeyMode, key_event_to_action};
@@ -155,8 +155,31 @@ fn run_command_completes_immediately_when_no_active_steps_remain() {
 }
 
 #[test]
-fn run_command_and_run_palette_reject_invalid_schemas_before_raw_mode() {
+fn run_command_rejects_invalid_schema_with_schema_error_before_raw_mode() {
+    let invalid = CommandSpec::new(
+        "",
+        "Bad",
+        "Missing id.",
+        vec![StepSpec::new(
+            "pr",
+            "PR number",
+            "Pull request number.",
+            StepKind::Text { placeholder: None },
+        )],
+    );
+    let error = run_command(&invalid, Answers::new()).unwrap_err();
+    assert!(
+        error.to_string().contains("invalid command schema"),
+        "expected schema validation error before raw mode, got: {error}"
+    );
+}
+
+#[test]
+fn run_palette_rejects_invalid_schema_with_schema_error_before_raw_mode() {
     let invalid = CommandSpec::new("", "Bad", "Missing id.", vec![]);
-    assert!(run_command(&invalid, Answers::new()).is_err());
-    assert!(run_palette("Palette", &[invalid]).is_err());
+    let error = run_palette("Palette", &[invalid]).unwrap_err();
+    assert!(
+        error.to_string().contains("invalid command schema"),
+        "expected schema validation error before raw mode, got: {error}"
+    );
 }

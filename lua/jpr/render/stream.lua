@@ -215,10 +215,10 @@ end
 --- `columns` holds one column when unified and two (left, right) when split;
 --- a column is { lines, line_groups, highlights, eol_marks, code_rows } with `line_groups`
 --- keyed by 1-based line and `highlights[].line` / `eol_marks[].line` / `code_rows[].line` 0-based.
---- `opts.expanded` renders full indented thread messages across columns.
-function M.create_layout_from_stream(stream, opts)
+--- `options.expanded` renders full indented thread messages across columns.
+function M.create_layout_from_stream(stream, options)
     local is_split = stream.mode == "split"
-    local is_expanded = opts and opts.expanded == true
+    local is_expanded = options and options.expanded == true
     local layout = {
         mode = stream.mode,
         columns = is_split and { create_column(), create_column() } or { create_column() },
@@ -315,12 +315,12 @@ end
 --- same key draws the same stream, so it need not be fetched again.
 function M.build_key_from_view(view)
     local local_unsent_count = type(view.localUnsentCount) == "number" and view.localUnsentCount or 0
-    local local_ctx = type(view.localContext) == "table" and view.localContext or nil
+    local local_context = type(view.localContext) == "table" and view.localContext or nil
     local parts = {
         view.pr and view.pr.headSha or "",
         view.pr and view.pr.baseSha or "",
-        local_ctx and local_ctx.baseRef or "",
-        local_ctx and local_ctx.baseSha or "",
+        local_context and local_context.baseRef or "",
+        local_context and local_context.baseSha or "",
         tostring(view.threadCount or 0),
         tostring(view.draftCount or 0),
         tostring(local_unsent_count),

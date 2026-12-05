@@ -74,7 +74,7 @@ fn returns_none_on_initial_sync() {
         )],
     };
     assert_eq!(
-        compute_sync_delta(&before, &after, &BTreeMap::new(), false),
+        create_sync_delta_from_snapshots(&before, &after, &BTreeMap::new(), false),
         None
     );
 }
@@ -92,7 +92,7 @@ fn returns_none_when_nothing_changed() {
         )],
     };
     assert_eq!(
-        compute_sync_delta(&snapshot, &snapshot, &BTreeMap::new(), false),
+        create_sync_delta_from_snapshots(&snapshot, &snapshot, &BTreeMap::new(), false),
         None
     );
 }
@@ -121,7 +121,7 @@ fn counts_added_removed_edited_and_dismissed_files_but_not_own_viewed() {
         ],
         threads: Vec::new(),
     };
-    let delta = compute_sync_delta(&before, &after, &BTreeMap::new(), false)
+    let delta = create_sync_delta_from_snapshots(&before, &after, &BTreeMap::new(), false)
         .expect("delta should be present");
     assert_eq!(delta.files_changed, 4);
     assert!(delta.head_moved);
@@ -148,7 +148,7 @@ fn ignores_file_and_head_changes_for_own_push_while_keeping_external_comments() 
             vec![message("PRRC_1", "nice push", false)],
         )],
     };
-    let delta = compute_sync_delta(&before, &after, &BTreeMap::new(), true)
+    let delta = create_sync_delta_from_snapshots(&before, &after, &BTreeMap::new(), true)
         .expect("external comment should still be reported");
     assert_eq!(delta.files_changed, 0);
     assert!(!delta.head_moved);
@@ -184,56 +184,56 @@ fn filters_out_own_optimistic_and_mapped_comments_via_id_map() {
         ("tmp-t-1".to_owned(), "PRRT_99".to_owned()),
         ("tmp-m-1".to_owned(), "PRRC_99".to_owned()),
     ]);
-    let delta = compute_sync_delta(&before, &after, &id_map, false).expect("external reply exists");
+    let delta = create_sync_delta_from_snapshots(&before, &after, &id_map, false)
+        .expect("external reply exists");
     assert_eq!(delta.new_comments, 1);
     assert_eq!(delta.updated_comments, 0);
 }
 
+fn create_transition_snapshot(
+    first_state: ThreadState,
+    first_body: &str,
+    second_state: ThreadState,
+    local_messages: Vec<Message>,
+) -> SyncComparisonSnapshot {
+    SyncComparisonSnapshot {
+        had_pr: true,
+        head_sha: Some("sha1".into()),
+        files: Vec::new(),
+        threads: vec![
+            github_thread(
+                "PRRT_1",
+                first_state,
+                vec![message("PRRC_1", first_body, false)],
+            ),
+            github_thread(
+                "PRRT_2",
+                second_state,
+                vec![message("PRRC_2", "resolved body", false)],
+            ),
+            local_thread("loc-1", local_messages),
+        ],
+    }
+}
+
 #[test]
 fn counts_updated_comments_and_thread_state_transitions_for_github_threads_only() {
-    let before = SyncComparisonSnapshot {
-        had_pr: true,
-        head_sha: Some("sha1".into()),
-        files: Vec::new(),
-        threads: vec![
-            github_thread(
-                "PRRT_1",
-                ThreadState::Open,
-                vec![message("PRRC_1", "old body", false)],
-            ),
-            github_thread(
-                "PRRT_2",
-                ThreadState::Resolved,
-                vec![message("PRRC_2", "resolved body", false)],
-            ),
-            local_thread("loc-1", vec![message("loc-m-1", "local", true)]),
+    let before = create_transition_snapshot(
+        ThreadState::Open,
+        "old body",
+        ThreadState::Resolved,
+        vec![message("loc-m-1", "local", true)],
+    );
+    let after = create_transition_snapshot(
+        ThreadState::Resolved,
+        "edited body",
+        ThreadState::Open,
+        vec![
+            message("loc-m-1", "local", true),
+            message("loc-m-2", "agent reply", false),
         ],
-    };
-    let after = SyncComparisonSnapshot {
-        had_pr: true,
-        head_sha: Some("sha1".into()),
-        files: Vec::new(),
-        threads: vec![
-            github_thread(
-                "PRRT_1",
-                ThreadState::Resolved,
-                vec![message("PRRC_1", "edited body", false)],
-            ),
-            github_thread(
-                "PRRT_2",
-                ThreadState::Open,
-                vec![message("PRRC_2", "resolved body", false)],
-            ),
-            local_thread(
-                "loc-1",
-                vec![
-                    message("loc-m-1", "local", true),
-                    message("loc-m-2", "agent reply", false),
-                ],
-            ),
-        ],
-    };
-    let delta = compute_sync_delta(&before, &after, &BTreeMap::new(), false)
+    );
+    let delta = create_sync_delta_from_snapshots(&before, &after, &BTreeMap::new(), false)
         .expect("delta should be present");
     assert_eq!(delta.new_comments, 0);
     assert_eq!(delta.updated_comments, 1);

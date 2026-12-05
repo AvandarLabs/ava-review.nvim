@@ -7,6 +7,7 @@ use anyhow::{Context, Result, bail};
 
 use crate::process::run;
 use crate::repo::main_repo_root;
+use crate::worktree_path::is_same_canonical_path;
 
 /// Where the default checkout puts pull request `number`:
 /// `<parent>/<repo>-worktrees/pr-<number>`.
@@ -25,8 +26,8 @@ pub fn default_worktree_path(main_root: &Path, number: u64) -> PathBuf {
 
 /// Checks pull request `number` out into its default worktree, for
 /// `checkout_pr` with the default command, and returns the worktree's path.
-pub fn checkout_default(dir: &Path, number: u64) -> Result<PathBuf> {
-    let main = main_repo_root(dir)?;
+pub fn checkout_default(directory: &Path, number: u64) -> Result<PathBuf> {
+    let main = main_repo_root(directory)?;
     reusable_worktree(&main, number)?.map_or_else(|| create_pr_worktree(&main, number), Ok)
 }
 
@@ -101,22 +102,14 @@ fn is_pr_worktree(main: &Path, path: &Path, number: u64) -> bool {
         return false;
     };
     let mut lines = stdout.lines();
-    let (Some(toplevel), Some(common_dir), Some(branch)) =
+    let (Some(toplevel), Some(common_directory), Some(branch)) =
         (lines.next(), lines.next(), lines.next())
     else {
         return false;
     };
-    is_same_path(Path::new(toplevel), path)
-        && is_same_path(Path::new(common_dir), &main.join(".git"))
+    is_same_canonical_path(Path::new(toplevel), path)
+        && is_same_canonical_path(Path::new(common_directory), &main.join(".git"))
         && branch == pr_branch(number)
-}
-
-/// Whether `left` and `right` resolve to the same existing path.
-fn is_same_path(left: &Path, right: &Path) -> bool {
-    matches!(
-        (left.canonicalize(), right.canonicalize()),
-        (Ok(left), Ok(right)) if left == right
-    )
 }
 
 /// Removes the worktree at `path`, discarding everything in it.
@@ -146,9 +139,9 @@ mod tests {
 
     #[test]
     fn the_default_checkout_reuses_an_existing_worktree() {
-        let dir = repo();
-        let root = dir.path().join("widgets");
-        let existing = dir.path().join("widgets-worktrees").join("pr-5");
+        let temp_directory = repo();
+        let root = temp_directory.path().join("widgets");
+        let existing = temp_directory.path().join("widgets-worktrees").join("pr-5");
         git(
             &root,
             &[
@@ -183,16 +176,16 @@ mod tests {
 
     #[test]
     fn nothing_is_reusable_when_the_worktree_is_missing() {
-        let dir = repo();
-        let root = dir.path().join("widgets");
+        let temp_directory = repo();
+        let root = temp_directory.path().join("widgets");
         assert_eq!(reusable_worktree(&root, 5).unwrap(), None);
     }
 
     #[test]
     fn a_clean_detached_leftover_worktree_is_an_error_and_is_kept() {
-        let dir = repo();
-        let root = dir.path().join("widgets");
-        let leftover = dir.path().join("widgets-worktrees").join("pr-5");
+        let temp_directory = repo();
+        let root = temp_directory.path().join("widgets");
+        let leftover = temp_directory.path().join("widgets-worktrees").join("pr-5");
         git(
             &root,
             &[
@@ -208,9 +201,9 @@ mod tests {
 
     #[test]
     fn a_clean_worktree_on_another_branch_is_an_error_and_is_kept() {
-        let dir = repo();
-        let root = dir.path().join("widgets");
-        let leftover = dir.path().join("widgets-worktrees").join("pr-5");
+        let temp_directory = repo();
+        let root = temp_directory.path().join("widgets");
+        let leftover = temp_directory.path().join("widgets-worktrees").join("pr-5");
         git(
             &root,
             &[
@@ -227,12 +220,12 @@ mod tests {
 
     #[test]
     fn a_worktree_holding_only_an_ignored_file_is_an_error_and_is_kept() {
-        let dir = repo();
-        let root = dir.path().join("widgets");
+        let temp_directory = repo();
+        let root = temp_directory.path().join("widgets");
         fs::write(root.join(".gitignore"), ".env\n").unwrap();
         git(&root, &["add", ".gitignore"]);
         git(&root, &["commit", "-q", "-m", "ignore .env"]);
-        let leftover = dir.path().join("widgets-worktrees").join("pr-5");
+        let leftover = temp_directory.path().join("widgets-worktrees").join("pr-5");
         git(
             &root,
             &[
@@ -253,9 +246,9 @@ mod tests {
 
     #[test]
     fn a_directory_that_is_not_a_worktree_is_an_error_and_is_kept() {
-        let dir = repo();
-        let root = dir.path().join("widgets");
-        let stray = dir.path().join("widgets-worktrees").join("pr-5");
+        let temp_directory = repo();
+        let root = temp_directory.path().join("widgets");
+        let stray = temp_directory.path().join("widgets-worktrees").join("pr-5");
         fs::create_dir_all(&stray).unwrap();
         fs::write(stray.join("notes.txt"), "mine\n").unwrap();
         let error = checkout_pr(&root, 5, &WorktreeCommand::Default).unwrap_err();
@@ -277,9 +270,9 @@ mod tests {
 
     #[test]
     fn a_dirty_worktree_on_another_branch_is_an_error_and_is_kept() {
-        let dir = repo();
-        let root = dir.path().join("widgets");
-        let leftover = dir.path().join("widgets-worktrees").join("pr-5");
+        let temp_directory = repo();
+        let root = temp_directory.path().join("widgets");
+        let leftover = temp_directory.path().join("widgets-worktrees").join("pr-5");
         git(
             &root,
             &[
@@ -303,9 +296,9 @@ mod tests {
 
     #[test]
     fn a_detached_worktree_with_unreferenced_commits_is_an_error_and_is_kept() {
-        let dir = repo();
-        let root = dir.path().join("widgets");
-        let leftover = dir.path().join("widgets-worktrees").join("pr-5");
+        let temp_directory = repo();
+        let root = temp_directory.path().join("widgets");
+        let leftover = temp_directory.path().join("widgets-worktrees").join("pr-5");
         git(
             &root,
             &[

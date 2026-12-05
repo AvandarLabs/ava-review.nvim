@@ -22,10 +22,10 @@ local function is_local_only_anchor(session, anchor)
     return false
 end
 
-local function submit_with_draft_recovery(session, method, params, reopen_fn)
+local function submit_with_draft_recovery(session, method, params, on_reopen)
     require("jpr.session").request(session, method, params, function() end, function(request_error)
         if not session.closing and require("jpr.auth").is_rpc_auth_error(request_error) then
-            reopen_fn()
+            on_reopen()
         end
     end)
 end
@@ -44,22 +44,22 @@ local function prefill_suggested_comment(session, anchor, open_with_body)
 end
 
 --- Opens the floating compose buffer for a new comment at `anchor`, optionally
---- pre-filling a GitHub suggestion block on line or range anchors (`opts.suggest`).
-function M.open_new(session, anchor, opts)
+--- pre-filling a GitHub suggestion block on line or range anchors (`options.suggest`).
+function M.open_new(session, anchor, options)
     if not session or session.closing then
         return
     end
     if session.is_read_only then
         return require("jpr.session").report_read_only(session)
     end
-    local open_opts = opts or {}
+    local open_options = options or {}
     local is_unlinked_local = comment_mode.is_unlinked_local_session(session)
     local is_local_only = is_local_only_anchor(session, anchor)
     local is_locked_local = is_unlinked_local or is_local_only
     local open_with_body
     open_with_body = function(initial_text, origin_override)
         local origin = is_locked_local and "local"
-            or (origin_override or open_opts.initial_origin or comment_mode.get_active_mode_from_session(session))
+            or (origin_override or open_options.initial_origin or comment_mode.get_active_mode_from_session(session))
         editor.open(session, {
             title = editor.build_title_from_anchor(anchor, origin),
             initial_text = initial_text,
@@ -79,7 +79,7 @@ function M.open_new(session, anchor, opts)
             end,
         })
     end
-    if open_opts.suggest and (anchor.kind == "line" or anchor.kind == "range") then
+    if open_options.suggest and (anchor.kind == "line" or anchor.kind == "range") then
         return prefill_suggested_comment(session, anchor, open_with_body)
     end
     open_with_body("")

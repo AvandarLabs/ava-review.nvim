@@ -43,8 +43,8 @@ local function is_path_under_root(path, root)
     local real_path = find_realpath_or_parent(path)
     local real_root = vim.uv.fs_realpath(root)
     if real_path and real_root then
-        local norm_root = M.normalize_path(real_root)
-        return real_path == norm_root or real_path:sub(1, #norm_root + 1) == norm_root .. "/"
+        local normalized_root = M.normalize_path(real_root)
+        return real_path == normalized_root or real_path:sub(1, #normalized_root + 1) == normalized_root .. "/"
     end
     return false
 end
@@ -67,7 +67,7 @@ local function collect_client_roots(client)
     return roots
 end
 
-local function client_covers_any_path(client, paths)
+local function does_client_cover_any_path(client, paths)
     local roots = collect_client_roots(client)
     if #roots == 0 then
         return true
@@ -82,7 +82,7 @@ local function client_covers_any_path(client, paths)
     return false
 end
 
-local function matches_glob_filter(filter, path, is_directory)
+local function is_matching_glob_filter(filter, path, is_directory)
     if type(filter) ~= "table" then
         return true
     end
@@ -102,17 +102,17 @@ local function matches_glob_filter(filter, path, is_directory)
     if type(pattern.glob) ~= "string" then
         return true
     end
-    local ignore_case = type(pattern.options) == "table" and pattern.options.ignoreCase == true
-    local glob_text = ignore_case and pattern.glob:lower() or pattern.glob
-    local target_text = ignore_case and path:lower() or path
-    local ok, matcher = pcall(vim.glob.to_lpeg, glob_text)
-    if not ok or not matcher then
+    local should_ignore_case = type(pattern.options) == "table" and pattern.options.ignoreCase == true
+    local glob_text = should_ignore_case and pattern.glob:lower() or pattern.glob
+    local target_text = should_ignore_case and path:lower() or path
+    local is_compiled, matcher = pcall(vim.glob.to_lpeg, glob_text)
+    if not is_compiled or not matcher then
         return true
     end
     return matcher:match(target_text) ~= nil
 end
 
-local function registration_matches(registration, paths, is_directory)
+local function is_matching_registration(registration, paths, is_directory)
     if not registration then
         return false
     end
@@ -121,7 +121,7 @@ local function registration_matches(registration, paths, is_directory)
     end
     for _, filter in ipairs(registration.filters) do
         for _, path in ipairs(paths) do
-            if matches_glob_filter(filter, path, is_directory) then
+            if is_matching_glob_filter(filter, path, is_directory) then
                 return true
             end
         end
@@ -129,49 +129,52 @@ local function registration_matches(registration, paths, is_directory)
     return false
 end
 
---- Finds active LSP clients supporting `op_name` (`willRename`, `didRename`,
+--- Finds active LSP clients supporting `operation_name` (`willRename`, `didRename`,
 --- `willCreate`, `didCreate`) whose root and filters cover `paths`.
-function M.find_matching_clients(op_name, paths, is_directory)
+function M.find_matching_clients(operation_name, paths, is_directory)
     local matches = {}
     for _, client in ipairs(vim.lsp.get_clients()) do
-        local caps = client.server_capabilities
-        local file_ops = caps and caps.workspace and caps.workspace.fileOperations
-        local registration = file_ops and file_ops[op_name]
-        if registration_matches(registration, paths, is_directory) and client_covers_any_path(client, paths) then
+        local capabilities = client.server_capabilities
+        local file_operations = capabilities and capabilities.workspace and capabilities.workspace.fileOperations
+        local registration = file_operations and file_operations[operation_name]
+        if
+            is_matching_registration(registration, paths, is_directory)
+            and does_client_cover_any_path(client, paths)
+        then
             matches[#matches + 1] = client
         end
     end
     return matches
 end
 
-local function find_loaded_buffer_for_path(abs_path)
-    local target = M.normalize_path(abs_path)
-    for _, buf in ipairs(vim.api.nvim_list_bufs()) do
-        if vim.api.nvim_buf_is_valid(buf) and vim.api.nvim_buf_is_loaded(buf) and vim.bo[buf].buftype == "" then
-            local name = vim.api.nvim_buf_get_name(buf)
+local function find_loaded_buffer_for_path(absolute_path)
+    local target = M.normalize_path(absolute_path)
+    for _, buffer in ipairs(vim.api.nvim_list_bufs()) do
+        if vim.api.nvim_buf_is_valid(buffer) and vim.api.nvim_buf_is_loaded(buffer) and vim.bo[buffer].buftype == "" then
+            local name = vim.api.nvim_buf_get_name(buffer)
             if name ~= "" and M.normalize_path(name) == target then
-                return buf
+                return buffer
             end
         end
     end
     return nil
 end
 
---- Loads `old_abs` into a temporary unlisted buffer and waits up to
+--- Loads `old_absolute_path` into a temporary unlisted buffer and waits up to
 --- `attach_timeout_ms` for a `willRename`-capable LSP client to attach.
---- Returns `(matching_clients, temp_buf_or_nil)`.
-function M.ensure_rename_clients(old_abs, new_abs, is_directory, attach_timeout_ms)
-    local paths = { old_abs, new_abs }
+--- Returns `(matching_clients, temporary_buffer_or_nil)`.
+function M.ensure_rename_clients(old_absolute_path, new_absolute_path, is_directory, attach_timeout_ms)
+    local paths = { old_absolute_path, new_absolute_path }
     local clients = M.find_matching_clients("willRename", paths, is_directory)
     if #clients > 0 or is_directory or (attach_timeout_ms or 0) <= 0 then
         return clients, nil
     end
-    local existing_buf = find_loaded_buffer_for_path(old_abs)
-    local temp_buf = nil
-    if not existing_buf then
-        temp_buf = vim.fn.bufadd(old_abs)
-        vim.bo[temp_buf].buflisted = false
-        pcall(vim.fn.bufload, temp_buf)
+    local existing_buffer = find_loaded_buffer_for_path(old_absolute_path)
+    local temporary_buffer = nil
+    if not existing_buffer then
+        temporary_buffer = vim.fn.bufadd(old_absolute_path)
+        vim.bo[temporary_buffer].buflisted = false
+        pcall(vim.fn.bufload, temporary_buffer)
     end
     vim.api.nvim_echo({ { "jpr: Waiting for LSP to attach...", "JprMuted" } }, false, {})
     vim.wait(attach_timeout_ms, function()
@@ -179,14 +182,14 @@ function M.ensure_rename_clients(old_abs, new_abs, is_directory, attach_timeout_
         return #clients > 0
     end, 50)
     vim.api.nvim_echo({ { "" } }, false, {})
-    return clients, temp_buf
+    return clients, temporary_buffer
 end
 
-local function format_lsp_error(err)
-    if type(err) == "table" then
-        return tostring(err.message or err.code or "LSP error")
+local function format_lsp_error(lsp_error)
+    if type(lsp_error) == "table" then
+        return tostring(lsp_error.message or lsp_error.code or "LSP error")
     end
-    return tostring(err or "unknown error")
+    return tostring(lsp_error or "unknown error")
 end
 
 --- Sends a synchronous `workspace/will*Files` request to every client in
@@ -195,10 +198,10 @@ function M.collect_will_edits(clients, method, params, timeout_ms)
     local collected_edits = {}
     local failures = {}
     for _, client in ipairs(clients) do
-        local response, sync_err = client:request_sync(method, params, timeout_ms)
+        local response, sync_error = client:request_sync(method, params, timeout_ms)
         local client_name = client.name or tostring(client.id)
         if not response then
-            failures[#failures + 1] = { client_name = client_name, reason = format_lsp_error(sync_err or "timeout") }
+            failures[#failures + 1] = { client_name = client_name, reason = format_lsp_error(sync_error or "timeout") }
         elseif response.err or response.error then
             failures[#failures + 1] = {
                 client_name = client_name,
@@ -211,9 +214,9 @@ function M.collect_will_edits(clients, method, params, timeout_ms)
     return collected_edits, failures
 end
 
---- Sends a `workspace/did*Files` notification to all clients matching `op_name`.
-function M.notify_did_op(op_name, method, paths, is_directory, params)
-    for _, client in ipairs(M.find_matching_clients(op_name, paths, is_directory)) do
+--- Sends a `workspace/did*Files` notification to all clients matching `operation_name`.
+function M.notify_did_operation(operation_name, method, paths, is_directory, params)
+    for _, client in ipairs(M.find_matching_clients(operation_name, paths, is_directory)) do
         pcall(function()
             client:notify(method, params)
         end)

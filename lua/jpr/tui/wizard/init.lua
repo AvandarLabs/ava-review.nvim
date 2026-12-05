@@ -25,28 +25,28 @@ local function create_prefilled_set(initial_answers)
     return prefilled_keys
 end
 
-local function capture_origin_win(preserved_origin_win)
-    if preserved_origin_win ~= nil and vim.api.nvim_win_is_valid(preserved_origin_win) then
-        return preserved_origin_win
+local function capture_origin_window(preserved_origin_window)
+    if preserved_origin_window ~= nil and vim.api.nvim_win_is_valid(preserved_origin_window) then
+        return preserved_origin_window
     end
     if active_state ~= nil and active_state.origin_win ~= nil and vim.api.nvim_win_is_valid(active_state.origin_win) then
         return active_state.origin_win
     end
-    local current_win = vim.api.nvim_get_current_win()
-    if vim.api.nvim_win_is_valid(current_win) then
-        return current_win
+    local current_window = vim.api.nvim_get_current_win()
+    if vim.api.nvim_win_is_valid(current_window) then
+        return current_window
     end
     return nil
 end
 
-local function restore_origin_window(origin_win)
-    if origin_win == nil or not vim.api.nvim_win_is_valid(origin_win) then
+local function restore_origin_window(origin_window)
+    if origin_window == nil or not vim.api.nvim_win_is_valid(origin_window) then
         return
     end
-    if vim.api.nvim_win_get_tabpage(origin_win) ~= vim.api.nvim_get_current_tabpage() then
+    if vim.api.nvim_win_get_tabpage(origin_window) ~= vim.api.nvim_get_current_tabpage() then
         return
     end
-    pcall(vim.api.nvim_set_current_win, origin_win)
+    pcall(vim.api.nvim_set_current_win, origin_window)
 end
 
 local function find_starting_step_index(active_steps, answers, start_step_id)
@@ -108,50 +108,51 @@ local function get_preferred_step_value(step, answers, context)
     return schema.get_default_value_from_step(step, answers, context)
 end
 
-local function state_owns_handle(state, buf, win)
-    return state.buf == buf
-        or state.win == win
-        or (state.prompt_buf ~= nil and state.prompt_buf == buf)
-        or (state.prompt_win ~= nil and state.prompt_win == win)
+local function state_owns_handle(state, buffer_id, window_id)
+    return state.buf == buffer_id
+        or state.win == window_id
+        or (state.prompt_buf ~= nil and state.prompt_buf == buffer_id)
+        or (state.prompt_win ~= nil and state.prompt_win == window_id)
 end
 
-local function handle_external_close(state, buf, win, should_close_win)
-    if active_state ~= state or not state_owns_handle(state, buf, win) then
+local function on_external_close(state, buffer_id, window_id, should_close_window)
+    if active_state ~= state or not state_owns_handle(state, buffer_id, window_id) then
         return
     end
     active_state = nil
     increment_request_id()
-    local tracked_win, tracked_buf = state.win, state.buf
-    local tracked_prompt_win, tracked_prompt_buf = state.prompt_win, state.prompt_buf
+    local tracked_window, tracked_buffer = state.win, state.buf
+    local tracked_prompt_window, tracked_prompt_buffer = state.prompt_win, state.prompt_buf
     state.buf, state.win, state.prompt_buf, state.prompt_win = nil, nil, nil, nil
     if vim.fn.mode(1):sub(1, 1) == "i" then
         pcall(vim.cmd, "stopinsert")
     end
-    local origin_win = state.origin_win
+    local origin_window = state.origin_win
     vim.schedule(function()
-        local close_tracked_win = (tracked_win == win and not should_close_win) and nil or tracked_win
-        local close_prompt_win = (tracked_prompt_win == win and not should_close_win) and nil or tracked_prompt_win
-        window.close_handle(close_prompt_win, tracked_prompt_buf)
-        window.close_handle(close_tracked_win, tracked_buf)
+        local tracked_window_to_close = (tracked_window == window_id and not should_close_window) and nil or tracked_window
+        local prompt_window_to_close = (tracked_prompt_window == window_id and not should_close_window) and nil
+            or tracked_prompt_window
+        window.close_handle(prompt_window_to_close, tracked_prompt_buffer)
+        window.close_handle(tracked_window_to_close, tracked_buffer)
         if active_state == nil then
-            restore_origin_window(origin_win)
+            restore_origin_window(origin_window)
         end
     end)
 end
 
-local function register_cleanup_guards(state, buf, win)
+local function register_cleanup_guards(state, buffer_id, window_id)
     vim.api.nvim_create_autocmd("BufWipeout", {
-        buffer = buf,
+        buffer = buffer_id,
         once = true,
         callback = function()
-            handle_external_close(state, buf, win, true)
+            on_external_close(state, buffer_id, window_id, true)
         end,
     })
     vim.api.nvim_create_autocmd("WinClosed", {
-        pattern = tostring(win),
+        pattern = tostring(window_id),
         once = true,
         callback = function()
-            handle_external_close(state, buf, win, false)
+            on_external_close(state, buffer_id, window_id, false)
         end,
     })
 end
@@ -177,16 +178,34 @@ local function register_cursor_hover_sync(state, get_index, set_index, repaint)
 end
 
 local function detach_current_window(state, should_stop_insert)
-    local previous_win, previous_buf = state.win, state.buf
-    local previous_prompt_win, previous_prompt_buf = state.prompt_win, state.prompt_buf
+    local previous_window, previous_buffer = state.win, state.buf
+    local previous_prompt_window, previous_prompt_buffer = state.prompt_win, state.prompt_buf
     state.win, state.buf, state.prompt_win, state.prompt_buf = nil, nil, nil, nil
-    local current_buf = vim.api.nvim_get_current_buf()
-    local is_wizard_buf = current_buf == previous_buf or current_buf == previous_prompt_buf
-    if should_stop_insert and is_wizard_buf and vim.fn.mode(1):sub(1, 1) == "i" then
+    local current_buffer = vim.api.nvim_get_current_buf()
+    local is_wizard_buffer = current_buffer == previous_buffer or current_buffer == previous_prompt_buffer
+    if should_stop_insert and is_wizard_buffer and vim.fn.mode(1):sub(1, 1) == "i" then
         pcall(vim.cmd, "stopinsert")
     end
-    window.close_handle(previous_prompt_win, previous_prompt_buf)
-    window.close_handle(previous_win, previous_buf)
+    window.close_handle(previous_prompt_window, previous_prompt_buffer)
+    window.close_handle(previous_window, previous_buffer)
+end
+
+local function ensure_insert_mode(state, target_window, window_key)
+    if vim.fn.mode(1):sub(1, 1) == "i" then
+        return
+    end
+    vim.schedule(function()
+        if active_state ~= state or not M.is_open() or state[window_key] ~= target_window then
+            return
+        end
+        if not target_window or not vim.api.nvim_win_is_valid(target_window) then
+            return
+        end
+        if vim.api.nvim_get_current_win() ~= target_window then
+            return
+        end
+        pcall(vim.cmd, "startinsert!")
+    end)
 end
 
 --- Closes any currently open wizard floating window and cancels pending async callbacks.
@@ -299,7 +318,8 @@ end
 controller = {
     close = M.close,
     open_command = function(...) return M.open_command(...) end,
-    capture_origin_win = capture_origin_win,
+    capture_origin_window = capture_origin_window,
+    ensure_insert_mode = ensure_insert_mode,
     register_cleanup_guards = register_cleanup_guards,
     register_cursor_hover_sync = register_cursor_hover_sync,
     get_preferred_step_value = get_preferred_step_value,
@@ -322,7 +342,7 @@ controller = {
     end,
 }
 
---- Opens the centered floating command palette for `commands` in Normal mode.
+--- Opens the centered floating command palette for `commands` ready for type-to-filter Insert mode.
 --- @param commands table[]
 --- @param context table|nil
 function M.open_palette(commands, context)
@@ -333,10 +353,10 @@ end
 --- @param command table
 --- @param initial_answers table|nil
 --- @param context table|nil
---- @param opts table|nil { can_return_to_palette?: boolean, palette_commands?: table[], palette_index?: integer, start_step_id?: string }
-function M.open_command(command, initial_answers, context, opts)
-    local options = opts or {}
-    local origin_win = capture_origin_win(options.origin_win)
+--- @param options table|nil { can_return_to_palette?: boolean, palette_commands?: table[], palette_index?: integer, start_step_id?: string }
+function M.open_command(command, initial_answers, context, options)
+    local resolved_options = options or {}
+    local origin_window = capture_origin_window(resolved_options.origin_win)
     M.close()
     require("jpr").define_highlights()
 
@@ -350,7 +370,7 @@ function M.open_command(command, initial_answers, context, opts)
         return
     end
 
-    local starting_step_index = find_starting_step_index(active_steps, answers, options.start_step_id)
+    local starting_step_index = find_starting_step_index(active_steps, answers, resolved_options.start_step_id)
     local prefilled_keys = create_prefilled_set(answers)
     prefilled_keys[active_steps[starting_step_index].id] = nil
 
@@ -362,10 +382,10 @@ function M.open_command(command, initial_answers, context, opts)
         context = current_context,
         active_steps = active_steps,
         step_index = starting_step_index,
-        can_return_to_palette = options.can_return_to_palette == true,
-        palette_commands = options.palette_commands,
-        palette_index = options.palette_index or 1,
-        origin_win = origin_win,
+        can_return_to_palette = resolved_options.can_return_to_palette == true,
+        palette_commands = resolved_options.palette_commands,
+        palette_index = resolved_options.palette_index or 1,
+        origin_win = origin_window,
         is_painting = false,
     }
     active_state = state

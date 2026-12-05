@@ -32,10 +32,10 @@ assert(not session.have_commits_changed({ pr = pr }, {}), "a view without a pull
 
 local info = session.parse_checkout('Checking out...\n{"worktree":"/tmp/w","repo":"octo/widgets","number":7,"title":"T"}\n')
 assert(info.worktree == "/tmp/w" and info.repo == "octo/widgets" and info.number == 7, vim.inspect(info))
-local missing, err = session.parse_checkout("")
-assert(missing == nil and err:find("printed nothing", 1, true), "empty checkout output")
-local bad, bad_err = session.parse_checkout("{}")
-assert(bad == nil and bad_err:find("unexpected", 1, true), "checkout output without a worktree")
+local missing, empty_error = session.parse_checkout("")
+assert(missing == nil and empty_error:find("printed nothing", 1, true), "empty checkout output")
+local bad, bad_error = session.parse_checkout("{}")
+assert(bad == nil and bad_error:find("unexpected", 1, true), "checkout output without a worktree")
 
 local worktree = vim.fn.tempname()
 vim.fn.mkdir(worktree, "p")
@@ -52,14 +52,20 @@ end), "the panel shows the synced pull request")
 local lines = vim.api.nvim_buf_get_lines(review.panel.buf, 0, -1, false)
 assert(lines[11] == "  README.md  +2 -1 [1]", vim.inspect(lines))
 
-assert(jpr.defaults.agent == "claude", "default agent")
-assert(jpr.defaults.claude_cmd == "claude", "default claude_cmd")
-assert(jpr.defaults.claude_model == nil, "default claude_model omits --model")
-assert(jpr.defaults.claude_effort == nil, "default claude_effort omits --effort")
-assert(jpr.defaults.codex_cmd == "codex", "default codex_cmd")
-assert(jpr.defaults.agent_direction == "vertical", "default agent_direction")
-assert(jpr.defaults.agent_width == nil, "default agent_width is proportional nil")
-assert(jpr.defaults.agent_load_toggleterm == true, "default agent_load_toggleterm")
+local agent_command = require("jpr.agent.command")
+local agent_window = require("jpr.agent.window")
+assert(
+    vim.deep_equal(agent_command.create_launch_argv_from_plan(jpr.config, worktree, {}), { "claude" }),
+    "default agent launch runs claude without --model or --effort"
+)
+assert(
+    agent_command.create_launch_argv_from_plan(jpr.config, worktree, { kind = "codex" })[1] == "codex",
+    "default codex launch runs codex"
+)
+assert(
+    agent_window.get_vertical_width(jpr.config, 200) == 80,
+    "default agent width scales proportionally to 40% of terminal columns"
+)
 
 jpr.define_highlights()
 assert(vim.fn.hlexists("JprThreadLocal") == 1, "JprThreadLocal highlight group exists")
@@ -134,18 +140,18 @@ local compose = require("jpr.comments.compose")
 local submit = require("jpr.views.submit")
 
 conversation.show(review)
-local main_win = require("jpr.views.main_window").find(review)
-local conversation_buf = vim.api.nvim_win_get_buf(main_win)
-assert(vim.api.nvim_buf_get_name(conversation_buf) == "jpr://conversation/7", "conversation buffer opens in main window")
+local main_window = require("jpr.views.main_window").find(review)
+local conversation_buffer = vim.api.nvim_win_get_buf(main_window)
+assert(vim.api.nvim_buf_get_name(conversation_buffer) == "jpr://conversation/7", "conversation buffer opens in main window")
 assert(vim.wait(3000, function()
-    local text = table.concat(vim.api.nvim_buf_get_lines(conversation_buf, 0, -1, false), "\n")
+    local text = table.concat(vim.api.nvim_buf_get_lines(conversation_buffer, 0, -1, false), "\n")
     return text:find("Overall looks clean!", 1, true) ~= nil
 end), "conversation buffer renders initial PR comment")
 
-local tick_before_notify = vim.api.nvim_buf_get_changedtick(conversation_buf)
+local tick_before_notify = vim.api.nvim_buf_get_changedtick(conversation_buffer)
 session.on_notification(review, "event", { type = "threadsChanged", view = review.view })
 assert(vim.wait(3000, function()
-    return vim.api.nvim_buf_get_changedtick(conversation_buf) > tick_before_notify
+    return vim.api.nvim_buf_get_changedtick(conversation_buffer) > tick_before_notify
 end), "threadsChanged refreshes the visible conversation buffer")
 
 popup.open(review, {
@@ -157,24 +163,24 @@ popup.open(review, {
         messages = { { id = "M1", author = "alice", body = "hi", sync = "published" } },
     },
 })
-local popup_win = assert(helpers.find_floating_win("Review Thread"), "popup window opens")
+local popup_window = assert(helpers.find_floating_window("Review Thread"), "popup window opens")
 
 compose.open_new(review, { kind = "pr", side = "RIGHT" })
-local compose_win = assert(helpers.find_floating_win("PR Conversation"), "compose window opens")
+local compose_window = assert(helpers.find_floating_window("PR Conversation"), "compose window opens")
 
 submit.open(review)
 assert(vim.wait(3000, function()
-    return helpers.find_floating_win("Submit Review") ~= nil
+    return helpers.find_floating_window("Submit Review") ~= nil
 end), "submit modal window opens")
-local submit_win = helpers.find_floating_win("Submit Review")
+local submit_window = helpers.find_floating_window("Submit Review")
 
 local tabs = #vim.api.nvim_list_tabpages()
 session.close_current()
 assert(session.current() == nil, "closing forgets the session")
 assert(#vim.api.nvim_list_tabpages() == tabs - 1, "closing closes the tab")
-assert(not vim.api.nvim_buf_is_valid(conversation_buf), "closing wipes the conversation buffer")
-assert(not vim.api.nvim_win_is_valid(popup_win), "closing closes the thread popup window")
-assert(not vim.api.nvim_win_is_valid(compose_win), "closing closes the comment compose window")
-assert(not vim.api.nvim_win_is_valid(submit_win), "closing closes the review submit modal")
+assert(not vim.api.nvim_buf_is_valid(conversation_buffer), "closing wipes the conversation buffer")
+assert(not vim.api.nvim_win_is_valid(popup_window), "closing closes the thread popup window")
+assert(not vim.api.nvim_win_is_valid(compose_window), "closing closes the comment compose window")
+assert(not vim.api.nvim_win_is_valid(submit_window), "closing closes the review submit modal")
 
 print("session_spec: ok")

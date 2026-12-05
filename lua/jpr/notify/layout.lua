@@ -1,39 +1,44 @@
 -- Pure formatting, wrapping, and visual spec helpers for `jpr.notify`.
 local M = {}
 
+--- Maximum number of toasts shown simultaneously before the oldest non-progress toast is evicted.
 M.MAX_VISIBLE_TOASTS = 6
+--- Milliseconds between progress toast spinner frame updates.
 M.SPINNER_INTERVAL_MS = 80
+--- Braille spinner glyphs cycled while a progress toast is visible.
 M.SPINNER_FRAMES = { "⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏" }
 
+--- Default title, border and title highlight groups, and auto-dismiss timeout (ms)
+--- per notification kind, read by `jpr.notify` and `jpr.notify.window`.
 M.KIND_SPECS = {
     error = {
         title = " jpr · Error ",
-        border_hl = "JprNotifyErrorBorder",
-        title_hl = "JprNotifyErrorTitle",
+        border_highlight = "JprNotifyErrorBorder",
+        title_highlight = "JprNotifyErrorTitle",
         timeout_ms = 6000,
     },
     success = {
         title = " jpr · Done ",
-        border_hl = "JprNotifySuccessBorder",
-        title_hl = "JprNotifySuccessTitle",
+        border_highlight = "JprNotifySuccessBorder",
+        title_highlight = "JprNotifySuccessTitle",
         timeout_ms = 3500,
     },
     info = {
         title = " jpr · Update ",
-        border_hl = "JprNotifyInfoBorder",
-        title_hl = "JprNotifyInfoTitle",
+        border_highlight = "JprNotifyInfoBorder",
+        title_highlight = "JprNotifyInfoTitle",
         timeout_ms = 4500,
     },
     warn = {
         title = " jpr · Warning ",
-        border_hl = "JprNotifyWarnBorder",
-        title_hl = "JprNotifyWarnTitle",
+        border_highlight = "JprNotifyWarnBorder",
+        title_highlight = "JprNotifyWarnTitle",
         timeout_ms = 5000,
     },
     progress = {
         title = " jpr · Working ",
-        border_hl = "JprNotifyProgressBorder",
-        title_hl = "JprNotifyProgressTitle",
+        border_highlight = "JprNotifyProgressBorder",
+        title_highlight = "JprNotifyProgressTitle",
         timeout_ms = nil,
     },
 }
@@ -52,7 +57,7 @@ end
 --- Builds the Neovim `winhighlight` string for notification `kind`.
 function M.build_winhighlight_from_kind(kind)
     local spec = M.KIND_SPECS[kind] or M.KIND_SPECS.info
-    return ("NormalFloat:NormalFloat,FloatBorder:%s,FloatTitle:%s"):format(spec.border_hl, spec.title_hl)
+    return ("NormalFloat:NormalFloat,FloatBorder:%s,FloatTitle:%s"):format(spec.border_highlight, spec.title_highlight)
 end
 
 local function wrap_single_line(raw_line, safe_width, result)
@@ -87,8 +92,8 @@ function M.wrap_message_lines(text, max_width)
     return #result > 0 and result or { "" }
 end
 
---- Computes clamped `{ width, height }` for rendered toast `lines`.
-function M.compute_toast_dimensions(lines)
+--- Computes clamped `(width, height)` window dimensions for rendered toast `lines`.
+function M.build_toast_dimensions_from_lines(lines)
     local max_width = math.min(56, math.max(24, vim.o.columns - 4))
     local width = 24
     for _, line in ipairs(lines) do

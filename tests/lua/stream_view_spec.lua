@@ -3,6 +3,7 @@ package.path = root .. "/lua/?.lua;" .. root .. "/lua/?/init.lua;" .. package.pa
 
 local helpers = dofile(root .. "/tests/lua/support/helpers.lua")
 local jpr = require("jpr")
+local stream_view = require("jpr.views.stream")
 local view_mode = require("jpr.view_mode")
 
 view_mode.path = vim.fn.tempname()
@@ -19,14 +20,20 @@ local context = {
     helpers = helpers,
     log = log,
     worktree = worktree,
-    create_file_row = function(path, folded)
-        return { kind = "file", path = path, additions = 1, deletions = 0, viewed = folded and "VIEWED" or "UNVIEWED", folded = folded }
+    create_file_row = function(path, is_folded)
+        return { kind = "file", path = path, additions = 1, deletions = 0, viewed = is_folded and "VIEWED" or "UNVIEWED", folded = is_folded }
     end,
     create_hunk_row = function(path, line)
         return { kind = "hunk", path = path, header = ("@@ -0,0 +%d,1 @@"):format(line), target = line }
     end,
     create_added_row = function(path, line, text)
         return { kind = "line", path = path, right = { line = line, text = text, change = "added", words = {} }, target = line }
+    end,
+    draw_and_focus = function(review, stream)
+        stream_view.draw(review, stream, {})
+        local stream_window = vim.fn.win_findbuf(review.stream.buffers.main)[1]
+        vim.api.nvim_set_current_win(stream_window)
+        return stream_window
     end,
 }
 
