@@ -154,8 +154,8 @@ local function test_update_error_still_refreshes(context)
 
     local base_request = context.review.client.request
     local anchor_errors = 0
-    local original_error = context.jpr.error
-    context.jpr.error = function() end
+    local original_error = context.ava_review.error
+    context.ava_review.error = function() end
     context.review.client.request = function(client_self, method, params, callback)
         if method == "updateLocalAnchors" then
             anchor_errors = anchor_errors + 1
@@ -173,7 +173,7 @@ local function test_update_error_still_refreshes(context)
     assert(vim.wait(3000, function()
         return anchor_errors == 1 and context.mock_state.file_diff_calls > diff_calls_before
     end), "refresh_buffer still runs via on_error when updateLocalAnchors fails")
-    context.jpr.error = original_error
+    context.ava_review.error = original_error
     context.review.client.request = base_request
 end
 

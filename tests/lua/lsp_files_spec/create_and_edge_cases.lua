@@ -21,7 +21,7 @@ local function test_create_file_and_directory_emits_lsp_events_and_uses_configur
     local created_file = worktree .. "/nested/deep/new_file.ts"
     local created_directory = worktree .. "/nested/new_dir"
     local events = {}
-    context.jpr.setup({ lsp_file_ops_timeout_ms = 12345 })
+    context.ava_review.setup({ lsp_file_ops_timeout_ms = 12345 })
     local fake_client = create_fake_create_client(301, worktree, events)
     vim.lsp.get_clients = function()
         return { fake_client }
@@ -34,7 +34,7 @@ local function test_create_file_and_directory_emits_lsp_events_and_uses_configur
     assert(is_file_ok == true and file_error == nil, "create file succeeds: " .. tostring(file_error))
     assert(vim.uv.fs_stat(created_file).type == "file", "created empty file exists")
     assert(#events == 2 and events[1].method == "workspace/willCreateFiles" and events[2].method == "workspace/didCreateFiles")
-    assert(events[1].timeout_ms == 12345, "create falls back to jpr.config.lsp_file_ops_timeout_ms")
+    assert(events[1].timeout_ms == 12345, "create falls back to ava_review.config.lsp_file_ops_timeout_ms")
 
     local is_directory_ok, directory_error
     context.lsp_files.create(created_directory, true, {}, function(is_ok, error_message)

@@ -109,7 +109,7 @@ moment `cargo xtask` starts paying for itself.
 ## A workspace of generic crates and one composition root
 
 **Decision.** The engine is split into `review-*` crates that know nothing
-about Neovim, plus `jpr-review`, the only crate that wires real adapters
+about Neovim, plus `ava-review`, the only crate that wires real adapters
 together. This supersedes "The dependency set stays at four crates": that was
 the scaffold's starting point for a single-crate tool. It also retires "The
 settings are one typed struct in one TOML file": the scaffold's settings file
@@ -148,14 +148,14 @@ more.
 ## The Unix socket waits for the agent milestone
 
 **Decision.** Milestone 1 serves JSON-RPC on stdio only. The socket for agent
-commands (`jpr-review reply`) arrives with the agent loop, on the same
+commands (`ava-review reply`) arrives with the agent loop, on the same
 line-based `serve` function.
 
 **Why.** Nothing outside Neovim talks to the engine until the agent does.
 
 ## `checkout` prints JSON
 
-**Decision.** `jpr-review checkout` prints `{ "worktree", "repo", "number",
+**Decision.** `ava-review checkout` prints `{ "worktree", "repo", "number",
 "title" }` as its last stdout line and narrates on stderr.
 
 **Why.** The plugin needs the worktree path and the `owner/name` that `serve`
@@ -294,7 +294,7 @@ sync. Mapped fold commands (`h`/`<Left>`, `l`/`<Right>`, `zo`/`zc`/`za`, and
 `<2-LeftMouse>`) mirror folds across split halves, but unmapped raw Vim fold
 commands (such as `zM`/`zR`) are not mirrored between the split halves. Two reviews of
 the same pull request number in different repositories can clash on the
-`jpr://stream/<n>` buffer name (the name is only for display, so the second
+`ava-review://stream/<n>` buffer name (the name is only for display, so the second
 buffer stays unnamed). `<CR>` on a deleted file's row opens an empty buffer
 at that path, as the panel does.
 
@@ -342,7 +342,7 @@ overlay and the stream; edits not yet saved are not in them.
 ## The view mode is a frontend preference
 
 **Decision.** Unified or split is remembered by the plugin in
-`stdpath("state")/jpr/view-mode`, not by the engine. The engine is told the
+`stdpath("state")/ava-review/view-mode`, not by the engine. The engine is told the
 mode on each `stream` request.
 
 **Why.** The choice is global across pull requests and is about how one
@@ -432,7 +432,7 @@ note that names what changed.
 
 ## The plugin's view-mode file is best effort
 
-**Decision.** `jpr.view_mode` creates `stdpath("state")/jpr` with
+**Decision.** `ava-review.view_mode` creates `stdpath("state")/ava-review` with
 `vim.fn.mkdir`, writes the mode with `writefile` inside a `pcall`, and takes
 `setup({ view = ... })` as given.
 
@@ -440,7 +440,7 @@ note that names what changed.
 remembered.
 
 **Consequences.** A state directory that cannot be created raises a Lua error
-out of `:Jpr toggle` (the mode has flipped in memory, but the views are not
+out of `:AvaReview toggle` (the mode has flipped in memory, but the views are not
 redrawn). A failed write is silent, so the mode is forgotten at the next
 start. An invalid `view` is not checked: files open as split diffs and the
 engine refuses the `stream` request as invalid params.
@@ -497,7 +497,7 @@ and falls back to GraphQL `addPullRequestReviewThreadReply`.
 **Why.** GitHub's GraphQL `addPullRequestReviewThreadReply` mutation requires a
 `pullRequestReviewId`. Creating a pending review just to send a reply turns a
 quick answer on an existing thread into an unsubmitted draft hidden from
-everyone else until `:Jpr submit`. REST `POST .../comments/{id}/replies`
+everyone else until `:AvaReview submit`. REST `POST .../comments/{id}/replies`
 publishes a single reply immediately when no pending review is open, while
 GitHub still refuses that REST endpoint with HTTP 422 if a pending review is
 already active on the pull request (for example one opened on GitHub web
@@ -506,9 +506,9 @@ GraphQL.
 
 **Consequences.** Thread replies publish immediately when no pending review
 exists, and join the pending review as drafts when one does. When the 422
-fallback discovers a pending review created outside `jpr-review`,
+fallback discovers a pending review created outside `ava-review`,
 `ReviewSession` refreshes `pending_review_id` from the forge so subsequent
-drafts and `:Jpr submit` stay in sync.
+drafts and `:AvaReview submit` stay in sync.
 
 **Revisit when.** GitHub's GraphQL `addPullRequestReviewThreadReply` supports
 immediate replies without a `pullRequestReviewId`, or reviewers want an explicit
@@ -516,9 +516,9 @@ toggle to hold replies as pending drafts even when no pending review exists.
 
 ## CLI agent commands talk to the daemon socket first and fall back to local.lock
 
-**Decision.** `jpr-review threads`, `jpr-review reply`, and
-`jpr-review prepass-write` try the live daemon's Unix domain socket first
-(`--socket`, `$JPR_SOCKET`, or the socket recorded in `session.json`, with an
+**Decision.** `ava-review threads`, `ava-review reply`, and
+`ava-review prepass-write` try the live daemon's Unix domain socket first
+(`--socket`, `$AVA_REVIEW_SOCKET`, or the socket recorded in `session.json`, with an
 explicit `--socket` failing loudly rather than falling back), and fall back to
 reading the store or mutating `local.json` under an exclusive `local.lock` file
 (`O_CREAT|O_EXCL`, 5 second wait, 30 second stale eviction) when no daemon is
@@ -527,10 +527,10 @@ and `prepassWrite` (refusing all other RPC methods, including `shutdown`, with
 `-32600`), and flushes any events produced by socket mutations straight to the
 stdio stream so Neovim updates immediately.
 
-**Why.** When Neovim is open, the live `jpr-review serve` process holds the
+**Why.** When Neovim is open, the live `ava-review serve` process holds the
 authoritative in-memory session and must observe every agent reply or pre-pass
 write immediately so threads, badges, and counts redraw without polling disk.
-When the agent runs standalone or after `:Jpr close`, no daemon is serving, so
+When the agent runs standalone or after `:AvaReview close`, no daemon is serving, so
 `local.lock` still lets `reply` and `prepass-write` update `local.json` safely
 without interleaving writes or corrupting atomic renames.
 
@@ -546,7 +546,7 @@ channel.
 
 ## Two-phase agent dispatch confirms rounds only after bracketed paste succeeds
 
-**Decision.** `:Jpr send` and `:Jpr prepass` split engine state transitions
+**Decision.** `:AvaReview send` and `:AvaReview prepass` split engine state transitions
 from terminal I/O into two RPC steps: `prepareSend` (or `preparePrepass`)
 returns an `AgentDispatch` containing the round number, prompt, and
 `AgentProfile` without advancing threads to `sent` or writing `rounds.jsonl`,
@@ -558,7 +558,7 @@ profile's submit key (`\r` for Claude, `\t` for Codex).
 **Why.** Spawning the agent split or pasting into its PTY can fail (missing
 binary, closed window, channel error). Advancing local threads from `unsent` to
 `sent` before the prompt actually reached the agent would strand those threads
-and leave `:Jpr send` claiming nothing is unsent. Stripping raw ESC bytes
+and leave `:AvaReview send` claiming nothing is unsent. Stripping raw ESC bytes
 prevents untrusted PR titles, file paths, or comment text inside a prompt from
 breaking out of bracketed paste and injecting terminal control sequences or
 premature submits.
@@ -571,9 +571,9 @@ received the prompt while the threads stay `unsent` so the reviewer can re-send.
 **Revisit when.** Agent CLIs expose a non-PTY structured prompt/session API that
 acknowledges receipt directly without terminal paste timing.
 
-## :Jpr push pushes HEAD to the PR branch refspec without auto-committing
+## :AvaReview push pushes HEAD to the PR branch refspec without auto-committing
 
-**Decision.** `:Jpr push` (`push` on stdio; refused on `JPR_SOCKET`) validates
+**Decision.** `:AvaReview push` (`push` on stdio; refused on `AVA_REVIEW_SOCKET`) validates
 that the session has synced, that local `HEAD` is neither behind the pull
 request head (`ahead == 0` and `behind > 0`) nor already at the effective remote
 head (`ahead == 0` at `effective_remote_head_sha`, reporting whether uncommitted
@@ -602,7 +602,7 @@ from reporting spurious `ahead` commits while GitHub's GraphQL `headRefOid`
 catches up.
 
 **Consequences.** Reviewers (or the coding agent when explicitly asked to commit
-locally) commit with git first and run `:Jpr push` to publish. Uncommitted edits
+locally) commit with git first and run `:AvaReview push` to publish. Uncommitted edits
 alongside ahead commits remain on disk untouched while the committed `HEAD` is
 pushed. Force-pushes stay manual in a terminal because `HEAD:refs/heads/<head_ref>`
 never passes `--force` or `--force-with-lease`.
@@ -629,7 +629,7 @@ entries or colliding untracked stash paths (`<stash_sha>^3`) surface as
 `HeadMoveOutcome::RestoreConflict` with `conflictedPaths`, keeping the stash
 entry intact and prompting the reviewer in Neovim to either open the first
 conflicted file (`Resolve myself`) or dispatch a `conflict` agent round
-(`prepareConflictResolution`, `JPR_SOCKET`-refused). Revisiting "The base cache
+(`prepareConflictResolution`, `AVA_REVIEW_SOCKET`-refused). Revisiting "The base cache
 follows the base commit only", `BaseCache` in `session/diffs.rs` now keys on
 `(base_sha, head_sha)`, and `pending_head_move_from` retries any `Failed` head
 move on the next sync even when the remote `headSha` has not moved again.
@@ -657,19 +657,19 @@ worktree onto a force-pushed remote head after stashing local work.
 ## Mid-review engine crashes restart once and fall back to read-only mode
 
 **Decision.** Once a tab's review session completes its initial `initialize`
-handshake (`session.ready`), an unexpected `jpr-review serve` exit appends a
-timestamped entry and stderr to `stdpath("state")/jpr/engine-pr-<n>.log` (`0600`
-file inside a `0700` directory) and automatically spawns `jpr-review serve` one
+handshake (`session.ready`), an unexpected `ava-review serve` exit appends a
+timestamped entry and stderr to `stdpath("state")/ava-review/engine-pr-<n>.log` (`0600`
+file inside a `0700` directory) and automatically spawns `ava-review serve` one
 time (`session.has_restarted = true`). If the restarted engine crashes again,
 fails to spawn, or fails its handshake, the plugin stops restarting, marks the
 session `[read-only]` in the panel and statusline, blocks further RPC mutations
-with an actionable `:Jpr close` / `:Jpr open <n>` message, and leaves every open
+with an actionable `:AvaReview close` / `:AvaReview open <n>` message, and leaves every open
 diff buffer, stream buffer, and compose float intact. Crashes before
 `session.ready` still run `forget` immediately so broken startups clean up their
 tab.
 
-**Why.** `jpr-review serve` persists viewed marks, draft/queued GitHub state,
-and local threads atomically under `$XDG_STATE_HOME/jpr` on every mutation, so a
+**Why.** `ava-review serve` persists viewed marks, draft/queued GitHub state,
+and local threads atomically under `$XDG_STATE_HOME/ava-review` on every mutation, so a
 single transient failure can recover seamlessly by re-opening the store and
 syncing. An unconditional restart loop on a deterministic panic or corrupt state
 file would spam notifications, peg a CPU core, and flood disk logs, whereas
@@ -681,54 +681,54 @@ pointing to `engine-pr-<n>.log`, while persistent crashes degrade cleanly to
 `[read-only]` after at most two process exits. Startup protocol or version
 mismatches still fail fast without retrying.
 
-**Revisit when.** Reviewers want an in-place `:Jpr reconnect` command to clear
+**Revisit when.** Reviewers want an in-place `:AvaReview reconnect` command to clear
 `[read-only]` without closing and reopening the review tab.
 
-## Root build.lua and plugin-local target/release/jpr-review replace install.sh
+## Root build.lua and plugin-local target/release/ava-review replace install.sh
 
-**Decision.** `jpr-nvim` removes `install.sh` and the `just install` recipe in
-favor of a root `build.lua` hook (`lua/jpr/build.lua`), plugin-local binary
-resolution (`lua/jpr/binary.lua` defaulting `config.binary = nil` to
-`<plugin_root>/target/release/jpr-review`), coding-agent `PATH` injection in
-`lua/jpr/agent.lua`, and `:checkhealth jpr` (`lua/jpr/health.lua`). `build.lua`
+**Decision.** `ava-review.nvim` removes `install.sh` and the `just install` recipe in
+favor of a root `build.lua` hook (`lua/ava-review/build.lua`), plugin-local binary
+resolution (`lua/ava-review/binary.lua` defaulting `config.binary = nil` to
+`<plugin_root>/target/release/ava-review`), coding-agent `PATH` injection in
+`lua/ava-review/agent.lua`, and `:checkhealth ava-review` (`lua/ava-review/health.lua`). `build.lua`
 locates `cargo` across `PATH`, `$CARGO_HOME/bin`, and `~/.cargo/bin`, clears
-cached `jpr.build` and `jpr.binary` entries in `package.loaded`, yields progress
+cached `ava-review.build` and `ava-review.binary` entries in `package.loaded`, yields progress
 only when running inside `lazy.nvim`'s `lazy.async` coroutine, and runs
-`cargo build --release -p jpr-review` with `cwd = plugin_root` without changing
+`cargo build --release -p ava-review` with `cwd = plugin_root` without changing
 Neovim's global working directory.
 
 **Why.** A separate `./install.sh` step into `~/.local/bin` forced users and
 dotfiles setups to maintain an out-of-band build script and drifted whenever
 `:Lazy update` advanced the Lua plugin without rebuilding the Rust binary.
 `lazy.nvim` natively executes `<plugin_root>/build.lua` on install, `:Lazy
-update`, and `:Lazy build jpr-nvim`, keeping the Lua frontend and compiled
-`jpr-review` binary in lockstep inside one checkout. Prepending
-`<plugin_root>/target/release` to `PATH` inside `:Jpr agent` terminals lets
-coding agents invoke `jpr-review guide`, `jpr-review threads`, `jpr-review
-reply`, and `jpr-review prepass-write` by bare name without writing anything to
+update`, and `:Lazy build ava-review.nvim`, keeping the Lua frontend and compiled
+`ava-review` binary in lockstep inside one checkout. Prepending
+`<plugin_root>/target/release` to `PATH` inside `:AvaReview agent` terminals lets
+coding agents invoke `ava-review guide`, `ava-review threads`, `ava-review
+reply`, and `ava-review prepass-write` by bare name without writing anything to
 `~/.local/bin`, while GUI Neovim sessions without shell `PATH` still find
 rustup's `cargo` and `rustc` via `$CARGO_HOME/bin` or `~/.cargo/bin`.
 
-**Consequences.** Adding `"jpsyx/jpr-nvim"` to `lazy.nvim` installs and updates
-the entire tool in one step, and `:checkhealth jpr` verifies Neovim, the bundled
-engine version, `git`, `gh`, and `cargo`. `jpr-review` is no longer placed on
-the user's interactive login shell `PATH` outside `:Jpr agent` unless they add
+**Consequences.** Adding `"AvandarLabs/ava-review.nvim"` to `lazy.nvim` installs and updates
+the entire tool in one step, and `:checkhealth ava-review` verifies Neovim, the bundled
+engine version, `git`, `gh`, and `cargo`. `ava-review` is no longer placed on
+the user's interactive login shell `PATH` outside `:AvaReview agent` unless they add
 it themselves, and `setup({ binary = ... })` remains available for test fixtures
 and custom engine builds.
 
 **Revisit when.** Prebuilt platform release binaries on GitHub Releases become
 worth downloading in `build.lua` as a fast path for users without a local Rust
-toolchain, falling back to `cargo build --release -p jpr-review` when no
+toolchain, falling back to `cargo build --release -p ava-review` when no
 matching artifact exists.
 
 ## Declarative command schemas drive interactive TUI palettes and steppers
 
 **Decision.** Both frontends describe their full command surface in declarative
 schemas that render an interactive Command Palette and discriminant-first
-steppers: in Neovim (`lua/jpr/tui/schema.lua`, `lua/jpr/tui/render.lua`,
-`lua/jpr/tui/wizard/`, and `lua/jpr/commands/schema.lua`) for bare `:Jpr` and
-`:Jpr open`, and in Rust (`crates/cli-tui` and `crates/jpr-review/src/tui_schema/`)
-for bare `jpr-review` and missing-input subcommands on an interactive TTY.
+steppers: in Neovim (`lua/ava-review/tui/schema.lua`, `lua/ava-review/tui/render.lua`,
+`lua/ava-review/tui/wizard/`, and `lua/ava-review/commands/schema.lua`) for bare `:AvaReview` and
+`:AvaReview open`, and in Rust (`crates/cli-tui` and `crates/ava-review/src/tui_schema/`)
+for bare `ava-review` and missing-input subcommands on an interactive TTY.
 `crates/cli-tui` lives outside `crates/review-*` so generic engine crates stay
 UI-free and `crossterm` never enters `review-*`. Every command and option shows
 a human-readable display label paired with `[<id>]`, reveals concise helper
@@ -748,11 +748,11 @@ compact while still explaining every choice, discriminant-first branching skips
 irrelevant follow-up steps, and Neovim modal keybindings feel native in both
 the editor and the terminal.
 
-**Consequences.** Every new or modified `:Jpr` subcommand or `jpr-review` CLI
+**Consequences.** Every new or modified `:AvaReview` subcommand or `ava-review` CLI
 option must update its declarative schema in the same change, enforced by
-`crates/jpr-review/src/tui_schema/tests/` and
+`crates/ava-review/src/tui_schema/tests/` and
 `tests/lua/palette_and_open_picker_spec.lua`. A typed alias of an existing
-command lives in `COMMAND_ALIASES` (`lua/jpr/commands/schema.lua`), resolves to
+command lives in `COMMAND_ALIASES` (`lua/ava-review/commands/schema.lua`), resolves to
 that command before dispatch, and is not an extra palette entry.
 `crates/cli-tui` adds `crossterm`
 to the workspace strictly at the frontend layer, rendering to stderr inside an
@@ -769,15 +769,15 @@ multiple Rust binaries reuse `crates/cli-tui` as a published crate.
 mechanisms:
 
 1. **Background-only diff tints + per-file stream Treesitter highlighting.**
-   `lua/jpr/highlights.lua` computes `JprDiffAdd`, `JprDiffAddText`,
-   `JprDiffDelete`, and `JprDiffDeleteText` with a soft `bg` blended onto the
+   `lua/ava-review/highlights.lua` computes `AvaReviewDiffAdd`, `AvaReviewDiffAddText`,
+   `AvaReviewDiffDelete`, and `AvaReviewDiffDeleteText` with a soft `bg` blended onto the
    active colorscheme's `Normal.bg` (explicitly no `fg`, with dark/light
    fallbacks when `Normal.bg` is nil) and refreshes managed groups on
    `ColorScheme` without overwriting explicit user overrides. Split diff
-   windows map `DiffAdd`/`DiffChange`/`DiffDelete`/`DiffText` to `JprDiff*`
-   through window-local `winhighlight` (`lua/jpr/views/diff/init.lua`) instead
+   windows map `DiffAdd`/`DiffChange`/`DiffDelete`/`DiffText` to `AvaReviewDiff*`
+   through window-local `winhighlight` (`lua/ava-review/views/diff/init.lua`) instead
    of mutating global Neovim diff highlight groups. In stream buffers,
-   `lua/jpr/views/stream/syntax.lua` parses each file's rendered code rows via
+   `lua/ava-review/views/stream/syntax.lua` parses each file's rendered code rows via
    `vim.treesitter.get_string_parser` and applies `@<capture>` extmarks at
    priority 90 beneath the background-only diff line (100) and word (110)
    extmarks.
@@ -788,13 +788,13 @@ mechanisms:
    handles `stream` requests with `stream_with_progress` and writes
    `streamProgress` JSON-RPC notifications (`{ "completed", "total", "path" }`)
    straight to stdio as each file finishes, before the `stream` response
-   arrives, feeding the 4-stage loading view (`lua/jpr/views/loading.lua`).
+   arrives, feeding the 4-stage loading view (`lua/ava-review/views/loading.lua`).
 
-**Why.** Linking `JprDiff*` directly to `DiffAdd`/`DiffDelete` or setting
+**Why.** Linking `AvaReviewDiff*` directly to `DiffAdd`/`DiffDelete` or setting
 foreground colors washes out syntax highlighting on high-contrast themes and
 varies wildly across colorschemes, while mutating global `DiffAdd` would affect
-the user's non-jpr diff windows. Stream buffers hold multiple languages in one
-`jpr-stream` buffer, so per-file string parsing restores authentic Treesitter
+the user's non-Ava Review diff windows. Stream buffers hold multiple languages in one
+`ava-review-stream` buffer, so per-file string parsing restores authentic Treesitter
 syntax colors without breaking diff gutter alignment. On the engine side,
 taking a callback in `review-core` and writing `streamProgress` directly in
 `review-rpc` keeps `crates/review-*` strictly UI-free and avoids polluting
@@ -802,7 +802,7 @@ taking a callback in `review-core` and writing `streamProgress` directly in
 transient per-file progress ticks.
 
 **Consequences.** Both file diffs and stream buffers retain native syntax
-contrast across dark and light colorschemes, and `:Jpr open` shows immediate
+contrast across dark and light colorschemes, and `:AvaReview open` shows immediate
 stage and file-percentage feedback on large pull requests without waiting for
 the entire `stream` response. Files without an installed Treesitter parser (or
 over 5,000 stream rows) render cleanly without syntax highlighting, and
@@ -817,8 +817,8 @@ exposed on a shared event bus rather than per-request callbacks.
 **Decision.** Sidebar file creation, renaming, and moving combine two
 self-contained layers with zero third-party plugin dependencies:
 
-1. **Native Neovim LSP file operations (`lua/jpr/lsp_files/`).**
-   `lua/jpr/lsp_files/` (`init.lua`, `clients.lua`, `buffers.lua`) drives
+1. **Native Neovim LSP file operations (`lua/ava-review/lsp_files/`).**
+   `lua/ava-review/lsp_files/` (`init.lua`, `clients.lua`, `buffers.lua`) drives
    `workspace/willRenameFiles`/`didRenameFiles` and
    `workspace/willCreateFiles`/`didCreateFiles` directly through Neovim's
    built-in `vim.lsp` API. Before renaming or creating, `clients.lua` checks
@@ -860,7 +860,7 @@ preserves local review threads across path moves.
 **Consequences.** Sidebar `r` and `a` update imports across attached LSP
 servers and immediately reflect new, renamed, or moved files with `[local]`
 badges in the panel and diffs. Local-only files stay clearly separated from
-GitHub-backed review actions until `:Jpr push` and sync promote them, and
+GitHub-backed review actions until `:AvaReview push` and sync promote them, and
 `PROTOCOL_VERSION` advances to `7`.
 
 **Revisit when.** Neovim ships a built-in high-level `vim.lsp.fs` file
@@ -869,14 +869,14 @@ reviewers want sidebar delete (`d`) with `workspace/willDeleteFiles` support.
 
 ## Unified local worktree review with in-place PR upgrade (`PROTOCOL_VERSION = 8`)
 
-**Decision.** Local worktree reviews (`:Jpr local [base]`, with `:Jpr self [base]` as an Ex alias not shown in the Command Palette, and `jpr-review serve --local`)
+**Decision.** Local worktree reviews (`:AvaReview local [base]`, with `:AvaReview self [base]` as an Ex alias not shown in the Command Palette, and `ava-review serve --local`)
 run inside the same `ReviewSession` facade via `SessionTarget::{Pr, Local}`
 rather than a separate session type or engine binary:
 
-1. **Active PR auto-detection vs explicit base precedence.** Bare `:Jpr local`
-   (and `jpr-review local`) probes GitHub via `gh pr view` in the current
+1. **Active PR auto-detection vs explicit base precedence.** Bare `:AvaReview local`
+   (and `ava-review local`) probes GitHub via `gh pr view` in the current
    worktree and attaches directly to an open PR in-place (no duplicate checkout
-   worktree). Supplying an explicit `--base <ref>` (for example `:Jpr local HEAD`)
+   worktree). Supplying an explicit `--base <ref>` (for example `:AvaReview local HEAD`)
    or `--no-pr` bypasses PR detection and stays local-only against that ref.
 2. **Fork and non-GitHub safety.** `GhForge::new` receives `Some(repo)` only
    when the user explicitly passed `--repo`, never the `origin`-inferred
@@ -884,24 +884,24 @@ rather than a separate session type or engine binary:
    non-GitHub remotes as `Ok(None)`. Once linked, `Forge::pin_repo` pins
    subsequent polls to the linked PR's `owner/repo`.
 3. **In-place mid-session upgrade and crash-safe retargeting.** Calling
-   `:Jpr sync` in an unlinked local session probes `current_branch_pr()`,
+   `:AvaReview sync` in an unlinked local session probes `current_branch_pr()`,
    fetches the PR snapshot before touching disk, retargets `FsStore` from the
    local state directory to `pr-<N>/` (migrating `rounds.jsonl` and merging any
    preexisting PR snapshot while renumbering colliding `loc-*` IDs), keeps
    locally `VIEWED` files authoritative by promoting them to `queued_viewed`
    and pushing `setViewed(path, true)` to GitHub, and retires old local state
    files only after `pr-<N>/` is durably saved (`finalize_retarget`) while
-   preserving the still-bound Unix domain socket (`JPR_SOCKET`) for any running
+   preserving the still-bound Unix domain socket (`AVA_REVIEW_SOCKET`) for any running
    coding-agent terminal.
 
-**Why.** Preserving the live `jpr-review serve` process and `JPR_SOCKET` across
-a mid-session local-to-PR upgrade means an active `:Jpr agent` terminal never
+**Why.** Preserving the live `ava-review serve` process and `AVA_REVIEW_SOCKET` across
+a mid-session local-to-PR upgrade means an active `:AvaReview agent` terminal never
 loses its socket or needs restarting when a branch is published as a PR. Keeping
 all local-mode rules, viewed promotion, and GitHub-only refusals inside
 `review-core` preserves the frontend-neutral dependency rule.
 
 **Consequences.** Every GitHub-only operation (GitHub comments, `promoteThread`,
-`:Jpr suggest`, `:Jpr submit`, `:Jpr push`, `retryMessage`,
+`:AvaReview suggest`, `:AvaReview submit`, `:AvaReview push`, `retryMessage`,
 `prepareConflictResolution`, and 60-second background GitHub polling) is
 cleanly gated while unlinked, and `PROTOCOL_VERSION` advances to `8` alongside
 release `0.7.0`.
@@ -911,7 +911,7 @@ different base branches from the same worktree without closing the tab first.
 
 ## Reusing existing PR worktrees and fast-forwarding behind `HEAD` on reopen
 
-**Decision.** Before `jpr-review checkout` invokes `gh pr checkout` or a custom
+**Decision.** Before `ava-review checkout` invokes `gh pr checkout` or a custom
 `worktree_cmd`, `find_existing_pr_worktree` scans `git worktree list --porcelain`
 (preferring the `worktree` path saved in `session.json`) for any non-bare
 worktree already checked out on `pr-<N>` or, for same-repository PRs, the PR's
@@ -929,22 +929,22 @@ edits from a prior review session must stay safe when pulling new commits.
 
 **Consequences.** Cross-repository (fork) PRs only match `pr-<N>` (not `head_ref`
 alone) to avoid colliding with an unrelated local branch of the same name.
-State continues to live under `$XDG_STATE_HOME/jpr/` (`session.json`), never in
+State continues to live under `$XDG_STATE_HOME/ava-review/` (`session.json`), never in
 `~/.config/`.
 
 ## Non-repository picker, managed clone cache, and global gh auth recovery (`PROTOCOL_VERSION = 9`)
 
-**Decision.** Opening `:Jpr` (or bare `:Jpr open`) outside a git repository
+**Decision.** Opening `:AvaReview` (or bare `:AvaReview open`) outside a git repository
 runs an engine-backed GitHub discovery flow before the Command Palette, clones
 picked repositories into a managed XDG cache on demand, and routes every `gh`
 authentication failure across the plugin through a single structured recovery
 controller:
 
-1. **Managed clone cache under XDG cache.** When `jpr-review checkout --pr <n>
+1. **Managed clone cache under XDG cache.** When `ava-review checkout --pr <n>
    --repo <owner/name>` runs outside any local git repository,
    `review-workspace-git::cache::ensure_managed_clone` clones `<owner>/<repo>`
-   into `$XDG_CACHE_HOME/jpr/repos/<owner>/<repo>` (default
-   `~/.cache/jpr/repos/<owner>/<repo>`) using `gh repo clone` and reuses the
+   into `$XDG_CACHE_HOME/ava-review/repos/<owner>/<repo>` (default
+   `~/.cache/ava-review/repos/<owner>/<repo>`) using `gh repo clone` and reuses the
    existing PR worktree path convention beside it
    (`<repo>-worktrees/pr-<n>`). Validating both owner/repo segments and an
    existing cache checkout's `origin` URL prevents cache collisions or
@@ -959,23 +959,23 @@ controller:
    `sync_background` / `flush_queued_background` so the first background auth
    failure can prompt once and subsequent background ticks stay suppressed
    after the reviewer declines until an explicit foreground action clears
-   suppression). `lua/jpr/auth`
+   suppression). `lua/ava-review/auth`
    coalesces concurrent auth prompts behind a single floating modal (keyboard
    and `<LeftMouse>` clickable), launches `gh auth login` in a floating
    terminal, verifies completion via `gh auth status`, and replays all queued
    callers automatically.
 3. **Synchronous `.git` check, multi-repo buffer keys, and draft safety.**
-   `jpr.repo_picker.is_git_repo` uses synchronous upward `vim.fs.find(".git")`
+   `ava-review.repo_picker.is_git_repo` uses synchronous upward `vim.fs.find(".git")`
    (matching standard repos and linked worktrees with zero subprocess latency).
    Because a reviewer outside a git repo can open PR `#42` in two different
    repositories simultaneously, `session.buf_key` preserves bare `<n>` for the
-   first open PR and disambiguates colliding `jpr://` buffer URIs as
+   first open PR and disambiguates colliding `ava-review://` buffer URIs as
    `<sanitized-owner-repo>-<n>` (falling back to `<n>-tab<tab>`),
    `pending_by_key` keys in-flight checkouts by `(repo, number)`, and
-   `jpr.comments.compose` preserves unsaved comment text if authentication is
+   `ava-review.comments.compose` preserves unsaved comment text if authentication is
    canceled.
 
-**Why.** Keeping GitHub discovery (`jpr-review owners`, `jpr-review repos`) and
+**Why.** Keeping GitHub discovery (`ava-review owners`, `ava-review repos`) and
 auth error classification in Rust preserves the frontend-neutral dependency
 rule so future frontends reuse the exact same contract. Checking out into an
 XDG cache keeps the user's current working directory clean while giving
@@ -984,7 +984,7 @@ agents. Single-flight auth recovery avoids cascading modals when multiple
 requests fail simultaneously after a token expires.
 
 **Consequences.** `PROTOCOL_VERSION` advances to `9` alongside release `0.8.0`.
-In non-repo mode, `:Jpr local` is visually muted in the Command Palette because
+In non-repo mode, `:AvaReview local` is visually muted in the Command Palette because
 it requires a local git checkout, and pressing `h`/`<Left>`/`<S-Tab>` in the
 scoped Command Palette steps back to the repository picker. Foreground comment
 and review mutations return `-32001` immediately without queueing an optimistic
@@ -996,16 +996,16 @@ prompted and a post-login sync flushes the queued mark.
 
 **Revisit when.** Reviewers need multi-host GitHub Enterprise support (where
 cache directories and `gh auth login --hostname` would key on forge host) or
-want a `:Jpr cache clean` command to prune old managed clones.
+want a `:AvaReview cache clean` command to prune old managed clones.
 
 ## Contrast-aware OKLCH foreground lifting on diff lines
 
-**Decision.** Foreground legibility over the brighter `JprDiffAdd`/`JprDiffDelete`
-background tints is solved in Lua (`lua/jpr/highlights/contrast.lua`,
-`lua/jpr/highlights/init.lua`, `lua/jpr/views/stream/syntax.lua`,
-`lua/jpr/views/diff/contrast.lua`, and `lua/jpr/render/overlay.lua`) by lazily
-deriving colorscheme-aware companion highlight groups (`JprDiffAddFg_*` and
-`JprDiffDeleteFg_*`) in perceptual OKLCH space:
+**Decision.** Foreground legibility over the brighter `AvaReviewDiffAdd`/`AvaReviewDiffDelete`
+background tints is solved in Lua (`lua/ava-review/highlights/contrast.lua`,
+`lua/ava-review/highlights/init.lua`, `lua/ava-review/views/stream/syntax.lua`,
+`lua/ava-review/views/diff/contrast.lua`, and `lua/ava-review/render/overlay.lua`) by lazily
+deriving colorscheme-aware companion highlight groups (`AvaReviewDiffAddFg_*` and
+`AvaReviewDiffDeleteFg_*`) in perceptual OKLCH space:
 
 1. **Hue-locked OKLCH adjustment with same-hue guard.** Each source group's
    resolved `fg` is converted to OKLCH, lifted away from the active diff
@@ -1015,8 +1015,8 @@ deriving colorscheme-aware companion highlight groups (`JprDiffAddFg_*` and
    green/red diff tint, and binary-searched in chroma into the sRGB gamut at
    fixed `(L, H)` so syntax hues stay faithful without washing out bright
    tokens to white.
-2. **Background-only diff groups stay untouched.** `JprDiffAdd`,
-   `JprDiffAddText`, `JprDiffDelete`, and `JprDiffDeleteText` continue to omit
+2. **Background-only diff groups stay untouched.** `AvaReviewDiffAdd`,
+   `AvaReviewDiffAddText`, `AvaReviewDiffDelete`, and `AvaReviewDiffDeleteText` continue to omit
    `fg`. Derived groups copy text styles (`bold`, `italic`, `undercurl`, etc.),
    omit `bg`, skip `bg`-only and `reverse = true` sources, read the active diff
    `bg` (honoring custom user overrides), and refresh (or relink back to their
@@ -1026,18 +1026,18 @@ deriving colorscheme-aware companion highlight groups (`JprDiffAddFg_*` and
    (priority 85 `Normal` fallback, priority 90 contrast-adjusted Treesitter),
    adding zero scroll overhead. Unified file overlays and split `:diffthis`
    windows share one `nvim_set_decoration_provider` gated strictly to active
-   `jpr` diff windows (`on_start` returns `false` when none are open; `on_win`
+   `ava-review` diff windows (`on_start` returns `false` when none are open; `on_win`
    emits `ephemeral = true` marks for visible diff lines up to 1,000 bytes at
    priorities 45 `Normal`, 115 Treesitter, and 135 LSP semantic tokens, using
    `nvim_win_call` + `diff_hlID` for split windows). Unified removed virtual
    lines reuse `collect_line_spans` and `{ bg_group, fg_group }` chunk arrays.
 
 **Why.** Neovim has no render-time foreground brightness or contrast shader.
-Setting `fg` directly on `JprDiff*` would override syntax colors; a flat RGB
+Setting `fg` directly on `AvaReviewDiff*` would override syntax colors; a flat RGB
 brightness multiplier clips bright tokens, shifts hues, and fails on dim
 comments and light themes; per-column `vim.inspect_pos` stutters on scroll.
 Lazy per-group OKLCH derivation costs under 1 ms per colorscheme and keeps
-real-buffer redraw work bounded to visible diff lines in active `jpr` windows.
+real-buffer redraw work bounded to visible diff lines in active `ava-review` windows.
 
 **Consequences.** Legacy regex `:syntax` tokens (priority 50) in real file
 buffers without Treesitter are preserved untouched rather than inspected per
@@ -1049,46 +1049,46 @@ reviewers ask for configurable contrast strength in `setup()`.
 
 ## Neovim Command Palette shows only currently executable commands and options
 
-**Decision.** Bare `:Jpr` (`<leader>a`) filters out every command that cannot
+**Decision.** Bare `:AvaReview` (`<leader>a`) filters out every command that cannot
 execute in the current tab state, repository context, and cursor view instead of
-rendering unavailable commands dimmed in `JprMuted`. `lua/jpr/tui/schema.lua`
+rendering unavailable commands dimmed in `AvaReviewMuted`. `lua/ava-review/tui/schema.lua`
 exposes pure `is_command_executable`, `get_active_commands`, and
 `get_active_options_from_step` predicates combining `requires_session`,
 `requires_git_repo`, and optional `when` functions on commands and select
-options. `lua/jpr/init.lua` captures tab/view context (`has_session`,
+options. `lua/ava-review/init.lua` captures tab/view context (`has_session`,
 `has_pending_tab`, `is_read_only`, `is_linked_pr`, `has_cached_conversation`,
 `local_unsent_count`, `is_on_diff_line`, `can_comment_file`,
-`is_in_changed_worktree_file`), `lua/jpr/tui/wizard/palette.lua` and
-`lua/jpr/tui/render.lua` operate strictly on the filtered executable list with
-no dimmed label branch, and `lua/jpr/tui/wizard/step_menu.lua` filters select
-options (so `:Jpr comment` on a stream file header shows only `[file]`).
+`is_in_changed_worktree_file`), `lua/ava-review/tui/wizard/palette.lua` and
+`lua/ava-review/tui/render.lua` operate strictly on the filtered executable list with
+no dimmed label branch, and `lua/ava-review/tui/wizard/step_menu.lua` filters select
+options (so `:AvaReview comment` on a stream file header shows only `[file]`).
 
-**Why.** Dimming unavailable palette entries in `JprMuted` while leaving
-available ones in normal text and the hovered entry in `JprTitle` looked like an
+**Why.** Dimming unavailable palette entries in `AvaReviewMuted` while leaving
+available ones in normal text and the hovered entry in `AvaReviewTitle` looked like an
 unexplained visual hierarchy rather than a disabled state, and still allowed
 selecting non-executable items only to hit an error. Showing only actions that
 can run right now keeps the menu focused, consistent, and immediately readable.
-`:Jpr send` hides when `localUnsentCount == 0` because that count updates
-synchronously on every local thread change, whereas `:Jpr push` remains visible
+`:AvaReview send` hides when `localUnsentCount == 0` because that count updates
+synchronously on every local thread change, whereas `:AvaReview push` remains visible
 in linked PR sessions because `worktreeStatus.ahead` polls every 2 seconds and
 could briefly hide `push` immediately after a terminal commit.
 
-**Consequences.** Direct `:Jpr <subcommand>` execution and command-line tab
+**Consequences.** Direct `:AvaReview <subcommand>` execution and command-line tab
 completion remain available for all 16 subcommands, preserving full Schema-to-TUI
 and scriptability parity. Pending checkout tabs open the palette directly
-without bouncing to the repo picker so `:Jpr close` stays reachable while
+without bouncing to the repo picker so `:AvaReview close` stays reachable while
 loading. Unselected palette command labels always use normal text and the
-hovered label uses `JprTitle`.
+hovered label uses `AvaReviewTitle`.
 
 **Revisit when.** Reviewers ask for a toggle inside the palette to inspect
 unavailable commands with inline reasons for why each is disabled.
 
 ## VS Code-style type-to-filter Command Palette in Neovim and CLI
 
-**Decision.** Both the Neovim `:Jpr` Command Palette and the Rust CLI
-`jpr-review` Command Palette open ready to type and fuzzy-filter commands by
+**Decision.** Both the Neovim `:AvaReview` Command Palette and the Rust CLI
+`ava-review` Command Palette open ready to type and fuzzy-filter commands by
 `label` and `[id]`, using a shared deterministic subsequence scorer
-(`lua/jpr/tui/fuzzy.lua` and `crates/cli-tui/src/state/fuzzy.rs`). In Neovim,
+(`lua/ava-review/tui/fuzzy.lua` and `crates/cli-tui/src/state/fuzzy.rs`). In Neovim,
 the palette renders as a stacked two-window floating modal (a 1-line editable
 prompt window on top in Insert mode plus a read-only scrollable results window
 below) where `<C-j>`/`<Down>` and `<C-k>`/`<Up>` move selection, `<C-u>` clears
@@ -1102,7 +1102,7 @@ query, `Ctrl+j`/`Ctrl+k` to list navigation, and `Ctrl+u` to `KeyAction::ClearLi
 letters to jump straight to a command. A stacked two-window modal in Neovim
 preserves native scrolling and `cursorline` on small viewports while preventing
 Insert-mode edits from corrupting command rows, and keeping `<Esc>` -> Normal
-mode preserves Neovim modal muscle memory consistent with `:Jpr` text steps.
+mode preserves Neovim modal muscle memory consistent with `:AvaReview` text steps.
 
 **Consequences.** Wizard stepper menus (`select`, `toggle`, `async_select`) keep
 their existing Normal-mode navigation unchanged, while both top-level Command
@@ -1110,22 +1110,22 @@ Palettes share identical fuzzy ranking and `Ctrl+j`/`Ctrl+k`/`Ctrl+u` controls
 with zero external fuzzy-finder dependencies.
 
 **Revisit when.** Users ask for type-to-filter inside long async pickers such as
-`:Jpr open` PR lists or repository pickers.
+`:AvaReview open` PR lists or repository pickers.
 
 ## Built-in `:terminal` with on-demand `toggleterm.nvim` hooks, hybrid cold/warm auto-submit, and confirmed review shortcuts
 
-**Decision.** Interactive coding-agent orchestration (`lua/jpr/agent/{init,command,window,terminal,delivery}.lua`) and review shortcuts (`gS`, `gs`, `<leader>A`) follow three coordinated rules:
+**Decision.** Interactive coding-agent orchestration (`lua/ava-review/agent/{init,command,window,terminal,delivery}.lua`) and review shortcuts (`gS`, `gs`, `<leader>A`) follow three coordinated rules:
 
 1. **Built-in `:terminal` enhanced by on-demand `toggleterm.nvim` hooks (without `Terminal:new`).**
-   `jpr.agent.terminal` spawns the agent through `vim.fn.jobstart(argv, { term = true })` with `bufhidden = "hide"`, defaults to a ~40% right vertical split (`agent_direction = "vertical"`, `agent_width = nil`, with `"horizontal"`, `"float"`, and `"tab"` also supported), and lazily loads `toggleterm.nvim` on demand (`agent_load_toggleterm = true`) before spawning so user `TermOpen` (`pattern = "*"`) mappings, `toggleterm.ui.hl_term()` shading, and a buffer-local hide override for `toggleterm`'s `open_mapping` attach automatically. `WinClosed` clears `agent_state.win` without stopping the job, and `<leader>A` / `:Jpr agent` handles both in-tab splits and dedicated breakout tabs cleanly.
+   `ava-review.agent.terminal` spawns the agent through `vim.fn.jobstart(argv, { term = true })` with `bufhidden = "hide"`, defaults to a ~40% right vertical split (`agent_direction = "vertical"`, `agent_width = nil`, with `"horizontal"`, `"float"`, and `"tab"` also supported), and lazily loads `toggleterm.nvim` on demand (`agent_load_toggleterm = true`) before spawning so user `TermOpen` (`pattern = "*"`) mappings, `toggleterm.ui.hl_term()` shading, and a buffer-local hide override for `toggleterm`'s `open_mapping` attach automatically. `WinClosed` clears `agent_state.win` without stopping the job, and `<leader>A` / `:AvaReview agent` handles both in-tab splits and dedicated breakout tabs cleanly.
 2. **Hybrid cold-start CLI `-- <prompt>`, default message queueing (`agent_queue_messages = true`), and readiness-gated Vim-mode-safe warm PTY delivery.**
-   `jpr.agent.command` parses string/flag or argv-list `claude_cmd` / `codex_cmd` values and passes `-- <prompt>` directly in argv on cold Claude launches (`<= 32768` bytes), eliminating startup PTY boot races. When `agent_queue_messages` is enabled (the default), Codex launches append `-c 'tui.keymap.composer.queue=["enter","tab"]'` and `-c 'tui.keymap.composer.submit=["ctrl-enter","ctrl-x ctrl-s"]'` before `resume` so manual `Enter` and `Tab` both queue (submitting normally when idle) while `Ctrl+Enter` / `Ctrl+X Ctrl+S` steer and run idle `!` shell commands, overriding `~/.codex/config.toml`; both flags are omitted whenever `agent_queue_messages = false` or `codex_cmd` already passes any `-c`/`--config` override for `tui.keymap.composer` or `tui.keymap` (preventing Codex ambiguous-binding errors). Because Claude Code v2.1.330 exposes no CLI flag, `--settings` key, or env var for queueing or keybindings, Claude manual `Enter` queueing stays in `~/.claude/keybindings.json`, while warm PTY dispatches in `jpr.agent.delivery` gate writes on `\x1b[?2004h` observed in `on_stdout` (with a bounded fallback timer), detect `"editorMode": "vim"` from `$CLAUDE_CONFIG_DIR/settings.json` or `~/.claude/settings.json`, emit `<Esc>` only when the terminal's bottom status lines show `-- VISUAL` (never in `NORMAL` mode where Claude treats `<Esc>` as clear/cancel), wait for paste settlement (`>= 350 ms` for Claude), and compute submit bytes through `get_submit_bytes_from_config`: chorded `\24` + 50 ms + `\r` (`Ctrl+X Enter`, Claude Code's `chat:queueSubmit`, v2.1.247+) for Claude and `\t` for Codex when `agent_queue_messages` is enabled, or plain `\r` for both when `agent_queue_messages = false`.
+   `ava-review.agent.command` parses string/flag or argv-list `claude_cmd` / `codex_cmd` values and passes `-- <prompt>` directly in argv on cold Claude launches (`<= 32768` bytes), eliminating startup PTY boot races. When `agent_queue_messages` is enabled (the default), Codex launches append `-c 'tui.keymap.composer.queue=["enter","tab"]'` and `-c 'tui.keymap.composer.submit=["ctrl-enter","ctrl-x ctrl-s"]'` before `resume` so manual `Enter` and `Tab` both queue (submitting normally when idle) while `Ctrl+Enter` / `Ctrl+X Ctrl+S` steer and run idle `!` shell commands, overriding `~/.codex/config.toml`; both flags are omitted whenever `agent_queue_messages = false` or `codex_cmd` already passes any `-c`/`--config` override for `tui.keymap.composer` or `tui.keymap` (preventing Codex ambiguous-binding errors). Because Claude Code v2.1.330 exposes no CLI flag, `--settings` key, or env var for queueing or keybindings, Claude manual `Enter` queueing stays in `~/.claude/keybindings.json`, while warm PTY dispatches in `ava-review.agent.delivery` gate writes on `\x1b[?2004h` observed in `on_stdout` (with a bounded fallback timer), detect `"editorMode": "vim"` from `$CLAUDE_CONFIG_DIR/settings.json` or `~/.claude/settings.json`, emit `<Esc>` only when the terminal's bottom status lines show `-- VISUAL` (never in `NORMAL` mode where Claude treats `<Esc>` as clear/cancel), wait for paste settlement (`>= 350 ms` for Claude), and compute submit bytes through `get_submit_bytes_from_config`: chorded `\24` + 50 ms + `\r` (`Ctrl+X Enter`, Claude Code's `chat:queueSubmit`, v2.1.247+) for Claude and `\t` for Codex when `agent_queue_messages` is enabled, or plain `\r` for both when `agent_queue_messages = false`.
 3. **Review-wide `gS`, `gs`, and `<leader>A` shortcuts with mandatory confirmation dialogs.**
-   `jpr.bind_session_keys` binds `gS` (`<Plug>(jpr-send-agent)`), `gs` (`<Plug>(jpr-submit-review)`), and `<leader>A` (`<Plug>(jpr-toggle-agent)`) across diff, split base, stream, panel, and conversation buffers. Both `gS` / `:Jpr send` and final submission inside `:Jpr submit` route through `jpr.views.confirm` displaying the exact item count (and action/summary for GitHub reviews) before executing; `gS` preserves cursor focus in the active review buffer while scrolling the agent terminal to the bottom.
+   `ava-review.bind_session_keys` binds `gS` (`<Plug>(ava-review-send-agent)`), `gs` (`<Plug>(ava-review-submit-review)`), and `<leader>A` (`<Plug>(ava-review-toggle-agent)`) across diff, split base, stream, panel, and conversation buffers. Both `gS` / `:AvaReview send` and final submission inside `:AvaReview submit` route through `ava-review.views.confirm` displaying the exact item count (and action/summary for GitHub reviews) before executing; `gS` preserves cursor focus in the active review buffer while scrolling the agent terminal to the bottom.
 
 **Why.** Upstream `toggleterm.nvim`'s `ui.find_open_windows()` scans all tabs for `filetype == "toggleterm"` or `toggle_number` without excluding `hidden = true`, which causes `:ToggleTerm` (`<leader>t`) to become a silent no-op whenever a hidden `Terminal:new` split is visible, while `termopen` truncates command buffer names at 4095 bytes (stripping `;#toggleterm#<id>` on large prompts). Using Neovim's built-in `:terminal` plus on-demand `toggleterm.nvim` loading delivers all user terminal bindings and shading with zero monkey-patching and complete `<leader>t` isolation. Passing cold-start prompts via `-- <prompt>` avoids Claude Code's 1-2 s startup paste-ingestion race where early `\r` bytes arrive in the same read chunk as bracketed paste.
 
-**Consequences.** Zero Rust or protocol changes are needed (`PROTOCOL_VERSION` stays `9`). Closing the agent split via `:q`, `<C-q>`, `<M-q>`, `<C-w>c`, `<C-\>`, or `<leader>A` hides only the window while Claude keeps running; only `:Jpr close` or exiting the CLI stops the process. Neither `gS` nor `gs` can send anything without explicit confirmation stating how many threads or draft comments will be sent.
+**Consequences.** Zero Rust or protocol changes are needed (`PROTOCOL_VERSION` stays `9`). Closing the agent split via `:q`, `<C-q>`, `<M-q>`, `<C-w>c`, `<C-\>`, or `<leader>A` hides only the window while Claude keeps running; only `:AvaReview close` or exiting the CLI stops the process. Neither `gS` nor `gs` can send anything without explicit confirmation stating how many threads or draft comments will be sent.
 
 **Revisit when.** Upstream `toggleterm.nvim` filters `hidden = true` terminals in `ui.find_open_windows()`, or coding agent CLIs expose a structured non-PTY prompt submission channel for live interactive sessions.
 
@@ -1133,7 +1133,7 @@ with zero external fuzzy-finder dependencies.
 
 **Decision.** Directory-level viewed toggling (`v` / `gv`), single-line
 collapsed viewed files in the full branch diff view, and returning to full diff
-view (`gF`, `:Jpr full`, conditional `"Full Branch Diff"` palette entry) follow
+view (`gF`, `:AvaReview full`, conditional `"Full Branch Diff"` palette entry) follow
 three coordinated rules:
 
 1. **Batched engine + parameterized aliased GraphQL (`PROTOCOL_VERSION = 10`).**
@@ -1146,12 +1146,12 @@ three coordinated rules:
    strictly parameterized `$p0`, `$p1`, ... variables), saves once, and emits a
    single `viewedChanged` event.
 2. **Header-inclusive manual folding with virtual-text `foldtext()`.**
-   In `jpr.render.stream`, every file with at least one body row emits a
+   In `ava-review.render.stream`, every file with at least one body row emits a
    header-inclusive fold range (`{ first = header_line, last = body_end, closed }`),
    with `closed = true` for viewed files and `closed = false` for unviewed or
    dismissed files (omitting header-only files). Stream windows set local
    `foldminlines = 0`, `fillchars` with `fold: `, and `foldtext()` returning
-   `{ { vim.fn.strtrans(getline(v:foldstart):gsub("^▾", "▸")), "JprFileHeader" } }`
+   `{ { vim.fn.strtrans(getline(v:foldstart):gsub("^▾", "▸")), "AvaReviewFileHeader" } }`
    so any collapsed file renders as one clean `▸ ...` line with no `+-- N lines`
    banner while keeping `h`/`<Left>` (on file headers, retaining normal horizontal
    movement inside file contents), `l`/`<Right>` (on closed folds), and
@@ -1165,7 +1165,7 @@ three coordinated rules:
    when none remain; unmarking keeps focus on the current file. The `"Full
    Branch Diff"` (`[stream]`) palette entry hides via `command.when(context)`
    while `stream.is_visible(session)` is true, while `gF` (tab-aware on
-   unchanged worktree buffers) and `:Jpr full` always return to the full diff.
+   unchanged worktree buffers) and `:AvaReview full` always return to the full diff.
 
 **Why.** Looping single-file `setViewed` calls from Lua would spawn N
 sequential `gh` subprocesses, save 4 JSON files N times, and trigger N full
@@ -1224,7 +1224,7 @@ collapse set per client instead of one set per review.
 shows changed files still needing review (`UNVIEWED` and `DISMISSED`) and
 directories that contain one. The flag lives on the open review session.
 Closing the sidebar with `gP` keeps it. Ending the session clears it. It is not
-stored in `local.json` and it is not a `:Jpr` command.
+stored in `local.json` and it is not a `:AvaReview` command.
 
 **Why.** The filter is a lens for the rest of this pass, not review state.
 Collapse is remembered because it is how the reviewer organized the tree.
@@ -1238,7 +1238,7 @@ narrow sidebars.
 **Consequences.** A redraw and a sidebar toggle keep the same rows. A new
 session starts with the full tree. The header filter line says
 `filter: [u] all files` when off and `filter: [u] unviewed only` (highlighted
-with `JprHunk`) while on, and the tree says `all files viewed` when nothing
+with `AvaReviewHunk`) while on, and the tree says `all files viewed` when nothing
 remains.
 
 **Revisit when.** Reviewers want the lens remembered per pull request.
@@ -1275,17 +1275,17 @@ threads on `VimResized` (and on `BufWinEnter` after the terminal grew while the
 buffer was hidden) only when `columns` grew past the painted rule width; a
 shrink redraws nothing. Card text keeps `Normal`'s foreground on the card
 background, so a colorscheme whose float background contrasts poorly with it
-may need `JprCommentCard` overridden. The card options are set with
+may need `AvaReviewCommentCard` overridden. The card options are set with
 `scope = "local"`, which Neovim keeps per buffer in a window, so files and
 diffs shown later in the main window keep their own. A background-only
 `CursorLine` is drawn beneath the card background, so while `cursorline` is set the gutter draws the cursor line's rail heavy
 (`┃`, `┎`). A `statuscolumn` item takes one highlight group, so
-`JprCommentGutter` and `JprCommentReplyGutter` are derived from the rail and
+`AvaReviewCommentGutter` and `AvaReviewCommentReplyGutter` are derived from the rail and
 card groups on every `define_highlights` (which runs on `ColorScheme`), as are
 the background-only card line groups. They are not user-overridable: users
 restyle cards through the four source groups
-`JprCommentCard`, `JprCommentReplyCard`, `JprCommentRail`, and
-`JprCommentReplyRail`. The rail's box-drawing characters assume
+`AvaReviewCommentCard`, `AvaReviewCommentReplyCard`, `AvaReviewCommentRail`, and
+`AvaReviewCommentReplyRail`. The rail's box-drawing characters assume
 `ambiwidth=single`. A body's (or the PR description's) unclosed code fence is
 closed, and an unclosed raw `<pre>`, `<textarea>`, `<script>`, or `<style>`
 block (opener indented up to three spaces, as in CommonMark) gets its closing
@@ -1324,8 +1324,8 @@ bottom edge sit two cells right (`  ╭─ ` before the `↳ @login` header,
 continued by the bottom rule), in the reply rail color. Reply bodies are
 rendered exactly like root bodies: no inline padding, no reflow, and no blank
 line added before tables. Card lines are painted with derived background-only
-groups (`JprCommentCardLine`, `JprCommentReplyCardLine`) that copy only the
-background of the source groups `JprCommentCard` and `JprCommentReplyCard`.
+groups (`AvaReviewCommentCardLine`, `AvaReviewCommentReplyCardLine`) that copy only the
+background of the source groups `AvaReviewCommentCard` and `AvaReviewCommentReplyCard`.
 
 **Why.** The first design shifted reply text two cells with inline
 `virt_text` padding at column 0 and reflowed long reply lines so they would not
@@ -1342,7 +1342,7 @@ the `statuscolumn` already draws, hence the choice to nest replies by their
 rail rather than their text. For colors, a `line_hl_group` applies its
 foreground over every character of the line, so a card group
 linked to `NormalFloat` (which sets a foreground) flattened the header's
-`JprAuthor` and `JprMuted` spans and Markdown foreground colors into the plain
+`AvaReviewAuthor` and `AvaReviewMuted` spans and Markdown foreground colors into the plain
 body color. Painting lines with a background-only copy keeps every span's
 foreground while the source groups stay the one place users restyle cards.
 
@@ -1361,10 +1361,10 @@ wanted again.
 
 ## Four-tier Neovim shortcut convention
 
-**Decision.** Neovim keybindings in `jpr-nvim` follow a binding four-tier
+**Decision.** Neovim keybindings in `ava-review.nvim` follow a binding four-tier
 convention codified in `AGENTS.md`: (1) editable review buffers and review-wide
-session defaults (`M.defaults.keys` in `lua/jpr/init.lua`, wired via
-`lua/jpr/keymaps.lua` to `<Plug>(jpr-*)` mappings in `plugin/jpr.lua`) use
+session defaults (`M.defaults.keys` in `lua/ava-review/init.lua`, wired via
+`lua/ava-review/keymaps.lua` to `<Plug>(ava-review-*)` mappings in `plugin/ava-review.lua`) use
 `g`-prefixed shortcuts (`gc`, `gC`, `gf`, `gp`, `gm`, `gF`, `gv`, `gt`, `gS`, `gs`,
 `gP`; never `gg`), with standard Vim bracket-jump pairs (`]x` / `[x`, currently
 `]t` / `[t`) as the only non-`g` editor navigation exception and explicitly
@@ -1381,7 +1381,7 @@ bare single-character shortcuts (`v`, `o`, `u`, `r`, `a`, `c`, `e`, `d`, `R`,
 fold/bracket jumps, review-wide `g`-prefixed keys, and explicitly approved
 configurable diff-sidebar-only open shortcuts (`panel_open_tab = "<C-t>"`,
 `panel_open_vsplit = "<C-v>"`, `panel_open_split = "<C-x>"` via
-`<Plug>(jpr-panel-open-*)`, never bound in editable buffers); and (4) actions inside
+`<Plug>(ava-review-panel-open-*)`, never bound in editable buffers); and (4) actions inside
 modals and editable text-input boxes use `<C-*>` chords (`<C-s>`, `<C-g>`,
 `<C-g>s`, `<C-j>`, `<C-k>`, `<C-u>`, plus standard `<CR>`, `<Tab>`, `<S-Tab>`,
 `<C-w>*`, Normal-mode `q`/`<Esc>`, and `<C-x><C-o>`).
@@ -1395,8 +1395,8 @@ frequency modal/panel entry points. Read-only plugin surfaces own input
 completely, so bare keys maximize exploration speed without risking edits, and
 `<C-*>` chords work seamlessly inside Insert-mode modals and prompts.
 
-**Consequences.** A full audit of every keymap module (`plugin/jpr.lua`,
-`lua/jpr/init.lua`, `lua/jpr/keymaps.lua`, sidebar, stream, conversation,
+**Consequences.** A full audit of every keymap module (`plugin/ava-review.lua`,
+`lua/ava-review/init.lua`, `lua/ava-review/keymaps.lua`, sidebar, stream, conversation,
 popup, cheatsheet, confirm, auth modal, submit modal, reply history, compose
 editor, palette, wizard steppers, panel input, agent terminal, and
 `crates/cli-tui/src/runner/keys.rs`) confirmed zero non-conforming editor
@@ -1405,7 +1405,7 @@ compose float's existing `<M-s>` one-shot alternate-destination submit is
 preserved as a grandfathered companion to `<C-s>`, while new modal/text-input
 actions must use `<C-*>`. `tests/lua/shortcut_conventions_spec.lua` enforces
 Tier 1, Tier 2, explicitly approved window/panel overrides, duplicate-default
-checks, and `<Plug>(jpr-*)` parity on every `just check` while leaving user
+checks, and `<Plug>(ava-review-*)` parity on every `just check` while leaving user
 `setup({ keys = ... })` overrides unrestricted.
 
 **Revisit when.** A third top-level panel or modal opener is explicitly
@@ -1416,18 +1416,18 @@ requested for a `<leader>` default by the user (which requires updating both
 ## Active comment mode visibility and standalone toggle
 
 **Decision.** The session's sticky default comment mode (`github` vs `local`,
-resolved through the pure, dependency-free `lua/jpr/comments/mode.lua` module
+resolved through the pure, dependency-free `lua/ava-review/comments/mode.lua` module
 and shared across sibling review tabs on `ReviewCore.compose_destination`)
 is surfaced simultaneously in two review UI locations: as a `[github]` or
-`[local]` segment in `require("jpr").statusline()` immediately after the
+`[local]` segment in `require("ava-review").statusline()` immediately after the
 session prefix (and optional `[read-only]`), and as a dedicated clickable pill
 line in the diff sidebar header (`comments: [github] (gm)` /
 `comments: [local] (gm)`, or `comments: [local]` in unlinked local reviews)
 directly above `filter: [u] ...`. Reviewers can toggle the active mode outside
 of a compose box via the Tier 1 `gm` shortcut (`M.defaults.keys.comment_mode`,
-`<Plug>(jpr-comment-mode)`, bound across all review buffers and tab-aware on
+`<Plug>(ava-review-comment-mode)`, bound across all review buffers and tab-aware on
 non-changed worktree files), by clicking the sidebar header pill, or through
-`:Jpr comment-mode [github | local]` (registered in `lua/jpr/commands/schema/`
+`:AvaReview comment-mode [github | local]` (registered in `lua/ava-review/commands/schema/`
 with smart opposite-mode preselection and hidden in the Command Palette during
 read-only or unlinked local sessions). Every toggle (including `<C-g>` inside
 an open compose float) persists `session.compose_destination` on `ReviewCore`
@@ -1435,17 +1435,17 @@ and immediately refreshes all sibling sidebar panels, open toggleable compose
 floats, and `:redrawstatus!`.
 
 **Why.** Relying on the statusline alone would leave comment mode invisible to
-reviewers who do not integrate `require("jpr").statusline()`, while appending a
+reviewers who do not integrate `require("ava-review").statusline()`, while appending a
 badge onto the sidebar counts or filter line would overflow narrow 44-column
-sidebars. Putting pure mode resolution in a dependency-free `jpr.comments.mode`
-module preserves `jpr.statusline()`'s zero-cost lazy startup guarantee (never
-loading `jpr.session` or `jpr.comments.compose`), and calling `:redrawstatus!`
+sidebars. Putting pure mode resolution in a dependency-free `ava-review.comments.mode`
+module preserves `ava-review.statusline()`'s zero-cost lazy startup guarantee (never
+loading `ava-review.session` or `ava-review.comments.compose`), and calling `:redrawstatus!`
 ensures statuslines update immediately even when focus sits inside a floating
 compose window.
 
 **Consequences.** New linked PR sessions default to `[github]`; unlinked local
 reviews stay locked to `[local]` with clear info feedback pointing to
-`:Jpr sync` and automatically unlock to `[github]` once linked to a PR. Active
+`:AvaReview sync` and automatically unlock to `[github]` once linked to a PR. Active
 comment mode stays session memory (never written to `local.json`), and `<M-s>`
 remains a one-shot alternate-destination submit that leaves sticky mode
 unchanged.
@@ -1456,7 +1456,7 @@ Neovim restarts or configure an initial default in `setup({ comment_mode = ... }
 ## Multi-tab review sessions share one `ReviewCore` and allocate fresh agent sessions (`PROTOCOL_VERSION = 14`)
 
 **Decision.** Multiple Neovim tabs of the same PR or local worktree review share
-one `ReviewCore` (`lua/jpr/session/core.lua`) and one `jpr-review serve` engine
+one `ReviewCore` (`lua/ava-review/session/core.lua`) and one `ava-review serve` engine
 process, while `session.by_tab[tab]` stores a lightweight per-tab `TabSession`
 facade that proxies review-wide fields (`client`, `view`, `worktree`,
 `threads_expanded`, `compose_destination`, `buf_threads`, `local_anchor_marks`,
@@ -1468,11 +1468,11 @@ session through `prepareAgentLaunch { fresh = true }` (`PROTOCOL_VERSION = 14`),
 which allocates a new RFC 4122 v4 UUID (`isResume = false`) via `next_local_id`
 without overwriting `session.json`'s persisted primary `agentSessionId`. Diff
 sidebar shortcuts `<C-t>`, `<C-v>`, and `<C-x>` (configurable via
-`config.keys.panel_open_*` and `<Plug>(jpr-panel-open-*)`) open the selected
+`config.keys.panel_open_*` and `<Plug>(ava-review-panel-open-*)`) open the selected
 file, Diff summary, or PR conversation in a duplicated review tab, a `"right"`
 vertical split, or a `"below"` horizontal split.
 
-**Why.** Spawning one `jpr-review serve` daemon per tab would overwrite
+**Why.** Spawning one `ava-review serve` daemon per tab would overwrite
 `session.json`'s single daemon socket/PID, double-poll GitHub, contend on
 `local.lock`, and lag on review-state sync. Refactoring every Lua view module
 from `(session)` to `(shared_session, tab)` would add unnecessary churn across
@@ -1487,14 +1487,14 @@ primary `agentSessionId` if a secondary tab launches an agent before Tab 1 does.
 Opening sidebar splits always `"right"` / `"below"` keeps split-diff
 `[base | file]` pairs adjacent regardless of `'splitright'` / `'splitbelow'`.
 
-**Consequences.** `PROTOCOL_VERSION` advances from `13` to `14`. `:Jpr close`
+**Consequences.** `PROTOCOL_VERSION` advances from `13` to `14`. `:AvaReview close`
 and `:tabclose` close only the current tab and stop only that tab's agent
 terminal; the shared engine shuts down only when the last tab for that review
 closes. Diff layout (`unified`/`split`), active comment mode, and inline thread
-expansion (`:Jpr expand`) remain synced across tabs so shared file buffers never
+expansion (`:AvaReview expand`) remain synced across tabs so shared file buffers never
 collide on buffer-level extmarks, while open files, editor splits, manual panel
 widths, sidebar `u` filtering, and agent terminals stay independent per tab.
-Explicit layout resets (`<C-w>=` / `:Jpr reset-layout`) clear any pending cloned
+Explicit layout resets (`<C-w>=` / `:AvaReview reset-layout`) clear any pending cloned
 width overrides before resetting to configured defaults.
 
 **Revisit when.** Persisting multiple named agent transcripts per PR across
@@ -1502,10 +1502,10 @@ Neovim restarts becomes a requirement.
 
 ## Sidebar selection brightness and WCAG-floored, chroma-preserving contrast
 
-**Decision.** The focused left sidebar selection row (`lua/jpr/views/panel_cursor/`)
+**Decision.** The focused left sidebar selection row (`lua/ava-review/views/panel_cursor/`)
 brightens `CursorLine.bg` by 5% of remaining OKLab lightness toward white
 (`BACKGROUND_BRIGHTEN = 0.05`, down from `0.10`) and adjusts every foreground
-fragment, inline overflow extension, and `JprPanelTooltip` through one shared
+fragment, inline overflow extension, and `AvaReviewPanelTooltip` through one shared
 helper (`boost_selection_foreground`) calling `contrast.increase_contrast` with
 `CONTRAST_BOOST = 0.30`, `min_ratio = 4.5` (WCAG AA normal text), and
 `min_chroma_retention = 0.65`.
@@ -1513,7 +1513,7 @@ helper (`boost_selection_foreground`) calling `contrast.increase_contrast` with
 **Why.** Brightening `CursorLine.bg` by 10% produced a bright grey band on dark
 themes that cut text contrast by 25-50% (and left pure white text unable to lift
 further), while a 10% multiplicative contrast boost left filenames, green
-`JprViewed`/`JprAdded` markers, reds, and muted labels washed out on both dark
+`AvaReviewViewed`/`AvaReviewAdded` markers, reds, and muted labels washed out on both dark
 and light colorschemes. Conversely, raising the contrast boost without chroma
 retention pushed already-high-lightness greens (such as Neovim default `#b3f6c0`
 and Dracula `#50fa7b`) into the sRGB upper gamut boundary, bleaching green
@@ -1532,3 +1532,43 @@ visually identical to the selected sidebar row. Three-argument callers of
 
 **Revisit when.** Reviewers ask to expose sidebar selection brightness or
 contrast boost knobs in `setup()`.
+
+## Public AvandarLabs release and rename to Ava Review (`ava-review.nvim`)
+
+**Decision.** For public publication under the `AvandarLabs` GitHub
+organization, the repository and plugin adopt the `AvandarLabs/ava-review.nvim`
+slug ("Ava Review", short name "AvaRev"), bumping the workspace and plugin
+version in lockstep to `0.9.0`:
+
+- **Neovim command and Lua module:** `:AvaReview` replaces `:Jpr` alongside a
+  short command alias `:AvaRev` sharing identical arguments, range handling, and
+  command-line completion; the plugin entrypoint moves to `plugin/ava-review.lua`
+  and the Lua package moves to `lua/ava-review/` (`require("ava-review")`,
+  `:checkhealth ava-review`, `<Plug>(ava-review-*)`, `AvaReview*` highlight
+  groups, `ava-review://` buffer URIs, `ava-review-*` filetypes/namespaces, and
+  `ava_review_mentions` completion source).
+- **Rust binary and environment:** `crates/jpr-review` renames to
+  `crates/ava-review` (binary `ava-review`), with environment variables
+  `AVA_REVIEW_SOCKET`, `AVA_REVIEW_PR`, and `AVA_REVIEW_WORKTREE_CMD`, and
+  XDG state/cache directories under `ava-review`.
+- **Personal configuration scrub:** All personal dotfiles and private
+  host-configuration sync tasks and checkout paths are removed from
+  documentation while preserving generic contributor metadata and project
+  tooling (`skills-lock.json` and `docs/product-manager/`).
+
+**Why.** Moving to a public AvandarLabs repository requires consistent public
+product naming across installation, commands, binaries, highlights, and
+documentation, and removing private host-configuration tasks prevents leaking
+personal dotfiles workflows into public docs. Using the `.nvim` suffix in
+`ava-review.nvim` paired with `lua/ava-review/` matches Neovim plugin
+conventions and preserves exact `lazy.nvim` module auto-detection (`normname`
+normalizes both `"ava-review.nvim"` and `"ava-review"` to `"avareview"`).
+
+**Consequences.** Existing local installations migrate by switching their
+`lazy.nvim` spec to `"AvandarLabs/ava-review.nvim"`, updating `:Jpr` to
+`:AvaReview` (or `:AvaRev`), updating `require("jpr")` to
+`require("ava-review")`, and updating any custom `Jpr*` highlight overrides or
+`<Plug>(jpr-*)` mappings to `AvaReview*` / `<Plug>(ava-review-*)`.
+
+**Revisit when.** Pre-1.0 compatibility shims are requested by external users
+upgrading from an earlier private checkout.

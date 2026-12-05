@@ -4,17 +4,17 @@
 local root = vim.fs.dirname(vim.fs.dirname(vim.fs.dirname(vim.fn.fnamemodify(debug.getinfo(1, "S").source:sub(2), ":p"))))
 package.path = root .. "/lua/?.lua;" .. root .. "/lua/?/init.lua;" .. package.path
 
-dofile(root .. "/plugin/jpr.lua")
+dofile(root .. "/plugin/ava-review.lua")
 local helpers = dofile(root .. "/tests/lua/support/helpers.lua")
 
-local agent = require("jpr.agent")
-local cheatsheet = require("jpr.views.cheatsheet")
-local jpr = require("jpr")
-local main_window = require("jpr.views.main_window")
-local panel_view = require("jpr.views.panel")
-local session = require("jpr.session")
-local stream_view = require("jpr.views.stream")
-local view_mode = require("jpr.view_mode")
+local agent = require("ava-review.agent")
+local cheatsheet = require("ava-review.views.cheatsheet")
+local ava_review = require("ava-review")
+local main_window = require("ava-review.views.main_window")
+local panel_view = require("ava-review.views.panel")
+local session = require("ava-review.session")
+local stream_view = require("ava-review.views.stream")
+local view_mode = require("ava-review.view_mode")
 
 local fake_engine = root .. "/tests/lua/fixtures/fake_engine.sh"
 
@@ -32,7 +32,7 @@ local function setup_review(mode)
     vim.fn.writefile({ "hello", "new", "line3" }, worktree .. "/README.md")
     vim.fn.writefile({ "local x = 1", "local y = 2" }, worktree .. "/src/main.lua")
 
-    jpr.setup({
+    ava_review.setup({
         binary = fake_engine,
         claude_cmd = agent_script,
         panel_width = 40,
@@ -59,7 +59,7 @@ end
 
 local function test_tabnew_clones_editor_width_filter_and_sidebar_focus()
     local tab1, _, _, worktree = setup_review("unified")
-    local diff_namespace = vim.api.nvim_get_namespaces()["jpr-diff"]
+    local diff_namespace = vim.api.nvim_get_namespaces()["ava-review-diff"]
 
     main_window.edit(tab1, main_window.find(tab1), "README.md", 2)
     vim.api.nvim_win_set_width(tab1.panel.win, 56)
@@ -266,7 +266,7 @@ end
 
 local function test_tab_direction_agent_opens_in_new_tab_without_cloning_review()
     local tab1 = setup_review("unified")
-    jpr.config.agent_direction = "tab"
+    ava_review.config.agent_direction = "tab"
     agent.ensure_open(tab1, nil, { focus = true })
     assert(vim.wait(3000, function()
         return agent.has_live_agent(tab1) and agent.is_open(tab1)
@@ -274,7 +274,7 @@ local function test_tab_direction_agent_opens_in_new_tab_without_cloning_review(
     vim.cmd("stopinsert")
     local agent_tab = vim.api.nvim_win_get_tabpage(tab1.agent.win)
     assert(agent_tab ~= tab1.tab and session.by_tab[agent_tab] == nil, "agent_direction=tab bypasses cloning")
-    jpr.config.agent_direction = "vertical"
+    ava_review.config.agent_direction = "vertical"
     helpers.close_all_review_tabs(session)
 end
 

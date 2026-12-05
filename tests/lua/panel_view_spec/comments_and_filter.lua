@@ -1,8 +1,8 @@
-local jpr = require("jpr")
-local session = require("jpr.session")
-local panel_view = require("jpr.views.panel")
-local layout = require("jpr.views.layout")
-local main_window = require("jpr.views.main_window")
+local ava_review = require("ava-review")
+local session = require("ava-review.session")
+local panel_view = require("ava-review.views.panel")
+local layout = require("ava-review.views.layout")
+local main_window = require("ava-review.views.main_window")
 
 local function press_panel(context, lhs, line)
     panel_view.render(context.review, context.tree_view)
@@ -23,7 +23,7 @@ end
 local function assert_sidebar_file_comment_shortcuts(context)
     local review = context.review
     local helpers = context.helpers
-    dofile(context.root .. "/plugin/jpr.lua")
+    dofile(context.root .. "/plugin/ava-review.lua")
     panel_view.render(review, context.tree_view)
     local panel_lines = vim.api.nvim_buf_get_lines(review.panel.buf, 0, -1, false)
     assert(panel_lines[9]:find("Diff summary", 1, true) ~= nil, panel_lines[9])
@@ -60,14 +60,14 @@ local function assert_sidebar_pr_comment_and_directory_error(context, comments_b
     assert(vim.deep_equal(summary_comment.anchor, { kind = "pr", side = "RIGHT" }), vim.inspect(summary_comment))
 
     local comment_errors = {}
-    local report_error = jpr.error
-    jpr.error = function(message)
+    local report_error = ava_review.error
+    ava_review.error = function(message)
         comment_errors[#comment_errors + 1] = message
     end
     press_panel(context, "gc", 11)
     assert(#comment_errors == 1, "gc on a directory reports an error: " .. vim.inspect(comment_errors))
     assert(helpers.find_floating_window("[github]") == nil, "gc on a directory opens no compose window")
-    jpr.error = report_error
+    ava_review.error = report_error
 
     press_panel(context, "gp", 11)
     submit_comment(helpers, "pr from gp")
@@ -161,7 +161,7 @@ local function open_agent_without_editor(context)
     end
     local agent_buffer = vim.api.nvim_create_buf(false, true)
     vim.bo[agent_buffer].bufhidden = "hide"
-    local agent_window = require("jpr.agent.window").open_for_direction(review, agent_buffer, "vertical", "claude", jpr.config)
+    local agent_window = require("ava-review.agent.window").open_for_direction(review, agent_buffer, "vertical", "claude", ava_review.config)
     review.agent = { buf = agent_buffer, win = agent_window, job = 999, exited = false, kind = "claude" }
     layout.reconcile(review, { force = true })
     panel_view.render(review, context.tree_view)

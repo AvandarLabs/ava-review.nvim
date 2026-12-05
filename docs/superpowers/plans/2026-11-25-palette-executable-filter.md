@@ -2,9 +2,9 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** Filter the Neovim `:Jpr` Command Palette (and `:Jpr comment` scope options) so only commands and options executable in the current session, repository, and cursor view are displayed, removing dim-gray unavailable palette rows.
+**Goal:** Filter the Neovim `:AvaReview` Command Palette (and `:AvaReview comment` scope options) so only commands and options executable in the current session, repository, and cursor view are displayed, removing dim-gray unavailable palette rows.
 
-**Architecture:** Add pure declarative predicate helpers (`is_command_executable`, `get_active_commands`, `get_active_options_from_step`) in `lua/jpr/tui/schema.lua`. Filter commands once on palette open in `lua/jpr/tui/wizard/palette.lua` (and idempotently in `lua/jpr/tui/render.lua`, removing `JprMuted` label dimming), filter select options in `lua/jpr/tui/wizard/step_menu.lua`, expand `build_tui_context` in `lua/jpr/init.lua` (plus `session.has_pending_tab` in `lua/jpr/session/open.lua`), and attach per-command and comment-option `when` predicates in `lua/jpr/commands/schema.lua`.
+**Architecture:** Add pure declarative predicate helpers (`is_command_executable`, `get_active_commands`, `get_active_options_from_step`) in `lua/ava-review/tui/schema.lua`. Filter commands once on palette open in `lua/ava-review/tui/wizard/palette.lua` (and idempotently in `lua/ava-review/tui/render.lua`, removing `AvaReviewMuted` label dimming), filter select options in `lua/ava-review/tui/wizard/step_menu.lua`, expand `build_tui_context` in `lua/ava-review/init.lua` (plus `session.has_pending_tab` in `lua/ava-review/session/open.lua`), and attach per-command and comment-option `when` predicates in `lua/ava-review/commands/schema.lua`.
 
 **Tech Stack:** Lua (Neovim 0.11+ plugin), headless Neovim Lua specs (`./scripts/test-lua.sh`), `just check`.
 
@@ -12,9 +12,9 @@
 
 ## Global Constraints
 
-- Keep all 16 `:Jpr` subcommands registered in `lua/jpr/commands/schema.lua` and passing `jpr.tui.schema.validate_command_specs`.
-- Keep direct `:Jpr <subcommand>` dispatch and `:Jpr` command-line completion unchanged for all 16 subcommands.
-- Keep `lua/jpr/tui/schema.lua` and `lua/jpr/tui/render.lua` pure (zero window, buffer, or editor side effects).
+- Keep all 16 `:AvaReview` subcommands registered in `lua/ava-review/commands/schema.lua` and passing `ava-review.tui.schema.validate_command_specs`.
+- Keep direct `:AvaReview <subcommand>` dispatch and `:AvaReview` command-line completion unchanged for all 16 subcommands.
+- Keep `lua/ava-review/tui/schema.lua` and `lua/ava-review/tui/render.lua` pure (zero window, buffer, or editor side effects).
 - Keep all functions short (<= 45 lines) and avoid em dashes (`—`) in comments, copy, and docs.
 - Keep `just check` green across Rust and Lua.
 
@@ -33,22 +33,22 @@
 help-me-pick: implement L1 (hours=0.5 cause=known material=familiar stakes=none verified=yes)
 
 **Files:**
-- Modify: `lua/jpr/tui/schema.lua`
-- Modify: `lua/jpr/tui/render.lua`
-- Modify: `lua/jpr/tui/wizard/palette.lua`
-- Modify: `lua/jpr/tui/wizard/step_menu.lua`
+- Modify: `lua/ava-review/tui/schema.lua`
+- Modify: `lua/ava-review/tui/render.lua`
+- Modify: `lua/ava-review/tui/wizard/palette.lua`
+- Modify: `lua/ava-review/tui/wizard/step_menu.lua`
 - Test: `tests/lua/tui_schema_spec.lua`, `tests/lua/tui_render_spec.lua`, `tests/lua/tui_wizard_spec/palette.lua`
 
 **Interfaces:**
-- Produces in `lua/jpr/tui/schema.lua`:
+- Produces in `lua/ava-review/tui/schema.lua`:
   - `M.is_command_executable(command, context) -> boolean`
   - `M.get_active_commands(commands, context) -> table[]`
   - `M.get_active_options_from_step(step, answers, context) -> table[]`
-- Produces in `lua/jpr/tui/render.lua`:
-  - `M.create_palette_layout_from_commands(commands, selected_index, max_width, context)` filters via `schema.get_active_commands` and never highlights command labels with `JprMuted`.
-- Produces in `lua/jpr/tui/wizard/palette.lua`:
+- Produces in `lua/ava-review/tui/render.lua`:
+  - `M.create_palette_layout_from_commands(commands, selected_index, max_width, context)` filters via `schema.get_active_commands` and never highlights command labels with `AvaReviewMuted`.
+- Produces in `lua/ava-review/tui/wizard/palette.lua`:
   - `M.open_at(controller, commands, context, initial_index, preserved_origin_win)` filters `commands` via `schema.get_active_commands(commands, current_context)` once on open.
-- Produces in `lua/jpr/tui/wizard/step_menu.lua`:
+- Produces in `lua/ava-review/tui/wizard/step_menu.lua`:
   - `select` steps resolve `options = schema.get_active_options_from_step(step, answers, context)`.
 
 - [ ] **Step 1: Write failing tests for schema filtering, renderer omission, and wizard palette/step filtering**
@@ -58,7 +58,7 @@ help-me-pick: implement L1 (hours=0.5 cause=known material=familiar stakes=none 
     - Assert `get_active_options_from_step` filters select options by `option.when(answers, context)` without mutating `step.options`.
   - In `tests/lua/tui_render_spec.lua`:
     - Assert `create_palette_layout_from_commands` omits `requires_session` commands when `has_session = false`, omits `requires_git_repo` commands when `is_git_repo = false`, omits commands whose `when(context)` returns `false`, and renders `(no commands available)` when all commands are filtered out.
-    - Assert unselected visible command labels never receive `JprMuted` (only `[id]` tags, hover help, and footer use `JprMuted`).
+    - Assert unselected visible command labels never receive `AvaReviewMuted` (only `[id]` tags, hover help, and footer use `AvaReviewMuted`).
   - In `tests/lua/tui_wizard_spec/palette.lua`:
     - Assert `open_palette` with `{ has_session = false }` hides `requires_session` commands, wraps navigation only across visible commands, handles all-filtered-out empty state cleanly, preserves the filtered palette selection when stepping back (`h`) from a command wizard, and filters `select` step options via `option.when`.
 
@@ -67,17 +67,17 @@ help-me-pick: implement L1 (hours=0.5 cause=known material=familiar stakes=none 
   - Expected: FAIL (`is_command_executable` is nil / unavailable commands still rendered).
 
 - [ ] **Step 3: Implement schema, render, palette, and step_menu changes**
-  - `lua/jpr/tui/schema.lua`: validate `command.when` and select `option.when`; implement `M.is_command_executable`, `M.get_active_commands`, and `M.get_active_options_from_step`.
-  - `lua/jpr/tui/render.lua`: filter `command_list` through `schema.get_active_commands(commands, context)` and remove the `is_unavailable` / `JprMuted` label highlight branch in `append_palette_command`.
-  - `lua/jpr/tui/wizard/palette.lua`: filter `command_list = schema.get_active_commands(commands, current_context)` in `M.open_at`.
-  - `lua/jpr/tui/wizard/step_menu.lua`: resolve `select` options via `schema.get_active_options_from_step(step, answers, context)`.
+  - `lua/ava-review/tui/schema.lua`: validate `command.when` and select `option.when`; implement `M.is_command_executable`, `M.get_active_commands`, and `M.get_active_options_from_step`.
+  - `lua/ava-review/tui/render.lua`: filter `command_list` through `schema.get_active_commands(commands, context)` and remove the `is_unavailable` / `AvaReviewMuted` label highlight branch in `append_palette_command`.
+  - `lua/ava-review/tui/wizard/palette.lua`: filter `command_list = schema.get_active_commands(commands, current_context)` in `M.open_at`.
+  - `lua/ava-review/tui/wizard/step_menu.lua`: resolve `select` options via `schema.get_active_options_from_step(step, answers, context)`.
 
 - [ ] **Step 4: Re-run targeted Lua specs to verify pass**
   - Run: `nvim --headless -u NONE -l tests/lua/tui_schema_spec.lua && nvim --headless -u NONE -l tests/lua/tui_render_spec.lua && nvim --headless -u NONE -l tests/lua/tui_wizard_spec.lua`
   - Expected: all 3 print `: ok`.
 
 - [ ] **Step 5: Commit Task 1**
-  - `git add lua/jpr/tui/schema.lua lua/jpr/tui/render.lua lua/jpr/tui/wizard/palette.lua lua/jpr/tui/wizard/step_menu.lua tests/lua/tui_schema_spec.lua tests/lua/tui_render_spec.lua tests/lua/tui_wizard_spec/palette.lua`
+  - `git add lua/ava-review/tui/schema.lua lua/ava-review/tui/render.lua lua/ava-review/tui/wizard/palette.lua lua/ava-review/tui/wizard/step_menu.lua tests/lua/tui_schema_spec.lua tests/lua/tui_render_spec.lua tests/lua/tui_wizard_spec/palette.lua`
   - `git commit -m "feat: filter non-executable commands and options in TUI schema and palette"`
 
 ---
@@ -87,24 +87,24 @@ help-me-pick: implement L1 (hours=0.5 cause=known material=familiar stakes=none 
 help-me-pick: implement L1 (hours=0.5 cause=known material=familiar stakes=none verified=yes)
 
 **Files:**
-- Modify: `lua/jpr/session/open.lua`
-- Modify: `lua/jpr/init.lua`
-- Modify: `lua/jpr/commands/schema.lua`
+- Modify: `lua/ava-review/session/open.lua`
+- Modify: `lua/ava-review/init.lua`
+- Modify: `lua/ava-review/commands/schema.lua`
 - Test: `tests/lua/palette_and_open_picker_spec/palette.lua`, `tests/lua/repo_picker_spec.lua`
 
 **Interfaces:**
-- Consumes: `jpr.tui.schema.get_active_commands`, `jpr.tui.schema.get_active_options_from_step`.
-- Produces in `lua/jpr/session/open.lua`:
+- Consumes: `ava-review.tui.schema.get_active_commands`, `ava-review.tui.schema.get_active_options_from_step`.
+- Produces in `lua/ava-review/session/open.lua`:
   - `session.has_pending_tab(tab) -> boolean`
-- Produces in `lua/jpr/init.lua`:
+- Produces in `lua/ava-review/init.lua`:
   - `build_tui_context(session, cmd_opts)` populates `has_session`, `has_pending_tab`, `is_read_only`, `is_linked_pr`, `has_cached_conversation`, `local_unsent_count`, `is_agent_open`, `has_live_agent`, `is_on_diff_line`, `can_comment_file`, `is_in_changed_worktree_file`.
-- Produces in `lua/jpr/commands/schema.lua`:
+- Produces in `lua/ava-review/commands/schema.lua`:
   - Declarative `when` predicates on all session/mode/view-gated commands and on `comment`'s `kind` step options (`line`, `file`, `suggest`).
 
 - [ ] **Step 1: Write failing tests covering every state and view combination**
   - In `tests/lua/palette_and_open_picker_spec/palette.lua`:
-    - Outside session in git repo: bare `:Jpr` shows only `open`, `local`, `keys` (none of the session commands).
-    - Pending checkout tab (no registered session): bare `:Jpr` shows `open`, `local`, `close`, `keys`.
+    - Outside session in git repo: bare `:AvaReview` shows only `open`, `local`, `keys` (none of the session commands).
+    - Pending checkout tab (no registered session): bare `:AvaReview` shows `open`, `local`, `close`, `keys`.
     - Active linked PR session in panel/unrelated buffer: hides `comment`, `suggest`, and `send` (with 0 unsent); shows `open`, `local`, `sync`, `toggle`, `stream`, `expand`, `conversation`, `submit`, `push`, `agent`, `prepass`, `close`, `keys`.
     - Active linked PR session with `localUnsentCount = 2`: shows `send`.
     - Active linked PR session in changed worktree file: shows `comment` (with `[line]`, `[file]`, `[suggest]`) and `suggest`.
@@ -113,23 +113,23 @@ help-me-pick: implement L1 (hours=0.5 cause=known material=familiar stakes=none 
     - Read-only crashed session: hides `sync`, `stream`, `comment`, `suggest`, `submit`, `push`, `send`, `prepass`, uncached `conversation`, unlaunched `agent`; keeps `open`, `local`, `toggle`, `expand`, `close`, `keys`, and shows `conversation` when cached or `agent` when live.
     - Update `test_palette_multi_step_commands_preselect_and_dispatch_smart_defaults` to run inside an active session/buffer where `toggle`, `comment`, and `agent` are actually executable.
   - In `tests/lua/repo_picker_spec.lua`:
-    - Outside git repo after picking a repo: assert `Review Current Worktree [local]` and session-only commands are NOT shown in the repo-scoped palette (only `open` and `keys`), while direct `:Jpr local` / `local` execute guard still works.
+    - Outside git repo after picking a repo: assert `Review Current Worktree [local]` and session-only commands are NOT shown in the repo-scoped palette (only `open` and `keys`), while direct `:AvaReview local` / `local` execute guard still works.
 
 - [ ] **Step 2: Run targeted Lua specs to verify they fail**
   - Run: `nvim --headless -u NONE -l tests/lua/palette_and_open_picker_spec.lua` and `tests/lua/repo_picker_spec.lua`
   - Expected: FAIL because non-executable commands still appear in the palette.
 
 - [ ] **Step 3: Implement context snapshot and command/option `when` rules**
-  - `lua/jpr/session/open.lua`: add `has_pending_tab(tab)` and attach as `session_mod.has_pending_tab`.
-  - `lua/jpr/init.lua`: add small pure/helper readers for cursor view state (`is_on_diff_line`, `can_comment_file`, `is_in_changed_worktree_file`), `is_linked_pr_session`, `has_cached_conversation`, and populate them in `build_tui_context`.
-  - `lua/jpr/commands/schema.lua`: add `when` predicates for `close`, `stream`, `sync`, `prepass`, `conversation`, `agent`, `send`, `submit`, `push`, `comment`, `suggest`, and `comment`'s `kind` step options (`line`, `file`, `suggest`).
+  - `lua/ava-review/session/open.lua`: add `has_pending_tab(tab)` and attach as `session_mod.has_pending_tab`.
+  - `lua/ava-review/init.lua`: add small pure/helper readers for cursor view state (`is_on_diff_line`, `can_comment_file`, `is_in_changed_worktree_file`), `is_linked_pr_session`, `has_cached_conversation`, and populate them in `build_tui_context`.
+  - `lua/ava-review/commands/schema.lua`: add `when` predicates for `close`, `stream`, `sync`, `prepass`, `conversation`, `agent`, `send`, `submit`, `push`, `comment`, `suggest`, and `comment`'s `kind` step options (`line`, `file`, `suggest`).
 
 - [ ] **Step 4: Re-run targeted Lua specs to verify pass**
   - Run: `nvim --headless -u NONE -l tests/lua/palette_and_open_picker_spec.lua && nvim --headless -u NONE -l tests/lua/repo_picker_spec.lua`
   - Expected: both print `: ok`.
 
 - [ ] **Step 5: Commit Task 2**
-  - `git add lua/jpr/session/open.lua lua/jpr/init.lua lua/jpr/commands/schema.lua tests/lua/palette_and_open_picker_spec/palette.lua tests/lua/repo_picker_spec.lua`
+  - `git add lua/ava-review/session/open.lua lua/ava-review/init.lua lua/ava-review/commands/schema.lua tests/lua/palette_and_open_picker_spec/palette.lua tests/lua/repo_picker_spec.lua`
   - `git commit -m "feat: hide non-executable commands from Neovim command palette"`
 
 ---
@@ -143,10 +143,10 @@ help-me-pick: implement L1 (hours=0.25 cause=known material=familiar stakes=none
 - Modify: `docs/decisions.md`
 
 - [ ] **Step 1: Update `docs/architecture.md`**
-  - Update the `jpr.commands.schema`, `jpr.tui.schema`, `jpr.tui.render`, and `jpr.tui.wizard` rows in the Neovim plugin table to note executable-only Command Palette filtering (`when` predicates on commands and select options).
+  - Update the `ava-review.commands.schema`, `ava-review.tui.schema`, `ava-review.tui.render`, and `ava-review.tui.wizard` rows in the Neovim plugin table to note executable-only Command Palette filtering (`when` predicates on commands and select options).
 
 - [ ] **Step 2: Append decision entry to `docs/decisions.md`**
-  - Add a new section at the bottom explaining why the Neovim Command Palette filters out non-executable commands and step options instead of dimming them in `JprMuted` (and why `:Jpr push` remains visible in linked PR sessions rather than gating on 2-second-polled `ahead`).
+  - Add a new section at the bottom explaining why the Neovim Command Palette filters out non-executable commands and step options instead of dimming them in `AvaReviewMuted` (and why `:AvaReview push` remains visible in linked PR sessions rather than gating on 2-second-polled `ahead`).
 
 - [ ] **Step 3: Run full verification**
   - Run: `just check`

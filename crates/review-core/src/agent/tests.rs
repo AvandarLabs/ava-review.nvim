@@ -159,13 +159,13 @@ fn builds_numbered_batch_prompt_with_history_anchors_and_guide_command() {
     let prompt = build_send_prompt_from_threads(&sample_pr(), &[&first, &second]);
     for needle in [
         "Address 2 local review comments",
-        "jpr-review guide",
+        "ava-review guide",
         "1. [loc-1] src/a.rs:L7-9",
         "   > let x = 1;\n   > let y = 2;",
         "Thread so far:",
         "New comment: Also rename the parameter.",
         "2. [loc-2] PR",
-        "jpr-review reply <thread-id> --body",
+        "ava-review reply <thread-id> --body",
     ] {
         assert!(prompt.contains(needle), "missing {needle:?} in {prompt}");
     }
@@ -181,8 +181,8 @@ fn prepass_prompt_references_guide_and_prepass_write() {
     let PullRequest { number, .. } = sample_pr();
     let prompt = build_prepass_prompt_from_pr(&sample_pr());
     assert!(prompt.contains(&format!("PR #{number}")), "{prompt}");
-    assert!(prompt.contains("jpr-review guide"), "{prompt}");
-    assert!(prompt.contains("jpr-review prepass-write"), "{prompt}");
+    assert!(prompt.contains("ava-review guide"), "{prompt}");
+    assert!(prompt.contains("ava-review prepass-write"), "{prompt}");
 }
 
 #[test]

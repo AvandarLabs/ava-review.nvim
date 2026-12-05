@@ -2,15 +2,15 @@ local root = vim.fs.dirname(vim.fs.dirname(vim.fs.dirname(vim.fn.fnamemodify(deb
 package.path = root .. "/lua/?.lua;" .. root .. "/lua/?/init.lua;" .. package.path
 
 local helpers = dofile(root .. "/tests/lua/support/helpers.lua")
-local auth = require("jpr.auth")
-local compose = require("jpr.comments.compose")
-local events = require("jpr.session.events")
-local jpr = require("jpr")
-local session = require("jpr.session")
+local auth = require("ava-review.auth")
+local compose = require("ava-review.comments.compose")
+local events = require("ava-review.session.events")
+local ava_review = require("ava-review")
+local session = require("ava-review.session")
 
 local notifications = {}
-require("jpr.notify").set_listener(function(_, message, level)
-    notifications[#notifications + 1] = { text = "jpr: " .. message, level = level }
+require("ava-review.notify").set_listener(function(_, message, level)
+    notifications[#notifications + 1] = { text = "ava-review: " .. message, level = level }
 end)
 
 local function with_auth_stub(behavior, callback)
@@ -67,7 +67,7 @@ do
             assert(vim.wait(2000, function() return got_prs ~= nil end), "list_open_prs retried directly after auth")
             assert(#prompt_calls == 1, "prompted auth once on direct retry")
             assert(vim.tbl_contains(calls[1], "--repo") and vim.tbl_contains(calls[1], "octo/widgets"), "passes --repo to prs")
-            assert(#calls == 2 and got_prs[1].number == 9, "retried jpr-review prs and returned PR #9")
+            assert(#calls == 2 and got_prs[1].number == 9, "retried ava-review prs and returned PR #9")
         end)
 
         calls = {}
@@ -277,9 +277,9 @@ do
         session.open(7, "org-a/widgets")
         session.open(7, "org-b/widgets")
         assert(#spawned_commands == 2, "spawned checkout for both repos without nil-repo crash")
-        assert(vim.fn.bufnr("^jpr://loading/7$") ~= -1, "first checkout claimed jpr://loading/7")
+        assert(vim.fn.bufnr("^ava-review://loading/7$") ~= -1, "first checkout claimed ava-review://loading/7")
         assert(
-            vim.fn.bufnr("^jpr://loading/org-b-widgets-7$") ~= -1,
+            vim.fn.bufnr("^ava-review://loading/org-b-widgets-7$") ~= -1,
             "second concurrent checkout disambiguated loading buffer name"
         )
     end)

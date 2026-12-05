@@ -2,14 +2,14 @@
 
 **Date:** 2026-11-26
 **Branch:** `feat/layout-termius-stream-syntax`
-**Scope:** `jpr-nvim` Lua frontend (`lua/jpr/`)
+**Scope:** `ava-review.nvim` Lua frontend (`lua/ava-review/`)
 
 ## Intent & Why
 
-Three daily-use friction points surfaced while reviewing pull requests in `jpr-nvim` (including on iPad over SSH via Termius):
+Three daily-use friction points surfaced while reviewing pull requests in `ava-review.nvim` (including on iPad over SSH via Termius):
 
 1. **Broken sidebar and AI panel widths after closing/reopening windows:** Closing the main editor window lets the diff sidebar expand to full width; opening a file afterward splits the expanded sidebar 50/50 and locks it at half the screen (`winfixwidth`). There is also no shortcut to reopen the diff sidebar once closed.
-2. **Missing green/red diff backgrounds on Termius (iPad):** Termius over SSH/tmux frequently runs Neovim without `termguicolors`. Because `JprDiffAdd*` / `JprDiffDelete*` only set 24-bit `bg` (no `ctermbg`) and contrast-adjusted foreground groups (`JprDiffAddFg_*` / `JprDiffDeleteFg_*`) only set 24-bit `fg` (no `ctermfg`), `+`/`-` lines lose both their diff backgrounds and their syntax foreground colors.
+2. **Missing green/red diff backgrounds on Termius (iPad):** Termius over SSH/tmux frequently runs Neovim without `termguicolors`. Because `AvaReviewDiffAdd*` / `AvaReviewDiffDelete*` only set 24-bit `bg` (no `ctermbg`) and contrast-adjusted foreground groups (`AvaReviewDiffAddFg_*` / `AvaReviewDiffDeleteFg_*`) only set 24-bit `fg` (no `ctermfg`), `+`/`-` lines lose both their diff backgrounds and their syntax foreground colors.
 3. **Lost syntax highlighting on mid-file YAML hunks in `gF` (full stream):** Stream syntax highlighting concatenates only visible hunk rows and parses that fragment. When a mid-file YAML hunk starts indented and later dedents (or two hunks meet at different indents), `tree-sitter-yaml` emits an `ERROR` node and drops all captures for the remaining lines.
 
 ## Goals
@@ -19,20 +19,19 @@ Three daily-use friction points surfaced while reviewing pull requests in `jpr-n
   - Sidebar + AI (no Editor) -> sidebar at `panel_width`, AI takes remaining main width.
   - Editor + AI (no Sidebar) -> AI at `agent_width`, editor fills main width.
   - Sidebar + Editor (no AI) -> sidebar at `panel_width`, editor fills main width.
-- Provide `:Jpr panel` (palette-registered), `<Plug>(jpr-toggle-panel)`, and default shortcut `gp` (`keys.toggle_panel`) to toggle/reopen the diff sidebar from any review buffer.
+- Provide `:AvaReview panel` (palette-registered), `<Plug>(ava-review-toggle-panel)`, and default shortcut `gp` (`keys.toggle_panel`) to toggle/reopen the diff sidebar from any review buffer.
 - Render green/red diff backgrounds and contrast-adjusted syntax foregrounds in both truecolor (`termguicolors`) and 256-color (`notermguicolors`) terminals such as Termius on iPad.
 - Preserve accurate Treesitter syntax highlighting for mid-file hunks in `gF` (full stream), including indentation-sensitive languages like YAML, for both on-disk and removed/fallback lines.
 
 ## Non-Goals
 
-- Changing Rust engine crates or JSON-RPC protocol (`review-*`, `jpr-review`).
-- Modifying personal Neovim config in `jpsyx-configs` (regular YAML buffers already highlight properly).
+- Changing Rust engine crates or JSON-RPC protocol (`review-*`, `ava-review`).
 - Fighting manual user window resizes while the tab's window topology has not changed.
 
 ## Approaches Considered
 
 ### 1. Window Layout & Sidebar Toggle
-- **Chosen: Pure layout calculator + topology-driven autocmd reconciler (`lua/jpr/views/layout.lua`) + `:Jpr panel` (`gp`).** Reconciles widths automatically on `WinNew`, `WinClosed`, `BufWinEnter`, `VimResized`, and panel/agent open/close, keyed on topology + `vim.o.columns` so manual drags in between are preserved.
+- **Chosen: Pure layout calculator + topology-driven autocmd reconciler (`lua/ava-review/views/layout.lua`) + `:AvaReview panel` (`gp`).** Reconciles widths automatically on `WinNew`, `WinClosed`, `BufWinEnter`, `VimResized`, and panel/agent open/close, keyed on topology + `vim.o.columns` so manual drags in between are preserved.
 - *Rejected:* Manual "reset sidebar width" shortcut only. Requires repetitive manual fixing after every `:q` / file open.
 
 ### 2. Termius 256-Color Diff Highlights
@@ -45,6 +44,6 @@ Three daily-use friction points surfaced while reviewing pull requests in `jpr-n
 
 ## Decisions
 
-- Default sidebar toggle shortcut: `keys.toggle_panel = "gp"`, `<Plug>(jpr-toggle-panel)`, `:Jpr panel` (registered in `lua/jpr/commands/schema/init.lua` and `lua/jpr/views/cheatsheet.lua`).
+- Default sidebar toggle shortcut: `keys.toggle_panel = "gp"`, `<Plug>(ava-review-toggle-panel)`, `:AvaReview panel` (registered in `lua/ava-review/commands/schema/init.lua` and `lua/ava-review/views/cheatsheet.lua`).
 - Keep `collapsed_dirs` across sidebar close/reopen within the same review session.
-- Never close the last non-floating window in a tab via `:Jpr panel` / `gp`.
+- Never close the last non-floating window in a tab via `:AvaReview panel` / `gp`.

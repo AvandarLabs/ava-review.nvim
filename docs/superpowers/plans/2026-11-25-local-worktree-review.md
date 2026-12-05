@@ -2,21 +2,21 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** Add current-worktree local review (`:Jpr local [base]` and `jpr-review local`), automatic in-place PR attachment when the branch already has an open PR, and seamless mid-session local-to-PR upgrading via `:Jpr sync` with authoritative local `VIEWED` promotion.
+**Goal:** Add current-worktree local review (`:AvaReview local [base]` and `ava-review local`), automatic in-place PR attachment when the branch already has an open PR, and seamless mid-session local-to-PR upgrading via `:AvaReview sync` with authoritative local `VIEWED` promotion.
 
-**Architecture:** Generalize `ReviewSession` in `crates/review-core` from a fixed PR number to `SessionTarget::Pr { number } | SessionTarget::Local(LocalReviewContext)` with an in-place `FsStore` retargeting path so mid-session linking keeps the live daemon and `JPR_SOCKET` alive for running coding agents. Keep all base-branch resolution, PR auto-detection, local-mode refusals, and viewed-mark promotion in UI-free `crates/review-*` crates, and expose full declarative Command Palette parity in both `crates/jpr-review` and `lua/jpr`.
+**Architecture:** Generalize `ReviewSession` in `crates/review-core` from a fixed PR number to `SessionTarget::Pr { number } | SessionTarget::Local(LocalReviewContext)` with an in-place `FsStore` retargeting path so mid-session linking keeps the live daemon and `AVA_REVIEW_SOCKET` alive for running coding agents. Keep all base-branch resolution, PR auto-detection, local-mode refusals, and viewed-mark promotion in UI-free `crates/review-*` crates, and expose full declarative Command Palette parity in both `crates/ava-review` and `lua/ava-review`.
 
-**Tech Stack:** Rust (edition 2024 Cargo workspace: `review-model`, `review-core`, `review-store-fs`, `review-forge-github`, `review-workspace-git`, `review-rpc`, `cli-tui`, `jpr-review`) and Neovim Lua (`lua/jpr/`, headless Neovim specs via `./scripts/test-lua.sh`).
+**Tech Stack:** Rust (edition 2024 Cargo workspace: `review-model`, `review-core`, `review-store-fs`, `review-forge-github`, `review-workspace-git`, `review-rpc`, `cli-tui`, `ava-review`) and Neovim Lua (`lua/ava-review/`, headless Neovim specs via `./scripts/test-lua.sh`).
 
 **Spec:** `docs/superpowers/specs/2026-11-25-local-worktree-review-design.md`
 
 ## Global Constraints
 
-- **Dependency rule:** `crates/review-*` crates never depend on Neovim, Lua, `cli-tui`, or any terminal/UI crate (`crates/jpr-review/tests/dependency_rule.rs` must pass).
-- **Interactive Command Palette & Schema-to-TUI invariant:** Every command and option in both `:Jpr` (`lua/jpr/commands/schema.lua`) and `jpr-review` (`crates/jpr-review/src/tui_schema/`) must be declaratively registered with human-readable labels paired with `[<id>]`, concise hover/stepper helper text, smart defaults, discriminant-first `when` ordering, Neovim-conventional controls, full flag parity, and passing schema-completeness tests.
+- **Dependency rule:** `crates/review-*` crates never depend on Neovim, Lua, `cli-tui`, or any terminal/UI crate (`crates/ava-review/tests/dependency_rule.rs` must pass).
+- **Interactive Command Palette & Schema-to-TUI invariant:** Every command and option in both `:AvaReview` (`lua/ava-review/commands/schema.lua`) and `ava-review` (`crates/ava-review/src/tui_schema/`) must be declaratively registered with human-readable labels paired with `[<id>]`, concise hover/stepper helper text, smart defaults, discriminant-first `when` ordering, Neovim-conventional controls, full flag parity, and passing schema-completeness tests.
 - **Code style:** Zero em dashes across code, comments, tests, and docs; no `unsafe`; clippy pedantic + nursery clean (`-D warnings`); functions `<= 45` lines; source and test files `<= 400` lines; Red/Green TDD by default.
-- **Lockstep release & protocol:** Workspace `Cargo.toml` and `lua/jpr/init.lua` bumped to `0.7.0`; `PROTOCOL_VERSION` in `crates/review-rpc/src/protocol.rs` and `lua/jpr/rpc.lua` bumped to `8`.
-- **Documentation currency:** Update `docs/protocol.md`, `docs/architecture.md`, `docs/decisions.md`, `README.md`, and `lua/jpr/views/cheatsheet.lua` before completion.
+- **Lockstep release & protocol:** Workspace `Cargo.toml` and `lua/ava-review/init.lua` bumped to `0.7.0`; `PROTOCOL_VERSION` in `crates/review-rpc/src/protocol.rs` and `lua/ava-review/rpc.lua` bumped to `8`.
+- **Documentation currency:** Update `docs/protocol.md`, `docs/architecture.md`, `docs/decisions.md`, `README.md`, and `lua/ava-review/views/cheatsheet.lua` before completion.
 
 ## Review Focus
 
@@ -24,7 +24,7 @@
 2. **Fork repos (`origin` = fork, PR on `upstream`) and non-GitHub `origin` remotes (GitLab/Bitbucket):** Local mode must pass `None` to `GhForge::new` unless `--repo` was explicitly supplied so `gh` resolves `upstream` on forks and treats non-GitHub remotes as `Ok(None)` instead of querying an unrelated GitHub repo (pinned in Tasks 3 and 7).
 3. **Retired local state dir after mid-session link:** After `retarget_to_pr` and durable PR save, `finalize_retarget()` must delete migrated state files from `old_dir` (leaving any still-bound `s.sock` intact) so offline CLI fallback never reads stale threads and a later re-link never duplicates `loc-*` threads or `rounds.jsonl` lines (pinned in Tasks 4 and 6).
 4. **Aborted mid-session link (live PR daemon conflict or transient fetch failure):** Failing before committing the upgrade must leave `SessionTarget::Local` and `old_dir` completely untouched with no partial migration (pinned in Tasks 4 and 6).
-5. **Agent env (`JPR_PR`) and shutdown cleanup after upgrade:** Local `:Jpr agent` launches must omit `JPR_PR` (never exporting `"nil"`), preserve `JPR_SOCKET` across linking, and clear `socket` from the upgraded `pr-<N>/session.json` on clean daemon shutdown (pinned in Tasks 7 and 8).
+5. **Agent env (`AVA_REVIEW_PR`) and shutdown cleanup after upgrade:** Local `:AvaReview agent` launches must omit `AVA_REVIEW_PR` (never exporting `"nil"`), preserve `AVA_REVIEW_SOCKET` across linking, and clear `socket` from the upgraded `pr-<N>/session.json` on clean daemon shutdown (pinned in Tasks 7 and 8).
 
 ---
 
@@ -41,8 +41,8 @@
 - Modify: `crates/review-core/src/fakes.rs`
 - Modify: `crates/review-core/src/fakes/workspace.rs`
 - Modify: `crates/review-rpc/src/protocol.rs`
-- Modify: `lua/jpr/rpc.lua`
-- Modify: `lua/jpr/init.lua`
+- Modify: `lua/ava-review/rpc.lua`
+- Modify: `lua/ava-review/init.lua`
 
 **Interfaces:**
 - Consumes: Existing `SessionView`, `Forge`, `Workspace`, `ReviewStore`, and `session_view` types.
@@ -76,7 +76,7 @@ Expected: FAIL to compile (`LocalReviewContext` and `local_context` not defined)
 - Update `presenter::session_view` to take `local_context: Option<&LocalReviewContext>` and update `ReviewSession::view_with_status` plus presenter test calls.
 - Implement fake support on `FakeWorkspace` (`set_ref_sha`, `resolve_ref` returning configured SHA or `base000` default, honoring `failure`), `FakeForge` (`set_current_branch_pr`, `clear_pr`, `pinned_repo`, `current_branch_pr`, `pin_repo`), and `MemoryStore` (`set_retarget_snapshot`, `fail_retarget_with`, `retargeted_prs`, `finalized_retarget_count`, `retarget_to_pr`, `finalize_retarget`).
 - Implement temporary stub/default `resolve_ref` on `GitWorkspace` and `current_branch_pr` on `GhForge` (or wire real bodies in Tasks 2-3; keep workspace compiling cleanly!).
-- Bump `Cargo.toml` workspace version to `0.7.0`, `lua/jpr/init.lua` `M.VERSION` to `"0.7.0"`, `crates/review-rpc/src/protocol.rs` `PROTOCOL_VERSION` to `8`, and `lua/jpr/rpc.lua` `M.PROTOCOL_VERSION` to `8`. Update any existing tests asserting `PROTOCOL_VERSION == 7` or `VERSION == "0.6.0"`.
+- Bump `Cargo.toml` workspace version to `0.7.0`, `lua/ava-review/init.lua` `M.VERSION` to `"0.7.0"`, `crates/review-rpc/src/protocol.rs` `PROTOCOL_VERSION` to `8`, and `lua/ava-review/rpc.lua` `M.PROTOCOL_VERSION` to `8`. Update any existing tests asserting `PROTOCOL_VERSION == 7` or `VERSION == "0.6.0"`.
 
 - [ ] **Step 4: Run workspace tests and Lua specs**
 
@@ -211,8 +211,8 @@ git commit -m "feat(forge-github): add current_branch_pr auto-detection and repo
 
 Add tests asserting:
 - `local_state_dir_places_repo_scoped_and_remote_less_worktrees_in_collision_free_paths`:
-  - With `Some(("octo", "widgets"))`: `<state>/jpr/octo/widgets/local-feat-auth-<8hex>`.
-  - With `None`: `<state>/jpr/_local/<dir_slug>-<8hex>/local-feat-auth-<8hex>`.
+  - With `Some(("octo", "widgets"))`: `<state>/ava-review/octo/widgets/local-feat-auth-<8hex>`.
+  - With `None`: `<state>/ava-review/_local/<dir_slug>-<8hex>/local-feat-auth-<8hex>`.
   - Different case/worktrees (`feat/Auth` vs `feat/auth`, or two worktree roots on `main`) produce distinct `<8hex>` suffixes; rejects unsafe `owner`/`repo`.
 - `retarget_to_pr_migrates_rounds_switches_dir_and_finalize_retires_old_files_preserving_live_socket`:
   - Saves local threads, `local_viewed`, `rounds.jsonl`, and creates a dummy `s.sock` in `old_dir`.
@@ -293,7 +293,7 @@ Expected: FAIL (`open_local`, `is_linked`, local prompts missing).
 - Replace `number: u64` on `ReviewSession` with `target: SessionTarget` (`Pr { number }` / `Local(LocalReviewContext)`).
 - Update `active_base_sha(&mut self) -> Result<String>` to resolve `base_ref` via `workspace.resolve_ref` in local mode (updating `target`'s `base_sha` on move, falling back to cached `base_sha` if `resolve_ref` fails).
 - Update `prepare_base`, `refresh_local_files`, `collect_candidate_paths`, and `set_viewed` to work seamlessly when `target` is `Local`.
-- Route all GitHub-only methods through `require_linked_pr()` (checking `Local` first so the error message says `"this review is not linked to a GitHub pull request yet; run :Jpr sync once a PR is open"`).
+- Route all GitHub-only methods through `require_linked_pr()` (checking `Local` first so the error message says `"this review is not linked to a GitHub pull request yet; run :AvaReview sync once a PR is open"`).
 - Add `build_local_send_prompt_from_threads` and `build_local_prepass_prompt_from_context` in `crates/review-core/src/agent.rs` and dispatch on `self.target` in `session/agent_loop.rs`.
 - Gate `PollStep::Sync` and `PollStep::Retry` on `guard.is_linked()` in `crates/review-rpc/src/server/ticker.rs`.
 
@@ -374,27 +374,27 @@ git commit -m "feat(core): implement mid-session local-to-PR upgrade with author
 
 ---
 
-### Task 7: CLI Subcommands (`local`, `serve --local`, `state-path --local`) & Rust TTY Palette (`crates/jpr-review`)
+### Task 7: CLI Subcommands (`local`, `serve --local`, `state-path --local`) & Rust TTY Palette (`crates/ava-review`)
 
 **Files:**
-- Create: `crates/jpr-review/src/commands/local.rs`
-- Modify: `crates/jpr-review/src/cli.rs`
-- Modify: `crates/jpr-review/src/commands/mod.rs`
-- Modify: `crates/jpr-review/src/commands/serve.rs`
-- Modify: `crates/jpr-review/src/commands/state_path.rs`
-- Modify: `crates/jpr-review/src/commands/socket_client.rs`
-- Modify: `crates/jpr-review/src/tui_schema/specs.rs`
-- Modify: `crates/jpr-review/src/tui_schema/steps.rs`
-- Modify: `crates/jpr-review/src/tui_schema/prefill.rs`
-- Modify: `crates/jpr-review/src/tui_schema/convert.rs`
-- Modify: `crates/jpr-review/src/tui_schema/tests/` (completeness & round-trip tests)
+- Create: `crates/ava-review/src/commands/local.rs`
+- Modify: `crates/ava-review/src/cli.rs`
+- Modify: `crates/ava-review/src/commands/mod.rs`
+- Modify: `crates/ava-review/src/commands/serve.rs`
+- Modify: `crates/ava-review/src/commands/state_path.rs`
+- Modify: `crates/ava-review/src/commands/socket_client.rs`
+- Modify: `crates/ava-review/src/tui_schema/specs.rs`
+- Modify: `crates/ava-review/src/tui_schema/steps.rs`
+- Modify: `crates/ava-review/src/tui_schema/prefill.rs`
+- Modify: `crates/ava-review/src/tui_schema/convert.rs`
+- Modify: `crates/ava-review/src/tui_schema/tests/` (completeness & round-trip tests)
 
 **Interfaces:**
 - Consumes: `inspect_local_worktree`, `read_current_branch` (Task 2), `GhForge::current_branch_pr` (Task 3), `local_state_dir`, `StateRootConfig`, `FsStore::new_with_root`, `FsStore::current_dir` (Task 4), `ReviewSession::open_local` (Task 5).
 - Produces:
-  - `jpr-review local [--base <REF>] [--repo <OWNER/NAME>] [--no-pr]` -> JSON `{"mode":"pr",...}` or `{"mode":"local","worktree":...,"branch":...,"baseRef":...,"baseSha":...,"repo":...}`
-  - `jpr-review serve (--pr <N> --repo <OWNER/NAME> | --local [--base <REF>] [--repo <OWNER/NAME>]) [--poll <SECONDS>]`
-  - `jpr-review state-path (--pr <N> --repo <OWNER/NAME> | --local [--repo <OWNER/NAME>])`
+  - `ava-review local [--base <REF>] [--repo <OWNER/NAME>] [--no-pr]` -> JSON `{"mode":"pr",...}` or `{"mode":"local","worktree":...,"branch":...,"baseRef":...,"baseSha":...,"repo":...}`
+  - `ava-review serve (--pr <N> --repo <OWNER/NAME> | --local [--base <REF>] [--repo <OWNER/NAME>]) [--poll <SECONDS>]`
+  - `ava-review state-path (--pr <N> --repo <OWNER/NAME> | --local [--repo <OWNER/NAME>])`
   - All 9 subcommands registered in `tui_schema` with discriminant-first steps and passing completeness tests.
 
 - [ ] **Step 1: Write failing tests for CLI parsing, `commands::local` precedence, `serve` shutdown cleanup, and `tui_schema` completeness**
@@ -410,15 +410,15 @@ Add tests asserting:
 
 - [ ] **Step 2: Run tests to verify failure**
 
-Run: `cargo test -p jpr-review`
+Run: `cargo test -p ava-review`
 Expected: FAIL (new CLI variants, `commands/local.rs`, and schema specs missing).
 
 - [ ] **Step 3: Implement CLI commands, shutdown store-dir tracking, offline local fallback, and `tui_schema` updates**
 
-- Implement `crates/jpr-review/src/commands/local.rs` with a testable pure/port-injected `resolve_local_output(...)` helper plus `run(...)`.
+- Implement `crates/ava-review/src/commands/local.rs` with a testable pure/port-injected `resolve_local_output(...)` helper plus `run(...)`.
 - Update `commands/serve.rs` to support `ServeTarget::Pr` vs `ServeTarget::Local`, wire `FsStore::new_with_root` + `Arc<FsStore>` (or shared active-dir accessor) so `clear_owned_socket_record` clears `socket` from the active post-upgrade directory and best-effort removes an empty retired socket directory on shutdown.
 - Update `commands/state_path.rs` for `--local`.
-- Update `commands/socket_client.rs` so offline fallback checks for an existing `local_state_dir` (containing `local.json`) for the current worktree/branch when `--pr` and `$JPR_PR` are absent before prompting for `--pr`.
+- Update `commands/socket_client.rs` so offline fallback checks for an existing `local_state_dir` (containing `local.json`) for the current worktree/branch when `--pr` and `$AVA_REVIEW_PR` are absent before prompting for `--pr`.
 - Update `tui_schema` (`specs.rs`, `steps.rs`, `prefill.rs`, `convert.rs`) for `local`, `serve`, and `state-path`, keeping every file `<= 400` lines and every function `<= 45` lines.
 
 - [ ] **Step 4: Run workspace tests, dependency rule, and clippy**
@@ -429,51 +429,51 @@ Expected: PASS, 0 warnings, `dependency_rule` green.
 - [ ] **Step 5: Commit**
 
 ```bash
-git add crates/jpr-review/
-git commit -m "feat(cli): add jpr-review local, serve --local, state-path --local, and TUI schema"
+git add crates/ava-review/
+git commit -m "feat(cli): add ava-review local, serve --local, state-path --local, and TUI schema"
 ```
 
 ---
 
-### Task 8: Neovim Plugin `:Jpr local`, Local Rendering, and Mid-Session PR Upgrade (`lua/jpr`)
+### Task 8: Neovim Plugin `:AvaReview local`, Local Rendering, and Mid-Session PR Upgrade (`lua/ava-review`)
 
 **Files:**
-- Modify: `lua/jpr/commands/schema.lua`
-- Modify: `lua/jpr/init.lua`
-- Modify: `lua/jpr/binary.lua`
-- Modify: `lua/jpr/session/init.lua`
-- Modify: `lua/jpr/session/open.lua`
-- Create: `lua/jpr/session/open_local.lua` (keeps `open.lua <= 400` lines)
-- Modify: `lua/jpr/session/commands.lua`
-- Modify: `lua/jpr/session/events.lua`
-- Modify: `lua/jpr/session/crash.lua`
-- Modify: `lua/jpr/render/panel.lua`
-- Modify: `lua/jpr/render/statusline.lua`
-- Modify: `lua/jpr/render/stream.lua`
-- Modify: `lua/jpr/views/panel.lua`
-- Modify: `lua/jpr/views/stream/init.lua`
-- Modify: `lua/jpr/views/loading.lua`
-- Modify: `lua/jpr/views/conversation.lua`
-- Modify: `lua/jpr/comments/compose.lua`
-- Modify: `lua/jpr/comments/popup.lua`
+- Modify: `lua/ava-review/commands/schema.lua`
+- Modify: `lua/ava-review/init.lua`
+- Modify: `lua/ava-review/binary.lua`
+- Modify: `lua/ava-review/session/init.lua`
+- Modify: `lua/ava-review/session/open.lua`
+- Create: `lua/ava-review/session/open_local.lua` (keeps `open.lua <= 400` lines)
+- Modify: `lua/ava-review/session/commands.lua`
+- Modify: `lua/ava-review/session/events.lua`
+- Modify: `lua/ava-review/session/crash.lua`
+- Modify: `lua/ava-review/render/panel.lua`
+- Modify: `lua/ava-review/render/statusline.lua`
+- Modify: `lua/ava-review/render/stream.lua`
+- Modify: `lua/ava-review/views/panel.lua`
+- Modify: `lua/ava-review/views/stream/init.lua`
+- Modify: `lua/ava-review/views/loading.lua`
+- Modify: `lua/ava-review/views/conversation.lua`
+- Modify: `lua/ava-review/comments/compose.lua`
+- Modify: `lua/ava-review/comments/popup.lua`
 - Modify: `tests/lua/palette_and_open_picker_spec.lua`
 - Create: `tests/lua/local_review_spec.lua`
 
 **Interfaces:**
-- Consumes: `jpr-review local` JSON, `jpr-review serve --local` JSON-RPC v8, `SessionView.localContext` (Tasks 1-7).
+- Consumes: `ava-review local` JSON, `ava-review serve --local` JSON-RPC v8, `SessionView.localContext` (Tasks 1-7).
 - Produces:
-  - 16th `:Jpr` subcommand `local` (`Review Current Worktree [local]`) in `lua/jpr/commands/schema.lua`
-  - Direct `:Jpr local` and `:Jpr local <base_ref>` fast paths in `lua/jpr/init.lua`
-  - `jpr.session.open_local(base_ref)`, `jpr.session.start_local(info, pending_session)`, `jpr.session.buf_key(session)`, `jpr.session.display_label(session)`
-  - Mid-session upgrade handling in `jpr.session.show` (`session.mode = "pr"`, `session.number`, `session.repo`, notification, full redraw)
-  - `binary.create_agent_env_from_session` omitting `JPR_PR` when `pr_number == nil`
+  - 16th `:AvaReview` subcommand `local` (`Review Current Worktree [local]`) in `lua/ava-review/commands/schema.lua`
+  - Direct `:AvaReview local` and `:AvaReview local <base_ref>` fast paths in `lua/ava-review/init.lua`
+  - `ava-review.session.open_local(base_ref)`, `ava-review.session.start_local(info, pending_session)`, `ava-review.session.buf_key(session)`, `ava-review.session.display_label(session)`
+  - Mid-session upgrade handling in `ava-review.session.show` (`session.mode = "pr"`, `session.number`, `session.repo`, notification, full redraw)
+  - `binary.create_agent_env_from_session` omitting `AVA_REVIEW_PR` when `pr_number == nil`
 
 - [ ] **Step 1: Write failing Lua specs in `tests/lua/palette_and_open_picker_spec.lua` and `tests/lua/local_review_spec.lua`**
 
 Add headless Neovim specs asserting:
-- Schema completeness for all 16 `:Jpr` subcommands (including `local` right after `open`, discriminant-first `base_mode` + `base` steps, validation rejecting `"-bad"` / whitespace, and bare `:Jpr local` / `:Jpr local HEAD` direct dispatch).
-- `binary.create_agent_env_from_session` omits `JPR_PR` when `pr_number == nil` and sets `JPR_PR = "7"` when `pr_number == 7` (pins Review Focus #5).
-- `render.panel.build` in local mode renders `"LOCAL feat/x vs develop"`, `"local only · :Jpr sync to link PR"`, `"  💬 Local Notes"`, and suppresses redundant `[local]` per-file badges; after linking (`view.pr` set), switches to `"#7 ..."`, `"  💬 Conversation"`, and shows `[local]` only on `isLocalOnly == true` files.
+- Schema completeness for all 16 `:AvaReview` subcommands (including `local` right after `open`, discriminant-first `base_mode` + `base` steps, validation rejecting `"-bad"` / whitespace, and bare `:AvaReview local` / `:AvaReview local HEAD` direct dispatch).
+- `binary.create_agent_env_from_session` omits `AVA_REVIEW_PR` when `pr_number == nil` and sets `AVA_REVIEW_PR = "7"` when `pr_number == 7` (pins Review Focus #5).
+- `render.panel.build` in local mode renders `"LOCAL feat/x vs develop"`, `"local only · :AvaReview sync to link PR"`, `"  💬 Local Notes"`, and suppresses redundant `[local]` per-file badges; after linking (`view.pr` set), switches to `"#7 ..."`, `"  💬 Conversation"`, and shows `[local]` only on `isLocalOnly == true` files.
 - `render.statusline.build_statusline_from_session` renders `"LOCAL feat/x · dirty ↑1 · 1/3 viewed · 2 local"` when unlinked and `"PR #7 · ..."` after upgrade.
 - `render.stream.build_key_from_view` changes when `localContext.baseSha` changes or when upgrading from `localContext` to `pr`.
 - `session.open_local` reuses an existing tab for the same canonical worktree and emits an info notice on mode/base mismatch without closing buffers (Decision C1); routes `mode == "pr"` to `session.start` (attaching in-place) and `mode == "local"` to `session.start_local` (spawning `serve --local --base <baseRef>` without `--repo` and requesting `snapshot` without initial `sync`).
@@ -488,10 +488,10 @@ Expected: FAIL on new `local_review_spec.lua` and updated `palette_and_open_pick
 
 - [ ] **Step 3: Implement Lua schema, session lifecycle, renderers, and views**
 
-- Keep every Lua file `<= 400` lines and every function `<= 45` lines (place local open/probe/tab-reuse helpers in `lua/jpr/session/open_local.lua`).
-- Ensure `session.buf_key(session)` returns `tostring(session.number)` for PR sessions (preserving `jpr://panel/7`, `jpr://stream/7`, `jpr://conversation/7`, `jpr://loading/7`) and `"local-" .. tostring(session.tab)` for local sessions.
+- Keep every Lua file `<= 400` lines and every function `<= 45` lines (place local open/probe/tab-reuse helpers in `lua/ava-review/session/open_local.lua`).
+- Ensure `session.buf_key(session)` returns `tostring(session.number)` for PR sessions (preserving `ava-review://panel/7`, `ava-review://stream/7`, `ava-review://conversation/7`, `ava-review://loading/7`) and `"local-" .. tostring(session.tab)` for local sessions.
 - Ensure `M.show` triggers stream + diff rendering whenever `type(view.pr) == "table" or type(view.localContext) == "table"`.
-- Ensure `M.sync_session` in `lua/jpr/session/commands.lua` and `events.lua` use `session.display_label(session)` instead of assuming numeric `session.number`.
+- Ensure `M.sync_session` in `lua/ava-review/session/commands.lua` and `events.lua` use `session.display_label(session)` instead of assuming numeric `session.number`.
 
 - [ ] **Step 4: Run all Lua specs**
 
@@ -502,7 +502,7 @@ Expected: PASS across all Lua spec files.
 
 ```bash
 git add lua/ tests/lua/
-git commit -m "feat(nvim): add :Jpr local, local UI rendering, and mid-session PR upgrade"
+git commit -m "feat(nvim): add :AvaReview local, local UI rendering, and mid-session PR upgrade"
 ```
 
 ---
@@ -514,20 +514,20 @@ git commit -m "feat(nvim): add :Jpr local, local UI rendering, and mid-session P
 - Modify: `docs/architecture.md`
 - Modify: `docs/decisions.md`
 - Modify: `README.md`
-- Modify: `lua/jpr/views/cheatsheet.lua`
+- Modify: `lua/ava-review/views/cheatsheet.lua`
 - Modify: `tests/lua/cheatsheet_spec.lua` (if assertions cover command entries)
 
 **Interfaces:**
 - Consumes: All Track 2 interfaces and behaviors from Tasks 1-8.
-- Produces: Up-to-date docs, ADR, README, and `:Jpr keys` cheatsheet with zero em dashes and full `just check` pass.
+- Produces: Up-to-date docs, ADR, README, and `:AvaReview keys` cheatsheet with zero em dashes and full `just check` pass.
 
 - [ ] **Step 1: Update documentation and cheatsheet**
 
-- `docs/protocol.md`: document protocol version 8, `LocalReviewContext`, `SessionView.localContext`, `jpr-review serve --local`, and the local-mode RPC behavior table (including `:Jpr sync` local-to-PR upgrade).
-- `docs/architecture.md`: document `SessionTarget::Local` / `SessionTarget::Pr`, `local_ref.rs`, `current_branch_pr`, `local_state_dir`, `FsStore` retargeting + `finalize_retarget`, `jpr-review local`, 16 `:Jpr` subcommands, and local-mode UI adaptations.
-- `docs/decisions.md`: add concise ADR explaining in-place `ReviewSession` + `FsStore` retargeting (preserving live `JPR_SOCKET`), explicit `--base` local-only precedence (C1), and `GhForge` explicit-only `--repo` pinning for fork/non-GitHub safety.
-- `README.md`: document `:Jpr local [base]`, active PR auto-detection, and mid-session `:Jpr sync` linking.
-- `lua/jpr/views/cheatsheet.lua`: include `:Jpr local [base]` and update `:Jpr sync` description if listed.
+- `docs/protocol.md`: document protocol version 8, `LocalReviewContext`, `SessionView.localContext`, `ava-review serve --local`, and the local-mode RPC behavior table (including `:AvaReview sync` local-to-PR upgrade).
+- `docs/architecture.md`: document `SessionTarget::Local` / `SessionTarget::Pr`, `local_ref.rs`, `current_branch_pr`, `local_state_dir`, `FsStore` retargeting + `finalize_retarget`, `ava-review local`, 16 `:AvaReview` subcommands, and local-mode UI adaptations.
+- `docs/decisions.md`: add concise ADR explaining in-place `ReviewSession` + `FsStore` retargeting (preserving live `AVA_REVIEW_SOCKET`), explicit `--base` local-only precedence (C1), and `GhForge` explicit-only `--repo` pinning for fork/non-GitHub safety.
+- `README.md`: document `:AvaReview local [base]`, active PR auto-detection, and mid-session `:AvaReview sync` linking.
+- `lua/ava-review/views/cheatsheet.lua`: include `:AvaReview local [base]` and update `:AvaReview sync` description if listed.
 
 - [ ] **Step 2: Verify zero em dashes and run full `just check`**
 
@@ -537,7 +537,7 @@ Expected: `cargo fmt --all --check`, `cargo clippy --workspace --all-targets --a
 - [ ] **Step 3: Commit**
 
 ```bash
-git add docs/ README.md lua/jpr/views/cheatsheet.lua tests/lua/
+git add docs/ README.md lua/ava-review/views/cheatsheet.lua tests/lua/
 git commit -m "docs: update protocol v8, architecture, ADR, README, and cheatsheet for 0.7.0"
 ```
 

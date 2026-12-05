@@ -46,7 +46,7 @@ pub struct WorktreeStatus {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum HeadMoveOutcome {
-    /// Local `HEAD` was already at the new `headSha` (for example right after `:Jpr push`).
+    /// Local `HEAD` was already at the new `headSha` (for example right after `:AvaReview push`).
     AlreadyAtTarget,
     /// Local `HEAD` fast-forwarded cleanly (auto-stashing and restoring dirty changes when needed).
     FastForwarded,
@@ -147,7 +147,7 @@ pub struct SessionView {
     /// How many pull-request conversation messages exist.
     #[serde(default)]
     pub conversation_count: usize,
-    /// Open unsent local threads queued for `:Jpr send`.
+    /// Open unsent local threads queued for `:AvaReview send`.
     #[serde(default)]
     pub local_unsent_count: usize,
     /// Viewed marks waiting to reach the forge.
@@ -162,7 +162,7 @@ pub struct SessionView {
     pub collapsed_dirs: BTreeSet<String>,
 }
 
-/// Outcome returned by `:Jpr push` after pushing `HEAD` to the pull request head branch.
+/// Outcome returned by `:AvaReview push` after pushing `HEAD` to the pull request head branch.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct PushResult {

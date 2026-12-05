@@ -1,28 +1,28 @@
 local root = vim.fs.dirname(vim.fs.dirname(vim.fs.dirname(vim.fn.fnamemodify(debug.getinfo(1, "S").source:sub(2), ":p"))))
 package.path = root .. "/lua/?.lua;" .. root .. "/lua/?/init.lua;" .. package.path
 
-dofile(root .. "/plugin/jpr.lua")
+dofile(root .. "/plugin/ava-review.lua")
 local helpers = dofile(root .. "/tests/lua/support/helpers.lua")
 
-local jpr = require("jpr")
-local session = require("jpr.session")
-local view_mode = require("jpr.view_mode")
+local ava_review = require("ava-review")
+local session = require("ava-review.session")
+local view_mode = require("ava-review.view_mode")
 
 view_mode.path = vim.fn.tempname()
 local log = vim.fn.tempname()
 vim.env.FAKE_ENGINE_LOG = log
-jpr.setup({ binary = root .. "/tests/lua/fixtures/fake_engine.sh" })
+ava_review.setup({ binary = root .. "/tests/lua/fixtures/fake_engine.sh" })
 
 local worktree = vim.fn.tempname()
 vim.fn.mkdir(worktree, "p")
 vim.fn.writefile({ "hello", "new", "tail" }, worktree .. "/README.md")
 
 local errors, infos = {}, {}
-local original_error, original_info = jpr.error, jpr.info
-jpr.error = function(message)
+local original_error, original_info = ava_review.error, ava_review.info
+ava_review.error = function(message)
     errors[#errors + 1] = message
 end
-jpr.info = function(message)
+ava_review.info = function(message)
     infos[#infos + 1] = message
 end
 
@@ -88,8 +88,8 @@ local function create_local_preview(overrides)
 end
 
 local function test_non_local_thread_rejects_promote_and_send_keeping_popup_open()
-    local main_window = require("jpr.views.main_window").find(review)
-    require("jpr.views.main_window").edit(review, main_window, "README.md", 1)
+    local main_window = require("ava-review.views.main_window").find(review)
+    require("ava-review.views.main_window").edit(review, main_window, "README.md", 1)
     local buffer = vim.api.nvim_win_get_buf(main_window)
     local github_thread = {
         threadId = "T_GH_GUARD",
@@ -105,7 +105,7 @@ local function test_non_local_thread_rejects_promote_and_send_keeping_popup_open
             { id = "M_GH", author = "alice", body = "github body", sync = "published", viewerDidAuthor = false, reactions = {} },
         },
     }
-    require("jpr.views.threads").draw_on_buffer(review, buffer, { github_thread })
+    require("ava-review.views.threads").draw_on_buffer(review, buffer, { github_thread })
     vim.api.nvim_set_current_win(main_window)
     vim.api.nvim_win_set_cursor(main_window, { 2, 0 })
     session.popup_current()
@@ -113,8 +113,8 @@ local function test_non_local_thread_rejects_promote_and_send_keeping_popup_open
     assert(popup_window ~= nil and vim.api.nvim_win_is_valid(popup_window), "github popup opens for guard checks")
 
     local sent_calls = {}
-    local original_agent = package.loaded["jpr.agent"]
-    package.loaded["jpr.agent"] = {
+    local original_agent = package.loaded["ava-review.agent"]
+    package.loaded["ava-review.agent"] = {
         send = function(target_session, thread_id)
             sent_calls[#sent_calls + 1] = { session = target_session, thread_id = thread_id }
         end,
@@ -129,12 +129,12 @@ local function test_non_local_thread_rejects_promote_and_send_keeping_popup_open
     assert(#infos == 1 and infos[1]:find("only local threads can be sent", 1, true), vim.inspect(infos))
     assert(#sent_calls == 0, "non-local s does not call agent.send")
     assert(vim.api.nvim_win_is_valid(popup_window), "popup stays open on non-local send")
-    package.loaded["jpr.agent"] = original_agent
+    package.loaded["ava-review.agent"] = original_agent
     helpers.press_key("q")
 end
 
 local function test_local_thread_promotes_refreshes_badge_and_blocks_repromote()
-    local popup_module = require("jpr.comments.popup")
+    local popup_module = require("ava-review.comments.popup")
     local local_thread = create_local_preview()
     popup_module.open(review, { local_thread })
     local popup_window = helpers.find_floating_window()
@@ -180,10 +180,10 @@ local function test_local_thread_promotes_refreshes_badge_and_blocks_repromote()
 end
 
 local function test_local_thread_dispatches_agent_send_and_rejects_reactions()
-    local popup_module = require("jpr.comments.popup")
+    local popup_module = require("ava-review.comments.popup")
     local sent_calls = {}
-    local original_agent = package.loaded["jpr.agent"]
-    package.loaded["jpr.agent"] = {
+    local original_agent = package.loaded["ava-review.agent"]
+    package.loaded["ava-review.agent"] = {
         send = function(target_session, thread_id)
             sent_calls[#sent_calls + 1] = { session = target_session, thread_id = thread_id }
         end,
@@ -193,7 +193,7 @@ local function test_local_thread_dispatches_agent_send_and_rejects_reactions()
     helpers.press_key("s")
     assert(not vim.api.nvim_win_is_valid(send_window), "s closes popup window")
     assert(#sent_calls == 1 and sent_calls[1].session == review and sent_calls[1].thread_id == "loc-1", vim.inspect(sent_calls))
-    package.loaded["jpr.agent"] = original_agent
+    package.loaded["ava-review.agent"] = original_agent
 
     popup_module.open(review, { create_local_preview() })
     local react_window = helpers.find_floating_window()
@@ -207,7 +207,7 @@ local function test_local_thread_dispatches_agent_send_and_rejects_reactions()
 end
 
 local function test_local_thread_opens_reply_with_history_and_deletes_without_authorship()
-    local popup_module = require("jpr.comments.popup")
+    local popup_module = require("ava-review.comments.popup")
     popup_module.open(review, { create_local_preview() })
     local reply_popup = helpers.find_floating_window()
     local replies_before = #helpers.read_requests(log, "reply")
@@ -247,8 +247,8 @@ test_local_thread_promotes_refreshes_badge_and_blocks_repromote()
 test_local_thread_dispatches_agent_send_and_rejects_reactions()
 test_local_thread_opens_reply_with_history_and_deletes_without_authorship()
 
-jpr.error = original_error
-jpr.info = original_info
+ava_review.error = original_error
+ava_review.info = original_info
 session.close_current()
 
 print("popup_spec: ok")

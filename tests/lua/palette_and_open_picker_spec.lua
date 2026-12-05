@@ -1,22 +1,22 @@
 local root = vim.fs.dirname(vim.fs.dirname(vim.fs.dirname(vim.fn.fnamemodify(debug.getinfo(1, "S").source:sub(2), ":p"))))
 package.path = root .. "/lua/?.lua;" .. root .. "/lua/?/init.lua;" .. package.path
 
-dofile(root .. "/plugin/jpr.lua")
+dofile(root .. "/plugin/ava-review.lua")
 
 local helpers = dofile(root .. "/tests/lua/support/helpers.lua")
-local jpr = require("jpr")
-local agent = require("jpr.agent")
-local session = require("jpr.session")
-local view_mode = require("jpr.view_mode")
-local wizard = require("jpr.tui.wizard")
-local tui_schema = require("jpr.tui.schema")
-local commands_schema = require("jpr.commands.schema")
+local ava_review = require("ava-review")
+local agent = require("ava-review.agent")
+local session = require("ava-review.session")
+local view_mode = require("ava-review.view_mode")
+local wizard = require("ava-review.tui.wizard")
+local tui_schema = require("ava-review.tui.schema")
+local commands_schema = require("ava-review.commands.schema")
 
 local notifications = {}
 local temp_files = {}
 
-require("jpr.notify").set_listener(function(_, message, level)
-    notifications[#notifications + 1] = { text = "jpr: " .. message, level = level }
+require("ava-review.notify").set_listener(function(_, message, level)
+    notifications[#notifications + 1] = { text = "ava-review: " .. message, level = level }
 end)
 
 local function clear_notifications()
@@ -48,7 +48,7 @@ local function cleanup_temp_files()
 end
 
 local function write_executable_script(script_lines)
-    local script_path = track_temp_file(vim.fn.tempname() .. "-jpr-review")
+    local script_path = track_temp_file(vim.fn.tempname() .. "-ava-review")
     vim.fn.writefile(script_lines, script_path)
     vim.uv.fs_chmod(script_path, tonumber("755", 8))
     return script_path
@@ -113,7 +113,7 @@ local function with_stubbed_session_methods(stubs, callback)
     for key in pairs(stubs) do
         session[key] = originals[key]
     end
-    jpr.setup({})
+    ava_review.setup({})
     if not is_ok then
         error(call_error, 0)
     end
@@ -157,7 +157,7 @@ end
 
 local context = {
     helpers = helpers,
-    jpr = jpr,
+    ava_review = ava_review,
     agent = agent,
     session = session,
     view_mode = view_mode,

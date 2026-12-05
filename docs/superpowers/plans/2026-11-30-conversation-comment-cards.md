@@ -4,7 +4,7 @@
 
 **Goal:** Render each PR conversation comment in the Diff summary + Conversation buffer as a card, with replies as indented cards (text included), while the buffer text stays Markdown, so render-markdown draws the tables, links, bold, and code inside comments.
 
-**Architecture:** Pure builders in `lua/jpr/render/threads/` turn each message into Markdown lines (a header line, blank spacer lines, the body) plus extmark specs (card background, top and bottom rules, inline notes, reactions, and the reply indent) and a per-line card map. `lua/jpr/views/conversation/` paints those extmarks and draws every card's left rail through a window-local `statuscolumn` evaluated per screen row. Reply text is shifted two cells by inline padding, and long reply paragraph and list item lines are reflowed into soft line breaks at the window width (relaid out on `WinResized`), because Neovim cannot indent the soft-wrapped rows of one line without leading buffer whitespace. The ASCII box (`build_box_lines`) is removed.
+**Architecture:** Pure builders in `lua/ava-review/render/threads/` turn each message into Markdown lines (a header line, blank spacer lines, the body) plus extmark specs (card background, top and bottom rules, inline notes, reactions, and the reply indent) and a per-line card map. `lua/ava-review/views/conversation/` paints those extmarks and draws every card's left rail through a window-local `statuscolumn` evaluated per screen row. Reply text is shifted two cells by inline padding, and long reply paragraph and list item lines are reflowed into soft line breaks at the window width (relaid out on `WinResized`), because Neovim cannot indent the soft-wrapped rows of one line without leading buffer whitespace. The ASCII box (`build_box_lines`) is removed.
 
 **Tech Stack:** Lua (Neovim 0.12 API: extmarks, `statuscolumn`, `nvim_eval_statusline`, `screenstring`), headless Neovim Lua specs (`./scripts/test-lua.sh`), `just check`.
 
@@ -19,10 +19,10 @@
 - Buffer text stays Markdown with the original meaning: no `|` rails, `____` rules, leading spaces, character-level wraps, or `[...]` badges in conversation buffer lines (decisions A1 and C1). Reply reflow only turns spaces into soft line breaks.
 - Replies are indented cards, text included, with a `↳` marker and a different rail color (decisions A2 and C1).
 - `layout.message_ranges` covers every card line, header included.
-- Layout builders stay pure (no buffers, windows, or `vim.api` calls); painting stays in `lua/jpr/views/conversation/`.
+- Layout builders stay pure (no buffers, windows, or `vim.api` calls); painting stays in `lua/ava-review/views/conversation/`.
 - Window options are set with `scope = "local"` only, never with `vim.wo[win].x = ...` or `vim.o`.
 - Functions stay at or under 45 lines; names follow `CLAUDE.md` (`create*`, `build*`, `*_to_*`, `*_from_*`); no em dashes anywhere.
-- No `:Jpr` command or option changes, so the Command Palette schemas stay untouched.
+- No `:AvaReview` command or option changes, so the Command Palette schemas stay untouched.
 - Focused spec command: `XDG_STATE_HOME="$(mktemp -d)" nvim --headless -u NONE -i NONE -l tests/lua/<spec>.lua` (a spec fails by raising an error and prints `<name>: ok` when it passes).
 - `just check` (fmt, clippy, Rust tests, Lua specs) is green at the end of every task.
 
@@ -40,16 +40,16 @@
 
 | File | Change | Responsibility |
 | --- | --- | --- |
-| `lua/jpr/render/comment_text.lua` | modify | `close_unterminated_fence` (Task 1), `reflow_markdown_lines` (Task 5); remove the box builder (Task 9) |
-| `lua/jpr/render/threads/init.lua` | modify | `create_local_tags_from_thread` (Task 2), `append_card_message` (Task 6), drop `opts` from `append_formatted_message` (Task 9) |
-| `lua/jpr/highlights/init.lua` | modify | card groups and derived gutter groups (Task 3) |
-| `lua/jpr/render/threads/card_header.lua` | create | pure header text and spans (Task 4) |
-| `lua/jpr/render/threads/card_gutter.lua` | create | pure gutter text, reply indent chunks, widths, card group names (Task 4) |
-| `lua/jpr/render/threads/card_layout.lua` | create | pure card lines, parts, extmark specs, reply reflow, range (Task 6) |
-| `lua/jpr/render/threads/popup_layout.lua` | modify | layout gains `extmarks` and `card_lines`, shared `add_message_range` (Task 6); boxed path removed (Task 9) |
-| `lua/jpr/views/conversation/gutter.lua` | create | gutter registry, `statuscolumn` entry, text width, window options (Task 7) |
-| `lua/jpr/views/conversation/layout.lua` | modify | threads as cards with widths, PR body fences, paint extmarks, attach gutter, anchor cursors (Task 8) |
-| `lua/jpr/views/conversation/init.lua` | modify | apply options, cache threads, relayout on `WinResized`, detach on wipe (Task 8) |
+| `lua/ava-review/render/comment_text.lua` | modify | `close_unterminated_fence` (Task 1), `reflow_markdown_lines` (Task 5); remove the box builder (Task 9) |
+| `lua/ava-review/render/threads/init.lua` | modify | `create_local_tags_from_thread` (Task 2), `append_card_message` (Task 6), drop `opts` from `append_formatted_message` (Task 9) |
+| `lua/ava-review/highlights/init.lua` | modify | card groups and derived gutter groups (Task 3) |
+| `lua/ava-review/render/threads/card_header.lua` | create | pure header text and spans (Task 4) |
+| `lua/ava-review/render/threads/card_gutter.lua` | create | pure gutter text, reply indent chunks, widths, card group names (Task 4) |
+| `lua/ava-review/render/threads/card_layout.lua` | create | pure card lines, parts, extmark specs, reply reflow, range (Task 6) |
+| `lua/ava-review/render/threads/popup_layout.lua` | modify | layout gains `extmarks` and `card_lines`, shared `add_message_range` (Task 6); boxed path removed (Task 9) |
+| `lua/ava-review/views/conversation/gutter.lua` | create | gutter registry, `statuscolumn` entry, text width, window options (Task 7) |
+| `lua/ava-review/views/conversation/layout.lua` | modify | threads as cards with widths, PR body fences, paint extmarks, attach gutter, anchor cursors (Task 8) |
+| `lua/ava-review/views/conversation/init.lua` | modify | apply options, cache threads, relayout on `WinResized`, detach on wipe (Task 8) |
 | `tests/lua/support/helpers.lua` | modify | `collect_virt_text` (Task 8) |
 | `tests/lua/comment_cards_spec.lua` | create | pure card specs (Tasks 4 and 6) |
 | `tests/lua/conversation_gutter_spec.lua` | create | gutter and screen specs (Tasks 7 and 8) |
@@ -62,7 +62,7 @@
 help-me-pick: implement L1 (hours=0.5 cause=known material=familiar stakes=none verified=yes)
 
 **Files:**
-- Modify: `lua/jpr/render/comment_text.lua` (add after `M.render_body`)
+- Modify: `lua/ava-review/render/comment_text.lua` (add after `M.render_body`)
 - Test: `tests/lua/comment_text_spec.lua`
 
 **Interfaces:**
@@ -102,7 +102,7 @@ Expected: FAIL with `attempt to call field 'close_unterminated_fence' (a nil val
 
 - [x] **Step 3: Write the minimal implementation**
 
-In `lua/jpr/render/comment_text.lua`, insert directly after the `M.render_body` function:
+In `lua/ava-review/render/comment_text.lua`, insert directly after the `M.render_body` function:
 
 ```lua
 local function read_fence(line)
@@ -167,7 +167,7 @@ Run: `just check`
 Expected: PASS.
 
 ```bash
-git add lua/jpr/render/comment_text.lua tests/lua/comment_text_spec.lua
+git add lua/ava-review/render/comment_text.lua tests/lua/comment_text_spec.lua
 git commit -m "feat(render): close unterminated code fences in comment bodies"
 ```
 
@@ -178,7 +178,7 @@ git commit -m "feat(render): close unterminated code fences in comment bodies"
 help-me-pick: implement L1 (hours=0.25 cause=known material=familiar stakes=none verified=yes)
 
 **Files:**
-- Modify: `lua/jpr/render/threads/init.lua` (`M.build_local_badge_from_thread`)
+- Modify: `lua/ava-review/render/threads/init.lua` (`M.build_local_badge_from_thread`)
 - Test: `tests/lua/threads_render_spec.lua`
 
 **Interfaces:**
@@ -206,7 +206,7 @@ Expected: FAIL with `attempt to call field 'create_local_tags_from_thread' (a ni
 
 - [x] **Step 3: Write the minimal implementation**
 
-In `lua/jpr/render/threads/init.lua`, replace the whole `M.build_local_badge_from_thread` function (its doc comment included) with:
+In `lua/ava-review/render/threads/init.lua`, replace the whole `M.build_local_badge_from_thread` function (its doc comment included) with:
 
 ```lua
 --- Lists the bracket-free agent delivery and promotion tags for a local thread
@@ -251,7 +251,7 @@ Run: `just check`
 Expected: PASS.
 
 ```bash
-git add lua/jpr/render/threads/init.lua tests/lua/threads_render_spec.lua
+git add lua/ava-review/render/threads/init.lua tests/lua/threads_render_spec.lua
 git commit -m "feat(render): expose bracket-free local thread tags"
 ```
 
@@ -262,12 +262,12 @@ git commit -m "feat(render): expose bracket-free local thread tags"
 help-me-pick: implement L1 (hours=0.5 cause=known material=familiar stakes=none verified=yes)
 
 **Files:**
-- Modify: `lua/jpr/highlights/init.lua`
+- Modify: `lua/ava-review/highlights/init.lua`
 - Test: `tests/lua/highlights_spec.lua`
 
 **Interfaces:**
-- Produces: semantic links `JprCommentCard -> NormalFloat`, `JprCommentReplyCard -> JprCommentCard`, `JprCommentRail -> DiagnosticInfo`, `JprCommentReplyRail -> DiagnosticOk` (all `default = true`).
-- Produces: derived `JprCommentGutter` and `JprCommentReplyGutter` (rail `fg`/`ctermfg` on card `bg`/`ctermbg`), set on every `define_highlights`.
+- Produces: semantic links `AvaReviewCommentCard -> NormalFloat`, `AvaReviewCommentReplyCard -> AvaReviewCommentCard`, `AvaReviewCommentRail -> DiagnosticInfo`, `AvaReviewCommentReplyRail -> DiagnosticOk` (all `default = true`).
+- Produces: derived `AvaReviewCommentGutter` and `AvaReviewCommentReplyGutter` (rail `fg`/`ctermfg` on card `bg`/`ctermbg`), set on every `define_highlights`.
 - Produces: pure `highlights.create_card_gutter_highlight(rail_highlight, card_highlight) -> { fg, ctermfg, bg, ctermbg }`.
 
 - [x] **Step 1: Write the failing test**
@@ -276,10 +276,10 @@ In `tests/lua/highlights_spec.lua`, insert directly above the final `print("high
 
 ```lua
 -- Comment card groups: semantic links plus derived statuscolumn gutter groups.
-assert(vim.api.nvim_get_hl(0, { name = "JprCommentCard", link = true }).link == "NormalFloat", "JprCommentCard links to NormalFloat")
-assert(vim.api.nvim_get_hl(0, { name = "JprCommentReplyCard", link = true }).link == "JprCommentCard", "reply cards share the card background")
-assert(vim.api.nvim_get_hl(0, { name = "JprCommentRail", link = true }).link == "DiagnosticInfo", "root rail links to DiagnosticInfo")
-assert(vim.api.nvim_get_hl(0, { name = "JprCommentReplyRail", link = true }).link == "DiagnosticOk", "reply rail links to DiagnosticOk")
+assert(vim.api.nvim_get_hl(0, { name = "AvaReviewCommentCard", link = true }).link == "NormalFloat", "AvaReviewCommentCard links to NormalFloat")
+assert(vim.api.nvim_get_hl(0, { name = "AvaReviewCommentReplyCard", link = true }).link == "AvaReviewCommentCard", "reply cards share the card background")
+assert(vim.api.nvim_get_hl(0, { name = "AvaReviewCommentRail", link = true }).link == "DiagnosticInfo", "root rail links to DiagnosticInfo")
+assert(vim.api.nvim_get_hl(0, { name = "AvaReviewCommentReplyRail", link = true }).link == "DiagnosticOk", "reply rail links to DiagnosticOk")
 assert(
     vim.deep_equal(
         highlights.create_card_gutter_highlight(
@@ -290,31 +290,31 @@ assert(
     ),
     "a gutter group takes only the rail foreground and the card background"
 )
-vim.api.nvim_set_hl(0, "JprCommentRail", { fg = 0x8caaee, ctermfg = 111 })
-vim.api.nvim_set_hl(0, "JprCommentCard", { bg = 0x232634, ctermbg = 235 })
-vim.api.nvim_set_hl(0, "JprCommentReplyRail", { fg = 0xa6d189, ctermfg = 150 })
+vim.api.nvim_set_hl(0, "AvaReviewCommentRail", { fg = 0x8caaee, ctermfg = 111 })
+vim.api.nvim_set_hl(0, "AvaReviewCommentCard", { bg = 0x232634, ctermbg = 235 })
+vim.api.nvim_set_hl(0, "AvaReviewCommentReplyRail", { fg = 0xa6d189, ctermfg = 150 })
 jpr.define_highlights()
-local root_gutter = vim.api.nvim_get_hl(0, { name = "JprCommentGutter", link = false })
+local root_gutter = vim.api.nvim_get_hl(0, { name = "AvaReviewCommentGutter", link = false })
 assert(
     root_gutter.fg == 0x8caaee and root_gutter.ctermfg == 111 and root_gutter.bg == 0x232634 and root_gutter.ctermbg == 235,
     vim.inspect(root_gutter)
 )
-local reply_gutter = vim.api.nvim_get_hl(0, { name = "JprCommentReplyGutter", link = false })
+local reply_gutter = vim.api.nvim_get_hl(0, { name = "AvaReviewCommentReplyGutter", link = false })
 assert(reply_gutter.fg == 0xa6d189 and reply_gutter.bg == 0x232634, "reply gutter follows the linked card: " .. vim.inspect(reply_gutter))
-vim.api.nvim_set_hl(0, "JprCommentRail", { fg = 0xe78284, ctermfg = 210 })
+vim.api.nvim_set_hl(0, "AvaReviewCommentRail", { fg = 0xe78284, ctermfg = 210 })
 vim.api.nvim_exec_autocmds("ColorScheme", {})
-local refreshed_gutter = vim.api.nvim_get_hl(0, { name = "JprCommentGutter", link = false })
+local refreshed_gutter = vim.api.nvim_get_hl(0, { name = "AvaReviewCommentGutter", link = false })
 assert(refreshed_gutter.fg == 0xe78284 and refreshed_gutter.ctermfg == 210, "ColorScheme refreshes the gutter: " .. vim.inspect(refreshed_gutter))
 ```
 
 - [x] **Step 2: Run the test to verify it fails**
 
 Run: `XDG_STATE_HOME="$(mktemp -d)" nvim --headless -u NONE -i NONE -l tests/lua/highlights_spec.lua`
-Expected: FAIL with `JprCommentCard links to NormalFloat`.
+Expected: FAIL with `AvaReviewCommentCard links to NormalFloat`.
 
 - [x] **Step 3: Write the minimal implementation**
 
-In `lua/jpr/highlights/init.lua`:
+In `lua/ava-review/highlights/init.lua`:
 
 1. Replace the first three header comment lines with:
 
@@ -325,21 +325,21 @@ In `lua/jpr/highlights/init.lua`:
 -- gutter groups derived from the card and rail groups.
 ```
 
-2. In `SEMANTIC_LINKS`, add these four entries directly after `JprAuthor = "Identifier",`:
+2. In `SEMANTIC_LINKS`, add these four entries directly after `AvaReviewAuthor = "Identifier",`:
 
 ```lua
-    JprCommentCard = "NormalFloat",
-    JprCommentReplyCard = "JprCommentCard",
-    JprCommentRail = "DiagnosticInfo",
-    JprCommentReplyRail = "DiagnosticOk",
+    AvaReviewCommentCard = "NormalFloat",
+    AvaReviewCommentReplyCard = "AvaReviewCommentCard",
+    AvaReviewCommentRail = "DiagnosticInfo",
+    AvaReviewCommentReplyRail = "DiagnosticOk",
 ```
 
 3. Directly after the `SEMANTIC_LINKS` table, add:
 
 ```lua
 local CARD_GUTTER_SOURCES = {
-    JprCommentGutter = { rail = "JprCommentRail", card = "JprCommentCard" },
-    JprCommentReplyGutter = { rail = "JprCommentReplyRail", card = "JprCommentReplyCard" },
+    AvaReviewCommentGutter = { rail = "AvaReviewCommentRail", card = "AvaReviewCommentCard" },
+    AvaReviewCommentReplyGutter = { rail = "AvaReviewCommentReplyRail", card = "AvaReviewCommentReplyCard" },
 }
 ```
 
@@ -388,7 +388,7 @@ Run: `just check`
 Expected: PASS.
 
 ```bash
-git add lua/jpr/highlights/init.lua tests/lua/highlights_spec.lua
+git add lua/ava-review/highlights/init.lua tests/lua/highlights_spec.lua
 git commit -m "feat(highlights): add conversation card and gutter groups"
 ```
 
@@ -399,8 +399,8 @@ git commit -m "feat(highlights): add conversation card and gutter groups"
 help-me-pick: implement L1 (hours=0.75 cause=known material=familiar stakes=none verified=yes)
 
 **Files:**
-- Create: `lua/jpr/render/threads/card_header.lua`
-- Create: `lua/jpr/render/threads/card_gutter.lua`
+- Create: `lua/ava-review/render/threads/card_header.lua`
+- Create: `lua/ava-review/render/threads/card_gutter.lua`
 - Test: `tests/lua/comment_cards_spec.lua` (create)
 
 **Interfaces:**
@@ -416,8 +416,8 @@ Create `tests/lua/comment_cards_spec.lua`:
 local root = vim.fs.dirname(vim.fs.dirname(vim.fs.dirname(vim.fn.fnamemodify(debug.getinfo(1, "S").source:sub(2), ":p"))))
 package.path = root .. "/lua/?.lua;" .. root .. "/lua/?/init.lua;" .. package.path
 
-local card_header = require("jpr.render.threads.card_header")
-local card_gutter = require("jpr.render.threads.card_gutter")
+local card_header = require("ava-review.render.threads.card_header")
+local card_gutter = require("ava-review.render.threads.card_gutter")
 
 local function find_span_text(header, group)
     for _, span in ipairs(header.spans) do
@@ -439,8 +439,8 @@ local root_header = card_header.create_card_header({
     updated = "2026-11-20T00:00:00Z",
 })
 assert(root_header.text == "@alice · 2026-11-20T00:00:00Z", root_header.text)
-assert(find_span_text(root_header, "JprAuthor") == "@alice", vim.inspect(root_header.spans))
-assert(find_span_text(root_header, "JprMuted") == " · 2026-11-20T00:00:00Z", vim.inspect(root_header.spans))
+assert(find_span_text(root_header, "AvaReviewAuthor") == "@alice", vim.inspect(root_header.spans))
+assert(find_span_text(root_header, "AvaReviewMuted") == " · 2026-11-20T00:00:00Z", vim.inspect(root_header.spans))
 
 local edited_reply = card_header.create_card_header({
     author = "bob",
@@ -449,13 +449,13 @@ local edited_reply = card_header.create_card_header({
     sync = "failed",
 }, { is_reply = true })
 assert(edited_reply.text == "↳ @bob · 2026-11-20T01:00:00Z (edited) · failed", edited_reply.text)
-assert(find_span_text(edited_reply, "JprCommentReplyRail") == "↳ ", vim.inspect(edited_reply.spans))
-assert(find_span_text(edited_reply, "JprThreadFailed") == "failed", vim.inspect(edited_reply.spans))
+assert(find_span_text(edited_reply, "AvaReviewCommentReplyRail") == "↳ ", vim.inspect(edited_reply.spans))
+assert(find_span_text(edited_reply, "AvaReviewThreadFailed") == "failed", vim.inspect(edited_reply.spans))
 
 for sync_state, tag in pairs({ draft = "draft", queued = "queued", pending = "sending" }) do
     local header = card_header.create_card_header({ author = "a", created = "c", updated = "c", sync = sync_state })
     assert(header.text == "@a · c · " .. tag, header.text)
-    assert(find_span_text(header, "JprThreadDraft") == tag, vim.inspect(header.spans))
+    assert(find_span_text(header, "AvaReviewThreadDraft") == tag, vim.inspect(header.spans))
 end
 local published = card_header.create_card_header({ author = "a", created = "c", updated = "c", sync = "published" })
 assert(published.text == "@a · c", "published messages carry no sync tag: " .. published.text)
@@ -467,7 +467,7 @@ local local_header = card_header.create_card_header(
 )
 assert(local_header.text == "@claude · c · local · unsent · promoted", local_header.text)
 local local_spans = vim.tbl_filter(function(span)
-    return span.group == "JprThreadLocal"
+    return span.group == "AvaReviewThreadLocal"
 end, local_header.spans)
 assert(#local_spans == 2, vim.inspect(local_header.spans))
 local bot_header = card_header.create_card_header({ author = "vercel[bot]", created = "c", updated = "c" })
@@ -509,16 +509,16 @@ for index, case in ipairs(gutter_cases) do
     assert(vim.fn.strdisplaywidth(strip_groups(gutter_text)) == card_gutter.GUTTER_WIDTH, index .. ": width")
 end
 assert(card_gutter.build_gutter_text(nil) == "%#Normal#     ", "outside a card the gutter is blank Normal")
-assert(card_gutter.build_gutter_text(root_top, { virtnum = 0 }):find("%#JprCommentGutter#", 1, true), "root rail on the card background")
-assert(card_gutter.build_gutter_text(reply_inner, { virtnum = 0 }):find("%#JprCommentReplyGutter#", 1, true), "reply rail group")
-assert(card_gutter.build_gutter_text(reply_bottom, { virtnum = 0 }):find("%#JprCommentReplyRail#", 1, true), "bottom edge has no card background")
+assert(card_gutter.build_gutter_text(root_top, { virtnum = 0 }):find("%#AvaReviewCommentGutter#", 1, true), "root rail on the card background")
+assert(card_gutter.build_gutter_text(reply_inner, { virtnum = 0 }):find("%#AvaReviewCommentReplyGutter#", 1, true), "reply rail group")
+assert(card_gutter.build_gutter_text(reply_bottom, { virtnum = 0 }):find("%#AvaReviewCommentReplyRail#", 1, true), "bottom edge has no card background")
 assert(card_gutter.build_gutter_text(reply_inner, { virtnum = 0 }):find("%#Normal#  ", 1, true) == 1, "reply indent stays outside the card")
-assert(vim.deep_equal(card_gutter.pick_card_groups(true), { card = "JprCommentReplyCard", gutter = "JprCommentReplyGutter", rail = "JprCommentReplyRail" }), "reply groups")
+assert(vim.deep_equal(card_gutter.pick_card_groups(true), { card = "AvaReviewCommentReplyCard", gutter = "AvaReviewCommentReplyGutter", rail = "AvaReviewCommentReplyRail" }), "reply groups")
 
 -- Reply indent chunks: the last two prefix cells, drawn inline on first rows.
-assert(vim.deep_equal(card_gutter.create_reply_indent_chunk("top"), { "─ ", "JprCommentReplyGutter" }), "header continues the top edge")
-assert(vim.deep_equal(card_gutter.create_reply_indent_chunk("inner"), { "  ", "JprCommentReplyCard" }), "inner lines get card padding")
-assert(vim.deep_equal(card_gutter.create_reply_indent_chunk("bottom"), { "──", "JprCommentReplyRail" }), "bottom edge continues")
+assert(vim.deep_equal(card_gutter.create_reply_indent_chunk("top"), { "─ ", "AvaReviewCommentReplyGutter" }), "header continues the top edge")
+assert(vim.deep_equal(card_gutter.create_reply_indent_chunk("inner"), { "  ", "AvaReviewCommentReplyCard" }), "inner lines get card padding")
+assert(vim.deep_equal(card_gutter.create_reply_indent_chunk("bottom"), { "──", "AvaReviewCommentReplyRail" }), "bottom edge continues")
 
 print("comment_cards_spec: ok")
 ```
@@ -530,13 +530,13 @@ Expected: FAIL with `module 'jpr.render.threads.card_header' not found`.
 
 - [x] **Step 3: Write the minimal implementation**
 
-Create `lua/jpr/render/threads/card_header.lua`:
+Create `lua/ava-review/render/threads/card_header.lua`:
 
 ```lua
 -- Pure header line for one PR conversation comment card: the author, time,
 -- edit mark, and sync and local tags as Markdown-safe text (never `[...]`,
 -- which Markdown renderers conceal) plus the highlight spans over it.
-local one_line = require("jpr.render.panel").one_line
+local one_line = require("ava-review.render.panel").one_line
 
 local M = {}
 
@@ -544,10 +544,10 @@ local M = {}
 M.REPLY_MARKER = "↳ "
 
 local SYNC_TAGS = {
-    draft = { text = "draft", group = "JprThreadDraft" },
-    queued = { text = "queued", group = "JprThreadDraft" },
-    pending = { text = "sending", group = "JprThreadDraft" },
-    failed = { text = "failed", group = "JprThreadFailed" },
+    draft = { text = "draft", group = "AvaReviewThreadDraft" },
+    queued = { text = "queued", group = "AvaReviewThreadDraft" },
+    pending = { text = "sending", group = "AvaReviewThreadDraft" },
+    failed = { text = "failed", group = "AvaReviewThreadFailed" },
 }
 
 --- Converts a GitHub login to header text on one line, showing a bot's
@@ -568,7 +568,7 @@ local function append_span(header, text, group)
 end
 
 local function append_tag(header, tag_text, group)
-    append_span(header, " · ", "JprMuted")
+    append_span(header, " · ", "AvaReviewMuted")
     append_span(header, tag_text, group)
 end
 
@@ -580,17 +580,17 @@ function M.create_card_header(message, opts)
     local options = opts or {}
     local header = { text = "", spans = {} }
     if options.is_reply then
-        append_span(header, M.REPLY_MARKER, "JprCommentReplyRail")
+        append_span(header, M.REPLY_MARKER, "AvaReviewCommentReplyRail")
     end
-    append_span(header, "@" .. M.login_to_display_text(message.author), "JprAuthor")
+    append_span(header, "@" .. M.login_to_display_text(message.author), "AvaReviewAuthor")
     local is_edited = message.updated ~= nil and message.updated ~= message.created
-    append_span(header, " · " .. one_line(message.created or "") .. (is_edited and " (edited)" or ""), "JprMuted")
+    append_span(header, " · " .. one_line(message.created or "") .. (is_edited and " (edited)" or ""), "AvaReviewMuted")
     local sync_tag = SYNC_TAGS[message.sync]
     if sync_tag then
         append_tag(header, sync_tag.text, sync_tag.group)
     end
     for _, local_tag in ipairs(options.local_tags or {}) do
-        append_tag(header, local_tag, "JprThreadLocal")
+        append_tag(header, local_tag, "AvaReviewThreadLocal")
     end
     return header
 end
@@ -598,7 +598,7 @@ end
 return M
 ```
 
-Create `lua/jpr/render/threads/card_gutter.lua`:
+Create `lua/ava-review/render/threads/card_gutter.lua`:
 
 ```lua
 -- Pure 'statuscolumn' text for PR conversation comment cards. The gutter draws
@@ -614,8 +614,8 @@ M.GUTTER_WIDTH = 5
 --- How many cells a reply card (rail and text) sits right of a root card.
 M.REPLY_INDENT = 2
 
-local ROOT_GROUPS = { card = "JprCommentCard", gutter = "JprCommentGutter", rail = "JprCommentRail" }
-local REPLY_GROUPS = { card = "JprCommentReplyCard", gutter = "JprCommentReplyGutter", rail = "JprCommentReplyRail" }
+local ROOT_GROUPS = { card = "AvaReviewCommentCard", gutter = "AvaReviewCommentGutter", rail = "AvaReviewCommentRail" }
+local REPLY_GROUPS = { card = "AvaReviewCommentReplyCard", gutter = "AvaReviewCommentReplyGutter", rail = "AvaReviewCommentReplyRail" }
 local ROOT_PREFIXES = { top = "╭─── ", inner = "│    ", bottom = "╰────" }
 local HEAVY_PREFIXES = { top = "┎─── ", inner = "┃    " }
 local REPLY_CHUNK_GROUPS = { top = REPLY_GROUPS.gutter, inner = REPLY_GROUPS.card, bottom = REPLY_GROUPS.rail }
@@ -679,7 +679,7 @@ Run: `just check`
 Expected: PASS.
 
 ```bash
-git add lua/jpr/render/threads/card_header.lua lua/jpr/render/threads/card_gutter.lua tests/lua/comment_cards_spec.lua
+git add lua/ava-review/render/threads/card_header.lua lua/ava-review/render/threads/card_gutter.lua tests/lua/comment_cards_spec.lua
 git commit -m "feat(render): add pure comment card header and gutter text"
 ```
 
@@ -690,7 +690,7 @@ git commit -m "feat(render): add pure comment card header and gutter text"
 help-me-pick: implement L2 (hours=1 cause=known material=familiar stakes=none verified=yes)
 
 **Files:**
-- Modify: `lua/jpr/render/comment_text.lua` (add after `M.close_unterminated_fence`)
+- Modify: `lua/ava-review/render/comment_text.lua` (add after `M.close_unterminated_fence`)
 - Test: `tests/lua/comment_text_spec.lua`
 
 **Interfaces:**
@@ -802,7 +802,7 @@ Expected: FAIL with `attempt to call field 'reflow_markdown_lines' (a nil value)
 
 - [x] **Step 3: Write the minimal implementation**
 
-In `lua/jpr/render/comment_text.lua`, insert directly after the `M.close_unterminated_fence` function:
+In `lua/ava-review/render/comment_text.lua`, insert directly after the `M.close_unterminated_fence` function:
 
 ```lua
 local MIN_REFLOW_WIDTH = 20
@@ -971,7 +971,7 @@ Run: `just check`
 Expected: PASS.
 
 ```bash
-git add lua/jpr/render/comment_text.lua tests/lua/comment_text_spec.lua
+git add lua/ava-review/render/comment_text.lua tests/lua/comment_text_spec.lua
 git commit -m "feat(render): reflow long Markdown lines into soft line breaks"
 ```
 
@@ -982,9 +982,9 @@ git commit -m "feat(render): reflow long Markdown lines into soft line breaks"
 help-me-pick: implement L2 (hours=1.25 cause=known material=familiar stakes=none verified=yes)
 
 **Files:**
-- Create: `lua/jpr/render/threads/card_layout.lua`
-- Modify: `lua/jpr/render/threads/popup_layout.lua` (`create_message_layout`, new `add_message_range`, `append_formatted_message`)
-- Modify: `lua/jpr/render/threads/init.lua` (require `card_layout`, add `append_card_message`, header comment)
+- Create: `lua/ava-review/render/threads/card_layout.lua`
+- Modify: `lua/ava-review/render/threads/popup_layout.lua` (`create_message_layout`, new `add_message_range`, `append_formatted_message`)
+- Modify: `lua/ava-review/render/threads/init.lua` (require `card_layout`, add `append_card_message`, header comment)
 - Test: `tests/lua/comment_cards_spec.lua`
 
 **Interfaces:**
@@ -999,7 +999,7 @@ In `tests/lua/comment_cards_spec.lua`, insert directly above the final `print("c
 
 ````lua
 -- Card layout: Markdown lines, card parts, chrome specs, and ranges.
-local threads = require("jpr.render.threads")
+local threads = require("ava-review.render.threads")
 
 local function find_specs(layout, line_number)
     return vim.tbl_filter(function(spec)
@@ -1089,31 +1089,31 @@ for line_number, part in ipairs(expected_parts) do
     assert(card_line.is_reply == (line_number >= 11), line_number .. ": reply flag " .. vim.inspect(card_line))
     local expected_group = nil
     if part ~= "bottom" then
-        expected_group = line_number >= 11 and "JprCommentReplyCard" or "JprCommentCard"
+        expected_group = line_number >= 11 and "AvaReviewCommentReplyCard" or "AvaReviewCommentCard"
     end
     assert(find_line_hl_group(layout, line_number) == expected_group, line_number .. ": card background")
 end
 
 local rule = string.rep("─", 30)
-assert(vim.deep_equal(find_virt_chunks(layout, 1, "eol"), { { rule, "JprCommentGutter" } }), vim.inspect(find_specs(layout, 1)))
-assert(vim.deep_equal(find_virt_chunks(layout, 11, "eol"), { { rule, "JprCommentReplyGutter" } }), vim.inspect(find_specs(layout, 11)))
-assert(vim.deep_equal(find_virt_chunks(layout, 10, "overlay"), { { rule, "JprCommentRail" } }), vim.inspect(find_specs(layout, 10)))
-assert(vim.deep_equal(find_virt_chunks(layout, 17, "overlay"), { { rule, "JprCommentReplyRail" } }), vim.inspect(find_specs(layout, 17)))
+assert(vim.deep_equal(find_virt_chunks(layout, 1, "eol"), { { rule, "AvaReviewCommentGutter" } }), vim.inspect(find_specs(layout, 1)))
+assert(vim.deep_equal(find_virt_chunks(layout, 11, "eol"), { { rule, "AvaReviewCommentReplyGutter" } }), vim.inspect(find_specs(layout, 11)))
+assert(vim.deep_equal(find_virt_chunks(layout, 10, "overlay"), { { rule, "AvaReviewCommentRail" } }), vim.inspect(find_specs(layout, 10)))
+assert(vim.deep_equal(find_virt_chunks(layout, 17, "overlay"), { { rule, "AvaReviewCommentReplyRail" } }), vim.inspect(find_specs(layout, 17)))
 assert(find_virt_chunks(layout, 1, "inline") == nil and find_virt_chunks(layout, 3, "inline") == nil, "root lines get no indent chunk")
-assert(vim.deep_equal(find_virt_chunks(layout, 9, "inline"), { { "👍 2*", "JprReactionActive" } }), vim.inspect(find_specs(layout, 9)))
+assert(vim.deep_equal(find_virt_chunks(layout, 9, "inline"), { { "👍 2*", "AvaReviewReactionActive" } }), vim.inspect(find_specs(layout, 9)))
 local reply_header_chunks, inline_priority = find_virt_chunks(layout, 11, "inline")
-assert(vim.deep_equal(reply_header_chunks, { { "─ ", "JprCommentReplyGutter" } }) and inline_priority == 0, vim.inspect(find_specs(layout, 11)))
+assert(vim.deep_equal(reply_header_chunks, { { "─ ", "AvaReviewCommentReplyGutter" } }) and inline_priority == 0, vim.inspect(find_specs(layout, 11)))
 assert(
-    vim.deep_equal(find_virt_chunks(layout, 12, "inline"), { { "  ", "JprCommentReplyCard" }, { "error: rate limited", "JprError" } }),
+    vim.deep_equal(find_virt_chunks(layout, 12, "inline"), { { "  ", "AvaReviewCommentReplyCard" }, { "error: rate limited", "AvaReviewError" } }),
     vim.inspect(find_specs(layout, 12))
 )
 assert(
-    vim.deep_equal(find_virt_chunks(layout, 13, "inline"), { { "  ", "JprCommentReplyCard" }, { recover_note, "JprThreadDraft" } }),
+    vim.deep_equal(find_virt_chunks(layout, 13, "inline"), { { "  ", "AvaReviewCommentReplyCard" }, { recover_note, "AvaReviewThreadDraft" } }),
     vim.inspect(find_specs(layout, 13))
 )
-assert(vim.deep_equal(find_virt_chunks(layout, 15, "inline"), { { "  ", "JprCommentReplyCard" } }), "reply body lines are indented")
-assert(vim.deep_equal(find_virt_chunks(layout, 17, "inline"), { { "──", "JprCommentReplyRail" } }), "the reply bottom edge continues")
-assert(has_highlight(layout, 1, "JprAuthor") and has_highlight(layout, 11, "JprThreadFailed"), vim.inspect(layout.highlights))
+assert(vim.deep_equal(find_virt_chunks(layout, 15, "inline"), { { "  ", "AvaReviewCommentReplyCard" } }), "reply body lines are indented")
+assert(vim.deep_equal(find_virt_chunks(layout, 17, "inline"), { { "──", "AvaReviewCommentReplyRail" } }), "the reply bottom edge continues")
+assert(has_highlight(layout, 1, "AvaReviewAuthor") and has_highlight(layout, 11, "AvaReviewThreadFailed"), vim.inspect(layout.highlights))
 
 assert(layout.message_ranges[1].first == 1 and layout.message_ranges[1].last == 10, vim.inspect(layout.message_ranges[1]))
 assert(layout.message_ranges[2].first == 11 and layout.message_ranges[2].last == 17, vim.inspect(layout.message_ranges[2]))
@@ -1147,7 +1147,7 @@ assert(vim.deep_equal(reflow_layout.lines, {
     "↳ @c · c", "", "one two three four", "five six seven eight", "nine ten eleven twelve", "", "",
 }), vim.inspect(reflow_layout.lines))
 
--- Local tags reach the header with the JprThreadLocal highlight.
+-- Local tags reach the header with the AvaReviewThreadLocal highlight.
 local local_layout = threads.create_message_layout()
 threads.append_card_message(
     local_layout,
@@ -1156,7 +1156,7 @@ threads.append_card_message(
     { local_tags = { "local · unsent" }, rule_width = 8 }
 )
 assert(local_layout.lines[1] == "@claude · c · local · unsent", local_layout.lines[1])
-assert(has_highlight(local_layout, 1, "JprThreadLocal"), vim.inspect(local_layout.highlights))
+assert(has_highlight(local_layout, 1, "AvaReviewThreadLocal"), vim.inspect(local_layout.highlights))
 ````
 
 - [x] **Step 2: Run the test to verify it fails**
@@ -1166,7 +1166,7 @@ Expected: FAIL with `attempt to call field 'append_card_message' (a nil value)`.
 
 - [x] **Step 3: Write the minimal implementation**
 
-In `lua/jpr/render/threads/popup_layout.lua`:
+In `lua/ava-review/render/threads/popup_layout.lua`:
 
 1. Replace `M.create_message_layout`'s doc comment and first line with:
 
@@ -1205,18 +1205,18 @@ function M.append_formatted_message(threads_mod, layout, thread, message, opts)
 end
 ```
 
-Create `lua/jpr/render/threads/card_layout.lua`:
+Create `lua/ava-review/render/threads/card_layout.lua`:
 
 ```lua
 -- Pure comment card layout for the PR conversation buffer. Buffer lines stay
 -- Markdown (a header line, blank spacer lines, and the comment body, reflowed
 -- for replies) while the card chrome is described as extmark specs and
 -- per-line card parts that the conversation view paints and its gutter draws.
-local card_gutter = require("jpr.render.threads.card_gutter")
-local card_header = require("jpr.render.threads.card_header")
-local comment_text = require("jpr.render.comment_text")
-local one_line = require("jpr.render.panel").one_line
-local popup_layout = require("jpr.render.threads.popup_layout")
+local card_gutter = require("ava-review.render.threads.card_gutter")
+local card_header = require("ava-review.render.threads.card_header")
+local comment_text = require("ava-review.render.comment_text")
+local one_line = require("ava-review.render.panel").one_line
+local popup_layout = require("ava-review.render.threads.popup_layout")
 
 local M = {}
 
@@ -1268,10 +1268,10 @@ end
 
 local function append_notes(layout, card, message)
     if message.syncError then
-        add_card_line(layout, card, "", "inner", { "error: " .. one_line(message.syncError), "JprError" })
+        add_card_line(layout, card, "", "inner", { "error: " .. one_line(message.syncError), "AvaReviewError" })
     end
     if message.recoverableBody then
-        add_card_line(layout, card, "", "inner", { RECOVER_NOTE, "JprThreadDraft" })
+        add_card_line(layout, card, "", "inner", { RECOVER_NOTE, "AvaReviewThreadDraft" })
     end
 end
 
@@ -1302,7 +1302,7 @@ local function append_closing_lines(threads_mod, layout, card, message)
     add_card_line(layout, card, "", "inner")
     local reaction_text = threads_mod.build_reactions_line(message.reactions)
     if reaction_text ~= "" then
-        add_card_line(layout, card, "", "inner", { reaction_text, "JprReactionActive" })
+        add_card_line(layout, card, "", "inner", { reaction_text, "AvaReviewReactionActive" })
     end
     local bottom_line = add_card_line(layout, card, "", "bottom")
     add_extmark(layout, bottom_line, { virt_text = { { card.rule, card.groups.rail } }, virt_text_pos = "overlay" })
@@ -1335,7 +1335,7 @@ end
 return M
 ```
 
-In `lua/jpr/render/threads/init.lua`:
+In `lua/ava-review/render/threads/init.lua`:
 
 1. Replace the first two header comment lines and the requires with:
 
@@ -1343,9 +1343,9 @@ In `lua/jpr/render/threads/init.lua`:
 -- Pure: turns ThreadPreview lists into sign + EOL extmarks, expanded virtual
 -- lines, reaction pills, popup buffer layouts, and conversation comment
 -- cards. No windows or buffers here.
-local card_layout = require("jpr.render.threads.card_layout")
-local extmarks = require("jpr.render.threads.extmarks")
-local popup_layout = require("jpr.render.threads.popup_layout")
+local card_layout = require("ava-review.render.threads.card_layout")
+local extmarks = require("ava-review.render.threads.extmarks")
+local popup_layout = require("ava-review.render.threads.popup_layout")
 ```
 
 2. Directly after the `M.append_formatted_message` wrapper, add:
@@ -1371,7 +1371,7 @@ Run: `just check`
 Expected: PASS.
 
 ```bash
-git add lua/jpr/render/threads/card_layout.lua lua/jpr/render/threads/popup_layout.lua lua/jpr/render/threads/init.lua tests/lua/comment_cards_spec.lua
+git add lua/ava-review/render/threads/card_layout.lua lua/ava-review/render/threads/popup_layout.lua lua/ava-review/render/threads/init.lua tests/lua/comment_cards_spec.lua
 git commit -m "feat(render): build conversation comment cards as Markdown lines and extmark specs"
 ```
 
@@ -1382,7 +1382,7 @@ git commit -m "feat(render): build conversation comment cards as Markdown lines 
 help-me-pick: implement L2 (hours=1 cause=known material=familiar stakes=none verified=yes)
 
 **Files:**
-- Create: `lua/jpr/views/conversation/gutter.lua`
+- Create: `lua/ava-review/views/conversation/gutter.lua`
 - Test: `tests/lua/conversation_gutter_spec.lua` (create)
 
 **Interfaces:**
@@ -1397,8 +1397,8 @@ Create `tests/lua/conversation_gutter_spec.lua`:
 local root = vim.fs.dirname(vim.fs.dirname(vim.fs.dirname(vim.fn.fnamemodify(debug.getinfo(1, "S").source:sub(2), ":p"))))
 package.path = root .. "/lua/?.lua;" .. root .. "/lua/?/init.lua;" .. package.path
 
-require("jpr.highlights").define_highlights()
-local gutter = require("jpr.views.conversation.gutter")
+require("ava-review.highlights").define_highlights()
+local gutter = require("ava-review.views.conversation.gutter")
 
 -- Global window values a file buffer gets; the card options must not leak into them.
 vim.o.number = true
@@ -1470,9 +1470,9 @@ for line_number, expected in pairs(expected_rows) do
     assert(evaluated.str == expected, line_number .. ": [" .. evaluated.str .. "]")
     assert(evaluated.width == 5, line_number .. ": width " .. evaluated.width)
 end
-assert(has_group(evaluate_gutter(win, 2), "JprCommentGutter"), "root rail draws on the card background")
-assert(has_group(evaluate_gutter(win, 9), "JprCommentReplyGutter"), "reply rail uses the reply gutter group")
-assert(has_group(evaluate_gutter(win, 11), "JprCommentReplyRail"), "reply bottom edge uses the reply rail group")
+assert(has_group(evaluate_gutter(win, 2), "AvaReviewCommentGutter"), "root rail draws on the card background")
+assert(has_group(evaluate_gutter(win, 9), "AvaReviewCommentReplyGutter"), "reply rail uses the reply gutter group")
+assert(has_group(evaluate_gutter(win, 11), "AvaReviewCommentReplyRail"), "reply bottom edge uses the reply rail group")
 
 -- Cursor marker: a heavy rail on the cursor line, only while 'cursorline' is set.
 vim.api.nvim_win_set_cursor(win, { 4, 0 })
@@ -1509,7 +1509,7 @@ Expected: FAIL with `module 'jpr.views.conversation.gutter' not found`.
 
 - [x] **Step 3: Write the minimal implementation**
 
-Create `lua/jpr/views/conversation/gutter.lua`:
+Create `lua/ava-review/views/conversation/gutter.lua`:
 
 ```lua
 -- The PR conversation buffer's card gutter: a window-local 'statuscolumn'
@@ -1517,12 +1517,12 @@ Create `lua/jpr/views/conversation/gutter.lua`:
 -- the text width reply reflow uses, and the window options the card view
 -- needs, local to the conversation buffer so files and diffs shown later in
 -- the same window keep their own.
-local card_gutter = require("jpr.render.threads.card_gutter")
+local card_gutter = require("ava-review.render.threads.card_gutter")
 
 local M = {}
 
 --- The 'statuscolumn' expression the conversation window evaluates per screen row.
-M.STATUSCOLUMN = "%!v:lua.require'jpr.views.conversation.gutter'.render()"
+M.STATUSCOLUMN = "%!v:lua.require'ava-review.views.conversation.gutter'.render()"
 
 local WINDOW_OPTIONS = {
     wrap = true,
@@ -1602,7 +1602,7 @@ Run: `just check`
 Expected: PASS.
 
 ```bash
-git add lua/jpr/views/conversation/gutter.lua tests/lua/conversation_gutter_spec.lua
+git add lua/ava-review/views/conversation/gutter.lua tests/lua/conversation_gutter_spec.lua
 git commit -m "feat(conversation): add the comment card statuscolumn gutter"
 ```
 
@@ -1613,9 +1613,9 @@ git commit -m "feat(conversation): add the comment card statuscolumn gutter"
 help-me-pick: implement L2 (hours=2 cause=known material=familiar stakes=none verified=yes)
 
 **Files:**
-- Modify: `lua/jpr/views/conversation/layout.lua`
-- Modify: `lua/jpr/views/conversation/init.lua`
-- Modify: `lua/jpr/views/conversation/gutter.lua` (`measure_text_width` prefers the current window when it shows the buffer, a review follow-up to Task 7)
+- Modify: `lua/ava-review/views/conversation/layout.lua`
+- Modify: `lua/ava-review/views/conversation/init.lua`
+- Modify: `lua/ava-review/views/conversation/gutter.lua` (`measure_text_width` prefers the current window when it shows the buffer, a review follow-up to Task 7)
 - Modify: `tests/lua/support/helpers.lua`
 - Modify: `tests/lua/conversation_gutter_spec.lua`
 - Modify: `tests/lua/conversation_view_spec/render_and_compose.lua`
@@ -1653,7 +1653,7 @@ end
 
 ```lua
 -- Painted conversations in a 40-column window: cards, indented replies, and edges.
-local layout_mod = require("jpr.views.conversation.layout")
+local layout_mod = require("ava-review.views.conversation.layout")
 local window_width = 40
 local session_stub = {
     mode = "pr",
@@ -1754,20 +1754,20 @@ assert(conversation_text:find("____", 1, true) == nil, "no ASCII box rules in th
 local comment_line_number = helpers.find_line_number(conversation_lines, "Overall looks clean!")
 assert(conversation_lines[comment_line_number] == "Overall looks clean!", "comment body is plain Markdown: " .. tostring(conversation_lines[comment_line_number]))
 assert(helpers.find_line_number(conversation_lines, "@alice · 2026-11-20T00:00:00Z") ~= nil, "card header line rendered: " .. conversation_text)
-assert(vim.wo[win].statuscolumn == require("jpr.views.conversation.gutter").STATUSCOLUMN, "conversation draws card rails in its statuscolumn")
+assert(vim.wo[win].statuscolumn == require("ava-review.views.conversation.gutter").STATUSCOLUMN, "conversation draws card rails in its statuscolumn")
 ```
 
-4. In the same file, directly after the line `assert(vim.api.nvim_win_get_buf(main_window.find(review)) == conversation_buf, "reuses jpr://conversation/7")`, insert:
+4. In the same file, directly after the line `assert(vim.api.nvim_win_get_buf(main_window.find(review)) == conversation_buf, "reuses ava-review://conversation/7")`, insert:
 
 ```lua
 
 -- 2c. Card window options stay local to the conversation buffer in the shared main window.
-local conversation_gutter = require("jpr.views.conversation.gutter")
+local conversation_gutter = require("ava-review.views.conversation.gutter")
 local card_win = main_window.find(review)
 assert(vim.wo[card_win].statuscolumn == conversation_gutter.STATUSCOLUMN, "conversation sets its card gutter")
 main_window.edit(review, card_win, "README.md", 1)
 assert(vim.wait(3000, function()
-    return find_tab_win_by_buf_name(review.tab, "jpr://base/7/README.md") ~= nil
+    return find_tab_win_by_buf_name(review.tab, "ava-review://base/7/README.md") ~= nil
 end), "README.md reopens with its split diff")
 assert(vim.wo[card_win].statuscolumn == "", "README.md does not inherit the card gutter: " .. vim.wo[card_win].statuscolumn)
 assert(vim.wo[card_win].showbreak ~= "NONE" and not vim.wo[card_win].linebreak, "README.md does not inherit card wrapping")
@@ -1892,7 +1892,7 @@ Expected: FAIL with `no ASCII box rules in the Markdown buffer`.
 
 - [x] **Step 3: Write the minimal implementation**
 
-In `lua/jpr/views/conversation/layout.lua`:
+In `lua/ava-review/views/conversation/layout.lua`:
 
 1. Replace the header comment and the `render` require (lines 1 to 3) with:
 
@@ -1900,9 +1900,9 @@ In `lua/jpr/views/conversation/layout.lua`:
 -- Pure layout builder and buffer painter for the unified Diff summary and PR
 -- conversation buffer. Comments are cards: Markdown lines, extmark chrome,
 -- and a per-line card map that the conversation gutter draws.
-local comment_text = require("jpr.render.comment_text")
-local gutter = require("jpr.views.conversation.gutter")
-local render = require("jpr.render.threads")
+local comment_text = require("ava-review.render.comment_text")
+local gutter = require("ava-review.views.conversation.gutter")
+local render = require("ava-review.render.threads")
 ```
 
 2. Delete the whole `highlight_local_badge` function and replace the whole `append_thread` function with:
@@ -1928,7 +1928,7 @@ end
 local function append_pr_body_lines(layout, body)
     local normalized = tostring(body or ""):gsub("\r\n", "\n"):gsub("\r", "\n")
     if vim.trim(normalized) == "" then
-        layout.add("  (no PR description)", "JprMuted")
+        layout.add("  (no PR description)", "AvaReviewMuted")
         return
     end
     local body_lines = comment_text.close_unterminated_fence(vim.split(normalized, "\n", { plain = true }))
@@ -2021,12 +2021,12 @@ function M.paint_buffer(buf, layout, previous_layout)
 end
 ```
 
-In `lua/jpr/views/conversation/init.lua`:
+In `lua/ava-review/views/conversation/init.lua`:
 
-1. Directly after `local actions = require("jpr.views.conversation.actions")`, add:
+1. Directly after `local actions = require("ava-review.views.conversation.actions")`, add:
 
 ```lua
-local gutter = require("jpr.views.conversation.gutter")
+local gutter = require("ava-review.views.conversation.gutter")
 ```
 
 2. Directly above `local function get_or_create_state(session)`, add:
@@ -2060,7 +2060,7 @@ local function redraw_for_width(session, state)
 end
 
 local function watch_window_width(session, state)
-    local group = vim.api.nvim_create_augroup("jpr-conversation-width-" .. state.buf, { clear = true })
+    local group = vim.api.nvim_create_augroup("ava-review-conversation-width-" .. state.buf, { clear = true })
     vim.api.nvim_create_autocmd("WinResized", {
         group = group,
         callback = function()
@@ -2185,7 +2185,7 @@ Run: `just check`
 Expected: PASS.
 
 ```bash
-git add lua/jpr/views/conversation/gutter.lua lua/jpr/views/conversation/layout.lua lua/jpr/views/conversation/init.lua tests/lua/support/helpers.lua tests/lua/conversation_gutter_spec.lua tests/lua/conversation_view_spec/render_and_compose.lua tests/lua/conversation_view_spec/actions.lua
+git add lua/ava-review/views/conversation/gutter.lua lua/ava-review/views/conversation/layout.lua lua/ava-review/views/conversation/init.lua tests/lua/support/helpers.lua tests/lua/conversation_gutter_spec.lua tests/lua/conversation_view_spec/render_and_compose.lua tests/lua/conversation_view_spec/actions.lua
 git commit -m "feat(conversation): draw PR comments as extmark cards with indented, reflowed replies"
 ```
 
@@ -2198,9 +2198,9 @@ help-me-pick: implement L1 (hours=0.25 cause=known material=familiar stakes=none
 This is a removal of now-unused code, so no new failing test is written (a test that a deleted function is absent would be tautological). The grep in Step 3 is the check.
 
 **Files:**
-- Modify: `lua/jpr/render/comment_text.lua`
-- Modify: `lua/jpr/render/threads/popup_layout.lua`
-- Modify: `lua/jpr/render/threads/init.lua`
+- Modify: `lua/ava-review/render/comment_text.lua`
+- Modify: `lua/ava-review/render/threads/popup_layout.lua`
+- Modify: `lua/ava-review/render/threads/init.lua`
 - Modify: `tests/lua/comment_text_spec.lua`
 
 **Interfaces:**
@@ -2213,7 +2213,7 @@ In `tests/lua/comment_text_spec.lua`, delete the block that starts with `local l
 
 - [x] **Step 2: Delete the box code**
 
-In `lua/jpr/render/comment_text.lua`:
+In `lua/ava-review/render/comment_text.lua`:
 
 1. Replace the first three lines (header comment and the `wrap_text` require) with:
 
@@ -2226,7 +2226,7 @@ In `lua/jpr/render/comment_text.lua`:
 
 2. Delete the `pad_display` and `append_segment_rows` local functions and the whole `M.build_box_lines` function with its doc comment.
 
-In `lua/jpr/render/threads/popup_layout.lua`:
+In `lua/ava-review/render/threads/popup_layout.lua`:
 
 1. Replace the two header comment lines with:
 
@@ -2258,7 +2258,7 @@ function M.append_formatted_message(threads_mod, layout, thread, message)
 end
 ```
 
-In `lua/jpr/render/threads/init.lua`, replace the `M.append_formatted_message` wrapper with:
+In `lua/ava-review/render/threads/init.lua`, replace the `M.append_formatted_message` wrapper with:
 
 ```lua
 --- Appends one formatted `message` from `thread` into `layout` as plain popup lines.
@@ -2283,7 +2283,7 @@ Expected: PASS.
 - [x] **Step 5: Commit**
 
 ```bash
-git add lua/jpr/render/comment_text.lua lua/jpr/render/threads/popup_layout.lua lua/jpr/render/threads/init.lua tests/lua/comment_text_spec.lua
+git add lua/ava-review/render/comment_text.lua lua/ava-review/render/threads/popup_layout.lua lua/ava-review/render/threads/init.lua tests/lua/comment_text_spec.lua
 git commit -m "refactor(render): remove ASCII comment boxes"
 ```
 
@@ -2300,28 +2300,28 @@ help-me-pick: implement L1 (hours=0.5 cause=known material=familiar stakes=none 
 
 - [x] **Step 1: Update `docs/architecture.md`**
 
-1. In the `jpr.highlights` row, replace `while locking OKLab hue |` with:
+1. In the `ava-review.highlights` row, replace `while locking OKLab hue |` with:
 
 ```markdown
-while locking OKLab hue. It also defines the conversation card groups (`JprCommentCard` -> `NormalFloat`, `JprCommentReplyCard` -> `JprCommentCard`, `JprCommentRail` -> `DiagnosticInfo`, `JprCommentReplyRail` -> `DiagnosticOk`) and derives the `statuscolumn` groups `JprCommentGutter` and `JprCommentReplyGutter` (rail foreground on card background) on every `define_highlights` |
+while locking OKLab hue. It also defines the conversation card groups (`AvaReviewCommentCard` -> `NormalFloat`, `AvaReviewCommentReplyCard` -> `AvaReviewCommentCard`, `AvaReviewCommentRail` -> `DiagnosticInfo`, `AvaReviewCommentReplyRail` -> `DiagnosticOk`) and derives the `statuscolumn` groups `AvaReviewCommentGutter` and `AvaReviewCommentReplyGutter` (rail foreground on card background) on every `define_highlights` |
 ```
 
-2. In the `jpr.render.comment_text` row, replace `` `build_box_lines` draws those rows inside an ASCII box (`_`, `|`) |`` with:
+2. In the `ava-review.render.comment_text` row, replace `` `build_box_lines` draws those rows inside an ASCII box (`_`, `|`) |`` with:
 
 ```markdown
 `close_unterminated_fence` closes a body's last unclosed code fence so one comment (or the PR description) cannot swallow the Markdown after it, and `reflow_markdown_lines` splits long paragraph and list item lines at spaces into soft line breaks (never before a block-start word, inside a code span, or after a lone list marker; tables, code, headings, quotes, HTML, and indented lines stay whole) |
 ```
 
-3. In the `jpr.render.threads` row, replace ``reaction pills, and floating popup message layouts. Comment bodies go through `jpr.render.comment_text`. `append_formatted_message` can box a message and indent a reply |`` with:
+3. In the `ava-review.render.threads` row, replace ``reaction pills, and floating popup message layouts. Comment bodies go through `ava-review.render.comment_text`. `append_formatted_message` can box a message and indent a reply |`` with:
 
 ```markdown
-reaction pills, floating popup message layouts, bracket-free local tags (`create_local_tags_from_thread`), and conversation comment cards (`card_layout.lua`, `card_header.lua`, `card_gutter.lua`): Markdown-safe header lines (`@login · time (edited) · tags`, a `name[bot]` login shown as `name (bot)`, `↳ ` on replies), bodies left as Markdown (reply bodies reflowed to the window text width), notes and reactions as inline virtual text on blank card lines, per-line card parts, extmark specs for the card background, rules, and reply indent, and the pure `statuscolumn` rail text. Comment bodies go through `jpr.render.comment_text` |
+reaction pills, floating popup message layouts, bracket-free local tags (`create_local_tags_from_thread`), and conversation comment cards (`card_layout.lua`, `card_header.lua`, `card_gutter.lua`): Markdown-safe header lines (`@login · time (edited) · tags`, a `name[bot]` login shown as `name (bot)`, `↳ ` on replies), bodies left as Markdown (reply bodies reflowed to the window text width), notes and reactions as inline virtual text on blank card lines, per-line card parts, extmark specs for the card background, rules, and reply indent, and the pure `statuscolumn` rail text. Comment bodies go through `ava-review.render.comment_text` |
 ```
 
-4. In the `jpr.views.conversation` row, replace `inside ASCII boxes, with replies indented under the root comment.` with:
+4. In the `ava-review.views.conversation` row, replace `inside ASCII boxes, with replies indented under the root comment.` with:
 
 ```markdown
-as cards, with replies as indented cards (text included) under the root comment. Buffer text stays Markdown for the reviewer's Markdown renderer; card backgrounds and rules are extmarks, and `jpr.views.conversation.gutter` draws each card's rail through a `statuscolumn` evaluated per screen row. Reply text is shifted by inline padding on each line's first screen row, and long reply paragraph and list item lines are reflowed to the window width, because Neovim cannot indent the soft-wrapped rows of one line without leading buffer whitespace; the view caches the threads it drew and reflows them on `WinResized`, keeping the cursor on its message. The card window options (`wrap`, `linebreak`, `breakindent`, `showbreak=NONE`, no numbers, signs, or folds, the `statuscolumn`) are set with `scope = "local"`, which Neovim keeps per buffer in a window, so files and diffs shown later in the main window keep their own.
+as cards, with replies as indented cards (text included) under the root comment. Buffer text stays Markdown for the reviewer's Markdown renderer; card backgrounds and rules are extmarks, and `ava-review.views.conversation.gutter` draws each card's rail through a `statuscolumn` evaluated per screen row. Reply text is shifted by inline padding on each line's first screen row, and long reply paragraph and list item lines are reflowed to the window width, because Neovim cannot indent the soft-wrapped rows of one line without leading buffer whitespace; the view caches the threads it drew and reflows them on `WinResized`, keeping the cursor on its message. The card window options (`wrap`, `linebreak`, `breakindent`, `showbreak=NONE`, no numbers, signs, or folds, the `statuscolumn`) are set with `scope = "local"`, which Neovim keeps per buffer in a window, so files and diffs shown later in the main window keep their own.
 ```
 
 5. In the Lua spec list, replace the line:
@@ -2395,7 +2395,7 @@ which Neovim keeps per buffer in a window, so files and diffs shown later in
 the main window keep their own. A background-only `CursorLine` is drawn beneath
 the card background, so while `cursorline` is set the gutter draws the cursor
 line's rail heavy (`┃`, `┎`). A `statuscolumn` item takes one highlight group,
-so `JprCommentGutter` and `JprCommentReplyGutter` are derived from the rail and
+so `AvaReviewCommentGutter` and `AvaReviewCommentReplyGutter` are derived from the rail and
 card groups on every `define_highlights`. A body's (or the PR description's)
 unclosed code fence is closed so it cannot swallow later cards.
 
@@ -2409,11 +2409,11 @@ reflow, or a second frontend draws the conversation.
 Insert this paragraph directly above the `## Statusline` heading (after the paragraph that ends `(such as Termius on iPad).`):
 
 ```markdown
-PR conversation comment cards use `JprCommentCard` (card background, linked to
-`NormalFloat`), `JprCommentReplyCard` (linked to `JprCommentCard`),
-`JprCommentRail` (root rail and rules, linked to `DiagnosticInfo`), and
-`JprCommentReplyRail` (reply rail, rules, and `↳`, linked to `DiagnosticOk`).
-The gutter groups `JprCommentGutter` and `JprCommentReplyGutter` are derived
+PR conversation comment cards use `AvaReviewCommentCard` (card background, linked to
+`NormalFloat`), `AvaReviewCommentReplyCard` (linked to `AvaReviewCommentCard`),
+`AvaReviewCommentRail` (root rail and rules, linked to `DiagnosticInfo`), and
+`AvaReviewCommentReplyRail` (reply rail, rules, and `↳`, linked to `DiagnosticOk`).
+The gutter groups `AvaReviewCommentGutter` and `AvaReviewCommentReplyGutter` are derived
 from them (rail foreground on card background) and recomputed on
 `ColorScheme`, so override the four source groups rather than the gutter
 groups.
@@ -2422,7 +2422,7 @@ groups.
 
 - [x] **Step 4: Verify no em dashes and run `just check`**
 
-Run: `grep -n "$(printf '\342\200\224')" docs/architecture.md docs/decisions.md README.md docs/superpowers/specs/2026-11-30-conversation-comment-cards-design.md docs/superpowers/plans/2026-11-30-conversation-comment-cards.md lua/jpr/render/comment_text.lua lua/jpr/render/threads/card_*.lua lua/jpr/views/conversation/*.lua`
+Run: `grep -n "$(printf '\342\200\224')" docs/architecture.md docs/decisions.md README.md docs/superpowers/specs/2026-11-30-conversation-comment-cards-design.md docs/superpowers/plans/2026-11-30-conversation-comment-cards.md lua/ava-review/render/comment_text.lua lua/ava-review/render/threads/card_*.lua lua/ava-review/views/conversation/*.lua`
 Expected: no output.
 
 Run: `just check`

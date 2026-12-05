@@ -24,7 +24,7 @@ This change:
 ## 2. Background technical context
 
 ```text
-lua/jpr/
+lua/ava-review/
 ├── highlights/
 │   └── init.lua
 ├── mouse.lua
@@ -40,7 +40,7 @@ lua/jpr/
 
 | Unit | What it is |
 | --- | --- |
-| `highlights/init.lua` | Defines the plugin's semantic Neovim highlight groups, including `JprMuted` (linked to `Comment`) for secondary text and `JprHunk` (linked to `Special`) for accented controls. `render/panel.lua` attaches these group names to rendered sidebar lines. |
+| `highlights/init.lua` | Defines the plugin's semantic Neovim highlight groups, including `AvaReviewMuted` (linked to `Comment`) for secondary text and `AvaReviewHunk` (linked to `Special`) for accented controls. `render/panel.lua` attaches these group names to rendered sidebar lines. |
 | `mouse.lua` | Provides shared Neovim mouse click helpers that read the clicked window and line and pass clicks outside the target window back to Neovim's default mouse handling. `views/panel.lua` calls it to check whether a `<LeftMouse>` click landed inside the sidebar window. |
 | `render/panel.lua` | Builds the pull-request sidebar's text lines, highlight spans, and clickable row maps from a review snapshot<sup>G7</sup> without touching Neovim windows or buffers. `views/panel.lua` calls `M.build` on every sidebar redraw. |
 | `session/init.lua` | Owns the per-tab pull-request review session<sup>G6</sup> table, holding the latest snapshot<sup>G7</sup> from the review engine<sup>G5</sup> and in-memory UI state such as `panel` and `panel_hide_viewed`. `views/panel.lua` reads and updates this session table when rendering or toggling the sidebar filter. |
@@ -50,22 +50,22 @@ lua/jpr/
 
 ## 3. Shape of the solution
 
-This change keeps all layout computation inside the pure renderer `lua/jpr/render/panel.lua` and routes both keyboard and mouse triggers through one toggle helper in `lua/jpr/views/panel.lua`.
+This change keeps all layout computation inside the pure renderer `lua/ava-review/render/panel.lua` and routes both keyboard and mouse triggers through one toggle helper in `lua/ava-review/views/panel.lua`.
 
-**File: `lua/jpr/render/panel.lua`**
+**File: `lua/ava-review/render/panel.lua`**
 
 ```lua {3,9}
 function M.build(view, now, opts)
     ...
-    content.add_line(M.build_counts_text(view), "JprMuted")
+    content.add_line(M.build_counts_text(view), "AvaReviewMuted")
     if is_unlinked_local then
-        content.add_line("local only · :Jpr sync to link PR", "JprMuted")
+        content.add_line("local only · :AvaReview sync to link PR", "AvaReviewMuted")
     else
         content.add_line(M.sync_text(view.sync, now))
     end
     local filter_line = add_filter_pill_line(content, hide_viewed)
     content.add_line("")
-    content.add_line("  📄 Diff summary", "JprTitle")
+    content.add_line("  📄 Diff summary", "AvaReviewTitle")
     local summary_line = #content.lines
     content.rows[summary_line] = { kind = "summary" }
     content.selectable_lines[#content.selectable_lines + 1] = summary_line
@@ -75,7 +75,7 @@ end
 
 `M.build` leaves the counts line<sup>G1</sup> (`M.build_counts_text(view)`, where `view` is the review snapshot<sup>G7</sup>) free of filter status text, appends the filter pill<sup>G3</sup> line directly after the sync status line<sup>G9</sup>, and returns that line's 1-based line number as `filter_line`. Because `filter_line` is never inserted into `rows` (the 1-based line-to-item lookup table) or `selectable_lines` (the ordered list of keyboard-navigable line numbers), `j`/`k` navigation and cursor clamping<sup>G2</sup> continue to skip the header and land on `Diff summary`, `Conversation`, directories, and files.
 
-In `lua/jpr/views/panel.lua`, `M.render` stores `filter_line` from `render/panel.lua`'s `M.build` output on `session.panel`. Both the Normal-mode `u` keymap (replacing `gu`) and `<LeftMouse>` clicks whose clicked line (`click.line` from `mouse.get_click()`) matches `session.panel.filter_line` call `toggle_unviewed_filter(session)`, which flips `session.panel_hide_viewed` and re-renders the sidebar while keeping focus in the sidebar window and clamping the cursor onto a visible row. Inserting the filter header line shifts the `Diff summary` line (`summary_line`), the `Conversation` line (`conversation_line`), and every file-tree row down by one line, which accounts for the line-index adjustments across the five updated Lua specs.
+In `lua/ava-review/views/panel.lua`, `M.render` stores `filter_line` from `render/panel.lua`'s `M.build` output on `session.panel`. Both the Normal-mode `u` keymap (replacing `gu`) and `<LeftMouse>` clicks whose clicked line (`click.line` from `mouse.get_click()`) matches `session.panel.filter_line` call `toggle_unviewed_filter(session)`, which flips `session.panel_hide_viewed` and re-renders the sidebar while keeping focus in the sidebar window and clamping the cursor onto a visible row. Inserting the filter header line shifts the `Diff summary` line (`summary_line`), the `Conversation` line (`conversation_line`), and every file-tree row down by one line, which accounts for the line-index adjustments across the five updated Lua specs.
 
 Interface change: Capturing live Neovim TUI screenshots is blocked in this non-interactive CLI environment, so the wireframe below shows the two sidebar header states.
 
@@ -86,7 +86,7 @@ Inactive (hide_viewed = false)           Active (hide_viewed = true)
 █████░░░░░░░░░░░  1/3 (33%)              █████░░░░░░░░░░░  1/3 (33%)
 viewed 1/3 · threads 2 · drafts 1        viewed 1/3 · threads 2 · drafts 1
 synced 12s ago                           synced 12s ago
-filter: [u] all files      (JprMuted)    filter: [u] unviewed only  (pill: JprHunk)
+filter: [u] all files      (AvaReviewMuted)    filter: [u] unviewed only  (pill: AvaReviewHunk)
 
   📄 Diff summary                          📄 Diff summary
   💬 Conversation [2]                      💬 Conversation [2]
@@ -100,7 +100,7 @@ Decisions:
 Not handled:
 
 - Persisting `panel_hide_viewed` to `local.json` (the review engine's<sup>G5</sup> per-PR local state file) across restarts remains out of scope, keeping the filter in session-only memory.
-- Adding a user-configurable `config.keys` keymap option or a `:Jpr` command palette entry for the sidebar filter is not included.
+- Adding a user-configurable `config.keys` keymap option or a `:AvaReview` command palette entry for the sidebar filter is not included.
 
 <div style="page-break-before: always"></div>
 
@@ -114,7 +114,7 @@ Not handled:
    nvim --headless -u NONE -i NONE -l tests/lua/panel_render_spec.lua && nvim --headless -u NONE -i NONE -l tests/lua/panel_view_spec.lua
    ```
 
-2. Start Neovim inside a git repository, open a review with `:Jpr open` (or `:Jpr local`), and focus the left pull-request sidebar panel.
+2. Start Neovim inside a git repository, open a review with `:AvaReview open` (or `:AvaReview local`), and focus the left pull-request sidebar panel.
 3. Confirm the header shows `filter: [u] all files` in muted text directly beneath the sync status line<sup>G9</sup>.
 4. Mark at least one file viewed with `v`, then press `u` in the sidebar.
    - **Before this change:** pressing `gu` could trigger Neovim's lowercase operator on the non-modifiable sidebar buffer and raise `E21: Cannot make changes, 'modifiable' is off`.
@@ -135,8 +135,8 @@ Not handled:
 | **G1** Counts line | The pull-request sidebar header line beneath the progress bar that summarizes viewed files, review threads, drafts, and optional git worktree status or local unsent thread counts (built by `M.build_counts_text`). |
 | **G2** Cursor clamping | Keeping the sidebar window's cursor restricted to selectable rows<sup>G8</sup> (`Diff summary`, `Conversation`, directories, and files) so vertical motion and redraws never leave the cursor on header or blank lines. |
 | **G3** Filter pill | The clickable `[u] all files` or `[u] unviewed only` control in the pull-request sidebar header that toggles the unviewed filter<sup>G10</sup>. |
-| **G4** Keyboard shortcuts cheatsheet | The centered floating modal opened by `?` or `:Jpr keys` that lists active keybindings grouped by view, including the **PR Sidebar Panel** section. |
-| **G5** Review engine | The Rust `jpr-review` backend process that holds pull-request state, syncs with GitHub, and sends updated review snapshots<sup>G7</sup> to the Neovim plugin. |
+| **G4** Keyboard shortcuts cheatsheet | The centered floating modal opened by `?` or `:AvaReview keys` that lists active keybindings grouped by view, including the **PR Sidebar Panel** section. |
+| **G5** Review engine | The Rust `ava-review` backend process that holds pull-request state, syncs with GitHub, and sends updated review snapshots<sup>G7</sup> to the Neovim plugin. |
 | **G6** Review session (session table) | The per-tab Lua state table managed by `session/init.lua` that ties together one open pull-request review's engine process, latest review snapshot<sup>G7</sup>, and in-memory UI flags such as `panel_hide_viewed`. |
 | **G7** Review snapshot (snapshot) | The current pull-request state object (`SessionView` / `view`) sent by the review engine<sup>G5</sup>, containing PR metadata, file viewed states, thread counts, and sync status used to redraw the sidebar. |
 | **G8** Selectable row | A sidebar row that the cursor can land on and activate (`Diff summary`, `Conversation`, a directory, or a file), tracked by 1-based line number in `selectable_lines`. |

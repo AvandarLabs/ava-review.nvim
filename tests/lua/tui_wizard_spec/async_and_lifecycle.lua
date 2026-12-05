@@ -130,7 +130,7 @@ local function test_wizard_replaces_existing_modal_blocks_invalid_menu_option_an
     assert(executed_answers == nil, "closed without executing")
 end
 
-local function test_async_select_error_renders_jpr_error_ignores_confirm_and_returns_on_back(context)
+local function test_async_select_error_renders_ava_review_error_ignores_confirm_and_returns_on_back(context)
     local helpers, wizard = context.helpers, context.wizard
     local pending_callback, executed_answers = nil, nil
     local command = create_async_pr_command(
@@ -143,7 +143,7 @@ local function test_async_select_error_renders_jpr_error_ignores_confirm_and_ret
 
     local modal_buffer = vim.api.nvim_win_get_buf(helpers.current_floating_window())
     assert(helpers.current_text():find("gh auth failed", 1, true) ~= nil, "async error message rendered in buffer")
-    assert(context.has_buffer_highlight_group(modal_buffer, "JprError", "gh auth failed"), "async error uses JprError")
+    assert(context.has_buffer_highlight_group(modal_buffer, "AvaReviewError", "gh auth failed"), "async error uses AvaReviewError")
 
     helpers.press_key("<CR>")
     assert(wizard.is_open() == true and executed_answers == nil, "<CR> on async error state is a no-op")
@@ -233,7 +233,7 @@ local function test_async_loader_renders_thrown_error_and_ignores_duplicate_sync
     wizard.open_command(throwing_command, { source = "list" }, {}, { start_step_id = "pr" })
     local modal_buffer = vim.api.nvim_win_get_buf(helpers.current_floating_window())
     assert(helpers.current_text():find("network_down", 1, true) ~= nil, "thrown loader error rendered")
-    assert(context.has_buffer_highlight_group(modal_buffer, "JprError", "network_down"), "thrown loader error uses JprError")
+    assert(context.has_buffer_highlight_group(modal_buffer, "AvaReviewError", "network_down"), "thrown loader error uses AvaReviewError")
     helpers.press_key("h")
     assert(helpers.current_text():find("Pull Request Source", 1, true) ~= nil, "h steps Back after loader throw")
     wizard.close()
@@ -254,7 +254,7 @@ return function(context)
     test_async_select_shows_loading_ignores_early_confirm_and_dispatches_selected_option(context)
     test_async_select_renders_empty_message_allows_back_and_ignores_callbacks_after_close(context)
     test_wizard_replaces_existing_modal_blocks_invalid_menu_option_and_drops_stale_async_after_back(context)
-    test_async_select_error_renders_jpr_error_ignores_confirm_and_returns_on_back(context)
+    test_async_select_error_renders_ava_review_error_ignores_confirm_and_returns_on_back(context)
     test_external_win_close_clears_state_and_drops_stale_async_callback(context)
     test_external_win_close_on_text_step_exits_insert_mode_and_restores_origin_focus(context)
     test_immediate_external_win_close_on_text_step_prevents_scheduled_insert_leak(context)

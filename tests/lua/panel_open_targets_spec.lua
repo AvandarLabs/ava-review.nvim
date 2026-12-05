@@ -5,17 +5,17 @@
 local root = vim.fs.dirname(vim.fs.dirname(vim.fs.dirname(vim.fn.fnamemodify(debug.getinfo(1, "S").source:sub(2), ":p"))))
 package.path = root .. "/lua/?.lua;" .. root .. "/lua/?/init.lua;" .. package.path
 
-dofile(root .. "/plugin/jpr.lua")
+dofile(root .. "/plugin/ava-review.lua")
 local helpers = dofile(root .. "/tests/lua/support/helpers.lua")
 
-local agent = require("jpr.agent")
-local jpr = require("jpr")
-local main_window = require("jpr.views.main_window")
-local notify = require("jpr.notify")
-local panel_view = require("jpr.views.panel")
-local session = require("jpr.session")
-local stream_view = require("jpr.views.stream")
-local view_mode = require("jpr.view_mode")
+local agent = require("ava-review.agent")
+local ava_review = require("ava-review")
+local main_window = require("ava-review.views.main_window")
+local notify = require("ava-review.notify")
+local panel_view = require("ava-review.views.panel")
+local session = require("ava-review.session")
+local stream_view = require("ava-review.views.stream")
+local view_mode = require("ava-review.view_mode")
 
 local fake_engine = root .. "/tests/lua/fixtures/fake_engine.sh"
 
@@ -58,7 +58,7 @@ local function setup_multi_file_review(review_options)
         view = options.mode or "unified",
         keys = options.keys,
     }
-    jpr.setup(setup_options)
+    ava_review.setup(setup_options)
     session.start({ worktree = worktree, repo = "octo/widgets", number = 7 })
     local tab1 = session.current()
     assert(vim.wait(3000, function()
@@ -70,7 +70,7 @@ end
 
 local function reset_review_tabs()
     helpers.close_all_review_tabs(session)
-    jpr.setup({})
+    ava_review.setup({})
     vim.env.FAKE_ENGINE_SET_VIEWED_FILE = nil
 end
 

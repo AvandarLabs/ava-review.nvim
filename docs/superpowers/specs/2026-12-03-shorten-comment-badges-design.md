@@ -17,7 +17,7 @@ These labels repeat context (`[Local reply] Reply` says "reply" twice), mix capi
 
 - **Goals:**
   - Replace the verbose compose destination badges with concise `[github]` and `[local]` badges across all compose floats.
-  - Centralize pure compose badge and title builders in `lua/jpr/comments/compose/editor.lua` so new comments, destination flips (`<C-g>`), replies, edits, and promotions share one source of truth.
+  - Centralize pure compose badge and title builders in `lua/ava-review/comments/compose/editor.lua` so new comments, destination flips (`<C-g>`), replies, edits, and promotions share one source of truth.
   - Check and unify every compose title builder (`open_new`, `flip_destination`, `open_reply`, `open_edit`, `open_promote`) for consistency and brevity.
   - Update all Lua specs asserting old badge strings, add direct unit tests for the pure badge/title builders and unlinked local compose titles, update active docs (`README.md`, `docs/architecture.md`), and keep `just check` green.
 - **Non-Goals:**
@@ -27,7 +27,7 @@ These labels repeat context (`[Local reply] Reply` says "reply" twice), mix capi
   - Rewriting historical specs, plans, or archived walkthroughs under `docs/superpowers/` and `docs/code-walkthroughs/`.
 - **Anti-Goals:**
   - Leaving legacy `[GitHub draft]`, `[GitHub comment]`, `[Local → agent]`, `[Local reply]`, `[GitHub reply]`, `[Edit local comment]`, `[Edit GitHub comment]`, or `[Promote → GitHub]` titles in any compose entrypoint.
-  - Reintroducing draft-vs-published distinctions (`[github draft]`) inside compose window titles; draft count is already communicated in the statusline, thread markers, and `:Jpr submit`.
+  - Reintroducing draft-vs-published distinctions (`[github draft]`) inside compose window titles; draft count is already communicated in the statusline, thread markers, and `:AvaReview submit`.
 
 ## Approaches Considered
 
@@ -38,8 +38,8 @@ These labels repeat context (`[Local reply] Reply` says "reply" twice), mix capi
      - Reply: `[github] Reply` / `[local] Reply`
      - Edit: `[github] Edit` / `[local] Edit`
      - Promote: `[github] Promote · <location>`
-   - Removes inline badge duplication and the `draftCount > 0` reply-badge special case from `lua/jpr/comments/compose/init.lua`.
-   - Uses `jpr-nvim`'s established ` · ` separator in `Promote · <location>` and keeps `Promote` searchable in tests and clear to reviewers.
+   - Removes inline badge duplication and the `draftCount > 0` reply-badge special case from `lua/ava-review/comments/compose/init.lua`.
+   - Uses `ava-review.nvim`'s established ` · ` separator in `Promote · <location>` and keeps `Promote` searchable in tests and clear to reviewers.
 2. **Shorten only `editor.build_title_from_anchor` (`open_new` and `flip_destination`), leaving `open_reply`, `open_edit`, and `open_promote` untouched:**
    - Rejected because `JPR-7`'s acceptance criteria explicitly call for checking reply and edit title builders for consistency and brevity. Keeping `[Local reply] Reply` and `[Edit GitHub comment]` alongside `[local]` / `[github]` leaves inconsistent casing and duplicated words.
 3. **Preserve `[github draft]` for code comments and pending-review replies while shortening local to `[local]`:**
@@ -47,7 +47,7 @@ These labels repeat context (`[Local reply] Reply` says "reply" twice), mix capi
 
 ## Component Design
 
-### 1. Pure Badge and Title Builders (`lua/jpr/comments/compose/editor.lua`)
+### 1. Pure Badge and Title Builders (`lua/ava-review/comments/compose/editor.lua`)
 
 Keep `M.build_location_from_anchor(anchor)` unchanged and add/update the pure title builders directly alongside it:
 
@@ -63,7 +63,7 @@ Keep `M.build_location_from_anchor(anchor)` unchanged and add/update the pure ti
 
 `flip_destination(session, compose)` already invokes `M.build_title_from_anchor(compose.anchor, compose.origin)`, so pressing `<C-g>` in Normal or Insert mode updates the window title directly between `[github] <location>` and `[local] <location>` with no extra logic needed.
 
-### 2. Compose Entrypoints (`lua/jpr/comments/compose/init.lua`)
+### 2. Compose Entrypoints (`lua/ava-review/comments/compose/init.lua`)
 
 - Add a small local helper `is_local_thread(thread)`: returns `type(thread) == "table" and (thread.origin == "local" or thread.kind == "local")`.
 - `M.open_new`: already calls `editor.build_title_from_anchor(anchor, origin)` (no signature or call-site change required).
@@ -88,4 +88,4 @@ Keep `M.build_location_from_anchor(anchor)` unchanged and add/update the pure ti
 ### 4. Documentation Alignment
 
 - `README.md`: note the `[github]` / `[local]` compose box badges in the Compose float summary under "Inside the comment and review windows".
-- `docs/architecture.md`: note `[github]` / `[local]` compose title badges and pure title builders in the `jpr.comments.compose` module table row.
+- `docs/architecture.md`: note `[github]` / `[local]` compose title badges and pure title builders in the `ava-review.comments.compose` module table row.

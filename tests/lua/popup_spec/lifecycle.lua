@@ -1,5 +1,5 @@
-local stream_view = require("jpr.views.stream")
-local popup_module = require("jpr.comments.popup")
+local stream_view = require("ava-review.views.stream")
+local popup_module = require("ava-review.comments.popup")
 
 local function create_stale_test_threads()
     return {

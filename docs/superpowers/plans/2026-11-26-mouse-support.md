@@ -2,9 +2,9 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** Make every interactive Neovim UI surface in `jpr-nvim` compatible with mouse clicking, double-clicking, clickable footer action hints, and outside-click passthrough/dismissal.
+**Goal:** Make every interactive Neovim UI surface in `ava-review.nvim` compatible with mouse clicking, double-clicking, clickable footer action hints, and outside-click passthrough/dismissal.
 
-**Architecture:** Introduce a focused `lua/jpr/mouse.lua` module holding pure click validation and footer-hint hit-testing plus thin Neovim click passthrough/cursor helpers. Wire `<LeftMouse>` (and `<2-LeftMouse>` in the full diff stream) into the sidebar panel, Command Palette, wizard menu steppers, diff stream, submit review modal, thread popup, PR conversation view, confirmation/auth modals, and cheatsheet, then update `docs/architecture.md`.
+**Architecture:** Introduce a focused `lua/ava-review/mouse.lua` module holding pure click validation and footer-hint hit-testing plus thin Neovim click passthrough/cursor helpers. Wire `<LeftMouse>` (and `<2-LeftMouse>` in the full diff stream) into the sidebar panel, Command Palette, wizard menu steppers, diff stream, submit review modal, thread popup, PR conversation view, confirmation/auth modals, and cheatsheet, then update `docs/architecture.md`.
 
 **Tech Stack:** Lua (Neovim 0.11+ plugin), headless Neovim Lua specs (`./scripts/test-lua.sh`), `just check`.
 
@@ -12,7 +12,7 @@
 
 ## Global Constraints
 
-- Keep `lua/jpr/mouse.lua` hit-testing/parsing functions and `lua/jpr/render/submit.lua` completely pure (no window/buffer side effects).
+- Keep `lua/ava-review/mouse.lua` hit-testing/parsing functions and `lua/ava-review/render/submit.lua` completely pure (no window/buffer side effects).
 - Never swallow `<LeftMouse>` or `<2-LeftMouse>` clicks aimed outside persistent split buffers (`panel`, `stream`, `conversation`): forward them natively via `mouse.passthrough`.
 - Keep all functions short (<= 45 lines) and avoid em dashes in comments, copy, and docs.
 - Keep all existing keyboard shortcuts and schema-to-TUI invariants unchanged.
@@ -28,16 +28,16 @@
 
 ---
 
-### Task 1: Shared Mouse Helper Module (`lua/jpr/mouse.lua`)
+### Task 1: Shared Mouse Helper Module (`lua/ava-review/mouse.lua`)
 
 help-me-pick: implement L1 (hours=0.5 cause=known material=familiar stakes=none verified=yes)
 
 **Files:**
-- Create: `lua/jpr/mouse.lua`
+- Create: `lua/ava-review/mouse.lua`
 - Test: `tests/lua/mouse_spec.lua`
 
 **Interfaces:**
-- Produces in `lua/jpr/mouse.lua`:
+- Produces in `lua/ava-review/mouse.lua`:
   - `M.is_click_in_window(mouse, win) -> boolean`
   - `M.parse_footer_actions(line_text, specs) -> { action: string, col_start: integer, col_end: integer }[]`
   - `M.hit_test_footer_action(footer_line, spans, line, col) -> string|nil`
@@ -53,13 +53,13 @@ help-me-pick: implement L1 (hours=0.5 cause=known material=familiar stakes=none 
 - [ ] **Step 2: Run targeted Lua spec to verify it fails**
   - Run: `nvim --headless -u NONE -l tests/lua/mouse_spec.lua`
   - Expected: FAIL (`module 'jpr.mouse' not found`).
-- [ ] **Step 3: Implement `lua/jpr/mouse.lua`**
+- [ ] **Step 3: Implement `lua/ava-review/mouse.lua`**
   - Implement all 6 exported functions cleanly, each <= 25 lines, with docstrings.
 - [ ] **Step 4: Re-run targeted Lua spec to verify pass**
   - Run: `nvim --headless -u NONE -l tests/lua/mouse_spec.lua`
   - Expected: `mouse_spec.lua: ok`.
 - [ ] **Step 5: Commit Task 1**
-  - `git add lua/jpr/mouse.lua tests/lua/mouse_spec.lua && git commit -m "feat: add shared mouse hit-testing and passthrough helper"`
+  - `git add lua/ava-review/mouse.lua tests/lua/mouse_spec.lua && git commit -m "feat: add shared mouse hit-testing and passthrough helper"`
 
 ---
 
@@ -68,13 +68,13 @@ help-me-pick: implement L1 (hours=0.5 cause=known material=familiar stakes=none 
 help-me-pick: implement L1 (hours=0.75 cause=known material=familiar stakes=none verified=yes)
 
 **Files:**
-- Modify: `lua/jpr/views/panel.lua`
-- Modify: `lua/jpr/tui/wizard/palette.lua`
-- Modify: `lua/jpr/tui/wizard/step_menu.lua`
+- Modify: `lua/ava-review/views/panel.lua`
+- Modify: `lua/ava-review/tui/wizard/palette.lua`
+- Modify: `lua/ava-review/tui/wizard/step_menu.lua`
 - Test: `tests/lua/panel_view_spec.lua`, `tests/lua/tui_wizard_spec/palette.lua`
 
 **Interfaces:**
-- Consumes: `jpr.mouse` (`get_click`, `is_click_in_window`, `passthrough`, `parse_footer_actions`, `hit_test_footer_action`, `set_cursor_from_click`).
+- Consumes: `ava-review.mouse` (`get_click`, `is_click_in_window`, `passthrough`, `parse_footer_actions`, `hit_test_footer_action`, `set_cursor_from_click`).
 
 - [ ] **Step 1: Write failing tests in `tests/lua/panel_view_spec.lua` and `tests/lua/tui_wizard_spec/palette.lua`**
   - Panel:
@@ -101,7 +101,7 @@ help-me-pick: implement L1 (hours=0.75 cause=known material=familiar stakes=none
   - Run: `nvim --headless -u NONE -l tests/lua/panel_view_spec.lua && nvim --headless -u NONE -l tests/lua/tui_wizard_spec.lua`
   - Expected: both print `: ok`.
 - [ ] **Step 5: Commit Task 2**
-  - `git add lua/jpr/views/panel.lua lua/jpr/tui/wizard/palette.lua lua/jpr/tui/wizard/step_menu.lua tests/lua/panel_view_spec.lua tests/lua/tui_wizard_spec/palette.lua && git commit -m "feat: add mouse click support to sidebar panel, command palette, and wizard steppers"`
+  - `git add lua/ava-review/views/panel.lua lua/ava-review/tui/wizard/palette.lua lua/ava-review/tui/wizard/step_menu.lua tests/lua/panel_view_spec.lua tests/lua/tui_wizard_spec/palette.lua && git commit -m "feat: add mouse click support to sidebar panel, command palette, and wizard steppers"`
 
 ---
 
@@ -110,14 +110,14 @@ help-me-pick: implement L1 (hours=0.75 cause=known material=familiar stakes=none
 help-me-pick: implement L1 (hours=0.75 cause=known material=familiar stakes=none verified=yes)
 
 **Files:**
-- Modify: `lua/jpr/views/stream/navigation.lua`
-- Modify: `lua/jpr/render/submit.lua`
-- Modify: `lua/jpr/views/submit.lua`
+- Modify: `lua/ava-review/views/stream/navigation.lua`
+- Modify: `lua/ava-review/render/submit.lua`
+- Modify: `lua/ava-review/views/submit.lua`
 - Test: `tests/lua/stream_view_spec/`, `tests/lua/submit_render_spec.lua`, `tests/lua/submit_view_spec.lua`
 
 **Interfaces:**
-- Consumes: `jpr.mouse`.
-- Produces in `lua/jpr/render/submit.lua`:
+- Consumes: `ava-review.mouse`.
+- Produces in `lua/ava-review/render/submit.lua`:
   - `M.build(...)` returns additional pure fields: `event_lines` (`table<integer, string>`), `summary_lines` (`table<integer, boolean>`), and `footer_line` (`integer`).
 
 - [ ] **Step 1: Write failing tests for stream double-click and submit modal clicks**
@@ -143,7 +143,7 @@ help-me-pick: implement L1 (hours=0.75 cause=known material=familiar stakes=none
   - Run: `nvim --headless -u NONE -l tests/lua/stream_view_spec.lua && nvim --headless -u NONE -l tests/lua/submit_render_spec.lua && nvim --headless -u NONE -l tests/lua/submit_view_spec.lua`
   - Expected: all 3 print `: ok`.
 - [ ] **Step 5: Commit Task 3**
-  - `git add lua/jpr/views/stream/navigation.lua lua/jpr/render/submit.lua lua/jpr/views/submit.lua tests/lua/stream_view_spec tests/lua/submit_render_spec.lua tests/lua/submit_view_spec.lua && git commit -m "feat: add mouse support to diff stream and submit review modal"`
+  - `git add lua/ava-review/views/stream/navigation.lua lua/ava-review/render/submit.lua lua/ava-review/views/submit.lua tests/lua/stream_view_spec tests/lua/submit_render_spec.lua tests/lua/submit_view_spec.lua && git commit -m "feat: add mouse support to diff stream and submit review modal"`
 
 ---
 
@@ -152,16 +152,16 @@ help-me-pick: implement L1 (hours=0.75 cause=known material=familiar stakes=none
 help-me-pick: implement L1 (hours=0.75 cause=known material=familiar stakes=none verified=yes)
 
 **Files:**
-- Modify: `lua/jpr/comments/popup.lua`
-- Modify: `lua/jpr/views/conversation.lua`
-- Modify: `lua/jpr/views/confirm.lua`
-- Modify: `lua/jpr/auth/modal.lua`
-- Modify: `lua/jpr/views/cheatsheet.lua`
+- Modify: `lua/ava-review/comments/popup.lua`
+- Modify: `lua/ava-review/views/conversation.lua`
+- Modify: `lua/ava-review/views/confirm.lua`
+- Modify: `lua/ava-review/auth/modal.lua`
+- Modify: `lua/ava-review/views/cheatsheet.lua`
 - Modify: `docs/architecture.md`
 - Test: `tests/lua/popup_spec/`, `tests/lua/conversation_view_spec.lua`, `tests/lua/confirm_view_spec.lua`, `tests/lua/auth_spec.lua`, `tests/lua/cheatsheet_spec.lua`
 
 **Interfaces:**
-- Consumes: `jpr.mouse`.
+- Consumes: `ava-review.mouse`.
 
 - [ ] **Step 1: Write failing tests for popup, conversation, confirm/auth, and cheatsheet mouse behavior**
   - Popup: clicking a message line selects it; clicking `[r]eply`, `[R]esolve`, or `[q]uit` in the footer runs that action on the currently selected message without losing message selection; clicking outside closes the popup.
@@ -174,14 +174,14 @@ help-me-pick: implement L1 (hours=0.75 cause=known material=familiar stakes=none
 - [ ] **Step 3: Implement mouse handlers and update cheatsheet + `docs/architecture.md`**
   - `comments/popup.lua`: bind `<LeftMouse>` for footer action hit-testing (preserving selected message), message cursor placement, and outside-click close.
   - `views/conversation.lua`: bind `<LeftMouse>` for footer action hit-testing, message cursor placement, and outside-click passthrough.
-  - `views/confirm.lua` & `auth/modal.lua`: route `<LeftMouse>` through `jpr.mouse`, adding footer `[q/Esc] cancel` click and outside-click cancel.
+  - `views/confirm.lua` & `auth/modal.lua`: route `<LeftMouse>` through `ava-review.mouse`, adding footer `[q/Esc] cancel` click and outside-click cancel.
   - `views/cheatsheet.lua`: bind `<LeftMouse>` to close on outside click (or allow cursor placement inside) and add mouse hints to the cheatsheet layout.
-  - `docs/architecture.md`: add `jpr.mouse` to the Neovim plugin table and note mouse support on the views.
+  - `docs/architecture.md`: add `ava-review.mouse` to the Neovim plugin table and note mouse support on the views.
 - [ ] **Step 4: Run full workspace verification (`just check`)**
   - Run: `just check`
   - Expected: formatting, clippy, Rust tests, and all Lua specs pass cleanly.
 - [ ] **Step 5: Commit Task 4**
-  - `git add lua/jpr/comments/popup.lua lua/jpr/views/conversation.lua lua/jpr/views/confirm.lua lua/jpr/auth/modal.lua lua/jpr/views/cheatsheet.lua docs/architecture.md tests/lua/popup_spec tests/lua/conversation_view_spec.lua tests/lua/confirm_view_spec.lua tests/lua/auth_spec.lua tests/lua/cheatsheet_spec.lua && git commit -m "feat: add mouse support to thread popup, conversation, modals, and cheatsheet"`
+  - `git add lua/ava-review/comments/popup.lua lua/ava-review/views/conversation.lua lua/ava-review/views/confirm.lua lua/ava-review/auth/modal.lua lua/ava-review/views/cheatsheet.lua docs/architecture.md tests/lua/popup_spec tests/lua/conversation_view_spec.lua tests/lua/confirm_view_spec.lua tests/lua/auth_spec.lua tests/lua/cheatsheet_spec.lua && git commit -m "feat: add mouse support to thread popup, conversation, modals, and cheatsheet"`
 
 ---
 

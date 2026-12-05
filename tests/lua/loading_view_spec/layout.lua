@@ -1,5 +1,5 @@
 local function assert_stage_1_layout_renders_fallback_header_advancing_spinner_detail_and_pending_stages(context)
-    local loading = require("jpr.views.loading")
+    local loading = require("ava-review.views.loading")
     local find_line, has_highlight = context.find_line, context.has_highlight
 
     local stage_one_layout = loading.create_layout_from_state({
@@ -9,16 +9,16 @@ local function assert_stage_1_layout_renders_fallback_header_advancing_spinner_d
         spinner_index = 0,
     })
     local header_line_index = assert(find_line(stage_one_layout.lines, "Pull Request #42"))
-    assert(has_highlight(stage_one_layout.highlights, header_line_index - 1, "JprTitle"), "header uses JprTitle")
+    assert(has_highlight(stage_one_layout.highlights, header_line_index - 1, "AvaReviewTitle"), "header uses AvaReviewTitle")
     local stage_one_line_index, stage_one_line = assert(find_line(stage_one_layout.lines, "1/4  Checking out worktree..."))
     assert(not stage_one_line:find("✓", 1, true) and not stage_one_line:find("○", 1, true), "stage 1 uses spinner frame")
-    assert(has_highlight(stage_one_layout.highlights, stage_one_line_index - 1, "JprTitle"), "active stage uses JprTitle")
+    assert(has_highlight(stage_one_layout.highlights, stage_one_line_index - 1, "AvaReviewTitle"), "active stage uses AvaReviewTitle")
     local detail_line_index = assert(find_line(stage_one_layout.lines, "Looking up pull request #42..."))
-    assert(has_highlight(stage_one_layout.highlights, detail_line_index - 1, "JprMuted"), "detail uses JprMuted")
+    assert(has_highlight(stage_one_layout.highlights, detail_line_index - 1, "AvaReviewMuted"), "detail uses AvaReviewMuted")
     local stage_two_line_index = assert(find_line(stage_one_layout.lines, "○  2/4  Starting review engine"))
-    assert(has_highlight(stage_one_layout.highlights, stage_two_line_index - 1, "JprMuted"), "pending stage uses JprMuted")
-    local footer_line_index = assert(find_line(stage_one_layout.lines, "Close this tab or run :Jpr close to cancel."))
-    assert(has_highlight(stage_one_layout.highlights, footer_line_index - 1, "JprMuted"), "footer uses JprMuted")
+    assert(has_highlight(stage_one_layout.highlights, stage_two_line_index - 1, "AvaReviewMuted"), "pending stage uses AvaReviewMuted")
+    local footer_line_index = assert(find_line(stage_one_layout.lines, "Close this tab or run :AvaReview close to cancel."))
+    assert(has_highlight(stage_one_layout.highlights, footer_line_index - 1, "AvaReviewMuted"), "footer uses AvaReviewMuted")
 
     local next_spinner_layout = loading.create_layout_from_state({
         number = 42,
@@ -33,7 +33,7 @@ local function assert_stage_1_layout_renders_fallback_header_advancing_spinner_d
 end
 
 local function assert_stage_2_layout_shows_pr_title_checked_stage_1_and_hides_checkout_detail(context)
-    local loading = require("jpr.views.loading")
+    local loading = require("ava-review.views.loading")
     local find_line, has_highlight = context.find_line, context.has_highlight
 
     local stage_two_layout = loading.create_layout_from_state({
@@ -45,14 +45,14 @@ local function assert_stage_2_layout_shows_pr_title_checked_stage_1_and_hides_ch
     })
     assert(find_line(stage_two_layout.lines, "#42 Fix the widget"), "stage 2 header uses title")
     local completed_stage_one_index = assert(find_line(stage_two_layout.lines, "✓  1/4  Checking out worktree"))
-    assert(has_highlight(stage_two_layout.highlights, completed_stage_one_index - 1, "JprViewed"), "check icon uses JprViewed")
-    assert(has_highlight(stage_two_layout.highlights, completed_stage_one_index - 1, "JprMuted"), "completed label uses JprMuted")
+    assert(has_highlight(stage_two_layout.highlights, completed_stage_one_index - 1, "AvaReviewViewed"), "check icon uses AvaReviewViewed")
+    assert(has_highlight(stage_two_layout.highlights, completed_stage_one_index - 1, "AvaReviewMuted"), "completed label uses AvaReviewMuted")
     assert(find_line(stage_two_layout.lines, "old detail should hide") == nil, "checkout detail hidden after stage 1")
     assert(find_line(stage_two_layout.lines, "2/4  Starting review engine..."), "stage 2 active")
 end
 
 local function assert_stage_3_layout_checks_stage_2_and_activates_github_sync(context)
-    local loading = require("jpr.views.loading")
+    local loading = require("ava-review.views.loading")
     local stage_three_layout = loading.create_layout_from_state({
         number = 42,
         title = "Fix the widget",
@@ -64,7 +64,7 @@ local function assert_stage_3_layout_checks_stage_2_and_activates_github_sync(co
 end
 
 local function assert_stage_4_layout_renders_progress_bar_percent_and_current_file_path(context)
-    local loading = require("jpr.views.loading")
+    local loading = require("ava-review.views.loading")
     local find_line, has_highlight = context.find_line, context.has_highlight
 
     local stage_four_layout = loading.create_layout_from_state({
@@ -77,22 +77,22 @@ local function assert_stage_4_layout_renders_progress_bar_percent_and_current_fi
     assert(find_line(stage_four_layout.lines, "✓  3/4  Syncing with GitHub"), "stage 3 completed")
     assert(find_line(stage_four_layout.lines, "4/4  Computing diffs..."), "stage 4 active")
     local bar_line_index = assert(find_line(stage_four_layout.lines, "████████░░░░░░░░░░░░  8/20 files (40%)"))
-    assert(has_highlight(stage_four_layout.highlights, bar_line_index - 1, "JprViewed"), "filled progress bar uses JprViewed")
-    assert(has_highlight(stage_four_layout.highlights, bar_line_index - 1, "JprMuted"), "unfilled progress bar uses JprMuted")
-    assert(has_highlight(stage_four_layout.highlights, bar_line_index - 1, "JprTitle"), "counter uses JprTitle")
+    assert(has_highlight(stage_four_layout.highlights, bar_line_index - 1, "AvaReviewViewed"), "filled progress bar uses AvaReviewViewed")
+    assert(has_highlight(stage_four_layout.highlights, bar_line_index - 1, "AvaReviewMuted"), "unfilled progress bar uses AvaReviewMuted")
+    assert(has_highlight(stage_four_layout.highlights, bar_line_index - 1, "AvaReviewTitle"), "counter uses AvaReviewTitle")
     local path_line_index = assert(find_line(stage_four_layout.lines, "src/a.rs"), "stage 4 renders current file path")
-    assert(has_highlight(stage_four_layout.highlights, path_line_index - 1, "JprMuted"), "current file path uses JprMuted")
+    assert(has_highlight(stage_four_layout.highlights, path_line_index - 1, "AvaReviewMuted"), "current file path uses AvaReviewMuted")
 end
 
 local function assert_loading_open_update_and_close_manage_buffer_options_and_spinner_timer(context)
-    local loading, find_line = require("jpr.views.loading"), context.find_line
+    local loading, find_line = require("ava-review.views.loading"), context.find_line
     vim.cmd("tabnew")
     local tab = vim.api.nvim_get_current_tabpage()
     local test_session = { number = 55, tab = tab }
     local loading_buffer = loading.open(test_session, { number = 55, stage = 1, detail = "Starting..." })
     assert(loading_buffer and vim.api.nvim_buf_is_valid(loading_buffer), "loading buffer created")
-    assert(vim.api.nvim_buf_get_name(loading_buffer) == "jpr://loading/55", "loading buffer name")
-    assert(vim.bo[loading_buffer].filetype == "jpr-loading" and vim.bo[loading_buffer].bufhidden == "wipe" and vim.bo[loading_buffer].modifiable == false)
+    assert(vim.api.nvim_buf_get_name(loading_buffer) == "ava-review://loading/55", "loading buffer name")
+    assert(vim.bo[loading_buffer].filetype == "ava-review-loading" and vim.bo[loading_buffer].bufhidden == "wipe" and vim.bo[loading_buffer].modifiable == false)
     assert(loading.is_loading_buffer(test_session, loading_buffer), "is_loading_buffer true for loading buffer")
     local other_buffer = vim.api.nvim_create_buf(false, true)
     assert(not loading.is_loading_buffer(test_session, other_buffer), "is_loading_buffer false for other buffer")

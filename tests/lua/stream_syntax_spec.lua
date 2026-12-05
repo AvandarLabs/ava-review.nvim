@@ -1,18 +1,18 @@
 local root = vim.fs.dirname(vim.fs.dirname(vim.fs.dirname(vim.fn.fnamemodify(debug.getinfo(1, "S").source:sub(2), ":p"))))
 package.path = root .. "/lua/?.lua;" .. root .. "/lua/?/init.lua;" .. package.path
 
-local contrast = require("jpr.highlights.contrast")
-local jpr = require("jpr")
-local render = require("jpr.render.stream")
-local stream_view = require("jpr.views.stream")
-local syntax = require("jpr.views.stream.syntax")
+local contrast = require("ava-review.highlights.contrast")
+local ava_review = require("ava-review")
+local render = require("ava-review.render.stream")
+local stream_view = require("ava-review.views.stream")
+local syntax = require("ava-review.views.stream.syntax")
 
 vim.o.background = "dark"
 vim.api.nvim_set_hl(0, "Normal", { bg = 0x282c34, fg = 0xabb2bf })
 vim.api.nvim_set_hl(0, "@keyword", { fg = 0xc678dd })
 vim.api.nvim_set_hl(0, "@string", { fg = 0x98c379 })
 vim.api.nvim_set_hl(0, "@number", { fg = 0xd19a66 })
-jpr.define_highlights()
+ava_review.define_highlights()
 
 -- get_highlight_group_from_capture walks @capture.language -> @a.b.c -> @a.b -> @a.
 local function create_highlight_checker(known_groups)
@@ -63,7 +63,7 @@ assert(
 )
 
 -- get_language_from_path returns known extensions and nil for unknown ones.
-assert(syntax.get_language_from_path("lua/jpr/init.lua") == "lua", "detects lua files")
+assert(syntax.get_language_from_path("lua/ava-review/init.lua") == "lua", "detects lua files")
 assert(syntax.get_language_from_path("notes.unknownext") == nil, "returns nil for unknown extensions")
 
 -- collect_line_spans returns per-line Treesitter spans for reuse in removed virtual lines.
@@ -81,7 +81,7 @@ end
 assert(has_collected_keyword and has_collected_number, "collect_line_spans captures keyword and number spans")
 
 -- Stream buffer receives contrast-adjusted syntax extmarks on added/removed rows
--- and raw syntax extmarks on context rows alongside JprDiff* line/word marks.
+-- and raw syntax extmarks on context rows alongside AvaReviewDiff* line/word marks.
 local lua_stream = {
     mode = "unified",
     rows = {
@@ -143,8 +143,8 @@ assert(column.code_rows[3].change == "added", "records added change on code_rows
 local stream_buffer = vim.api.nvim_create_buf(false, true)
 stream_view.fill(stream_buffer, column)
 
-local stream_namespace = vim.api.nvim_create_namespace("jpr-stream")
-local syntax_namespace = vim.api.nvim_create_namespace("jpr-stream-syntax")
+local stream_namespace = vim.api.nvim_create_namespace("ava-review-stream")
+local syntax_namespace = vim.api.nvim_create_namespace("ava-review-stream-syntax")
 local gutter_length = column.code_rows[1].gutter_length
 assert(gutter_length == 14, "unified gutter is 14 bytes: " .. tostring(gutter_length))
 
@@ -152,18 +152,18 @@ local stream_marks = vim.api.nvim_buf_get_extmarks(stream_buffer, stream_namespa
 local has_line_priority, has_word_priority = false, false
 for _, mark in ipairs(stream_marks) do
     local details = mark[4]
-    if mark[2] == 4 and details.line_hl_group == "JprDiffAdd" and details.priority == 100 then
+    if mark[2] == 4 and details.line_hl_group == "AvaReviewDiffAdd" and details.priority == 100 then
         has_line_priority = true
     end
-    if mark[2] == 4 and details.hl_group == "JprDiffAddText" and details.priority == 110 then
+    if mark[2] == 4 and details.hl_group == "AvaReviewDiffAddText" and details.priority == 110 then
         has_word_priority = true
     end
 end
-assert(has_line_priority, "JprDiffAdd line extmark has priority 100")
-assert(has_word_priority, "JprDiffAddText word extmark has priority 110")
+assert(has_line_priority, "AvaReviewDiffAdd line extmark has priority 100")
+assert(has_word_priority, "AvaReviewDiffAddText word extmark has priority 110")
 
-local add_background = vim.api.nvim_get_hl(0, { name = "JprDiffAdd", link = false }).bg
-local delete_background = vim.api.nvim_get_hl(0, { name = "JprDiffDelete", link = false }).bg
+local add_background = vim.api.nvim_get_hl(0, { name = "AvaReviewDiffAdd", link = false }).bg
+local delete_background = vim.api.nvim_get_hl(0, { name = "AvaReviewDiffDelete", link = false }).bg
 local raw_keyword_foreground = vim.api.nvim_get_hl(0, { name = "@keyword", link = false }).fg
 local syntax_marks = vim.api.nvim_buf_get_extmarks(stream_buffer, syntax_namespace, 0, -1, { details = true })
 assert(#syntax_marks > 0, "Lua stream rows receive Treesitter syntax extmarks")
@@ -190,11 +190,11 @@ for _, mark in ipairs(syntax_marks) do
             has_context_keyword = true
         end
     end
-    if row == 3 and details.priority == 85 and type(highlight_group) == "string" and vim.startswith(highlight_group, "JprDiffDeleteFg_") then
+    if row == 3 and details.priority == 85 and type(highlight_group) == "string" and vim.startswith(highlight_group, "AvaReviewDiffDeleteFg_") then
         has_removed_fallback = true
     end
     if row == 3 and start_column == gutter_length and details.end_col == gutter_length + 5 and details.priority == 90 then
-        if type(highlight_group) == "string" and vim.startswith(highlight_group, "JprDiffDeleteFg_") then
+        if type(highlight_group) == "string" and vim.startswith(highlight_group, "AvaReviewDiffDeleteFg_") then
             local removed_foreground = vim.api.nvim_get_hl(0, { name = highlight_group, link = false }).fg
             assert(
                 contrast.contrast_ratio(removed_foreground, delete_background)
@@ -204,11 +204,11 @@ for _, mark in ipairs(syntax_marks) do
             has_removed_keyword = true
         end
     end
-    if row == 4 and details.priority == 85 and type(highlight_group) == "string" and vim.startswith(highlight_group, "JprDiffAddFg_") then
+    if row == 4 and details.priority == 85 and type(highlight_group) == "string" and vim.startswith(highlight_group, "AvaReviewDiffAddFg_") then
         has_added_fallback = true
     end
     if row == 4 and start_column == gutter_length and details.end_col == gutter_length + 5 and details.priority == 90 then
-        if type(highlight_group) == "string" and vim.startswith(highlight_group, "JprDiffAddFg_") then
+        if type(highlight_group) == "string" and vim.startswith(highlight_group, "AvaReviewDiffAddFg_") then
             local added_foreground = vim.api.nvim_get_hl(0, { name = highlight_group, link = false }).fg
             assert(
                 contrast.contrast_ratio(added_foreground, add_background)
@@ -219,19 +219,19 @@ for _, mark in ipairs(syntax_marks) do
         end
     end
     if row == 4 and start_column == gutter_length + 15 and details.end_col == gutter_length + 17 and details.priority == 90 then
-        if type(highlight_group) == "string" and vim.startswith(highlight_group, "JprDiffAddFg_") then
+        if type(highlight_group) == "string" and vim.startswith(highlight_group, "AvaReviewDiffAddFg_") then
             has_added_number = true
         end
     end
     if row == 6 and start_column == gutter_length and details.end_col == gutter_length + 8 and details.priority == 90 then
-        if type(highlight_group) == "string" and vim.startswith(highlight_group, "JprDiffAddFg_") then
+        if type(highlight_group) == "string" and vim.startswith(highlight_group, "AvaReviewDiffAddFg_") then
             has_multiline_second_row = true
         end
     end
     if row == 9 and details.priority == 90 then
         has_unknown_treesitter_mark = true
     end
-    if row == 9 and details.priority == 85 and type(highlight_group) == "string" and vim.startswith(highlight_group, "JprDiffAddFg_") then
+    if row == 9 and details.priority == 85 and type(highlight_group) == "string" and vim.startswith(highlight_group, "AvaReviewDiffAddFg_") then
         has_unknown_normal_fallback = true
     end
 end

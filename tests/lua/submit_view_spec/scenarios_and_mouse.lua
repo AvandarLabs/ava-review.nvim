@@ -1,6 +1,6 @@
-local session = require("jpr.session")
-local main_window = require("jpr.views.main_window")
-local submit_view = require("jpr.views.submit")
+local session = require("ava-review.session")
+local main_window = require("ava-review.views.main_window")
+local submit_view = require("ava-review.views.submit")
 
 local PREVIEW_OWN_EMPTY = {
     draftCount = 0,
@@ -116,7 +116,7 @@ local function test_empty_comment_rejection_and_pr_draft_navigation(context, moc
     helpers.press_key("<CR>")
     assert(not vim.api.nvim_win_is_valid(pr_modal_window), "PR-draft <CR> closes modal")
     local conversation_buffer = vim.api.nvim_win_get_buf(main_window.find(review))
-    assert(vim.api.nvim_buf_get_name(conversation_buffer) == "jpr://conversation/7", vim.api.nvim_buf_get_name(conversation_buffer))
+    assert(vim.api.nvim_buf_get_name(conversation_buffer) == "ava-review://conversation/7", vim.api.nvim_buf_get_name(conversation_buffer))
     return calls_before_empty
 end
 

@@ -1,6 +1,6 @@
-local jpr = require("jpr")
-local session = require("jpr.session")
-local stream_view = require("jpr.views.stream")
+local ava_review = require("ava-review")
+local session = require("ava-review.session")
+local stream_view = require("ava-review.views.stream")
 
 local function main_lines(review)
     local stream_buffer = review.stream and review.stream.buffers.main
@@ -11,7 +11,7 @@ end
 
 local function find_stream_buffers(number)
     return vim.tbl_filter(function(buffer)
-        return vim.api.nvim_buf_get_name(buffer):find(("jpr://stream/%d"):format(number), 1, true) ~= nil
+        return vim.api.nvim_buf_get_name(buffer):find(("ava-review://stream/%d"):format(number), 1, true) ~= nil
     end, vim.api.nvim_list_bufs())
 end
 
@@ -51,7 +51,7 @@ end
 
 local function test_split_toggle_viewed_and_cleanup(context, review)
     session.stream_current()
-    assert(vim.wait(3000, function() return vim.api.nvim_get_current_buf() == review.stream.buffers.main end), ":Jpr stream focuses")
+    assert(vim.wait(3000, function() return vim.api.nvim_get_current_buf() == review.stream.buffers.main end), ":AvaReview stream focuses")
     session.toggle_view()
     assert(vim.wait(3000, function() return review.stream.left_win ~= nil and vim.api.nvim_win_is_valid(review.stream.left_win) end), "left opens")
     local left_lines = vim.api.nvim_buf_get_lines(vim.api.nvim_win_get_buf(review.stream.left_win), 0, -1, false)
@@ -70,7 +70,7 @@ local function test_split_toggle_viewed_and_cleanup(context, review)
     for _, mode in ipairs({ "unified", "split", "unified" }) do
         session.toggle_view()
         wait_for_mode(review, mode)
-        require("jpr.notify").clear()
+        require("ava-review.notify").clear()
         local expected = mode == "split" and 2 or 1
         assert(#find_stream_buffers(7) == expected, mode .. ": " .. vim.inspect(find_stream_buffers(7)))
         assert(#vim.api.nvim_tabpage_list_wins(review.tab) == expected + 1, mode .. ": panel and halves only")
@@ -107,8 +107,8 @@ end
 
 local function test_unsafe_path_refusal(context, review)
     local errors = {}
-    local report_error = jpr.error
-    jpr.error = function(message) errors[#errors + 1] = message end
+    local report_error = ava_review.error
+    ava_review.error = function(message) errors[#errors + 1] = message end
     local outside = vim.fn.tempname()
     vim.fn.writefile({ "secret" }, outside)
     vim.uv.fs_symlink(outside, context.worktree .. "/notes.md")
@@ -127,7 +127,7 @@ local function test_unsafe_path_refusal(context, review)
         assert(vim.api.nvim_get_current_buf() == review.stream.buffers.main, "line " .. line .. " opened a file")
         assert(#errors == 1 and errors[1]:find("not a plain file path inside the worktree", 1, true), vim.inspect(errors))
     end
-    jpr.error = report_error
+    ava_review.error = report_error
     return report_error
 end
 
@@ -178,7 +178,7 @@ end
 
 local function test_double_click_handling(context, review, folded_stream)
     local stream_window = context.draw_and_focus(review, folded_stream)
-    local mouse_module = require("jpr.mouse")
+    local mouse_module = require("ava-review.mouse")
     local original_getmousepos = vim.fn.getmousepos
     local original_passthrough = mouse_module.passthrough
     local passthrough_keys = {}

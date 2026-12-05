@@ -1,7 +1,7 @@
 local root = vim.fs.dirname(vim.fs.dirname(vim.fs.dirname(vim.fn.fnamemodify(debug.getinfo(1, "S").source:sub(2), ":p"))))
 package.path = root .. "/lua/?.lua;" .. root .. "/lua/?/init.lua;" .. package.path
 
-dofile(root .. "/plugin/jpr.lua")
+dofile(root .. "/plugin/ava-review.lua")
 
 local function assert_equal(actual, expected, label)
     assert(
@@ -19,19 +19,19 @@ end
 
 local helpers = { assert_equal = assert_equal, assert_not_equal = assert_not_equal }
 local support_helpers = dofile(root .. "/tests/lua/support/helpers.lua")
-local jpr = require("jpr")
-local binary = require("jpr.binary")
-local panel_render = require("jpr.render.panel")
-local statusline = require("jpr.render.statusline")
-local stream_render = require("jpr.render.stream")
-local session = require("jpr.session")
-local crash = require("jpr.session.crash")
-local compose = require("jpr.comments.compose")
-local commands_schema = require("jpr.commands.schema")
+local ava_review = require("ava-review")
+local binary = require("ava-review.binary")
+local panel_render = require("ava-review.render.panel")
+local statusline = require("ava-review.render.statusline")
+local stream_render = require("ava-review.render.stream")
+local session = require("ava-review.session")
+local crash = require("ava-review.session.crash")
+local compose = require("ava-review.comments.compose")
+local commands_schema = require("ava-review.commands.schema")
 
 local notifications = {}
-require("jpr.notify").set_listener(function(_, message, level)
-    notifications[#notifications + 1] = { text = "jpr: " .. message, level = level }
+require("ava-review.notify").set_listener(function(_, message, level)
+    notifications[#notifications + 1] = { text = "ava-review: " .. message, level = level }
 end)
 
 local function clear_notifications()
@@ -51,7 +51,7 @@ end
 
 -- 1. Schema has 21 commands with `local` right after `open`, discriminant-first steps, and ref validation.
 local ids = commands_schema.list_command_ids()
-helpers.assert_equal(#ids, 21, "expected 21 :Jpr subcommands")
+helpers.assert_equal(#ids, 21, "expected 21 :AvaReview subcommands")
 helpers.assert_equal(ids[1], "open", "first subcommand is open")
 helpers.assert_equal(ids[2], "local", "second subcommand is local")
 local local_spec = commands_schema.find_command_spec("local")
@@ -67,29 +67,29 @@ helpers.assert_equal(is_valid_whitespace, false, "whitespace rejected")
 local is_valid_head = local_spec.steps[2].validate("HEAD")
 helpers.assert_equal(is_valid_head, true, "HEAD accepted")
 
--- 2. Direct `:Jpr local`, `:Jpr self` alias, and explicit base ref dispatch (without adding `self` to palette).
+-- 2. Direct `:AvaReview local`, `:AvaReview self` alias, and explicit base ref dispatch (without adding `self` to palette).
 helpers.assert_equal(commands_schema.find_command_spec("self"), nil, "self alias is not in command palette schema")
 local captured_base_args = {}
 local original_open_local = session.open_local
 session.open_local = function(base_ref)
     captured_base_args[#captured_base_args + 1] = base_ref or "<nil>"
 end
-jpr.command({ "local" })
-jpr.command({ "local", "HEAD" })
-jpr.command({ "self" })
-jpr.command({ "self", "HEAD" })
+ava_review.command({ "local" })
+ava_review.command({ "local", "HEAD" })
+ava_review.command({ "self" })
+ava_review.command({ "self", "HEAD" })
 clear_notifications()
-jpr.command({ "self", "HEAD", "extra" })
+ava_review.command({ "self", "HEAD", "extra" })
 session.open_local = original_open_local
-helpers.assert_equal(captured_base_args, { "<nil>", "HEAD", "<nil>", "HEAD" }, "direct :Jpr local and :Jpr self dispatch")
-helpers.assert_equal(has_notification("too many arguments"), true, "extra arg on :Jpr self errors")
+helpers.assert_equal(captured_base_args, { "<nil>", "HEAD", "<nil>", "HEAD" }, "direct :AvaReview local and :AvaReview self dispatch")
+helpers.assert_equal(has_notification("too many arguments"), true, "extra arg on :AvaReview self errors")
 
--- 3. `binary.create_agent_env_from_session` omits JPR_PR when nil and sets string when numeric.
-local local_env = binary.create_agent_env_from_session("jpr-review", "/tmp/local.sock", nil, "/usr/bin")
-helpers.assert_equal(local_env.JPR_PR, nil, "JPR_PR omitted in local mode")
-helpers.assert_equal(local_env.JPR_SOCKET, "/tmp/local.sock", "JPR_SOCKET preserved")
-local pr_env = binary.create_agent_env_from_session("jpr-review", "/tmp/pr.sock", 7, "/usr/bin")
-helpers.assert_equal(pr_env.JPR_PR, "7", "JPR_PR set for numeric PR")
+-- 3. `binary.create_agent_env_from_session` omits AVA_REVIEW_PR when nil and sets string when numeric.
+local local_env = binary.create_agent_env_from_session("ava-review", "/tmp/local.sock", nil, "/usr/bin")
+helpers.assert_equal(local_env.AVA_REVIEW_PR, nil, "AVA_REVIEW_PR omitted in local mode")
+helpers.assert_equal(local_env.AVA_REVIEW_SOCKET, "/tmp/local.sock", "AVA_REVIEW_SOCKET preserved")
+local pr_env = binary.create_agent_env_from_session("ava-review", "/tmp/pr.sock", 7, "/usr/bin")
+helpers.assert_equal(pr_env.AVA_REVIEW_PR, "7", "AVA_REVIEW_PR set for numeric PR")
 
 -- 4. Panel, statusline, and stream key in local mode vs linked PR mode.
 local local_view = {
@@ -107,7 +107,7 @@ local local_view = {
 }
 local built_local = panel_render.build(local_view, 1000)
 helpers.assert_equal(built_local.lines[1], "LOCAL feat/x vs develop", "local panel header")
-helpers.assert_equal(built_local.lines[4], "local only · :Jpr sync to link PR", "local panel sync hint")
+helpers.assert_equal(built_local.lines[4], "local only · :AvaReview sync to link PR", "local panel sync hint")
 helpers.assert_equal(built_local.lines[5], "comments: [local]", "local panel comment mode pill")
 helpers.assert_equal(built_local.lines[6], "filter: [u] all files", "local panel filter pill")
 helpers.assert_equal(built_local.lines[8], "  📄 Diff summary", "local diff summary row label")
@@ -206,7 +206,7 @@ clear_notifications()
 local tab = vim.api.nvim_get_current_tabpage()
 session.by_tab[tab] = local_session
 session.open_from_local_probe_result({ mode = "local", worktree = "/tmp/wt-local", branch = "feat/x", baseRef = "HEAD", baseSha = "abc" })
-helpers.assert_equal(has_notification("run :Jpr close to switch"), true, "mismatch notice emitted on baseRef mismatch")
+helpers.assert_equal(has_notification("run :AvaReview close to switch"), true, "mismatch notice emitted on baseRef mismatch")
 session.by_tab[tab] = nil
 
 print("local_review_spec: ok")

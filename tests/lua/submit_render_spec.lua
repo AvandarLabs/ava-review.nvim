@@ -2,7 +2,7 @@ local root = vim.fs.dirname(vim.fs.dirname(vim.fs.dirname(vim.fn.fnamemodify(deb
 package.path = root .. "/lua/?.lua;" .. root .. "/lua/?/init.lua;" .. package.path
 
 local helpers = dofile(root .. "/tests/lua/support/helpers.lua")
-local render_submit = require("jpr.render.submit")
+local render_submit = require("ava-review.render.submit")
 
 local function has_highlight(highlights, line_text, lines, expected_group)
     local target_idx
@@ -54,12 +54,12 @@ local built = render_submit.build(preview_allowed, "COMMENT", { "Looks solid\r",
 local joined = table.concat(built.lines, "\n")
 assert(not joined:find("\226\128\148", 1, true), "render output contains no em dash")
 assert(helpers.find_line_number(built.lines, "Blocked: 2 comments pending please wait") == 1, "blockedReason rendered on line 1")
-assert(has_highlight(built.highlights, built.lines[1], built.lines, "JprError"), "blockedReason uses JprError")
+assert(has_highlight(built.highlights, built.lines[1], built.lines, "AvaReviewError"), "blockedReason uses AvaReviewError")
 
 assert(helpers.find_line_number(built.lines, "  [x] 1. Comment") ~= nil, "COMMENT selected")
 assert(helpers.find_line_number(built.lines, "  [ ] 2. Approve") ~= nil, "APPROVE unselected")
 assert(helpers.find_line_number(built.lines, "  [ ] 3. Request changes") ~= nil, "REQUEST_CHANGES unselected")
-assert(has_highlight(built.highlights, "  [x] 1. Comment", built.lines, "JprViewed"), "selected event uses JprViewed")
+assert(has_highlight(built.highlights, "  [x] 1. Comment", built.lines, "AvaReviewViewed"), "selected event uses AvaReviewViewed")
 
 assert(helpers.find_line_number(built.lines, "Pending Drafts (3):") ~= nil, "draft count header rendered")
 local line_draft_row = helpers.find_line_number(built.lines, "src/a.rs:12: first line second third")
@@ -99,8 +99,8 @@ local approve_own_line = "  [ ] 2. Approve (unavailable on your own PR)"
 local changes_own_line = "  [ ] 3. Request changes (unavailable on your own PR)"
 assert(helpers.find_line_number(built_own.lines, approve_own_line) ~= nil, "approve unavailable note")
 assert(helpers.find_line_number(built_own.lines, changes_own_line) ~= nil, "request changes unavailable note")
-assert(has_highlight(built_own.highlights, approve_own_line, built_own.lines, "JprMuted"), "approve muted")
-assert(has_highlight(built_own.highlights, changes_own_line, built_own.lines, "JprMuted"), "request changes muted")
+assert(has_highlight(built_own.highlights, approve_own_line, built_own.lines, "AvaReviewMuted"), "approve muted")
+assert(has_highlight(built_own.highlights, changes_own_line, built_own.lines, "AvaReviewMuted"), "request changes muted")
 assert(helpers.find_line_number(built_own.lines, "  (optional for Approve / Drafts; required for empty Comment)") ~= nil, "empty body hint")
 
 print("submit_render_spec: ok")

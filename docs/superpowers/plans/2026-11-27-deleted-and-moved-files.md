@@ -6,7 +6,7 @@
 - Update `StoredChangedFile` in `review-store-fs` with `#[serde(default)]` backward compatibility.
 - Update `FILES` GraphQL query and `parse_files_page` in `review-forge-github` to read `changeType`.
 - Update `review-diff` (`FileText::is_missing`, `create_file_diff_view_with_threads`, `create_stream_view_from_inputs`) to propagate `is_deleted`, `status`, and `previous_path`.
-- Bump `PROTOCOL_VERSION` to 13 in `crates/review-rpc/src/protocol.rs` and `lua/jpr/rpc.lua`.
+- Bump `PROTOCOL_VERSION` to 13 in `crates/review-rpc/src/protocol.rs` and `lua/ava-review/rpc.lua`.
 - Add unit tests covering serialization, defaults, GraphQL parsing, and diff/stream views.
 
 ## Task 2: Session Status & Rename Enrichment (Rust)
@@ -16,13 +16,13 @@
 - Add unit tests in `review-core` for PR deleted/renamed files, local deleted/renamed files, and presenter output.
 
 ## Task 3: Sidebar, Stream, and Read-Only Deleted Buffers (Lua)
-- Update `lua/jpr/render/panel.lua`:
+- Update `lua/ava-review/render/panel.lua`:
   - Deleted files: render red `✕ deleted` in place of `+0 -N` (no line counts).
   - Renamed/moved files: render move indicator `→` with `old.rs → new.rs` (same directory) or `new.rs ← old/dir/old.rs` (cross-directory); show `+x -y` only when `additions > 0 or deletions > 0`.
-- Update `lua/jpr/render/stream.lua`:
+- Update `lua/ava-review/render/stream.lua`:
   - `build_file_header`: render `✕ deleted` for deleted files and `old -> new` / move indicator for renamed files (omitting `+0 -0` on pure moves).
-- Update `lua/jpr/views/main_window.lua`, `lua/jpr/views/diff/paths.lua`, and `lua/jpr/views/diff/init.lua`:
-  - Open deleted/missing files in a non-modifiable, read-only scratch buffer (`buftype = "nofile"`, `modifiable = false`, `readonly = true`, `jpr_deleted_path = path`, filetype detected from `path`) so the all-red unified overlay and split diff render cleanly without allowing edits or `:w`.
+- Update `lua/ava-review/views/main_window.lua`, `lua/ava-review/views/diff/paths.lua`, and `lua/ava-review/views/diff/init.lua`:
+  - Open deleted/missing files in a non-modifiable, read-only scratch buffer (`buftype = "nofile"`, `modifiable = false`, `readonly = true`, `ava_review_deleted_path = path`, filetype detected from `path`) so the all-red unified overlay and split diff render cleanly without allowing edits or `:w`.
   - Also lock any manually opened buffer whose `fileDiff` reports `isDeleted == true`, and unlock it if the file reappears on disk.
   - Ensure moved files open the editable new path on disk, while any deleted/original path is strictly read-only.
 - Add Lua unit tests for panel rendering, stream headers, and read-only deleted/moved buffer behavior.

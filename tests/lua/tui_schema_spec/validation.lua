@@ -1,4 +1,4 @@
-local schema = require("jpr.tui.schema")
+local schema = require("ava-review.tui.schema")
 
 local function create_valid_commands()
     return {

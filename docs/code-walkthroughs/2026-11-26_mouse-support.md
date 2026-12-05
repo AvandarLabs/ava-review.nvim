@@ -13,7 +13,7 @@
 
 ## 1. Purpose
 
-In `jpr-nvim`, only two floating prompts (the confirmation dialog and the GitHub authentication prompt) handled mouse clicks. With Neovim mouse reporting enabled (`mouse=a`), clicking a file or directory in the review sidebar<sup>G12</sup>, a command in the floating Command Palette<sup>G2</sup>, an option in a multi-step wizard, a review action or draft in the Submit Review modal<sup>G14</sup>, or a footer hint<sup>G4</sup> in a thread popup<sup>G15</sup> either moved the cursor without acting or did nothing at all. In the full branch diff stream<sup>G5</sup>, double-clicking a folded viewed file<sup>G16</sup> or a diff line did not expand the fold or jump to the source file.
+In `ava-review.nvim`, only two floating prompts (the confirmation dialog and the GitHub authentication prompt) handled mouse clicks. With Neovim mouse reporting enabled (`mouse=a`), clicking a file or directory in the review sidebar<sup>G12</sup>, a command in the floating Command Palette<sup>G2</sup>, an option in a multi-step wizard, a review action or draft in the Submit Review modal<sup>G14</sup>, or a footer hint<sup>G4</sup> in a thread popup<sup>G15</sup> either moved the cursor without acting or did nothing at all. In the full branch diff stream<sup>G5</sup>, double-clicking a folded viewed file<sup>G16</sup> or a diff line did not expand the fold or jump to the source file.
 
 This change:
 
@@ -24,7 +24,7 @@ This change:
 ## 2. Background technical context
 
 ```text
-lua/jpr/
+lua/ava-review/
 ├── mouse.lua             (new)
 ├── auth/
 │   └── modal.lua         (changed)
@@ -57,19 +57,19 @@ lua/jpr/
 | `render/threads.lua` | Pure layout builder<sup>G9</sup> formatting review threads and resolving which message sits at a cursor line. Called by `comments/popup.lua` and `views/conversation.lua`. |
 | `tui/render.lua` | Pure layout builder<sup>G9</sup> formatting the Command Palette<sup>G2</sup> and wizard steps into buffer lines, footer hints<sup>G4</sup>, and item-to-line maps. Consumed by `tui/wizard/`. |
 | `tui/wizard/` | Floating Command Palette<sup>G2</sup> and multi-step wizard modal (`palette.lua`, `step_menu.lua`, and controller `init.lua`). Paints layouts from `tui/render.lua`. |
-| `views/cheatsheet.lua` | Floating keyboard shortcuts modal (`:Jpr keys` and `?`) with a Neovim window-border footer. Uses `mouse.lua` to place the cursor inside and close on outside clicks. |
+| `views/cheatsheet.lua` | Floating keyboard shortcuts modal (`:AvaReview keys` and `?`) with a Neovim window-border footer. Uses `mouse.lua` to place the cursor inside and close on outside clicks. |
 | `views/confirm.lua` | Reusable centered confirmation dialog shown before publishing or agent dispatch. Uses `mouse.lua` for option selection, footer clicks, and outside-click cancellation. |
 | `views/conversation.lua` | Persistent split<sup>G7</sup> view in the main window displaying top-level PR comments and footer hints<sup>G4</sup>. Calls `render/threads.lua` to resolve the selected comment. |
 | `views/main_window.lua` | Manages the main editor window beside the review sidebar<sup>G12</sup> where changed files, the diff stream<sup>G5</sup>, and PR comments open. Called by `panel.lua`, `stream/`, `conversation.lua`, and `submit.lua`. |
 | `views/panel.lua` | Persistent review sidebar<sup>G12</sup> split listing collapsible directories, changed files, and Conversation. Opens files in `views/main_window.lua` and PR comments via `views/conversation.lua`. |
 | `views/stream/` | Persistent full branch diff view (`init.lua` and `navigation.lua`) in unified mode or side-by-side split mode<sup>G13</sup> (`buffers.left` and `buffers.main`) with folds for viewed files<sup>G16</sup>. |
-| `views/submit.lua` | Floating `:Jpr submit` modal for picking a review action, jumping to drafts, editing the summary, and confirming via `views/confirm.lua`. Consumes `render/submit.lua`. |
+| `views/submit.lua` | Floating `:AvaReview submit` modal for picking a review action, jumping to drafts, editing the summary, and confirming via `views/confirm.lua`. Consumes `render/submit.lua`. |
 
 </small>
 
 ## 3. Shape of the solution
 
-Every clickable `jpr-nvim` review view and modal buffer binds a buffer-local mouse mapping<sup>G1</sup> (`<LeftMouse>`, or `<2-LeftMouse>` in the full branch diff stream<sup>G5</sup>) that delegates click validation and routing to `jpr.mouse`. Because Neovim invokes a buffer-local `<LeftMouse>` mapping on the previously focused buffer before switching windows, each handler first checks whether the click landed inside its own window: floating modals<sup>G3</sup> dismiss cleanly on outside clicks, while persistent split<sup>G7</sup> buffers forward outside clicks back to Neovim natively so window focus changes, split-border drags, and tabline clicks still work.
+Every clickable `ava-review.nvim` review view and modal buffer binds a buffer-local mouse mapping<sup>G1</sup> (`<LeftMouse>`, or `<2-LeftMouse>` in the full branch diff stream<sup>G5</sup>) that delegates click validation and routing to `ava-review.mouse`. Because Neovim invokes a buffer-local `<LeftMouse>` mapping on the previously focused buffer before switching windows, each handler first checks whether the click landed inside its own window: floating modals<sup>G3</sup> dismiss cleanly on outside clicks, while persistent split<sup>G7</sup> buffers forward outside clicks back to Neovim natively so window focus changes, split-border drags, and tabline clicks still work.
 
 ```mermaid
 %%{init: {'themeVariables': {'fontSize': '20px'}, 'flowchart': {'wrappingWidth': 340, 'nodeSpacing': 18, 'rankSpacing': 45}}}%%
@@ -83,7 +83,7 @@ flowchart TD
     FooterHit --> RunFooter["View runs matched footer<br/>action (keeping message<br/>cursor in threads)"]
 ```
 
-> *All click handlers share one decision tree through `jpr.mouse`: clicks outside a persistent split<sup>G7</sup> pass through to Neovim, clicks outside a floating modal<sup>G3</sup> dismiss it, and clicks inside run the clicked row, move the cursor, or match a footer shortcut hint.*
+> *All click handlers share one decision tree through `ava-review.mouse`: clicks outside a persistent split<sup>G7</sup> pass through to Neovim, clicks outside a floating modal<sup>G3</sup> dismiss it, and clicks inside run the clicked row, move the cursor, or match a footer shortcut hint.*
 >
 > **Diagram key**
 >
@@ -91,21 +91,21 @@ flowchart TD
 > | --- | --- |
 > | **persistent split<sup>G7</sup>** | A non-floating review window that stays open beside code (`panel`, `stream`, or `conversation`). |
 > | **floating modal<sup>G3</sup>** | A temporary overlay window (`palette`, `step_menu`, `submit`, `popup`, `confirm`, `auth`, or `cheatsheet`). |
-> | **`jpr.mouse.get_click`** | Safely calls Neovim's `getmousepos()` and returns the clicked window ID, 1-based line, and 1-based column. |
-> | **`jpr.mouse.passthrough`** | Feeds the original mouse key back to Neovim without remapping so built-in focus and split-resize behavior runs. |
-> | **`jpr.mouse.hit_test_footer_line`** | Scans the footer line for exact shortcut hint text and returns the action whose column range contains the click. |
+> | **`ava-review.mouse.get_click`** | Safely calls Neovim's `getmousepos()` and returns the clicked window ID, 1-based line, and 1-based column. |
+> | **`ava-review.mouse.passthrough`** | Feeds the original mouse key back to Neovim without remapping so built-in focus and split-resize behavior runs. |
+> | **`ava-review.mouse.hit_test_footer_line`** | Scans the footer line for exact shortcut hint text and returns the action whose column range contains the click. |
 
-The three strands build in order: §4 introduces the shared `jpr.mouse` helper that checks click bounds, forwards outside clicks to Neovim, and matches clicked footer hints<sup>G4</sup>; §5 wires clicks across navigation views (the review sidebar<sup>G12</sup>, two-window Command Palette<sup>G2</sup>, wizard menu steppers<sup>G17</sup>, and full branch diff stream<sup>G5</sup>); §6 wires clicks across review modals and comment views (Submit Review sections, thread popup<sup>G15</sup> and PR conversation<sup>G8</sup> footers without moving the selected message, plus confirmation, authentication, and cheatsheet modals).
+The three strands build in order: §4 introduces the shared `ava-review.mouse` helper that checks click bounds, forwards outside clicks to Neovim, and matches clicked footer hints<sup>G4</sup>; §5 wires clicks across navigation views (the review sidebar<sup>G12</sup>, two-window Command Palette<sup>G2</sup>, wizard menu steppers<sup>G17</sup>, and full branch diff stream<sup>G5</sup>); §6 wires clicks across review modals and comment views (Submit Review sections, thread popup<sup>G15</sup> and PR conversation<sup>G8</sup> footers without moving the selected message, plus confirmation, authentication, and cheatsheet modals).
 
 ## 4. A shared Lua mouse helper centralizes click routing across every review window
 
-Every view in §§5-6 delegates mouse coordinate reads, clamped cursor placement, outside-click forwarding, and footer hint<sup>G4</sup> matching to one shared module (`lua/jpr/mouse.lua`) so views do not duplicate Neovim mouse edge cases.
+Every view in §§5-6 delegates mouse coordinate reads, clamped cursor placement, outside-click forwarding, and footer hint<sup>G4</sup> matching to one shared module (`lua/ava-review/mouse.lua`) so views do not duplicate Neovim mouse edge cases.
 
 ### 4.1 Forwarding outside clicks back to Neovim prevents buffer-local `<LeftMouse>` maps from trapping focus
 
 When a reviewer's cursor sits in a persistent split<sup>G7</sup> buffer such as the review sidebar<sup>G12</sup> and they click into an adjacent code split or drag a split border, Neovim fires the sidebar buffer's `<LeftMouse>` mapping before changing windows. Returning early without action swallows the click and traps focus inside the sidebar.
 
-**File: `lua/jpr/mouse.lua`**
+**File: `lua/ava-review/mouse.lua`**
 
 ```lua {4-6,10}
 function M.is_click_in_window(mouse, win)
@@ -127,7 +127,7 @@ Each click handler starts by calling `mouse.get_click()` (a `pcall` wrapper arou
 
 Modal and popup footers contain characters that have special meaning in Lua patterns (`[`, `]`, `+`, `-`), such as `[+]react`, `[<C-s>] submit`, and `[C-u] clear`.
 
-**File: `lua/jpr/mouse.lua`**
+**File: `lua/ava-review/mouse.lua`**
 
 ```lua {5-12,22-27}
 function M.parse_footer_actions(line_text, specs)
@@ -166,17 +166,17 @@ Worked example: given the thread popup<sup>G15</sup> footer `"[r]eply  [e]dit  [
 
 ## 5. Navigation views activate menus on single-click while preserving native selection in the diff stream
 
-Building on `jpr.mouse` (§4), this strand wires click handling across `jpr-nvim`'s navigation windows so menus and file trees activate on a single click while the read-only diff stream<sup>G5</sup> preserves cursor placement and Visual selection.
+Building on `ava-review.mouse` (§4), this strand wires click handling across `ava-review.nvim`'s navigation windows so menus and file trees activate on a single click while the read-only diff stream<sup>G5</sup> preserves cursor placement and Visual selection.
 
 ### 5.1 Sidebar panel clicks open files, toggle directories, and ignore non-selectable header rows
 
-In `lua/jpr/views/panel.lua`, `handle_left_click` forwards clicks outside `panel.win` via `mouse.passthrough("<LeftMouse>")`. For inside clicks, it looks up `click.line` in `panel.rows` (the 1-based line-to-row map built during render), ignores non-selectable header or blank lines where that entry is `nil`, moves the panel cursor to `click.line`, and invokes `handle_enter_key`. Clicking a directory row toggles its entry in `panel.collapsed_dirs` and redraws; clicking a file row opens that file in the main window through `main_window.edit`; clicking the Conversation row opens the PR conversation view<sup>G8</sup>.
+In `lua/ava-review/views/panel.lua`, `handle_left_click` forwards clicks outside `panel.win` via `mouse.passthrough("<LeftMouse>")`. For inside clicks, it looks up `click.line` in `panel.rows` (the 1-based line-to-row map built during render), ignores non-selectable header or blank lines where that entry is `nil`, moves the panel cursor to `click.line`, and invokes `handle_enter_key`. Clicking a directory row toggles its entry in `panel.collapsed_dirs` and redraws; clicking a file row opens that file in the main window through `main_window.edit`; clicking the Conversation row opens the PR conversation view<sup>G8</sup>.
 
 ### 5.2 Command Palette and wizard menu steppers handle clicks without shifting rows under the pointer
 
-The Command Palette<sup>G2</sup> (`lua/jpr/tui/wizard/palette.lua`), coordinated by the wizard controller (`tui/wizard/init.lua`), displays two stacked floating windows stored on the active modal `state`: a 1-line Insert-mode filter prompt (`state.prompt_win`) above a read-only results list (`state.win`). Because focus starts in Insert mode inside `state.prompt_buf`, `<LeftMouse>` is bound in both `"n"` and `"i"` modes on `state.prompt_buf` and in `"n"` mode on `state.buf`.
+The Command Palette<sup>G2</sup> (`lua/ava-review/tui/wizard/palette.lua`), coordinated by the wizard controller (`tui/wizard/init.lua`), displays two stacked floating windows stored on the active modal `state`: a 1-line Insert-mode filter prompt (`state.prompt_win`) above a read-only results list (`state.win`). Because focus starts in Insert mode inside `state.prompt_buf`, `<LeftMouse>` is bound in both `"n"` and `"i"` modes on `state.prompt_buf` and in `"n"` mode on `state.buf`.
 
-**File: `lua/jpr/tui/wizard/palette.lua`**
+**File: `lua/ava-review/tui/wizard/palette.lua`**
 
 ```lua {6-16}
 local function handle_palette_click(controller, state, actions)
@@ -205,27 +205,27 @@ local function handle_palette_click(controller, state, actions)
 end
 ```
 
-Unlike keyboard actions such as `move_down` and `confirm`, which call `sync_filter_from_prompt` first, the highlighted branch hit-tests `click.line` against the currently rendered `state.layout`. Prompt edits already re-filter via `TextChangedI`, `TextChanged`, and `on_lines`; re-filtering again on click could shrink the results list and shift item or footer rows away from the exact line the reviewer clicked. Clicking inside `state.prompt_win` focuses the prompt, places the cursor at the clicked column, and enters Insert mode; clicking outside both windows closes the palette. Wizard menu steppers<sup>G17</sup> (`lua/jpr/tui/wizard/step_menu.lua`, covering `select`, `toggle`, and `async_select` steps) follow the same pattern in one floating window: clicking an option row selects and confirms it once async options finish loading (`not state.step_state.is_loading`), clicking `[h] palette` / `[h] back`, `[Enter/l] next` / `[Enter/l] run`, or `[q/Esc] close` dispatches that action, and clicking outside closes the wizard.
+Unlike keyboard actions such as `move_down` and `confirm`, which call `sync_filter_from_prompt` first, the highlighted branch hit-tests `click.line` against the currently rendered `state.layout`. Prompt edits already re-filter via `TextChangedI`, `TextChanged`, and `on_lines`; re-filtering again on click could shrink the results list and shift item or footer rows away from the exact line the reviewer clicked. Clicking inside `state.prompt_win` focuses the prompt, places the cursor at the clicked column, and enters Insert mode; clicking outside both windows closes the palette. Wizard menu steppers<sup>G17</sup> (`lua/ava-review/tui/wizard/step_menu.lua`, covering `select`, `toggle`, and `async_select` steps) follow the same pattern in one floating window: clicking an option row selects and confirms it once async options finish loading (`not state.step_state.is_loading`), clicking `[h] palette` / `[h] back`, `[Enter/l] next` / `[Enter/l] run`, or `[q/Esc] close` dispatches that action, and clicking outside closes the wizard.
 
 ### 5.3 Full branch diff stream keeps single-click native and maps `<2-LeftMouse>` to fold toggle or file open
 
-In `lua/jpr/views/stream/navigation.lua`, single `<LeftMouse>` is deliberately left unbound so reviewers can click to place the cursor, drag Visual selections for range comments<sup>G10</sup>, and switch splits natively. Double-clicking (`<2-LeftMouse>`) inside either stream buffer (`buffers.main`, or `buffers.left` for the base half in split mode<sup>G13</sup>) focuses that window, moves the cursor to the clicked line, toggles a closed viewed-file fold in place via `stream_mod.toggle_fold(session, "za")` when `vim.fn.foldclosed(click.line) ~= -1`, and otherwise calls `stream_mod.open_target(session)` to open the checked-out PR file in the worktree<sup>G18</sup> at that line. Double-clicks outside the stream windows forward via `mouse.passthrough("<2-LeftMouse>")`.
+In `lua/ava-review/views/stream/navigation.lua`, single `<LeftMouse>` is deliberately left unbound so reviewers can click to place the cursor, drag Visual selections for range comments<sup>G10</sup>, and switch splits natively. Double-clicking (`<2-LeftMouse>`) inside either stream buffer (`buffers.main`, or `buffers.left` for the base half in split mode<sup>G13</sup>) focuses that window, moves the cursor to the clicked line, toggles a closed viewed-file fold in place via `stream_mod.toggle_fold(session, "za")` when `vim.fn.foldclosed(click.line) ~= -1`, and otherwise calls `stream_mod.open_target(session)` to open the checked-out PR file in the worktree<sup>G18</sup> at that line. Double-clicks outside the stream windows forward via `mouse.passthrough("<2-LeftMouse>")`.
 
 ## 6. Review modals, comment views, and the keyboard cheatsheet route clicks through the shared mouse helper
 
-Building on `jpr.mouse` (§4), this strand wires click handling across review modals and comment views: structured section and footer clicks in the Submit Review modal<sup>G14</sup>, message-preserving footer clicks in the thread popup<sup>G15</sup> and PR conversation view<sup>G8</sup>, unified option and footer clicks in confirmation and authentication modals, and outside-click dismissal in the keyboard cheatsheet.
+Building on `ava-review.mouse` (§4), this strand wires click handling across review modals and comment views: structured section and footer clicks in the Submit Review modal<sup>G14</sup>, message-preserving footer clicks in the thread popup<sup>G15</sup> and PR conversation view<sup>G8</sup>, unified option and footer clicks in confirmation and authentication modals, and outside-click dismissal in the keyboard cheatsheet.
 
 ### 6.1 Submit Review builds line-to-target maps during rendering so clicks never reparse buffer text
 
-`lua/jpr/render/submit.lua` stays a pure layout builder<sup>G9</sup> (no Neovim window or buffer calls) and extends the table returned by `M.build` alongside its existing `draft_anchors` map with three new click-target fields: `event_lines` (`table<integer, string>` mapping 1-based buffer lines to `"COMMENT"`, `"APPROVE"`, or `"REQUEST_CHANGES"`), `summary_lines` (`table<integer, boolean>` covering the Summary Body header and body/placeholder rows), and `footer_line` (the 1-based line number of the footer hint<sup>G4</sup> row).
+`lua/ava-review/render/submit.lua` stays a pure layout builder<sup>G9</sup> (no Neovim window or buffer calls) and extends the table returned by `M.build` alongside its existing `draft_anchors` map with three new click-target fields: `event_lines` (`table<integer, string>` mapping 1-based buffer lines to `"COMMENT"`, `"APPROVE"`, or `"REQUEST_CHANGES"`), `summary_lines` (`table<integer, boolean>` covering the Summary Body header and body/placeholder rows), and `footer_line` (the 1-based line number of the footer hint<sup>G4</sup> row).
 
-In `lua/jpr/views/submit.lua`, `handle_modal_click` dispatches in order: outside click closes the modal; clicking an `event_lines` row calls `select_event` (preserving own-PR approval restrictions); clicking a `draft_anchors` row jumps to that file and line (or PR conversation<sup>G8</sup>) and closes the modal; clicking a `summary_lines` row opens the summary sub-editor; and clicking `[e] summary`, `[<C-s>] submit`, or `[q] cancel` on `footer_line` invokes the matching action.
+In `lua/ava-review/views/submit.lua`, `handle_modal_click` dispatches in order: outside click closes the modal; clicking an `event_lines` row calls `select_event` (preserving own-PR approval restrictions); clicking a `draft_anchors` row jumps to that file and line (or PR conversation<sup>G8</sup>) and closes the modal; clicking a `summary_lines` row opens the summary sub-editor; and clicking `[e] summary`, `[<C-s>] submit`, or `[q] cancel` on `footer_line` invokes the matching action.
 
 ### 6.2 Thread popup and PR conversation preserve the selected message when a footer shortcut hint is clicked
 
-Both `lua/jpr/comments/popup.lua` and `lua/jpr/views/conversation.lua` find which comment a reviewer is acting on from the active review session's<sup>G11</sup> window cursor via `current_entry(session)`. If clicking a footer hint<sup>G4</sup> moved the cursor to the footer line first, `render.find_message_at_line` would fall back to the last message in the buffer instead of the message the reviewer previously selected.
+Both `lua/ava-review/comments/popup.lua` and `lua/ava-review/views/conversation.lua` find which comment a reviewer is acting on from the active review session's<sup>G11</sup> window cursor via `current_entry(session)`. If clicking a footer hint<sup>G4</sup> moved the cursor to the footer line first, `render.find_message_at_line` would fall back to the last message in the buffer instead of the message the reviewer previously selected.
 
-**File: `lua/jpr/comments/popup.lua`**
+**File: `lua/ava-review/comments/popup.lua`**
 
 ```lua {10-19}
 local function handle_popup_click(session)
@@ -254,7 +254,7 @@ Checking `click.line == #lines` before calling `mouse.set_cursor_from_click` kee
 
 ### 6.3 Confirmation, authentication, and cheatsheet modals dismiss on outside clicks, and the first two add clickable footers
 
-`lua/jpr/views/confirm.lua` and `lua/jpr/auth/modal.lua` replace their inline `getmousepos()` handlers with `jpr.mouse`: clicking an option row still selects and activates that option, clicking `[Enter/Click] select` or `[q/Esc] cancel` on the footer line runs the matching action, and clicking outside the modal window cancels cleanly. `lua/jpr/views/cheatsheet.lua` closes on outside clicks, places the cursor on inside clicks (its footer lives on the Neovim window border rather than a buffer line), and documents `<LeftMouse>` and `<2-LeftMouse>` under the PR Sidebar Panel<sup>G12</sup>, Diff & Stream Views, and Command Palette<sup>G2</sup> & Steppers sections.
+`lua/ava-review/views/confirm.lua` and `lua/ava-review/auth/modal.lua` replace their inline `getmousepos()` handlers with `ava-review.mouse`: clicking an option row still selects and activates that option, clicking `[Enter/Click] select` or `[q/Esc] cancel` on the footer line runs the matching action, and clicking outside the modal window cancels cleanly. `lua/ava-review/views/cheatsheet.lua` closes on outside clicks, places the cursor on inside clicks (its footer lives on the Neovim window border rather than a buffer line), and documents `<LeftMouse>` and `<2-LeftMouse>` under the PR Sidebar Panel<sup>G12</sup>, Diff & Stream Views, and Command Palette<sup>G2</sup> & Steppers sections.
 
 ## 7. Interface changes
 
@@ -274,7 +274,7 @@ Terminal UI screenshots are blocked in this headless environment because Neovim 
 ```
 
 ```text
-╭────────────────────────────────── Jpr Commands ─────────────────────────────────╮
+╭────────────────────────────────── Ava Review Commands ─────────────────────────────────╮
 │ > syn█                                                        [click: focus+i]  │
 ╰─────────────────────────────────────────────────────────────────────────────────╯
 ╭─────────────────────────────────────────────────────────────────────────────────╮
@@ -324,13 +324,13 @@ Terminal UI screenshots are blocked in this headless environment because Neovim 
 
 - **Single-click activates sidebar, palette, wizard, and modal controls, while the full diff stream<sup>G5</sup> reserves file opening and fold toggling for double-click (`<2-LeftMouse>`).** The rejected alternative was single-click file jumping inside the diff stream or double-click file opening inside the sidebar. Single-click jumping in the stream prevents clicking to position the cursor or dragging Visual selections for range comments<sup>G10</sup>, while double-click in the sidebar adds friction compared to standard editor file trees. Reversal evidence: user feedback reporting accidental clicks in the sidebar or wanting single-click jumps in the stream.
 - **Clicks outside a persistent split<sup>G7</sup> view pass through to Neovim (via `vim.api.nvim_feedkeys(..., "n", false)`) so window focus and split resizing still work, while clicks outside a floating modal<sup>G3</sup> dismiss the modal.** The rejected alternative was returning early on `mouse.winid ~= current_win` in all views. Returning early swallows clicks aimed at other windows, split borders, and tablines because Neovim runs buffer-local `<LeftMouse>` mappings before switching windows. Reversal evidence: any Neovim version change that switches window focus before firing buffer-local mouse mappings.
-- **`jpr.mouse` matches clicks on modal and popup footers against each view's literal shortcut hint text instead of storing button coordinates in every layout builder.** The rejected alternative was updating all six layout builders (`tui/render.lua`, `render/threads.lua`, `render/submit.lua`, `views/confirm.lua`, `auth/modal.lua`, and `views/conversation.lua`) to emit per-button column metadata. Literal matching keeps existing footer layouts untouched and avoids adding per-button column metadata to those six modules while supporting conditional footer hints<sup>G4</sup> cleanly. Reversal evidence: adding localized, wrapped, or multi-line footers where hints could span lines or duplicate text.
-- **When a reviewer clicks a row in the Command Palette<sup>G2</sup>, `jpr-nvim` matches the click against the currently displayed results instead of re-filtering the prompt first.** The rejected alternative was running `sync_filter_from_prompt` at the start of `handle_palette_click`. Running a synchronous repaint before reading `click.line` could shrink the results list underneath the row the user saw and clicked. Reversal evidence: a prompt input path where buffer edits bypass `TextChangedI`, `TextChanged`, and `on_lines` before a click arrives.
+- **`ava-review.mouse` matches clicks on modal and popup footers against each view's literal shortcut hint text instead of storing button coordinates in every layout builder.** The rejected alternative was updating all six layout builders (`tui/render.lua`, `render/threads.lua`, `render/submit.lua`, `views/confirm.lua`, `auth/modal.lua`, and `views/conversation.lua`) to emit per-button column metadata. Literal matching keeps existing footer layouts untouched and avoids adding per-button column metadata to those six modules while supporting conditional footer hints<sup>G4</sup> cleanly. Reversal evidence: adding localized, wrapped, or multi-line footers where hints could span lines or duplicate text.
+- **When a reviewer clicks a row in the Command Palette<sup>G2</sup>, `ava-review.nvim` matches the click against the currently displayed results instead of re-filtering the prompt first.** The rejected alternative was running `sync_filter_from_prompt` at the start of `handle_palette_click`. Running a synchronous repaint before reading `click.line` could shrink the results list underneath the row the user saw and clicked. Reversal evidence: a prompt input path where buffer edits bypass `TextChangedI`, `TextChanged`, and `on_lines` before a click arrives.
 
 ## 9. Deliberately not handled
 
 - The Rust CLI interactive palette (`crates/cli-tui`) is unchanged because terminal mouse support in this branch is scoped to the Neovim plugin frontend.
-- Editable text-input floats (`lua/jpr/tui/wizard/step_text.lua`, comment compose floats, the Submit Review summary sub-editor, and inline sidebar rename/create inputs) intentionally leave `<LeftMouse>` unbound so native Neovim cursor positioning and text selection work inside editable buffers.
+- Editable text-input floats (`lua/ava-review/tui/wizard/step_text.lua`, comment compose floats, the Submit Review summary sub-editor, and inline sidebar rename/create inputs) intentionally leave `<LeftMouse>` unbound so native Neovim cursor positioning and text selection work inside editable buffers.
 - Custom scroll-wheel mappings are omitted because native Neovim `mouse=a` scrolling already works in every split and floating window once mouse reporting is enabled.
 - Right-click context menus (`<RightMouse>`) are not bound so Neovim's configured `mousemodel` (`popup_setpos` or `extend`) continues to work unchanged.
 
@@ -340,29 +340,29 @@ Terminal UI screenshots are blocked in this headless environment because Neovim 
 
 <small>
 
-1. Open Neovim inside this worktree<sup>G18</sup> with `jpr-nvim` loaded and verify Neovim mouse reporting is enabled:
+1. Open Neovim inside this worktree<sup>G18</sup> with `ava-review.nvim` loaded and verify Neovim mouse reporting is enabled:
 
    ```vim
    :set mouse?
    ```
 
    Expect `mouse=a`.
-2. Start a review session<sup>G11</sup> (use `:Jpr open <number>` for an open GitHub PR, or `:Jpr local` for a local branch review):
+2. Start a review session<sup>G11</sup> (use `:AvaReview open <number>` for an open GitHub PR, or `:AvaReview local` for a local branch review):
 
    ```vim
-   :Jpr local
+   :AvaReview local
    ```
 
 3. In the left review sidebar<sup>G12</sup>, single-click a directory row to collapse and expand it, single-click a changed file row to open it beside the panel, and single-click **Conversation** (labelled **Local Notes** in an unlinked local session) to open the PR conversation view<sup>G8</sup>.
 4. Click directly from the review sidebar<sup>G12</sup> into the main diff window and drag the vertical split border to confirm focus switches and splits resize normally.
-5. Open the full branch diff stream<sup>G5</sup> (`gF` or `:Jpr stream`), single-click a diff line to place the cursor without jumping, double-click a closed viewed-file fold to toggle it open in place, and double-click an expanded diff line to open the real file at that line.
-6. Press `<leader>J` to open **Jpr Commands**, type:
+5. Open the full branch diff stream<sup>G5</sup> (`gF` or `:AvaReview stream`), single-click a diff line to place the cursor without jumping, double-click a closed viewed-file fold to toggle it open in place, and double-click an expanded diff line to open the real file at that line.
+6. Press `<leader>J` to open **Ava Review Commands**, type:
 
    > syn
 
    Then click `[C-u] clear` in the footer to clear the filter, click a multi-step command row such as **Switch Diff View** `[toggle]` while in Insert mode to open its wizard menu stepper<sup>G17</sup>, click an option or `[h] palette`, and click outside the modal to close it.
 7. Open a thread popup<sup>G15</sup> (`gt` on a commented line) or **PR Conversation<sup>G8</sup>** / **Local Notes** (press `c` first if no comments exist yet), click a message line to select it, click a footer hint<sup>G4</sup> such as `[r]eply` or `[q]uit`, and confirm the action targets the selected message.
-8. In a session linked to a GitHub PR (`:Jpr open <number>` or a linked `:Jpr local`), open `:Jpr submit`, click the **Comment**, **Approve**, and **Request changes** rows (note: on your own PR, **Approve** and **Request changes** show a restriction notice instead of selecting), click **Summary Body** to open the summary editor, click a pending draft row to jump to its file, and click `[q] cancel` or outside the modal to dismiss it.
+8. In a session linked to a GitHub PR (`:AvaReview open <number>` or a linked `:AvaReview local`), open `:AvaReview submit`, click the **Comment**, **Approve**, and **Request changes** rows (note: on your own PR, **Approve** and **Request changes** show a restriction notice instead of selecting), click **Summary Body** to open the summary editor, click a pending draft row to jump to its file, and click `[q] cancel` or outside the modal to dismiss it.
 9. Run the full automated verification suite from the worktree<sup>G18</sup> root:
 
    ```sh
@@ -382,22 +382,22 @@ Terminal UI screenshots are blocked in this headless environment because Neovim 
 | Term | Meaning |
 | --- | --- |
 | **G1** Buffer-local mapping (buffer-local mouse mapping) | A Neovim key or mouse binding attached to one specific buffer rather than the whole editor. Neovim runs the currently focused buffer's mapping before switching windows on a click, which is why persistent split<sup>G7</sup> views must forward outside clicks back to Neovim. |
-| **G2** Command Palette | The floating filterable menu opened by bare `:Jpr` or `<leader>J` that lets a reviewer search and launch plugin commands. It stacks a 1-line Insert-mode filter prompt above a read-only results list. |
+| **G2** Command Palette | The floating filterable menu opened by bare `:AvaReview` or `<leader>J` that lets a reviewer search and launch plugin commands. It stacks a 1-line Insert-mode filter prompt above a read-only results list. |
 | **G3** Floating modal | A temporary overlay window drawn above the editor layout, such as the Command Palette<sup>G2</sup>, wizard menu steppers<sup>G17</sup>, Submit Review modal<sup>G14</sup>, thread popup<sup>G15</sup>, confirmation dialog, authentication prompt, or cheatsheet. Clicking outside a floating modal closes or cancels it. |
 | **G4** Footer hint | A keyboard shortcut label printed on the bottom line of a modal, popup, or PR conversation<sup>G8</sup> buffer, such as `[r]eply` or `[q]uit`. In the code, each clickable hint is paired in a spec list with an action name and matched against the clicked column. |
-| **G5** Full branch diff stream (diff stream) | The scrollable review view (`:Jpr stream` or `gF`) that displays every changed file in the pull request in one unified buffer or two aligned side-by-side buffers, folding files marked viewed. Double-clicking unfolds a closed file or opens the real file at the clicked line. |
+| **G5** Full branch diff stream (diff stream) | The scrollable review view (`:AvaReview stream` or `gF`) that displays every changed file in the pull request in one unified buffer or two aligned side-by-side buffers, folding files marked viewed. Double-clicking unfolds a closed file or opens the real file at the clicked line. |
 | **G6** Local thread | A review comment thread saved only in the local review session<sup>G11</sup> for discussion with a coding agent rather than published on GitHub. In thread popups<sup>G15</sup> and PR conversation<sup>G8</sup>, local threads unlock the `[p]romote` and `[s]end` footer hints<sup>G4</sup>. |
 | **G7** Persistent split | A non-floating review window that stays open alongside code buffers in the Neovim tab: the review sidebar<sup>G12</sup>, the full branch diff stream<sup>G5</sup>, or the PR conversation view<sup>G8</sup>. Unlike a floating modal<sup>G3</sup>, clicking outside a persistent split forwards the click to Neovim instead of closing the window. |
-| **G8** PR conversation view (PR conversation) | The persistent split<sup>G7</sup> buffer in the main editor window (`:Jpr conversation` or clicking Conversation in the sidebar) that lists top-level pull request comments and provides footer hints<sup>G4</sup> for replying, editing, reacting, or posting new comments. |
-| **G9** Pure layout builder | A Lua module under `lua/jpr/render/` or `lua/jpr/tui/render.lua` that turns review data into buffer lines, highlight spans, and line-to-item lookup maps without calling any Neovim window or buffer APIs. |
+| **G8** PR conversation view (PR conversation) | The persistent split<sup>G7</sup> buffer in the main editor window (`:AvaReview conversation` or clicking Conversation in the sidebar) that lists top-level pull request comments and provides footer hints<sup>G4</sup> for replying, editing, reacting, or posting new comments. |
+| **G9** Pure layout builder | A Lua module under `lua/ava-review/render/` or `lua/ava-review/tui/render.lua` that turns review data into buffer lines, highlight spans, and line-to-item lookup maps without calling any Neovim window or buffer APIs. |
 | **G10** Range comment | A multi-line review comment anchored to a span of lines that the reviewer highlights with a Neovim Visual selection. Single-clicking is left unbound in the full branch diff stream<sup>G5</sup> so dragging a Visual selection for a range comment keeps working. |
-| **G11** Review session | The active `jpr-nvim` workspace for one pull request or local branch, tracked in Lua as a `session` table that holds the open sidebar, diff stream<sup>G5</sup>, conversation buffer, popups, and PR state. |
+| **G11** Review session | The active `ava-review.nvim` workspace for one pull request or local branch, tracked in Lua as a `session` table that holds the open sidebar, diff stream<sup>G5</sup>, conversation buffer, popups, and PR state. |
 | **G12** Review sidebar (sidebar panel) | The persistent vertical split on the left of the review tab that lists the PR progress header, the Conversation row, collapsible directories, and changed files. Single-clicking a directory collapses or expands it, and single-clicking a file or Conversation opens it in the main window. |
 | **G13** Split mode | The side-by-side display option for the full branch diff stream<sup>G5</sup>, which shows base lines in a left scroll-bound buffer (`buffers.left`) beside the changed lines in the main buffer (`buffers.main`). |
-| **G14** Submit Review modal | The floating window opened by `:Jpr submit` where a reviewer chooses Comment, Approve, or Request changes, inspects or jumps to pending draft comments, edits an optional review summary, and submits the review to GitHub. |
+| **G14** Submit Review modal | The floating window opened by `:AvaReview submit` where a reviewer chooses Comment, Approve, or Request changes, inspects or jumps to pending draft comments, edits an optional review summary, and submits the review to GitHub. |
 | **G15** Thread popup | The floating window opened at the cursor (`gt`) to display full messages in one or more review comment threads anchored to that line, with a footer row of actions such as reply, edit, delete, resolve, and react. |
 | **G16** Viewed file | A changed file that the reviewer has marked as already reviewed (mirroring GitHub's Viewed checkbox). In the full branch diff stream<sup>G5</sup>, viewed files start folded to a single header line that expands on double-click. |
 | **G17** Wizard menu stepper | A single-window floating prompt opened after picking a Command Palette<sup>G2</sup> command that needs extra inputs, presenting selectable options, toggles, or asynchronously loaded lists step by step. |
-| **G18** Worktree | The checked-out Git working directory that `jpr-nvim` opens for the pull request or local branch so clicking a file in the sidebar or double-clicking a diff line opens the real source file on disk. |
+| **G18** Worktree | The checked-out Git working directory that `ava-review.nvim` opens for the pull request or local branch so clicking a file in the sidebar or double-clicking a diff line opens the real source file on disk. |
 
 </small>

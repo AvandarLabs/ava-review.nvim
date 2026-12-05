@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** Make both the Neovim `:Jpr` Command Palette and the Rust CLI `jpr-review` Command Palette open ready to type and fuzzy-filter commands by label or `[id]`, with `Ctrl+j`/`Ctrl+k` list navigation and `Ctrl+u` full-line filter clearing.
+**Goal:** Make both the Neovim `:AvaReview` Command Palette and the Rust CLI `ava-review` Command Palette open ready to type and fuzzy-filter commands by label or `[id]`, with `Ctrl+j`/`Ctrl+k` list navigation and `Ctrl+u` full-line filter clearing.
 
 **Architecture:** Both platforms share the same deterministic, dependency-free subsequence fuzzy scorer (matching `label` and `id`, prioritizing exact `id` match, prefixes, word boundaries, consecutive runs, and shorter spans). In Neovim, the palette becomes a stacked two-window floating modal (1-line editable prompt window on top opening in Insert mode + read-only scrollable results window below) while keeping `<Esc>` to drop to Normal mode before closing. In Rust `crates/cli-tui`, `PaletteState`, `KeyMode::Palette`, and `render_palette` gain live filter input editing and fuzzy command filtering.
 
@@ -13,9 +13,9 @@
 ## Global Constraints
 
 - Honor the dependency rule: `crates/cli-tui` has zero Neovim or Lua dependencies, no `unsafe`, and passes `cargo clippy --workspace --all-targets --all-features -- -D warnings` (pedantic + nursery).
-- Keep `lua/jpr/tui/fuzzy.lua`, `lua/jpr/tui/schema.lua`, and `lua/jpr/tui/render.lua` pure (no window/buffer side effects).
+- Keep `lua/ava-review/tui/fuzzy.lua`, `lua/ava-review/tui/schema.lua`, and `lua/ava-review/tui/render.lua` pure (no window/buffer side effects).
 - Keep functions short (`<= 45` lines), follow repo naming conventions (`create{Type}`, `build{Thing}`, `*From{Seed}`, `*to*`), and avoid em dashes in code/comments/docs.
-- Use red/green TDD for every behavioral change and update `AGENTS.md`, `docs/architecture.md`, `docs/decisions.md`, and `lua/jpr/views/cheatsheet.lua` in the same branch.
+- Use red/green TDD for every behavioral change and update `AGENTS.md`, `docs/architecture.md`, `docs/decisions.md`, and `lua/ava-review/views/cheatsheet.lua` in the same branch.
 
 ## Review Focus
 
@@ -30,7 +30,7 @@
 ### Task 1: Pure Fuzzy Matcher in Lua
 
 **Files:**
-- Create: `lua/jpr/tui/fuzzy.lua`
+- Create: `lua/ava-review/tui/fuzzy.lua`
 - Test: `tests/lua/tui_fuzzy_spec.lua`
 
 **Interfaces:**
@@ -54,7 +54,7 @@ Test cases:
 Run: `nvim --headless -u NONE -i NONE -l tests/lua/tui_fuzzy_spec.lua`
 Expected: FAIL (`module 'jpr.tui.fuzzy' not found`).
 
-- [ ] **Step 3: Implement `lua/jpr/tui/fuzzy.lua`**
+- [ ] **Step 3: Implement `lua/ava-review/tui/fuzzy.lua`**
 
 Implement `score_match(query, candidate)` and `filter_commands(commands, query)` with small pure helpers (`<= 45` lines each):
 - Normalize `query` and `candidate` with `string.lower`.
@@ -70,7 +70,7 @@ Expected: `tui_fuzzy_spec: ok`.
 - [ ] **Step 5: Commit**
 
 ```bash
-git add lua/jpr/tui/fuzzy.lua tests/lua/tui_fuzzy_spec.lua
+git add lua/ava-review/tui/fuzzy.lua tests/lua/tui_fuzzy_spec.lua
 git commit -m "feat(tui): add pure Lua fuzzy matcher for command palette"
 ```
 
@@ -79,12 +79,12 @@ git commit -m "feat(tui): add pure Lua fuzzy matcher for command palette"
 ### Task 2: Stacked Two-Window Palette Layout & Renderer in Lua
 
 **Files:**
-- Modify: `lua/jpr/tui/render.lua`
-- Modify: `lua/jpr/tui/wizard/window.lua`
+- Modify: `lua/ava-review/tui/render.lua`
+- Modify: `lua/ava-review/tui/wizard/window.lua`
 - Test: `tests/lua/tui_render_spec.lua`
 
 **Interfaces:**
-- Consumes: `lua/jpr/tui/schema.lua`
+- Consumes: `lua/ava-review/tui/schema.lua`
 - Produces:
   - `render.create_palette_layout_from_commands(commands, selected_index, max_width, context, opts)` where `opts = { is_filtered?: boolean }` emits `"  (no matching commands)"` when `#command_list == 0 and opts.is_filtered == true` (otherwise `"  (no commands available)"`), and uses filterable palette footers:
     - Default: `"[type] filter  [C-j/k] move  [C-u] clear  [Enter] select  [Esc] normal/close"`
@@ -96,7 +96,7 @@ git commit -m "feat(tui): add pure Lua fuzzy matcher for command palette"
 - [ ] **Step 1: Add failing renderer tests to `tests/lua/tui_render_spec.lua`**
 
 Assert:
-- `create_palette_layout_from_commands({}, 1, 80, {}, { is_filtered = true })` renders `"(no matching commands)"` with `JprMuted`.
+- `create_palette_layout_from_commands({}, 1, 80, {}, { is_filtered = true })` renders `"(no matching commands)"` with `AvaReviewMuted`.
 - `create_palette_layout_from_commands({}, 1, 80, {}, { is_filtered = false })` still renders `"(no commands available)"`.
 - Footer includes `[type] filter`, `[C-j/k] move`, `[C-u] clear`, and `[S-Tab] repos` when `context.on_back` is a function.
 
@@ -105,13 +105,13 @@ Assert:
 Run: `nvim --headless -u NONE -i NONE -l tests/lua/tui_render_spec.lua`
 Expected: FAIL on new assertions.
 
-- [ ] **Step 3: Update `lua/jpr/tui/render.lua` and `lua/jpr/tui/wizard/window.lua`**
+- [ ] **Step 3: Update `lua/ava-review/tui/render.lua` and `lua/ava-review/tui/wizard/window.lua`**
 
-- Update `PALETTE_FOOTER`, `PALETTE_FOOTER_WITH_BACK`, and `create_palette_layout_from_commands` in `lua/jpr/tui/render.lua`.
-- Add stacked geometry + prompt/results window creation and painting helpers in `lua/jpr/tui/wizard/window.lua`:
+- Update `PALETTE_FOOTER`, `PALETTE_FOOTER_WITH_BACK`, and `create_palette_layout_from_commands` in `lua/ava-review/tui/render.lua`.
+- Add stacked geometry + prompt/results window creation and painting helpers in `lua/ava-review/tui/wizard/window.lua`:
   - Combined stack centers vertically (`prompt_outer = 3`, `results_outer = results_height + 2`, clamped so `results_height >= 1` and both fit inside `vim.o.lines - 2`).
-  - Prompt window gets `title`, rounded border, 1-line `nofile` buffer (`filetype = "jpr-tui-input"`, `modifiable = true`), `cursorline = false`, `wrap = false`.
-  - Results window sits directly beneath (`row = prompt_row + 3`), rounded border, read-only `nofile` buffer (`filetype = "jpr-tui"`), `cursorline = true`, `wrap = false`.
+  - Prompt window gets `title`, rounded border, 1-line `nofile` buffer (`filetype = "ava-review-tui-input"`, `modifiable = true`), `cursorline = false`, `wrap = false`.
+  - Results window sits directly beneath (`row = prompt_row + 3`), rounded border, read-only `nofile` buffer (`filetype = "ava-review-tui"`), `cursorline = true`, `wrap = false`.
   - Use separate extmark namespaces (`prompt_namespace` vs `namespace`) so prompt decorations never collide with results highlights.
 
 - [ ] **Step 4: Run `tui_render_spec.lua` to confirm pass**
@@ -122,7 +122,7 @@ Expected: `tui_render_spec: ok`.
 - [ ] **Step 5: Commit**
 
 ```bash
-git add lua/jpr/tui/render.lua lua/jpr/tui/wizard/window.lua tests/lua/tui_render_spec.lua
+git add lua/ava-review/tui/render.lua lua/ava-review/tui/wizard/window.lua tests/lua/tui_render_spec.lua
 git commit -m "feat(tui): add stacked palette windows and filterable layout renderer"
 ```
 
@@ -131,8 +131,8 @@ git commit -m "feat(tui): add stacked palette windows and filterable layout rend
 ### Task 3: Interactive Filterable Palette Controller in Neovim
 
 **Files:**
-- Modify: `lua/jpr/tui/wizard/init.lua`
-- Modify: `lua/jpr/tui/wizard/palette.lua`
+- Modify: `lua/ava-review/tui/wizard/init.lua`
+- Modify: `lua/ava-review/tui/wizard/palette.lua`
 - Modify: `tests/lua/support/helpers.lua`
 - Modify: `tests/lua/tui_wizard_spec/palette.lua`
 - Modify: `tests/lua/tui_wizard_spec/navigation_and_text.lua`
@@ -149,9 +149,9 @@ git commit -m "feat(tui): add stacked palette windows and filterable layout rend
 
 - [ ] **Step 1: Add test helper and failing filterable palette tests**
 
-In `tests/lua/support/helpers.lua`, add `helpers.palette_results_win()` and `helpers.palette_results_text()` (finding the open floating window with `filetype == "jpr-tui"`, falling back to `current_float_win()` for single-window wizard steps) so specs can read results cleanly.
+In `tests/lua/support/helpers.lua`, add `helpers.palette_results_win()` and `helpers.palette_results_text()` (finding the open floating window with `filetype == "ava-review-tui"`, falling back to `current_float_win()` for single-window wizard steps) so specs can read results cleanly.
 In `tests/lua/tui_wizard_spec/palette.lua`, add failing tests for:
-- Opening palette focuses the 1-line `jpr-tui-input` prompt window with a stacked read-only `jpr-tui` results window below.
+- Opening palette focuses the 1-line `ava-review-tui-input` prompt window with a stacked read-only `ava-review-tui` results window below.
 - Typing in Insert mode filters commands fuzzily by label and `[id]`, resets selection to the top match, and updates hover-only helper text.
 - `<C-j>` / `<Down>` and `<C-k>` / `<Up>` move and wrap through filtered matches in Insert mode.
 - `<C-u>` clears the entire filter input in Insert mode (including after exiting and re-entering Insert mode) and restores all executable commands.
@@ -168,10 +168,10 @@ Expected: FAIL on new stacked/filterable palette tests.
 
 - [ ] **Step 3: Implement stacked lifecycle in `init.lua` and filterable palette in `palette.lua`**
 
-- In `lua/jpr/tui/wizard/init.lua`:
+- In `lua/ava-review/tui/wizard/init.lua`:
   - Update `detach_current_window`, `handle_external_close`, `register_cleanup_guards`, and `M.is_open()` to handle optional `state.prompt_win` and `state.prompt_buf` alongside `state.win` and `state.buf`.
   - Stop Insert mode if either `previous_buf` or `previous_prompt_buf` is current.
-- In `lua/jpr/tui/wizard/palette.lua`:
+- In `lua/ava-review/tui/wizard/palette.lua`:
   - Store `all_commands`, `commands` (currently filtered list), `query`, `selected_index`, `prompt_buf`, `prompt_win`, `buf` (results), `win` (results).
   - Bind `TextChangedI` and `TextChanged` on `prompt_buf` to read/fold line 1, re-filter via `fuzzy.filter_commands(state.all_commands, query)`, reset `selected_index = 1` when `query` changed, and repaint results + prompt decorations.
   - Bind Insert-mode keys on `prompt_buf`: `<C-j>`/`<Down>` down, `<C-k>`/`<Up>` up, `<C-u>` clear entire line + re-filter, `<CR>`/`<Tab>` confirm, `<S-Tab>` back (when `on_back` is a function). Leave `<Esc>` unmapped in Insert mode so Neovim drops to Normal mode.
@@ -188,7 +188,7 @@ Expected: every `*_spec.lua` prints `: ok` and exits 0.
 - [ ] **Step 5: Commit**
 
 ```bash
-git add lua/jpr/tui/wizard/init.lua lua/jpr/tui/wizard/palette.lua tests/lua/
+git add lua/ava-review/tui/wizard/init.lua lua/ava-review/tui/wizard/palette.lua tests/lua/
 git commit -m "feat(tui): make Neovim command palette live-filterable with stacked prompt"
 ```
 
@@ -253,7 +253,7 @@ git commit -m "feat(cli-tui): add fuzzy type-to-filter command palette with Ctrl
 ### Task 5: Cheatsheet & Documentation Updates
 
 **Files:**
-- Modify: `lua/jpr/views/cheatsheet.lua`
+- Modify: `lua/ava-review/views/cheatsheet.lua`
 - Modify: `tests/lua/cheatsheet_spec.lua`
 - Modify: `AGENTS.md`
 - Modify: `docs/architecture.md`
@@ -272,11 +272,11 @@ Assert that `cheatsheet.create_layout_from_config(jpr.config)` mentions `<C-j>`/
 Run: `nvim --headless -u NONE -i NONE -l tests/lua/cheatsheet_spec.lua`
 Expected: FAIL on missing `<C-j>`/`<C-k>`/`<C-u>` entries.
 
-- [ ] **Step 3: Update `lua/jpr/views/cheatsheet.lua`, `AGENTS.md`, `docs/architecture.md`, and `docs/decisions.md`**
+- [ ] **Step 3: Update `lua/ava-review/views/cheatsheet.lua`, `AGENTS.md`, `docs/architecture.md`, and `docs/decisions.md`**
 
-- Update `Command Palette & Steppers` in `lua/jpr/views/cheatsheet.lua` to document typing to filter, `<C-j>/<C-k>` (and `<Down>/<Up>`), `<C-u>` clear filter, `<Esc>` Normal mode / close, alongside stepper controls.
+- Update `Command Palette & Steppers` in `lua/ava-review/views/cheatsheet.lua` to document typing to filter, `<C-j>/<C-k>` (and `<Down>/<Up>`), `<C-u>` clear filter, `<Esc>` Normal mode / close, alongside stepper controls.
 - Update `AGENTS.md` under `Interactive Command Palette & Schema-to-TUI Invariant` to document Command Palette type-to-filter (`<C-j>`/`<C-k>`, `<C-u>`, `<Esc>` to Normal then `q`/`<Esc>`) separately from Normal-mode stepper menus/toggles.
-- Update `docs/architecture.md` (both `cli-tui` and `jpr.tui.*` rows) and add a short decision entry in `docs/decisions.md` explaining the stacked two-window filterable palette and shared fuzzy scoring.
+- Update `docs/architecture.md` (both `cli-tui` and `ava-review.tui.*` rows) and add a short decision entry in `docs/decisions.md` explaining the stacked two-window filterable palette and shared fuzzy scoring.
 
 - [ ] **Step 4: Run full workspace verification (`just check`)**
 
@@ -286,6 +286,6 @@ Expected: `cargo fmt --check`, `cargo clippy -- -D warnings`, `cargo test --work
 - [ ] **Step 5: Commit**
 
 ```bash
-git add lua/jpr/views/cheatsheet.lua tests/lua/cheatsheet_spec.lua AGENTS.md docs/architecture.md docs/decisions.md
+git add lua/ava-review/views/cheatsheet.lua tests/lua/cheatsheet_spec.lua AGENTS.md docs/architecture.md docs/decisions.md
 git commit -m "docs: document filterable command palette controls and architecture"
 ```

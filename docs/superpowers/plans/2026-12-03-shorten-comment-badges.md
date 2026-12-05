@@ -4,7 +4,7 @@
 
 **Goal:** Shorten all comment compose box mode badges to concise lowercase `[github]` and `[local]` prefixes across new comments, `<C-g>` destination flips, replies, edits, and local-thread promotions, with matching Lua tests and documentation.
 
-**Architecture:** Centralize pure mode-badge and title builders in `lua/jpr/comments/compose/editor.lua` (`build_badge_from_origin`, `build_title_from_anchor`, `build_reply_title_from_origin`, `build_edit_title_from_origin`, `build_promote_title_from_anchor`), and update `lua/jpr/comments/compose/init.lua` to resolve thread/message origin through a single local `is_local_thread` helper and delegate all title formatting to `editor.lua`. Keep `flip_destination`, RPC methods/payloads, keybindings, footer text, and Rust crates untouched.
+**Architecture:** Centralize pure mode-badge and title builders in `lua/ava-review/comments/compose/editor.lua` (`build_badge_from_origin`, `build_title_from_anchor`, `build_reply_title_from_origin`, `build_edit_title_from_origin`, `build_promote_title_from_anchor`), and update `lua/ava-review/comments/compose/init.lua` to resolve thread/message origin through a single local `is_local_thread` helper and delegate all title formatting to `editor.lua`. Keep `flip_destination`, RPC methods/payloads, keybindings, footer text, and Rust crates untouched.
 
 **Tech Stack:** Lua (Neovim 0.11+ headless specs via `nvim --headless -u NONE -i NONE -l` and `./scripts/test-lua.sh`), Markdown documentation, `just check`.
 
@@ -12,8 +12,8 @@
 
 ## File Structure
 
-- **Modify:** `lua/jpr/comments/compose/editor.lua` - add `M.build_badge_from_origin`, `M.build_reply_title_from_origin`, `M.build_edit_title_from_origin`, and `M.build_promote_title_from_anchor`; update `M.build_title_from_anchor` to use `M.build_badge_from_origin`.
-- **Modify:** `lua/jpr/comments/compose/init.lua` - add local `is_local_thread(thread)` helper; delegate `open_reply`, `open_edit`, and `open_promote` titles to `editor.lua` and remove the obsolete `draftCount > 0` reply-badge override.
+- **Modify:** `lua/ava-review/comments/compose/editor.lua` - add `M.build_badge_from_origin`, `M.build_reply_title_from_origin`, `M.build_edit_title_from_origin`, and `M.build_promote_title_from_anchor`; update `M.build_title_from_anchor` to use `M.build_badge_from_origin`.
+- **Modify:** `lua/ava-review/comments/compose/init.lua` - add local `is_local_thread(thread)` helper; delegate `open_reply`, `open_edit`, and `open_promote` titles to `editor.lua` and remove the obsolete `draftCount > 0` reply-badge override.
 - **Modify:** `tests/lua/compose_spec.lua` - update `find_compose_win` to match `"[github]"`.
 - **Modify:** `tests/lua/compose_spec/basic_and_suggestions.lua` - add unit assertions for all pure badge/title builders and update new-comment window title assertions to `[github] README.md:2` and `[github] PR Conversation`.
 - **Modify:** `tests/lua/compose_spec/reply_edit_and_origins.lua` - update reply, edit, destination flip, sticky local, file/range local, promote, and local-only lock assertions to `[github]` / `[local]` titles.
@@ -39,8 +39,8 @@ High-risk: no
 - Modify: `tests/lua/conversation_view_spec/render_and_compose.lua:164-198`
 - Modify: `tests/lua/conversation_view_spec/actions.lua:254-272`
 - Modify: `tests/lua/panel_view_spec/comments_and_filter.lua:35-38`, `75-77`
-- Modify: `lua/jpr/comments/compose/editor.lua:90-99`
-- Modify: `lua/jpr/comments/compose/init.lua:90-191`
+- Modify: `lua/ava-review/comments/compose/editor.lua:90-99`
+- Modify: `lua/ava-review/comments/compose/init.lua:90-191`
 
 - [ ] **Step 1: Write failing unit tests and update compose title assertions across Lua specs**
 
@@ -54,7 +54,7 @@ In `tests/lua/compose_spec.lua`, update `find_compose_win`:
 In `tests/lua/compose_spec/basic_and_suggestions.lua`, add direct unit assertions for the pure title builders at the top of the function before opening windows, and update the two new-comment title assertions:
 ```lua
     -- 0. Pure badge and title builders format concise [github] and [local] prefixes.
-    local editor = require("jpr.comments.compose.editor")
+    local editor = require("ava-review.comments.compose.editor")
     local file_anchor = { file = "README.md", kind = "file", side = "RIGHT" }
     local range_anchor = { file = "README.md", kind = "range", side = "RIGHT", start = 1, ["end"] = 3 }
     local pr_title_anchor = { kind = "pr", side = "RIGHT" }
@@ -169,7 +169,7 @@ Expected: All five FAIL because `editor.build_badge_from_origin` is `nil` and co
 
 - [ ] **Step 3: Implement pure badge/title builders in `editor.lua` and wire `init.lua`**
 
-In `lua/jpr/comments/compose/editor.lua`, replace `M.build_title_from_anchor` (lines 90-98) with:
+In `lua/ava-review/comments/compose/editor.lua`, replace `M.build_title_from_anchor` (lines 90-98) with:
 ```lua
 --- Formats a compose destination `origin` (`"local"` or `"github"`) into its short mode badge.
 function M.build_badge_from_origin(origin)
@@ -197,7 +197,7 @@ function M.build_promote_title_from_anchor(anchor)
 end
 ```
 
-In `lua/jpr/comments/compose/init.lua`, add a local `is_local_thread` helper next to `is_unlinked_local_session`:
+In `lua/ava-review/comments/compose/init.lua`, add a local `is_local_thread` helper next to `is_unlinked_local_session`:
 ```lua
 local function is_local_thread(thread)
     return type(thread) == "table" and (thread.origin == "local" or thread.kind == "local")
@@ -238,7 +238,7 @@ Expected: All five print `...: ok` and exit 0.
 - [ ] **Step 5: Commit Task 1**
 
 ```bash
-git add lua/jpr/comments/compose/editor.lua lua/jpr/comments/compose/init.lua \
+git add lua/ava-review/comments/compose/editor.lua lua/ava-review/comments/compose/init.lua \
   tests/lua/compose_spec.lua tests/lua/compose_spec/basic_and_suggestions.lua \
   tests/lua/compose_spec/reply_edit_and_origins.lua tests/lua/local_review_spec.lua \
   tests/lua/popup_spec.lua tests/lua/popup_spec/multi_thread.lua \
@@ -267,13 +267,13 @@ In `README.md`, update the Compose float bullet (lines 198-203) to mention the `
   `<C-g>` (normal/insert) flip target between `[github]` and `[local]`
   (remembered per session), `<M-s>` (normal/insert) submit once to the
   alternate target, `<C-g>s` (insert) insert a `suggestion` fence pre-filled
-  from the anchored lines, `<C-x><C-o>` (or `nvim-cmp` source `jpr_mentions`)
+  from the anchored lines, `<C-x><C-o>` (or `nvim-cmp` source `ava_review_mentions`)
   for `@mention` completion, `q` or `<Esc>` (normal) cancel.
 ```
 
-In `docs/architecture.md`, update the `jpr.comments.compose` row (line 375) to note the `[github]` / `[local]` title badges and pure title builders in `editor.lua`:
+In `docs/architecture.md`, update the `ava-review.comments.compose` row (line 375) to note the `[github]` / `[local]` title badges and pure title builders in `editor.lua`:
 ```markdown
-| `jpr.comments.compose` (`lua/jpr/comments/compose/`: `init.lua`, `editor.lua`) | Floating markdown compose buffer titled with concise `[github]` or `[local]` mode badges (via pure badge and title builders in `editor.lua`) for new comments, replies (docking `jpr.comments.reply_history` above the reply box when the thread has messages, with `<Tab>`/`<C-w>k` pane switching and shared cancel/submit/wipeout teardown), edits, local-thread promotion (`open_promote`), `<C-g>` target switching (`github` vs `local`), `<M-s>` alternate-target submit, local-only destination lock (locks target to `local` and disables GitHub switching on local-only worktree files), and `<C-g>s` suggestion fences (`<C-s>` submits, `q`/`<Esc>` cancels) |
+| `ava-review.comments.compose` (`lua/ava-review/comments/compose/`: `init.lua`, `editor.lua`) | Floating markdown compose buffer titled with concise `[github]` or `[local]` mode badges (via pure badge and title builders in `editor.lua`) for new comments, replies (docking `ava-review.comments.reply_history` above the reply box when the thread has messages, with `<Tab>`/`<C-w>k` pane switching and shared cancel/submit/wipeout teardown), edits, local-thread promotion (`open_promote`), `<C-g>` target switching (`github` vs `local`), `<M-s>` alternate-target submit, local-only destination lock (locks target to `local` and disables GitHub switching on local-only worktree files), and `<C-g>s` suggestion fences (`<C-s>` submits, `q`/`<Esc>` cancels) |
 ```
 
 - [ ] **Step 2: Verify zero stale compose badge strings remain in live code, tests, or active docs**

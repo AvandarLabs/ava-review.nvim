@@ -41,7 +41,7 @@ local function test_file_rename_emits_lsp_events_and_autosaves_edits(context)
     context.write_lines(caller_path, { 'import { answer } from "./old";' })
     local old_buffer, caller_buffer = context.open_buffer(old_path), context.open_buffer(caller_path)
 
-    context.jpr.setup({ lsp_file_ops_timeout_ms = 23456, lsp_attach_timeout_ms = 200 })
+    context.ava_review.setup({ lsp_file_ops_timeout_ms = 23456, lsp_attach_timeout_ms = 200 })
     local recorded = { will = {}, did = {} }
     local fake_client = create_workspace_edit_client(worktree, caller_path, 23, 30, '"../moved/nested/new"', recorded)
     local poll_count = 0
@@ -56,7 +56,7 @@ local function test_file_rename_emits_lsp_events_and_autosaves_edits(context)
     end)
 
     assert(is_rename_ok == true and rename_error == nil, "rename should succeed: " .. tostring(rename_error))
-    assert(poll_count >= 2, "rename waits using jpr.config.lsp_attach_timeout_ms when attach_timeout_ms is omitted")
+    assert(poll_count >= 2, "rename waits using ava_review.config.lsp_attach_timeout_ms when attach_timeout_ms is omitted")
     assert(#recorded.will == 1 and recorded.will[1].method == "workspace/willRenameFiles" and recorded.will[1].timeout_ms == 23456)
     assert(recorded.will[1].params.files[1].oldUri == vim.uri_from_fname(old_path) and recorded.will[1].params.files[1].newUri == vim.uri_from_fname(new_path))
     assert(vim.uv.fs_stat(old_path) == nil and vim.uv.fs_stat(new_path) ~= nil)
@@ -135,9 +135,9 @@ local function setup_partial_timeout_clients(context)
     local caller_buffer = context.open_buffer(caller_path)
 
     local state = { did_rename_count = 0, warnings = {} }
-    require("jpr.notify").set_listener(function(kind, message)
+    require("ava-review.notify").set_listener(function(kind, message)
         if kind == "warn" then
-            state.warnings[#state.warnings + 1] = "jpr: " .. message
+            state.warnings[#state.warnings + 1] = "ava-review: " .. message
         end
     end)
     local recorded = { will = {}, did = {} }

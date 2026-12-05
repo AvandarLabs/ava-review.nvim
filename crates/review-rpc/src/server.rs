@@ -44,7 +44,7 @@ pub struct ServeOptions {
     /// How often, between syncs, to resend what the forge refused; `None`
     /// waits for the next sync. Only a server that polls retries.
     pub retry_every: Option<Duration>,
-    /// Optional Unix domain socket path for CLI clients (`jpr-review reply`, etc.).
+    /// Optional Unix domain socket path for CLI clients (`ava-review reply`, etc.).
     pub socket_path: Option<PathBuf>,
     /// Optional interval for checking worktree file changes on disk.
     pub watch_every: Option<Duration>,

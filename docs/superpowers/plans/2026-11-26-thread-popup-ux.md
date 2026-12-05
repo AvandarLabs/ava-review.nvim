@@ -4,7 +4,7 @@
 
 **Goal:** Auto-close the `gt` thread popup when resolving with `R`, scroll `gt` to the start of the last comment on open, and keep thread history visible in a docked two-pane floating modal when replying with `r`.
 
-**Architecture:** Extend `jpr.comments.popup` with a shared `scroll_to_last_message(win, layout)` helper and close-on-resolve behavior. Add a focused `jpr.comments.reply_history` module that computes stacked two-pane floating geometry and renders a read-only, pre-scrolled thread history window docked directly above the editable `jpr.comments.compose` reply window, sharing cancel/submit/wipeout teardown.
+**Architecture:** Extend `ava-review.comments.popup` with a shared `scroll_to_last_message(win, layout)` helper and close-on-resolve behavior. Add a focused `ava-review.comments.reply_history` module that computes stacked two-pane floating geometry and renders a read-only, pre-scrolled thread history window docked directly above the editable `ava-review.comments.compose` reply window, sharing cancel/submit/wipeout teardown.
 
 **Tech Stack:** Neovim Lua (`vim.api`, `vim.keymap`, `vim.fn`), headless Neovim Lua specs (`tests/lua/*_spec.lua`).
 
@@ -12,7 +12,7 @@
 
 ## Global Constraints
 
-- Pure Neovim Lua change: no Rust engine, JSON-RPC protocol, or `:Jpr` command schema changes.
+- Pure Neovim Lua change: no Rust engine, JSON-RPC protocol, or `:AvaReview` command schema changes.
 - Keep functions short (`<= 45` lines), use descriptive names, and avoid em dashes in comments and docs.
 - `session.compose.buf` and `session.compose.win` must remain the editable reply buffer and window; companion history handles live at `session.compose.history_buf` and `session.compose.history_win`.
 - Update `docs/architecture.md` in the same branch to reflect new and changed module behavior.
@@ -32,12 +32,12 @@
 help-me-pick: implement L1 (hours=0.5 cause=known material=familiar stakes=none verified=yes)
 
 **Files:**
-- Modify: `lua/jpr/comments/popup.lua:81-101,290-328`
+- Modify: `lua/ava-review/comments/popup.lua:81-101,290-328`
 - Test: `tests/lua/popup_spec/actions.lua:50-63,196-256`
 
 **Interfaces:**
-- Consumes: `jpr.render.threads` (`layout.message_ranges` entries with 1-based `{ first, last }`).
-- Produces: `require("jpr.comments.popup").scroll_to_last_message(win, layout)` - scrolls floating window `win` to show the end of `layout` while guaranteeing `last_range.first` is at or below `topline`, with cursor placed at `{ last_range.first, 0 }`.
+- Consumes: `ava-review.render.threads` (`layout.message_ranges` entries with 1-based `{ first, last }`).
+- Produces: `require("ava-review.comments.popup").scroll_to_last_message(win, layout)` - scrolls floating window `win` to show the end of `layout` while guaranteeing `last_range.first` is at or below `topline`, with cursor placed at `{ last_range.first, 0 }`.
 
 - [ ] **Step 1: Write failing tests in `tests/lua/popup_spec/actions.lua`**
 
@@ -54,7 +54,7 @@ Update section 3 (resolve/unresolve) and add section 12 (initial scroll position
 Run: `nvim --headless -u NONE -i NONE -l tests/lua/popup_spec.lua`
 Expected: FAIL on resolve auto-close and initial scroll assertions.
 
-- [ ] **Step 3: Implement `M.scroll_to_last_message`, update `M.open`, and update `toggle_resolved` in `lua/jpr/comments/popup.lua`**
+- [ ] **Step 3: Implement `M.scroll_to_last_message`, update `M.open`, and update `toggle_resolved` in `lua/ava-review/comments/popup.lua`**
 
 1. Export `M.scroll_to_last_message(win, layout)`:
    - Return early if `not win or not vim.api.nvim_win_is_valid(win)` or `not layout` or `#(layout.lines or {}) == 0`.
@@ -76,7 +76,7 @@ Expected: PASS (`popup_spec: ok`).
 - [ ] **Step 5: Commit**
 
 ```bash
-git add lua/jpr/comments/popup.lua tests/lua/popup_spec/actions.lua
+git add lua/ava-review/comments/popup.lua tests/lua/popup_spec/actions.lua
 git commit -m "feat(popup): auto-close on resolve and scroll to last comment"
 ```
 
@@ -87,14 +87,14 @@ git commit -m "feat(popup): auto-close on resolve and scroll to last comment"
 help-me-pick: implement L2 (hours=1.0 cause=known material=familiar stakes=none verified=yes)
 
 **Files:**
-- Modify: `lua/jpr/render/threads.lua:323-341`
-- Create: `lua/jpr/comments/reply_history.lua`
-- Modify: `lua/jpr/comments/compose.lua:16-33,108-120,149-222,287-316`
+- Modify: `lua/ava-review/render/threads.lua:323-341`
+- Create: `lua/ava-review/comments/reply_history.lua`
+- Modify: `lua/ava-review/comments/compose.lua:16-33,108-120,149-222,287-316`
 - Test: `tests/lua/compose_spec/reply_edit_and_origins.lua`
 - Test: `tests/lua/popup_spec.lua:204-234`
 
 **Interfaces:**
-- Consumes: `require("jpr.comments.popup").scroll_to_last_message(win, layout)` (from Task 1), `require("jpr.render.threads").create_popup_layout_from_threads(threads, opts)`.
+- Consumes: `require("ava-review.comments.popup").scroll_to_last_message(win, layout)` (from Task 1), `require("ava-review.render.threads").create_popup_layout_from_threads(threads, opts)`.
 - Produces:
   - `render.create_popup_layout_from_threads(threads, opts)` where `opts.include_footer` defaults to `true`; when `opts.include_footer == false`, omits the popup action footer line.
   - `reply_history.compute_stacked_geometry(total_lines, total_cols, history_line_count)` returning `{ width, col, history_row, history_height, reply_row, reply_height }`.
@@ -114,7 +114,7 @@ help-me-pick: implement L2 (hours=1.0 cause=known material=familiar stakes=none 
    - **Shared dirty-check cancel from history pane:** Type text into `compose.buf`, switch to `history_win`, press `q` with `vim.fn.confirm` returning `2` (Keep editing) -> both windows stay valid; press `<Esc>` with `vim.fn.confirm` returning `1` (Discard) -> both windows and buffers close.
    - **Submit closes both panes and sends only reply text:** Type `"My reply"` in `compose.buf`, press `<C-s>` -> `reply` RPC body is `"My reply"` (does not contain history text) and both `compose.win` and `history_win` are closed.
    - **Companion teardown on wipeout:** Deleting `history_buf` (`nvim_buf_delete(history_buf, { force = true })`) closes `compose.win`; deleting `compose.buf` closes `history_win`.
-   - **Small terminal geometry:** `require("jpr.comments.reply_history").compute_stacked_geometry(20, 80, 30)` returns `history_height >= 4`, `reply_height >= 4`, `history_row >= 1`, `reply_row == history_row + history_height + 2`, and `reply_row + reply_height + 2 <= 20`.
+   - **Small terminal geometry:** `require("ava-review.comments.reply_history").compute_stacked_geometry(20, 80, 30)` returns `history_height >= 4`, `reply_height >= 4`, `history_row >= 1`, `reply_row == history_row + history_height + 2`, and `reply_row + reply_height + 2 <= 20`.
 2. In `tests/lua/popup_spec.lua` (`test_local_reply_and_delete`), assert that pressing `r` on the local thread opens both `review.compose.win` and `review.compose.history_win` and that `<C-s>` closes both.
 
 - [ ] **Step 2: Run compose and popup specs to verify they fail**
@@ -122,11 +122,11 @@ help-me-pick: implement L2 (hours=1.0 cause=known material=familiar stakes=none 
 Run: `nvim --headless -u NONE -i NONE -l tests/lua/compose_spec.lua && nvim --headless -u NONE -i NONE -l tests/lua/popup_spec.lua`
 Expected: FAIL (missing `reply_history` module / `history_win` is nil).
 
-- [ ] **Step 3: Add `opts.include_footer` to `lua/jpr/render/threads.lua`**
+- [ ] **Step 3: Add `opts.include_footer` to `lua/ava-review/render/threads.lua`**
 
 In `create_popup_layout_from_threads(threads, opts)`, only append the footer line when `not opts or opts.include_footer ~= false`.
 
-- [ ] **Step 4: Create `lua/jpr/comments/reply_history.lua`**
+- [ ] **Step 4: Create `lua/ava-review/comments/reply_history.lua`**
 
 Implement:
 - `M.compute_stacked_geometry(total_lines, total_cols, history_line_count)`:
@@ -141,12 +141,12 @@ Implement:
   - `reply_row = history_row + history_height + 2`.
 - `M.open(thread, geom, callbacks)`:
   - Renders `layout = render.create_popup_layout_from_threads({ thread }, { include_footer = false })`.
-  - Creates non-modifiable `nofile`/`wipe`/`markdown` buffer, writes `layout.lines` and extmark highlights in namespace `jpr-reply-history`.
+  - Creates non-modifiable `nofile`/`wipe`/`markdown` buffer, writes `layout.lines` and extmark highlights in namespace `ava-review-reply-history`.
   - Opens floating window (`enter = false`, `relative = "editor"`, `row = geom.history_row`, `col = geom.col`, `width = geom.width`, `height = geom.history_height`, `style = "minimal"`, `border = "rounded"`, `title = " Thread History "`, `title_pos = "center"`, `footer = " <Tab>/<C-w>j reply · q cancel "`, `footer_pos = "center"`), sets `wrap = true`, calls `popup.scroll_to_last_message(win, layout)`.
   - Binds Normal-mode `<Tab>` and `<C-w>j` to `callbacks.on_focus_reply`, `q` and `<Esc>` to `callbacks.on_cancel`, and `<C-s>` to `callbacks.on_submit`.
   - Returns `{ buf = buf, win = win }`.
 
-- [ ] **Step 5: Wire docked history pane into `lua/jpr/comments/compose.lua`**
+- [ ] **Step 5: Wire docked history pane into `lua/ava-review/comments/compose.lua`**
 
 1. In `M.close(session)`: close `compose.history_win` and delete `compose.history_buf` alongside `compose.win` and `compose.buf` (after `session.compose = nil` to prevent recursion).
 2. In `build_footer(...)`: accept `has_history`; when `has_history` is true (and not unlinked/local-only/destination-toggle), return `" <C-s> save · <Tab> thread · <C-g>s suggest · @ mention · q cancel "`.
@@ -166,7 +166,7 @@ Expected: PASS (`compose_spec: ok` and `popup_spec: ok`).
 - [ ] **Step 7: Commit**
 
 ```bash
-git add lua/jpr/render/threads.lua lua/jpr/comments/reply_history.lua lua/jpr/comments/compose.lua tests/lua/compose_spec/reply_edit_and_origins.lua tests/lua/popup_spec.lua
+git add lua/ava-review/render/threads.lua lua/ava-review/comments/reply_history.lua lua/ava-review/comments/compose.lua tests/lua/compose_spec/reply_edit_and_origins.lua tests/lua/popup_spec.lua
 git commit -m "feat(compose): dock read-only thread history above reply modal"
 ```
 
@@ -186,9 +186,9 @@ help-me-pick: implement L1 (hours=0.25 cause=known material=familiar stakes=none
 - [ ] **Step 1: Update `docs/architecture.md`**
 
 Update the module table rows for:
-- `jpr.comments.popup`: note that `gt` opens scrolled to the start of the last comment and `R` auto-closes when resolving (keeping open + refreshing when unresolving).
-- `jpr.comments.compose`: note that `open_reply` docks a read-only thread history float above the reply input when the thread has messages (`<Tab>` / `<C-w>k` / `<C-w>j` switch panes).
-- Add a row for `jpr.comments.reply_history`: stacked two-pane geometry and read-only pre-scrolled thread history float paired with `jpr.comments.compose`.
+- `ava-review.comments.popup`: note that `gt` opens scrolled to the start of the last comment and `R` auto-closes when resolving (keeping open + refreshing when unresolving).
+- `ava-review.comments.compose`: note that `open_reply` docks a read-only thread history float above the reply input when the thread has messages (`<Tab>` / `<C-w>k` / `<C-w>j` switch panes).
+- Add a row for `ava-review.comments.reply_history`: stacked two-pane geometry and read-only pre-scrolled thread history float paired with `ava-review.comments.compose`.
 
 - [ ] **Step 2: Run full workspace verification**
 

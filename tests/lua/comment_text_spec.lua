@@ -1,8 +1,8 @@
 local root = vim.fs.dirname(vim.fs.dirname(vim.fs.dirname(vim.fn.fnamemodify(debug.getinfo(1, "S").source:sub(2), ":p"))))
 package.path = root .. "/lua/?.lua;" .. root .. "/lua/?/init.lua;" .. package.path
 
-local comment_text = require("jpr.render.comment_text")
-local threads = require("jpr.render.threads")
+local comment_text = require("ava-review.render.comment_text")
+local threads = require("ava-review.render.threads")
 
 local function render_body(body)
     return comment_text.render_body(body)

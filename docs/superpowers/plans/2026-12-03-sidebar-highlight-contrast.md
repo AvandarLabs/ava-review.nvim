@@ -4,20 +4,20 @@
 
 **Goal:** Reduce the left PR sidebar active-row highlight brightness by 5% (`0.10 -> 0.05`) and increase text contrast across all fragments, inline overflow extensions, and path tooltips with a WCAG AA floor (`4.5:1`) and hue/chroma preservation across dark and light colorschemes.
 
-**Architecture:** Extend `lua/jpr/highlights/contrast.lua`'s pure OKLCH `increase_contrast` function with optional `min_ratio` and `min_chroma_retention` options while preserving full 3-argument compatibility. Centralize sidebar selection brightness (`0.05`) and contrast boosting (`0.30` boost, `4.5` floor, `0.65` chroma retention) in `lua/jpr/views/panel_cursor/fragments.lua` via `boost_selection_foreground`, reuse it in `overflow.lua` so row fragments, inline extensions, and tooltips stay visually consistent, and update Lua specs and active docs.
+**Architecture:** Extend `lua/ava-review/highlights/contrast.lua`'s pure OKLCH `increase_contrast` function with optional `min_ratio` and `min_chroma_retention` options while preserving full 3-argument compatibility. Centralize sidebar selection brightness (`0.05`) and contrast boosting (`0.30` boost, `4.5` floor, `0.65` chroma retention) in `lua/ava-review/views/panel_cursor/fragments.lua` via `boost_selection_foreground`, reuse it in `overflow.lua` so row fragments, inline extensions, and tooltips stay visually consistent, and update Lua specs and active docs.
 
-**Tech Stack:** Neovim Lua (`lua/jpr/`), pure OKLCH / WCAG 2.1 color math, headless Neovim Lua spec suite (`./scripts/test-lua.sh`), `just check`.
+**Tech Stack:** Neovim Lua (`lua/ava-review/`), pure OKLCH / WCAG 2.1 color math, headless Neovim Lua spec suite (`./scripts/test-lua.sh`), `just check`.
 
 ---
 
 ## File Structure
 
-- `lua/jpr/highlights/contrast.lua`: Extend `increase_contrast(foreground_rgb, background_rgb, boost, opts)` with optional `min_ratio` and `min_chroma_retention` via monotonic OKLab lightness search helpers.
-- `lua/jpr/views/panel_cursor/fragments.lua`: Lower `BACKGROUND_BRIGHTEN` from `0.10` to `0.05`, raise contrast policy to `CONTRAST_BOOST = 0.30` with `MIN_CONTRAST_RATIO = 4.5` and `MIN_CHROMA_RETENTION = 0.65`, add `M.boost_selection_foreground`, and route `M.adjust_fragment_foregrounds` through it.
-- `lua/jpr/views/panel_cursor/overflow.lua`: Remove duplicated `CONTRAST_BOOST` constant and route `apply_tooltip_highlight` through `fragments_mod.boost_selection_foreground`.
-- `lua/jpr/views/panel_cursor/init.lua`: Re-export `M.boost_selection_foreground`.
+- `lua/ava-review/highlights/contrast.lua`: Extend `increase_contrast(foreground_rgb, background_rgb, boost, opts)` with optional `min_ratio` and `min_chroma_retention` via monotonic OKLab lightness search helpers.
+- `lua/ava-review/views/panel_cursor/fragments.lua`: Lower `BACKGROUND_BRIGHTEN` from `0.10` to `0.05`, raise contrast policy to `CONTRAST_BOOST = 0.30` with `MIN_CONTRAST_RATIO = 4.5` and `MIN_CHROMA_RETENTION = 0.65`, add `M.boost_selection_foreground`, and route `M.adjust_fragment_foregrounds` through it.
+- `lua/ava-review/views/panel_cursor/overflow.lua`: Remove duplicated `CONTRAST_BOOST` constant and route `apply_tooltip_highlight` through `fragments_mod.boost_selection_foreground`.
+- `lua/ava-review/views/panel_cursor/init.lua`: Re-export `M.boost_selection_foreground`.
 - `tests/lua/highlights_contrast_spec.lua`: Add Red/Green TDD unit assertions covering `increase_contrast` backwards compatibility, `min_ratio` WCAG AA floor across dark/light/mid-tone backgrounds, `min_chroma_retention` preserving green hues without white bleaching, readability overriding chroma when below floor, and boundary inputs.
-- `tests/lua/panel_cursor_spec.lua`: Update row-brightening expectations (`0.10 -> 0.05`), add dark and light colorscheme contrast assertions for `Normal`, `JprViewed`/`JprAdded`, `JprRemoved`, and `JprMuted`, and verify overflow extension marks and `JprPanelTooltip` highlight consistency in headless Neovim.
+- `tests/lua/panel_cursor_spec.lua`: Update row-brightening expectations (`0.10 -> 0.05`), add dark and light colorscheme contrast assertions for `Normal`, `AvaReviewViewed`/`AvaReviewAdded`, `AvaReviewRemoved`, and `AvaReviewMuted`, and verify overflow extension marks and `AvaReviewPanelTooltip` highlight consistency in headless Neovim.
 - `README.md`, `docs/architecture.md`, `docs/decisions.md`: Update active docs to describe the 5% OKLab row brightening and WCAG-AA-floored, chroma-preserving contrast adjustment.
 
 ---
@@ -25,7 +25,7 @@
 ### Task 1: Add WCAG floor and chroma-retention options to `contrast.increase_contrast`
 
 **Files:**
-- Modify: `lua/jpr/highlights/contrast.lua:182-241`
+- Modify: `lua/ava-review/highlights/contrast.lua:182-241`
 - Test: `tests/lua/highlights_contrast_spec.lua`
 
 - [ ] **Step 1: Write failing tests in `tests/lua/highlights_contrast_spec.lua`**
@@ -101,9 +101,9 @@ assert(
 Run: `nvim --headless -u NONE -i NONE -l tests/lua/highlights_contrast_spec.lua`
 Expected: FAIL on `onedark muted must reach WCAG AA 4.5:1` because `increase_contrast` ignores `opts`.
 
-- [ ] **Step 3: Implement `opts` (`min_ratio` and `min_chroma_retention`) in `lua/jpr/highlights/contrast.lua`**
+- [ ] **Step 3: Implement `opts` (`min_ratio` and `min_chroma_retention`) in `lua/ava-review/highlights/contrast.lua`**
 
-Replace `contrast_along_lightness` and `M.increase_contrast` in `lua/jpr/highlights/contrast.lua` with:
+Replace `contrast_along_lightness` and `M.increase_contrast` in `lua/ava-review/highlights/contrast.lua` with:
 
 ```lua
 --- Searches OKLab lightness from `lightness` toward white or black until the
@@ -239,7 +239,7 @@ Expected: `highlights_contrast_spec: ok` and exit code `0`.
 - [ ] **Step 5: Commit Task 1**
 
 ```bash
-git add lua/jpr/highlights/contrast.lua tests/lua/highlights_contrast_spec.lua
+git add lua/ava-review/highlights/contrast.lua tests/lua/highlights_contrast_spec.lua
 git commit -m "feat(highlights): add min_ratio floor and chroma retention to increase_contrast"
 ```
 
@@ -248,30 +248,30 @@ git commit -m "feat(highlights): add min_ratio floor and chroma retention to inc
 ### Task 2: Tone down sidebar row highlight by 5% and apply unified contrast boost across row, extension, and tooltip
 
 **Files:**
-- Modify: `lua/jpr/views/panel_cursor/fragments.lua:1-68,215-223`
-- Modify: `lua/jpr/views/panel_cursor/overflow.lua:1-10,129-138`
-- Modify: `lua/jpr/views/panel_cursor/init.lua:14-18`
+- Modify: `lua/ava-review/views/panel_cursor/fragments.lua:1-68,215-223`
+- Modify: `lua/ava-review/views/panel_cursor/overflow.lua:1-10,129-138`
+- Modify: `lua/ava-review/views/panel_cursor/init.lua:14-18`
 - Test: `tests/lua/panel_cursor_spec.lua`
 
 - [ ] **Step 1: Update and expand `tests/lua/panel_cursor_spec.lua` first (Red)**
 
 Update `tests/lua/panel_cursor_spec.lua` so it asserts:
 1. `bright_bg = contrast.brighten_background(cursorline_bg, 0.05)` (5% reduction from old `0.10`, strictly dimmer than `contrast.brighten_background(cursorline_bg, 0.10)`).
-2. `adjust_fragment_foregrounds` boosts dark-theme `Normal`, `JprViewed`/`JprAdded` (green), `JprRemoved` (red), and `JprMuted` (muted grey) to `>= 4.5:1` and strictly stronger than the old 10% boost, while keeping bright/pastel greens chromatic (not `#ffffff`).
-3. `adjust_fragment_foregrounds` darkens light-theme `Normal`, `JprViewed`/`JprAdded`, `JprRemoved`, and `JprMuted` to `>= 4.5:1` against a light selection background (`GitHub Light` and `Catppuccin Latte`).
-4. `panel_cursor.sync(panel)` sets `JprPanelCursorLine.bg == bright_bg` (the 5% brightened background), paints matching boosted fragment marks onto both the sidebar buffer and the inline overflow extension float buffer, and defines `JprPanelTooltip` with `bg == bright_bg` and `fg == panel_cursor.boost_selection_foreground(0xabb2bf, bright_bg)`.
+2. `adjust_fragment_foregrounds` boosts dark-theme `Normal`, `AvaReviewViewed`/`AvaReviewAdded` (green), `AvaReviewRemoved` (red), and `AvaReviewMuted` (muted grey) to `>= 4.5:1` and strictly stronger than the old 10% boost, while keeping bright/pastel greens chromatic (not `#ffffff`).
+3. `adjust_fragment_foregrounds` darkens light-theme `Normal`, `AvaReviewViewed`/`AvaReviewAdded`, `AvaReviewRemoved`, and `AvaReviewMuted` to `>= 4.5:1` against a light selection background (`GitHub Light` and `Catppuccin Latte`).
+4. `panel_cursor.sync(panel)` sets `AvaReviewPanelCursorLine.bg == bright_bg` (the 5% brightened background), paints matching boosted fragment marks onto both the sidebar buffer and the inline overflow extension float buffer, and defines `AvaReviewPanelTooltip` with `bg == bright_bg` and `fg == panel_cursor.boost_selection_foreground(0xabb2bf, bright_bg)`.
 5. Print `"panel_cursor_spec: ok"` at the end so test output is explicit.
 
 Exact changes in `tests/lua/panel_cursor_spec.lua`:
 - Update lines 17-27 to verify `0.05` brightening and that `after_l < select(1, contrast.rgb_to_oklch(contrast.brighten_background(cursorline_bg, 0.10)))`.
 - Keep the 3-arg `contrast.increase_contrast(..., 0.10)` regression test block (still testing `contrast.increase_contrast` against `bright_bg`), and expand lines 85-101 to test `panel_cursor.adjust_fragment_foregrounds` on:
-  - Dark theme (`Normal = 0xabb2bf`, `JprViewed = 0x98c379`, `JprAdded = 0xb3f6c0`, `JprRemoved = 0xe06c75`, `JprMuted = 0x5c6370`) over `bright_bg`: every group reaches `>= 4.49` contrast ratio, exceeds the old 10% boost against `old_bright_bg`, and `JprAdded` (`#b3f6c0`) stays chromatic (`~= 0xffffff`, chroma `>= 0.06`).
-  - Light theme (`Normal = 0x4c4f69`, `JprViewed = 0x40a02b`, `JprRemoved = 0xd20f39`, `JprMuted = 0x8c8fa1`) over `light_sel_bg = contrast.brighten_background(0xdce0e8, 0.05)`: every group darkens relative to source lightness and reaches `>= 4.49` contrast ratio.
+  - Dark theme (`Normal = 0xabb2bf`, `AvaReviewViewed = 0x98c379`, `AvaReviewAdded = 0xb3f6c0`, `AvaReviewRemoved = 0xe06c75`, `AvaReviewMuted = 0x5c6370`) over `bright_bg`: every group reaches `>= 4.49` contrast ratio, exceeds the old 10% boost against `old_bright_bg`, and `AvaReviewAdded` (`#b3f6c0`) stays chromatic (`~= 0xffffff`, chroma `>= 0.06`).
+  - Light theme (`Normal = 0x4c4f69`, `AvaReviewViewed = 0x40a02b`, `AvaReviewRemoved = 0xd20f39`, `AvaReviewMuted = 0x8c8fa1`) over `light_sel_bg = contrast.brighten_background(0xdce0e8, 0.05)`: every group darkens relative to source lightness and reaches `>= 4.49` contrast ratio.
 - In the focused headless Neovim test block (lines 180-249):
   - Assert `cursorline_hl.bg == bright_bg`.
-  - Assert both `Normal` and `JprAdded` fragments on the selected row reach `>= 4.49` and match `panel_cursor.boost_selection_foreground`.
-  - Assert the inline overflow extension float uses `JprPanelCursorLine` in `winhighlight` and has boosted extmarks in `selection_namespace` matching the sidebar row's boosted `JprAdded` foreground.
-  - Assert the tooltip float uses `JprPanelTooltip` with `bg == bright_bg` and `fg == panel_cursor.boost_selection_foreground(0xabb2bf, bright_bg)`.
+  - Assert both `Normal` and `AvaReviewAdded` fragments on the selected row reach `>= 4.49` and match `panel_cursor.boost_selection_foreground`.
+  - Assert the inline overflow extension float uses `AvaReviewPanelCursorLine` in `winhighlight` and has boosted extmarks in `selection_namespace` matching the sidebar row's boosted `AvaReviewAdded` foreground.
+  - Assert the tooltip float uses `AvaReviewPanelTooltip` with `bg == bright_bg` and `fg == panel_cursor.boost_selection_foreground(0xabb2bf, bright_bg)`.
   - Print `"panel_cursor_spec: ok"` on the final line.
 
 - [ ] **Step 2: Run `panel_cursor_spec.lua` to verify it fails**
@@ -281,7 +281,7 @@ Expected: FAIL because `BACKGROUND_BRIGHTEN` is still `0.10`, `CONTRAST_BOOST` i
 
 - [ ] **Step 3: Implement changes in `fragments.lua`, `overflow.lua`, and `init.lua`**
 
-In `lua/jpr/views/panel_cursor/fragments.lua`:
+In `lua/ava-review/views/panel_cursor/fragments.lua`:
 - Set:
 ```lua
 local BACKGROUND_BRIGHTEN = 0.05
@@ -308,8 +308,8 @@ end
 ```
 - Update `M.adjust_fragment_foregrounds` docstring and body to use `M.boost_selection_foreground(foreground, background_rgb)`.
 
-In `lua/jpr/views/panel_cursor/overflow.lua`:
-- Remove `local contrast = require("jpr.highlights.contrast")` and `local CONTRAST_BOOST = 0.10`.
+In `lua/ava-review/views/panel_cursor/overflow.lua`:
+- Remove `local contrast = require("ava-review.highlights.contrast")` and `local CONTRAST_BOOST = 0.10`.
 - Update `apply_tooltip_highlight`:
 ```lua
 local function apply_tooltip_highlight(background)
@@ -320,11 +320,11 @@ local function apply_tooltip_highlight(background)
         spec.fg = foreground
         spec.ctermfg = fragments_mod.cterm_color(foreground)
     end
-    vim.api.nvim_set_hl(0, "JprPanelTooltip", spec)
+    vim.api.nvim_set_hl(0, "AvaReviewPanelTooltip", spec)
 end
 ```
 
-In `lua/jpr/views/panel_cursor/init.lua`:
+In `lua/ava-review/views/panel_cursor/init.lua`:
 - Re-export `M.boost_selection_foreground = fragments_mod.boost_selection_foreground`.
 
 - [ ] **Step 4: Run `panel_cursor_spec.lua` and full Lua spec suite to verify pass**
@@ -335,7 +335,7 @@ Expected: `panel_cursor_spec: ok` and all Lua specs pass with exit code `0`.
 - [ ] **Step 5: Commit Task 2**
 
 ```bash
-git add lua/jpr/views/panel_cursor/fragments.lua lua/jpr/views/panel_cursor/overflow.lua lua/jpr/views/panel_cursor/init.lua tests/lua/panel_cursor_spec.lua
+git add lua/ava-review/views/panel_cursor/fragments.lua lua/ava-review/views/panel_cursor/overflow.lua lua/ava-review/views/panel_cursor/init.lua tests/lua/panel_cursor_spec.lua
 git commit -m "fix(panel): tone down sidebar row highlight brightness and raise fragment contrast"
 ```
 
@@ -355,12 +355,12 @@ Update lines 126-131 of `README.md` to state that the focused sidebar row backgr
 - [ ] **Step 2: Update `docs/architecture.md`**
 
 Update:
-- The `jpr.highlights` table row (line 330) to document `increase_contrast`'s optional `min_ratio` WCAG contrast floor and `min_chroma_retention` chromatic color preservation.
-- The `jpr.views.panel` and `jpr.views.panel_cursor` table rows (lines 356-357) to document the 5% OKLab row brightening (`BACKGROUND_BRIGHTEN = 0.05`) and shared `boost_selection_foreground` helper (30% boost, 4.5:1 floor, 65% chroma retention) used across the sidebar row, inline overflow extensions, and `JprPanelTooltip`.
+- The `ava-review.highlights` table row (line 330) to document `increase_contrast`'s optional `min_ratio` WCAG contrast floor and `min_chroma_retention` chromatic color preservation.
+- The `ava-review.views.panel` and `ava-review.views.panel_cursor` table rows (lines 356-357) to document the 5% OKLab row brightening (`BACKGROUND_BRIGHTEN = 0.05`) and shared `boost_selection_foreground` helper (30% boost, 4.5:1 floor, 65% chroma retention) used across the sidebar row, inline overflow extensions, and `AvaReviewPanelTooltip`.
 
 - [ ] **Step 3: Append a concise decision entry in `docs/decisions.md`**
 
-Document the decision, rationale (5% brightening prevents washing out pure white text and harsh dark-theme highlight bands; 30% boost + 4.5:1 floor + 65% chroma retention keeps default/white, green `JprViewed`/`JprAdded`, red, and muted text crisp without bleaching bright greens to white across dark and light colorschemes), and consequences.
+Document the decision, rationale (5% brightening prevents washing out pure white text and harsh dark-theme highlight bands; 30% boost + 4.5:1 floor + 65% chroma retention keeps default/white, green `AvaReviewViewed`/`AvaReviewAdded`, red, and muted text crisp without bleaching bright greens to white across dark and light colorschemes), and consequences.
 
 - [ ] **Step 4: Run `just check` and verify zero em dashes in modified files**
 

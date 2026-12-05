@@ -2,9 +2,9 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** Build a `jpr`-owned color-coded top-right floating toast stack with live in-progress spinners across all async/GitHub operations, inline Submit Review modal progress, engine-computed `SyncDelta` auto-refresh alerts (filtering out the user's own actions), and blue notifications for local agent replies and pre-pass findings.
+**Goal:** Build a `ava-review`-owned color-coded top-right floating toast stack with live in-progress spinners across all async/GitHub operations, inline Submit Review modal progress, engine-computed `SyncDelta` auto-refresh alerts (filtering out the user's own actions), and blue notifications for local agent replies and pre-pass findings.
 
-**Architecture:** The Rust engine (`review-model`, `review-core`, `review-rpc`, bumped to `PROTOCOL_VERSION = 12`) computes pure `SyncDelta` diffs with self-action filtering and emits `AgentReplied` / `AgentPrepassWritten` events so the dependency rule holds and any future frontend reuses the same logic. On the Neovim side, `lua/jpr/notify.lua` manages a non-focusable top-right floating toast stack with semantic red/green/blue/amber highlights and animated progress handles, wired into centralized RPC progress tracking in `jpr.session`, the Submit Review modal, and `jpr.session.events` auto-refresh handlers.
+**Architecture:** The Rust engine (`review-model`, `review-core`, `review-rpc`, bumped to `PROTOCOL_VERSION = 12`) computes pure `SyncDelta` diffs with self-action filtering and emits `AgentReplied` / `AgentPrepassWritten` events so the dependency rule holds and any future frontend reuses the same logic. On the Neovim side, `lua/ava-review/notify.lua` manages a non-focusable top-right floating toast stack with semantic red/green/blue/amber highlights and animated progress handles, wired into centralized RPC progress tracking in `ava-review.session`, the Submit Review modal, and `ava-review.session.events` auto-refresh handlers.
 
 **Tech Stack:** Rust (edition 2024, `serde`, `anyhow`), Neovim Lua (`vim.api.nvim_open_win`, `vim.uv.new_timer`), `just check` (`cargo fmt`, `cargo clippy -- -D warnings`, `cargo test --workspace --all-features`, `./scripts/test-lua.sh`).
 
@@ -13,17 +13,17 @@
 ## Global Constraints
 
 - **Dependency rule:** `crates/review-*` crates never depend on Neovim, Lua, `cli-tui`, or any UI crate.
-- **Protocol lockstep:** Bump `PROTOCOL_VERSION` from `11` to `12` in both `crates/review-rpc/src/protocol.rs` and `lua/jpr/rpc.lua`, and update `docs/protocol.md` and `docs/architecture.md` in the same change.
+- **Protocol lockstep:** Bump `PROTOCOL_VERSION` from `11` to `12` in both `crates/review-rpc/src/protocol.rs` and `lua/ava-review/rpc.lua`, and update `docs/protocol.md` and `docs/architecture.md` in the same change.
 - **No `unsafe` Rust; clippy pedantic + nursery clean (`-D warnings`).**
 - **Keep functions short (<= 45 lines); no em dashes (`—`) in comments or copy.**
-- **No double notifications:** `jpr.notify` renders its own top-right floating toast windows and never calls `vim.notify`. Failed progress toasts transition in place to red without emitting a second error toast.
+- **No double notifications:** `ava-review.notify` renders its own top-right floating toast windows and never calls `vim.notify`. Failed progress toasts transition in place to red without emitting a second error toast.
 - **Red/green TDD:** Write a failing test and verify it fails before writing implementation code for every task.
 
 ## Review Focus
 
 1. **Initial PR sync must not alert:** First sync after opening a PR (`before.had_pr == false`) must emit `delta: None` so opening a PR never fires a noisy "N files changed" toast. (Pinned in Task 2 & Task 3)
 2. **Queued `tmp-*` comments landing via `id_map` must not alert:** A comment queued offline with a temporary ID that lands on GitHub and returns with its real ID in `id_map` must not be counted in `new_comments`. (Pinned in Task 2)
-3. **Own `:Jpr push` must not alert:** When `pushed_head` matches the pulled `pr.head_sha`, `files_changed` must be `0` and `head_moved` must be `false`. (Pinned in Task 2 & Task 3)
+3. **Own `:AvaReview push` must not alert:** When `pushed_head` matches the pulled `pr.head_sha`, `files_changed` must be `0` and `head_moved` must be `false`. (Pinned in Task 2 & Task 3)
 4. **Fast local RPCs (< 150 ms) must not flicker:** A `progress` handle created with `delay_ms = 150` that is cancelled before 150 ms must never open a window and must stop its delay timer cleanly. (Pinned in Task 4)
 5. **Teardown while spinners are active:** Closing a session or invoking `notify.clear()` while progress toasts are spinning must close all windows and stop all timers without raising errors. (Pinned in Task 4 & Task 5)
 
@@ -130,7 +130,7 @@ git commit -m "feat(core): add pure SyncDelta computation with self-action filte
 - Modify: `crates/review-core/src/session/agent_loop.rs`
 - Modify: `crates/review-core/src/session/sync/tests.rs` (or `crates/review-core/src/session/sync.rs` tests)
 - Modify: `crates/review-rpc/src/protocol.rs` (`PROTOCOL_VERSION = 12`)
-- Modify: `lua/jpr/rpc.lua` (`M.PROTOCOL_VERSION = 12`)
+- Modify: `lua/ava-review/rpc.lua` (`M.PROTOCOL_VERSION = 12`)
 - Modify: `docs/protocol.md` (document v12 changes)
 - Modify: `docs/architecture.md` (document `sync_delta.rs`, `PROTOCOL_VERSION = 12`)
 
@@ -166,7 +166,7 @@ Expected: FAIL.
   - In `agent_reply`, after `save_and_announce_threads()`, publish `Event::AgentReplied` with `thread_id`, `author`, `updated.anchor.file`, `updated.anchor.start.or(updated.anchor.end)`, and `view`.
 - In `crates/review-core/src/session/agent_loop.rs`:
   - In `prepass_write`, after publishing `Event::ThreadsChanged`, publish `Event::AgentPrepassWritten { count: created.len(), view: Box::new(view.clone()) }`.
-- Bump `PROTOCOL_VERSION = 12` in `crates/review-rpc/src/protocol.rs` and `lua/jpr/rpc.lua` (and update any protocol-version assertions in tests).
+- Bump `PROTOCOL_VERSION = 12` in `crates/review-rpc/src/protocol.rs` and `lua/ava-review/rpc.lua` (and update any protocol-version assertions in tests).
 - Update `docs/protocol.md` and `docs/architecture.md` with v12 event shapes.
 
 - [ ] **Step 4: Run full Rust test suite and clippy**
@@ -177,23 +177,23 @@ Expected: PASS with zero warnings.
 - [ ] **Step 5: Commit**
 
 ```bash
-git add crates/ lua/jpr/rpc.lua docs/protocol.md docs/architecture.md
+git add crates/ lua/ava-review/rpc.lua docs/protocol.md docs/architecture.md
 git commit -m "feat(engine): emit SyncDelta, AgentReplied, and AgentPrepassWritten (protocol v12)"
 ```
 
 ---
 
-### Task 4: `jpr.notify` Top-Right Color-Coded Floating Toast Stack & Highlights
+### Task 4: `ava-review.notify` Top-Right Color-Coded Floating Toast Stack & Highlights
 
 **Files:**
-- Modify: `lua/jpr/highlights/init.lua`
-- Create: `lua/jpr/notify.lua`
-- Modify: `lua/jpr/init.lua`
+- Modify: `lua/ava-review/highlights/init.lua`
+- Create: `lua/ava-review/notify.lua`
+- Modify: `lua/ava-review/init.lua`
 - Create: `tests/lua/notify_spec.lua`
-- Modify: existing `tests/lua/*.lua` specs that stub `vim.notify` to capture `jpr` notifications via `jpr.notify.set_listener` (or `get_history`)
+- Modify: existing `tests/lua/*.lua` specs that stub `vim.notify` to capture `ava-review` notifications via `ava-review.notify.set_listener` (or `get_history`)
 
 **Interfaces:**
-- Produces in `lua/jpr/notify.lua`:
+- Produces in `lua/ava-review/notify.lua`:
   - `M.error(message, opts?) -> toast_id`
   - `M.success(message, opts?) -> toast_id`
   - `M.info(message, opts?) -> toast_id`
@@ -202,17 +202,17 @@ git commit -m "feat(engine): emit SyncDelta, AgentReplied, and AgentPrepassWritt
   - `M.get_toasts() -> table[]` (active visible toasts, for inspection/tests)
   - `M.set_listener(fn | nil)` (optional callback `(kind, message)` for tests without touching `vim.notify`)
   - `M.clear()` (closes all toast windows, stops all timers)
-- Produces in `lua/jpr/init.lua`:
+- Produces in `lua/ava-review/init.lua`:
   - `M.error(message)`, `M.warn(message)`, `M.success(message)`, `M.info(message)`, `M.progress(message, opts?)`
 
 - [ ] **Step 1: Write failing Lua spec `tests/lua/notify_spec.lua`**
 
 Tests to include:
-- Highlight links: `JprNotifyErrorBorder`/`Title` -> `DiagnosticError`, `JprNotifySuccessBorder`/`Title` -> `DiagnosticOk`, `JprNotifyInfoBorder`/`Title` -> `DiagnosticInfo`, `JprNotifyWarnBorder`/`Title` -> `DiagnosticWarn`, `JprNotifyProgressBorder`/`Title` -> `DiagnosticInfo`.
-- Top-right window placement: calling `notify.error("boom")` opens a non-focusable (`focusable = false`) floating window with `anchor = "NE"`, border highlight `JprNotifyErrorBorder`, and does NOT call `vim.notify`.
-- Color coding per kind: `error` uses `JprNotifyError*`, `success` uses `JprNotifySuccess*`, `info` uses `JprNotifyInfo*`, `warn` uses `JprNotifyWarn*`.
+- Highlight links: `AvaReviewNotifyErrorBorder`/`Title` -> `DiagnosticError`, `AvaReviewNotifySuccessBorder`/`Title` -> `DiagnosticOk`, `AvaReviewNotifyInfoBorder`/`Title` -> `DiagnosticInfo`, `AvaReviewNotifyWarnBorder`/`Title` -> `DiagnosticWarn`, `AvaReviewNotifyProgressBorder`/`Title` -> `DiagnosticInfo`.
+- Top-right window placement: calling `notify.error("boom")` opens a non-focusable (`focusable = false`) floating window with `anchor = "NE"`, border highlight `AvaReviewNotifyErrorBorder`, and does NOT call `vim.notify`.
+- Color coding per kind: `error` uses `AvaReviewNotifyError*`, `success` uses `AvaReviewNotifySuccess*`, `info` uses `AvaReviewNotifyInfo*`, `warn` uses `AvaReviewNotifyWarn*`.
 - Stacking and reflow: opening 3 toasts stacks their `row` values monotonically downward without overlap; dismissing the first reflows the remaining two upward; exceeding max 6 toasts evicts the oldest non-progress toast.
-- Progress lifecycle (immediate): `notify.progress("Submitting...")` opens a visible toast immediately; `handle:update("Almost done...")` updates its buffer text in place without opening a second window; `handle:succeed("Review submitted")` transitions its highlight to `JprNotifySuccess*`; `handle:fail("boom")` transitions to `JprNotifyError*`.
+- Progress lifecycle (immediate): `notify.progress("Submitting...")` opens a visible toast immediately; `handle:update("Almost done...")` updates its buffer text in place without opening a second window; `handle:succeed("Review submitted")` transitions its highlight to `AvaReviewNotifySuccess*`; `handle:fail("boom")` transitions to `AvaReviewNotifyError*`.
 - Delayed progress (no flicker): `notify.progress("Fast op", { delay_ms = 150 })` followed immediately by `handle:cancel()` never opens a floating window; if not cancelled, it opens after ~160 ms.
 - Clean teardown: `notify.clear()` closes all windows and stops all active timers cleanly even while progress spinners are running.
 
@@ -221,16 +221,16 @@ Tests to include:
 Run: `./scripts/test-lua.sh tests/lua/notify_spec.lua`
 Expected: FAIL (`module 'jpr.notify' not found`).
 
-- [ ] **Step 3: Implement highlights, `lua/jpr/notify.lua`, and wire `lua/jpr/init.lua`**
+- [ ] **Step 3: Implement highlights, `lua/ava-review/notify.lua`, and wire `lua/ava-review/init.lua`**
 
-- Add `JprNotify*` semantic links to `SEMANTIC_LINKS` in `lua/jpr/highlights/init.lua`.
-- Implement `lua/jpr/notify.lua` with:
+- Add `AvaReviewNotify*` semantic links to `SEMANTIC_LINKS` in `lua/ava-review/highlights/init.lua`.
+- Implement `lua/ava-review/notify.lua` with:
   - Top-right `anchor = "NE"`, `relative = "editor"`, `border = "rounded"`, `focusable = false`, `zindex = 250`, `winhighlight` mapping `FloatBorder` and `FloatTitle` to the kind's semantic highlight groups.
   - Shared 80 ms spinner timer (Braille frames `⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏`), started only while visible progress toasts exist and stopped immediately when none remain.
   - Per-toast auto-dismiss timer (`error`: 6000 ms, `warn`: 5000 ms, `info`: 4500 ms, `success`: 3500 ms; configurable via `opts.timeout_ms`).
   - `VimLeavePre` autocmd calling `M.clear()`.
-- Route `jpr.error`, `jpr.warn`, `jpr.info` through `jpr.notify` in `lua/jpr/init.lua`, and add `jpr.success` and `jpr.progress`.
-- Update existing `tests/lua/*_spec.lua` files that stubbed `vim.notify` to listen via `require("jpr.notify").set_listener(...)` (and clear toasts in teardown) so the entire Lua suite stays green.
+- Route `ava-review.error`, `ava-review.warn`, `ava-review.info` through `ava-review.notify` in `lua/ava-review/init.lua`, and add `ava-review.success` and `ava-review.progress`.
+- Update existing `tests/lua/*_spec.lua` files that stubbed `vim.notify` to listen via `require("ava-review.notify").set_listener(...)` (and clear toasts in teardown) so the entire Lua suite stays green.
 
 - [ ] **Step 4: Run full Lua test suite**
 
@@ -240,7 +240,7 @@ Expected: PASS.
 - [ ] **Step 5: Commit**
 
 ```bash
-git add lua/jpr/highlights/init.lua lua/jpr/notify.lua lua/jpr/init.lua tests/lua/
+git add lua/ava-review/highlights/init.lua lua/ava-review/notify.lua lua/ava-review/init.lua tests/lua/
 git commit -m "feat(nvim): add color-coded top-right toast stack with live progress spinners"
 ```
 
@@ -249,21 +249,21 @@ git commit -m "feat(nvim): add color-coded top-right toast stack with live progr
 ### Task 5: Centralized RPC In-Progress Indicators & Submit Review Modal Progress
 
 **Files:**
-- Create: `lua/jpr/session/progress.lua`
-- Modify: `lua/jpr/session/init.lua`
-- Modify: `lua/jpr/session/commands.lua`
-- Modify: `lua/jpr/render/submit.lua`
-- Modify: `lua/jpr/views/submit.lua`
-- Modify: `lua/jpr/views/diff/init.lua`
-- Modify: `lua/jpr/session/events.lua` (`streamProgress` updates active stream toast instead of `nvim_echo`)
+- Create: `lua/ava-review/session/progress.lua`
+- Modify: `lua/ava-review/session/init.lua`
+- Modify: `lua/ava-review/session/commands.lua`
+- Modify: `lua/ava-review/render/submit.lua`
+- Modify: `lua/ava-review/views/submit.lua`
+- Modify: `lua/ava-review/views/diff/init.lua`
+- Modify: `lua/ava-review/session/events.lua` (`streamProgress` updates active stream toast instead of `nvim_echo`)
 - Create: `tests/lua/progress_and_submit_spec.lua`
 
 **Interfaces:**
-- Produces in `lua/jpr/session/progress.lua`:
+- Produces in `lua/ava-review/session/progress.lua`:
   - `M.get_spec_from_request(method, params) -> { label: string, delay_ms: integer } | nil`
   - `M.start(session, method, params, opts?) -> handle | nil`
   - `M.cancel_all(session)` (called on `forget` / session teardown)
-- Consumes: `jpr.notify.progress`
+- Consumes: `ava-review.notify.progress`
 
 - [ ] **Step 1: Write failing Lua spec `tests/lua/progress_and_submit_spec.lua`**
 
@@ -282,13 +282,13 @@ Expected: FAIL.
 
 - [ ] **Step 3: Implement `progress.lua`, wire `session/init.lua`, `session/commands.lua`, `views/submit.lua`, `render/submit.lua`, `views/diff/init.lua`, `session/events.lua`**
 
-- Create `lua/jpr/session/progress.lua` with `get_spec_from_request`, `start` (tracking active handles on `session.active_progress`), and `cancel_all(session)`.
-- Update `session.request(session, method, params, on_result, on_error, opts)` to start/track progress, cancel on auth pause, fail in place on error (without duplicate `jpr.error`), and succeed/cancel on result. Call `progress.cancel_all(session)` in `forget(session)`.
-- Update `sync_session` and `push_session` in `lua/jpr/session/commands.lua` to use progress handles and `jpr.success` for user-initiated successes (`pushed <sha>`, `<mode> view`).
-- Update `lua/jpr/render/submit.lua` to accept optional 4th param `opts` (`{ is_submitting = boolean }`), displaying `"Submitting review to GitHub..."` (highlighted with `JprNotifyProgressTitle`) when `is_submitting` is true.
-- Update `lua/jpr/views/submit.lua` to call `paint_modal(state)` when setting `state.in_flight = true` and again on error when clearing `state.in_flight = false`, passing `{ success_message = "Review submitted" }` to `session.request`.
-- Update `lua/jpr/views/diff/init.lua` to remove `vim.api.nvim_echo` loading/clearing lines (now handled by delayed `fileDiff` progress toast).
-- Update `handle_stream_progress` in `lua/jpr/session/events.lua` to update `session.stream_progress_handle` in place (creating one if needed and cancelling when `stream` finishes).
+- Create `lua/ava-review/session/progress.lua` with `get_spec_from_request`, `start` (tracking active handles on `session.active_progress`), and `cancel_all(session)`.
+- Update `session.request(session, method, params, on_result, on_error, opts)` to start/track progress, cancel on auth pause, fail in place on error (without duplicate `ava-review.error`), and succeed/cancel on result. Call `progress.cancel_all(session)` in `forget(session)`.
+- Update `sync_session` and `push_session` in `lua/ava-review/session/commands.lua` to use progress handles and `ava-review.success` for user-initiated successes (`pushed <sha>`, `<mode> view`).
+- Update `lua/ava-review/render/submit.lua` to accept optional 4th param `opts` (`{ is_submitting = boolean }`), displaying `"Submitting review to GitHub..."` (highlighted with `AvaReviewNotifyProgressTitle`) when `is_submitting` is true.
+- Update `lua/ava-review/views/submit.lua` to call `paint_modal(state)` when setting `state.in_flight = true` and again on error when clearing `state.in_flight = false`, passing `{ success_message = "Review submitted" }` to `session.request`.
+- Update `lua/ava-review/views/diff/init.lua` to remove `vim.api.nvim_echo` loading/clearing lines (now handled by delayed `fileDiff` progress toast).
+- Update `handle_stream_progress` in `lua/ava-review/session/events.lua` to update `session.stream_progress_handle` in place (creating one if needed and cancelling when `stream` finishes).
 
 - [ ] **Step 4: Run full Lua test suite**
 
@@ -298,7 +298,7 @@ Expected: PASS.
 - [ ] **Step 5: Commit**
 
 ```bash
-git add lua/jpr/ tests/lua/progress_and_submit_spec.lua
+git add lua/ava-review/ tests/lua/progress_and_submit_spec.lua
 git commit -m "feat(nvim): show in-progress toast indicators for RPC ops and submit modal"
 ```
 
@@ -307,9 +307,9 @@ git commit -m "feat(nvim): show in-progress toast indicators for RPC ops and sub
 ### Task 6: Sync Auto-Refresh & Blue Notifications for Sync Deltas and Local Agent Replies
 
 **Files:**
-- Modify: `lua/jpr/session/events.lua`
-- Modify: `lua/jpr/comments/popup.lua` (refresh open popup when threads change / agent replies)
-- Modify: `docs/architecture.md` (document `jpr.notify`, `jpr.session.progress`, sync delta auto-refresh, and agent reply alerts)
+- Modify: `lua/ava-review/session/events.lua`
+- Modify: `lua/ava-review/comments/popup.lua` (refresh open popup when threads change / agent replies)
+- Modify: `docs/architecture.md` (document `ava-review.notify`, `ava-review.session.progress`, sync delta auto-refresh, and agent reply alerts)
 - Create: `tests/lua/sync_and_agent_alerts_spec.lua`
 
 **Interfaces:**
@@ -317,7 +317,7 @@ git commit -m "feat(nvim): show in-progress toast indicators for RPC ops and sub
   - Protocol v12 `Event::Synced { view, isBackground, delta }`
   - Protocol v12 `Event::AgentReplied { threadId, author, file, line, view }`
   - Protocol v12 `Event::AgentPrepassWritten { count, view }`
-  - `jpr.info` (blue toast)
+  - `ava-review.info` (blue toast)
 - Produces:
   - Pure formatter `events.build_sync_delta_message(session, delta) -> string | nil`
   - Pure formatter `events.build_agent_reply_message(params) -> string`
@@ -347,14 +347,14 @@ Expected: FAIL.
 
 - [ ] **Step 3: Implement sync delta auto-refresh, agent reply/prepass handlers, and docs**
 
-- In `lua/jpr/session/events.lua`:
+- In `lua/ava-review/session/events.lua`:
   - Add pure helpers `M.build_sync_delta_message(session, delta)` and `M.build_agent_reply_message(params)`.
   - On `params.type == "synced"`: call `show_session(session, params.view)`, then if `params.delta` has changes, run `diff.redraw_all` (on file/head changes), `diff.redraw_threads` + `conversation.refresh` + `popup.refresh` (on comment/thread changes), `stream.refresh(session, true)`, and show `jpr().info(summary)`.
   - On `params.type == "agentReplied"`: apply `params.view`, refresh open popup for `params.threadId` if present, and show `jpr().info(M.build_agent_reply_message(params))`.
   - On `params.type == "agentPrepassWritten"`: apply `params.view` and show `jpr().info(...)`.
-- In `lua/jpr/comments/popup.lua`:
+- In `lua/ava-review/comments/popup.lua`:
   - Add `M.refresh_thread_by_id(session, thread_id)` (or refresh via `threads` RPC when the open popup contains `thread_id`) so an open popup updates live when an agent replies or sync brings new replies.
-- Update `docs/architecture.md` with `jpr.notify`, `jpr.session.progress`, and the new event flows.
+- Update `docs/architecture.md` with `ava-review.notify`, `ava-review.session.progress`, and the new event flows.
 
 - [ ] **Step 4: Run full workspace verification (`just check`)**
 
@@ -364,6 +364,6 @@ Expected: `cargo fmt --check`, `cargo clippy --workspace --all-targets --all-fea
 - [ ] **Step 5: Commit**
 
 ```bash
-git add lua/jpr/ docs/architecture.md tests/lua/sync_and_agent_alerts_spec.lua
+git add lua/ava-review/ docs/architecture.md tests/lua/sync_and_agent_alerts_spec.lua
 git commit -m "feat(nvim): auto-refresh on sync deltas and show blue toasts for sync and agent replies"
 ```

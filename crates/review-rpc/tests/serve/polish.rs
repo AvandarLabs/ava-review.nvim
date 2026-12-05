@@ -191,7 +191,7 @@ fn assert_socket_refuses_method(stream: &mut std::os::unix::net::UnixStream, lin
 #[cfg(unix)]
 #[test]
 fn unix_socket_refuses_push_and_prepare_conflict_resolution() {
-    let socket_guard = create_temp_socket_path("jpr-serve");
+    let socket_guard = create_temp_socket_path("ava-review-serve");
     let is_done = Arc::new(AtomicBool::new(false));
     let server_handle = spawn_socket_test_server(socket_guard.0.clone(), &is_done);
     let mut stream = connect_socket(&socket_guard.0);

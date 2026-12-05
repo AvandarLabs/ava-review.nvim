@@ -1,8 +1,8 @@
 local root = vim.fs.dirname(vim.fs.dirname(vim.fs.dirname(vim.fn.fnamemodify(debug.getinfo(1, "S").source:sub(2), ":p"))))
 package.path = root .. "/lua/?.lua;" .. root .. "/lua/?/init.lua;" .. package.path
 
-local card_header = require("jpr.render.threads.card_header")
-local card_gutter = require("jpr.render.threads.card_gutter")
+local card_header = require("ava-review.render.threads.card_header")
+local card_gutter = require("ava-review.render.threads.card_gutter")
 
 local function find_span_text(header, group)
     for _, span in ipairs(header.spans) do
@@ -24,8 +24,8 @@ local root_header = card_header.create_card_header_from_message({
     updated = "2026-11-20T00:00:00Z",
 })
 assert(root_header.text == "@alice · 2026-11-20T00:00:00Z", root_header.text)
-assert(find_span_text(root_header, "JprAuthor") == "@alice", vim.inspect(root_header.spans))
-assert(find_span_text(root_header, "JprMuted") == " · 2026-11-20T00:00:00Z", vim.inspect(root_header.spans))
+assert(find_span_text(root_header, "AvaReviewAuthor") == "@alice", vim.inspect(root_header.spans))
+assert(find_span_text(root_header, "AvaReviewMuted") == " · 2026-11-20T00:00:00Z", vim.inspect(root_header.spans))
 
 local edited_reply = card_header.create_card_header_from_message({
     author = "bob",
@@ -34,13 +34,13 @@ local edited_reply = card_header.create_card_header_from_message({
     sync = "failed",
 }, { is_reply = true })
 assert(edited_reply.text == "↳ @bob · 2026-11-20T01:00:00Z (edited) · failed", edited_reply.text)
-assert(find_span_text(edited_reply, "JprCommentReplyRail") == "↳ ", vim.inspect(edited_reply.spans))
-assert(find_span_text(edited_reply, "JprThreadFailed") == "failed", vim.inspect(edited_reply.spans))
+assert(find_span_text(edited_reply, "AvaReviewCommentReplyRail") == "↳ ", vim.inspect(edited_reply.spans))
+assert(find_span_text(edited_reply, "AvaReviewThreadFailed") == "failed", vim.inspect(edited_reply.spans))
 
 for sync_state, tag in pairs({ draft = "draft", queued = "queued", pending = "sending" }) do
     local header = card_header.create_card_header_from_message({ author = "a", created = "c", updated = "c", sync = sync_state })
     assert(header.text == "@a · c · " .. tag, header.text)
-    assert(find_span_text(header, "JprThreadDraft") == tag, vim.inspect(header.spans))
+    assert(find_span_text(header, "AvaReviewThreadDraft") == tag, vim.inspect(header.spans))
 end
 local published = card_header.create_card_header_from_message({ author = "a", created = "c", updated = "c", sync = "published" })
 assert(published.text == "@a · c", "published messages carry no sync tag: " .. published.text)
@@ -52,7 +52,7 @@ local local_header = card_header.create_card_header_from_message(
 )
 assert(local_header.text == "@claude · c · local · unsent · promoted", local_header.text)
 local local_spans = vim.tbl_filter(function(span)
-    return span.group == "JprThreadLocal"
+    return span.group == "AvaReviewThreadLocal"
 end, local_header.spans)
 assert(#local_spans == 2, vim.inspect(local_header.spans))
 local bot_header = card_header.create_card_header_from_message({ author = "vercel[bot]", created = "c", updated = "c" })
@@ -96,14 +96,14 @@ for index, case in ipairs(gutter_cases) do
     assert(vim.fn.strdisplaywidth(strip_groups(gutter_text)) == card_gutter.GUTTER_WIDTH, index .. ": width")
 end
 assert(card_gutter.build_gutter_text(nil) == "%#Normal#     ", "outside a card the gutter is blank Normal")
-assert(card_gutter.build_gutter_text(root_top, { virtnum = 0 }):find("%#JprCommentGutter#", 1, true), "root rail on the card background")
-assert(card_gutter.build_gutter_text(reply_inner, { virtnum = 0 }):find("%#JprCommentReplyGutter#", 1, true), "reply inner rows draw the rail on the reply card background")
-assert(card_gutter.build_gutter_text(reply_bottom, { virtnum = 0 }):find("%#JprCommentReplyRail#", 1, true), "bottom edge has no card background")
+assert(card_gutter.build_gutter_text(root_top, { virtnum = 0 }):find("%#AvaReviewCommentGutter#", 1, true), "root rail on the card background")
+assert(card_gutter.build_gutter_text(reply_inner, { virtnum = 0 }):find("%#AvaReviewCommentReplyGutter#", 1, true), "reply inner rows draw the rail on the reply card background")
+assert(card_gutter.build_gutter_text(reply_bottom, { virtnum = 0 }):find("%#AvaReviewCommentReplyRail#", 1, true), "bottom edge has no card background")
 assert(card_gutter.build_gutter_text(reply_inner, { virtnum = 0 }):find("%#Normal#  ", 1, true) == 1, "the reply rail offset stays outside the card")
-assert(card_gutter.build_gutter_text(reply_top, { virtnum = 0 }):find("%#JprCommentReplyGutter#╭─ ", 1, true), "the reply top corner is on the card background")
+assert(card_gutter.build_gutter_text(reply_top, { virtnum = 0 }):find("%#AvaReviewCommentReplyGutter#╭─ ", 1, true), "the reply top corner is on the card background")
 
 -- Card layout: Markdown lines, card parts, chrome specs, and ranges.
-local threads = require("jpr.render.threads")
+local threads = require("ava-review.render.threads")
 
 local function find_specs(layout, line_number)
     return vim.tbl_filter(function(spec)
@@ -193,32 +193,32 @@ for line_number, part in ipairs(expected_parts) do
     assert(card_line.is_reply == (line_number >= 11), line_number .. ": reply flag " .. vim.inspect(card_line))
     local expected_group = nil
     if part ~= "bottom" then
-        expected_group = line_number >= 11 and "JprCommentReplyCardLine" or "JprCommentCardLine"
+        expected_group = line_number >= 11 and "AvaReviewCommentReplyCardLine" or "AvaReviewCommentCardLine"
     end
     assert(find_line_highlight_group(layout, line_number) == expected_group, line_number .. ": card background")
 end
 
 local rule = string.rep("─", 30)
-assert(vim.deep_equal(find_virtual_text_chunks(layout, 1, "eol"), { { rule, "JprCommentGutter" } }), vim.inspect(find_specs(layout, 1)))
-assert(vim.deep_equal(find_virtual_text_chunks(layout, 11, "eol"), { { rule, "JprCommentReplyGutter" } }), vim.inspect(find_specs(layout, 11)))
-assert(vim.deep_equal(find_virtual_text_chunks(layout, 10, "overlay"), { { rule, "JprCommentRail" } }), vim.inspect(find_specs(layout, 10)))
-assert(vim.deep_equal(find_virtual_text_chunks(layout, 17, "overlay"), { { rule, "JprCommentReplyRail" } }), vim.inspect(find_specs(layout, 17)))
+assert(vim.deep_equal(find_virtual_text_chunks(layout, 1, "eol"), { { rule, "AvaReviewCommentGutter" } }), vim.inspect(find_specs(layout, 1)))
+assert(vim.deep_equal(find_virtual_text_chunks(layout, 11, "eol"), { { rule, "AvaReviewCommentReplyGutter" } }), vim.inspect(find_specs(layout, 11)))
+assert(vim.deep_equal(find_virtual_text_chunks(layout, 10, "overlay"), { { rule, "AvaReviewCommentRail" } }), vim.inspect(find_specs(layout, 10)))
+assert(vim.deep_equal(find_virtual_text_chunks(layout, 17, "overlay"), { { rule, "AvaReviewCommentReplyRail" } }), vim.inspect(find_specs(layout, 17)))
 assert(find_virtual_text_chunks(layout, 1, "inline") == nil and find_virtual_text_chunks(layout, 3, "inline") == nil, "root lines get no inline padding")
-assert(vim.deep_equal(find_virtual_text_chunks(layout, 9, "inline"), { { "👍 2*", "JprReactionActive" } }), vim.inspect(find_specs(layout, 9)))
+assert(vim.deep_equal(find_virtual_text_chunks(layout, 9, "inline"), { { "👍 2*", "AvaReviewReactionActive" } }), vim.inspect(find_specs(layout, 9)))
 for _, line_number in ipairs({ 11, 15, 17 }) do
     assert(find_virtual_text_chunks(layout, line_number, "inline") == nil, line_number .. ": reply lines get no inline padding: " .. vim.inspect(find_specs(layout, line_number)))
 end
 local reply_error_chunks, inline_priority = find_virtual_text_chunks(layout, 12, "inline")
 assert(
-    vim.deep_equal(reply_error_chunks, { { "error: rate limited", "JprError" } }) and inline_priority == 0,
+    vim.deep_equal(reply_error_chunks, { { "error: rate limited", "AvaReviewError" } }) and inline_priority == 0,
     "a reply's sync error is inline text with no padding chunk: " .. vim.inspect(find_specs(layout, 12))
 )
 assert(
-    vim.deep_equal(find_virtual_text_chunks(layout, 13, "inline"), { { recover_note, "JprThreadDraft" } }),
+    vim.deep_equal(find_virtual_text_chunks(layout, 13, "inline"), { { recover_note, "AvaReviewThreadDraft" } }),
     vim.inspect(find_specs(layout, 13))
 )
-assert(has_highlight(layout, 1, "JprAuthor") and has_highlight(layout, 11, "JprThreadFailed"), vim.inspect(layout.highlights))
-assert(has_highlight(layout, 1, "JprMuted") and has_highlight(layout, 11, "JprAuthor"), "header spans keep their groups: " .. vim.inspect(layout.highlights))
+assert(has_highlight(layout, 1, "AvaReviewAuthor") and has_highlight(layout, 11, "AvaReviewThreadFailed"), vim.inspect(layout.highlights))
+assert(has_highlight(layout, 1, "AvaReviewMuted") and has_highlight(layout, 11, "AvaReviewAuthor"), "header spans keep their groups: " .. vim.inspect(layout.highlights))
 for _, spec in ipairs(layout.extmarks) do
     assert(spec.col == 0, "every card extmark starts at column 0: " .. vim.inspect(spec))
     if spec.opts.line_hl_group then
@@ -227,7 +227,7 @@ for _, spec in ipairs(layout.extmarks) do
 end
 local reply_author_span = nil
 for _, highlight in ipairs(layout.highlights) do
-    if highlight.line == 10 and highlight.group == "JprAuthor" then
+    if highlight.line == 10 and highlight.group == "AvaReviewAuthor" then
         reply_author_span = highlight
     end
 end
@@ -243,7 +243,7 @@ threads.append_card_message(
     { rule_width = 8 }
 )
 assert(
-    vim.deep_equal(find_virtual_text_chunks(root_error_layout, 2, "inline"), { { "error: rate limited", "JprError" } }),
+    vim.deep_equal(find_virtual_text_chunks(root_error_layout, 2, "inline"), { { "error: rate limited", "AvaReviewError" } }),
     "a root card's sync error has no indent chunk: " .. vim.inspect(find_specs(root_error_layout, 2))
 )
 
@@ -268,7 +268,7 @@ assert(vim.deep_equal(fenced_layout.lines, { "@a · c", "", "```lua", "local x =
 local raw_layout = threads.create_message_layout()
 threads.append_card_message(raw_layout, card_thread, { id = "M7", author = "a", created = "c", updated = "c", body = "<pre>\nraw text" }, { rule_width = 8 })
 assert(vim.deep_equal(raw_layout.lines, { "@a · c", "", "<pre>", "raw text", "</pre>", "", "" }), vim.inspect(raw_layout.lines))
-local conversation_layout = require("jpr.views.conversation.layout")
+local conversation_layout = require("ava-review.views.conversation.layout")
 local description_layout = conversation_layout.create_layout_from_threads({
     mode = "pr",
     number = 7,
@@ -299,7 +299,7 @@ assert(vim.deep_equal(reply_layout.lines, {
     "↳ @c · c", "", long_body, "", "Intro", "| a | b |", "| - | - |", "| 1 | 2 |", "", "",
 }), vim.inspect(reply_layout.lines))
 
--- Local tags reach the header with the JprThreadLocal highlight.
+-- Local tags reach the header with the AvaReviewThreadLocal highlight.
 local local_layout = threads.create_message_layout()
 threads.append_card_message(
     local_layout,
@@ -308,6 +308,6 @@ threads.append_card_message(
     { local_tags = { "local · unsent" }, rule_width = 8 }
 )
 assert(local_layout.lines[1] == "@claude · c · local · unsent", local_layout.lines[1])
-assert(has_highlight(local_layout, 1, "JprThreadLocal"), vim.inspect(local_layout.highlights))
+assert(has_highlight(local_layout, 1, "AvaReviewThreadLocal"), vim.inspect(local_layout.highlights))
 
 print("comment_cards_spec: ok")

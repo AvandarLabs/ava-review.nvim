@@ -3,11 +3,11 @@
 local root = vim.fs.dirname(vim.fs.dirname(vim.fs.dirname(vim.fn.fnamemodify(debug.getinfo(1, "S").source:sub(2), ":p"))))
 package.path = root .. "/lua/?.lua;" .. root .. "/lua/?/init.lua;" .. package.path
 
-local jpr = require("jpr")
-local session = require("jpr.session")
-local panel_view = require("jpr.views.panel")
-local stream_view = require("jpr.views.stream")
-local view_mode = require("jpr.view_mode")
+local ava_review = require("ava-review")
+local session = require("ava-review.session")
+local panel_view = require("ava-review.views.panel")
+local stream_view = require("ava-review.views.stream")
+local view_mode = require("ava-review.view_mode")
 
 view_mode.path = vim.fn.tempname()
 local log = vim.fn.tempname()
@@ -18,7 +18,7 @@ vim.env.FAKE_ENGINE_LOG = log
 vim.env.FAKE_ENGINE_SET_VIEWED_FILE = set_viewed_payload
 vim.env.FAKE_ENGINE_STREAM_FILE = stream_payload
 vim.env.FAKE_ENGINE_SET_COLLAPSED_FILE = collapsed_payload
-jpr.setup({ binary = root .. "/tests/lua/fixtures/fake_engine.sh" })
+ava_review.setup({ binary = root .. "/tests/lua/fixtures/fake_engine.sh" })
 local worktree = vim.fn.tempname()
 vim.fn.mkdir(worktree, "p")
 vim.fn.writefile({ "hello", "new" }, worktree .. "/README.md")

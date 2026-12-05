@@ -268,7 +268,7 @@ end
 
 local function test_docked_reply_history_layout_and_navigation(context, thread_with_history)
     local compose, helpers, review = context.compose, context.helpers, context.review
-    local reply_history = require("jpr.comments.reply_history")
+    local reply_history = require("ava-review.comments.reply_history")
     local small_geometry = reply_history.create_stacked_geometry(20, 80, 30)
     assert(small_geometry.history_height >= 4 and small_geometry.reply_height >= 4 and small_geometry.history_row >= 1, vim.inspect(small_geometry))
     assert(small_geometry.reply_row == small_geometry.history_row + small_geometry.history_height + 2, vim.inspect(small_geometry))

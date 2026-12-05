@@ -1,7 +1,7 @@
 local root = vim.fs.dirname(vim.fs.dirname(vim.fs.dirname(vim.fn.fnamemodify(debug.getinfo(1, "S").source:sub(2), ":p"))))
 package.path = root .. "/lua/?.lua;" .. root .. "/lua/?/init.lua;" .. package.path
 
-local contrast = require("jpr.highlights.contrast")
+local contrast = require("ava-review.highlights.contrast")
 
 local function rgb_to_channels(rgb)
     return math.floor(rgb / 0x10000) % 256, math.floor(rgb / 0x100) % 256, rgb % 256
@@ -138,15 +138,15 @@ for _, case in ipairs({
 end
 
 -- Lazy derived highlight cache, style preservation, overrides, and ColorScheme refresh.
-local highlights = require("jpr.highlights")
+local highlights = require("ava-review.highlights")
 
 local dot_name = highlights.build_contrast_group_name("@a.b", "add")
 local underscore_name = highlights.build_contrast_group_name("@a_b", "add")
 assert(dot_name ~= underscore_name, "derived group names are injective across punctuation")
-assert(dot_name:match("^JprDiffAddFg_[%w_]+$") ~= nil, "add derived group matches JprDiffAddFg_ prefix")
+assert(dot_name:match("^AvaReviewDiffAddFg_[%w_]+$") ~= nil, "add derived group matches AvaReviewDiffAddFg_ prefix")
 assert(
-    highlights.build_contrast_group_name("@a.b", "delete"):match("^JprDiffDeleteFg_[%w_]+$") ~= nil,
-    "delete derived group matches JprDiffDeleteFg_ prefix"
+    highlights.build_contrast_group_name("@a.b", "delete"):match("^AvaReviewDiffDeleteFg_[%w_]+$") ~= nil,
+    "delete derived group matches AvaReviewDiffDeleteFg_ prefix"
 )
 
 vim.o.background = "dark"
@@ -161,13 +161,13 @@ local derived_string_add = highlights.get_contrast_group("@string", "add")
 assert(derived_string_add == highlights.build_contrast_group_name("@string", "add"), "derives @string add group")
 assert(highlights.get_contrast_group("@string", "add") == derived_string_add, "returns cached derived group")
 local derived_spec = vim.api.nvim_get_hl(0, { name = derived_string_add, link = false })
-local active_add_background = vim.api.nvim_get_hl(0, { name = "JprDiffAdd", link = false }).bg
+local active_add_background = vim.api.nvim_get_hl(0, { name = "AvaReviewDiffAdd", link = false }).bg
 assert(derived_spec.bg == nil and derived_spec.ctermbg == nil, "derived contrast group leaves bg and ctermbg unset")
 assert(derived_spec.ctermfg == highlights.rgb_to_cterm256(derived_spec.fg), "derived contrast group sets matching 256-color ctermfg")
 assert(derived_spec.italic == true and derived_spec.bold == true, "derived contrast group preserves text styles")
 assert(
     contrast.contrast_ratio(derived_spec.fg, active_add_background) > contrast.contrast_ratio(0x98c379, active_add_background),
-    "derived @string has higher contrast on active JprDiffAdd.bg"
+    "derived @string has higher contrast on active AvaReviewDiffAdd.bg"
 )
 
 assert(highlights.get_contrast_group("TestBgOnly", "add") == "TestBgOnly", "skips bg-only groups")
@@ -178,17 +178,17 @@ vim.api.nvim_set_hl(0, "Normal", { bg = onedark_background })
 highlights.define_highlights()
 assert(highlights.get_contrast_group("Normal", "add") == "Normal", "transparent Normal.fg returns Normal safely")
 
--- Custom user override on JprDiffAdd is respected when computing contrast.
+-- Custom user override on AvaReviewDiffAdd is respected when computing contrast.
 vim.api.nvim_set_hl(0, "Normal", { bg = onedark_background, fg = 0xabb2bf })
-vim.api.nvim_set_hl(0, "JprDiffAdd", { bg = 0x3a6e4c })
+vim.api.nvim_set_hl(0, "AvaReviewDiffAdd", { bg = 0x3a6e4c })
 highlights.define_highlights()
 local custom_derived = highlights.get_contrast_group("TestTransient", "add")
 local custom_spec = vim.api.nvim_get_hl(0, { name = custom_derived, link = false })
 local expected_custom_foreground = contrast.adjust_foreground_for_diff_background(0x61afef, onedark_background, 0x3a6e4c, true)
-assert(custom_spec.fg == expected_custom_foreground, "uses active custom JprDiffAdd.bg override")
+assert(custom_spec.fg == expected_custom_foreground, "uses active custom AvaReviewDiffAdd.bg override")
 
 -- ColorScheme refresh updates registered derived groups in place and relinks groups that lose fg.
-vim.api.nvim_set_hl(0, "JprDiffAdd", {})
+vim.api.nvim_set_hl(0, "AvaReviewDiffAdd", {})
 vim.o.background = "light"
 vim.api.nvim_set_hl(0, "Normal", { bg = light_background, fg = 0x24292f })
 vim.api.nvim_set_hl(0, "@string", { fg = 0x116329 })

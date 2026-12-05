@@ -27,13 +27,13 @@ fn prepare_agent_launch_assigns_v4_uuid_once_and_marks_later_launches_as_resume(
     let fakes = Fakes::new(100);
     let mut session = fakes.open_synced();
     session
-        .record_daemon_with_socket(4242, "/tmp/wt", Some("/tmp/jpr.sock"))
+        .record_daemon_with_socket(4242, "/tmp/wt", Some("/tmp/ava-review.sock"))
         .unwrap();
 
     let first = session.prepare_agent_launch(AgentKind::Claude).unwrap();
     assert!(!first.is_resume);
     assert_eq!(first.kind, AgentKind::Claude);
-    assert_eq!(first.socket.as_deref(), Some("/tmp/jpr.sock"));
+    assert_eq!(first.socket.as_deref(), Some("/tmp/ava-review.sock"));
     assert_rfc4122_v4_uuid(&first.session_id);
     assert_eq!(
         fakes.store.saved().session.agent_session_id.as_deref(),
@@ -56,7 +56,7 @@ fn prepare_agent_launch_fresh_allocates_distinct_uuids_without_touching_primary_
     let fakes = Fakes::new(100);
     let mut session = fakes.open_synced();
     session
-        .record_daemon_with_socket(4242, "/tmp/wt", Some("/tmp/jpr.sock"))
+        .record_daemon_with_socket(4242, "/tmp/wt", Some("/tmp/ava-review.sock"))
         .unwrap();
 
     let before_primary = session
@@ -64,7 +64,10 @@ fn prepare_agent_launch_fresh_allocates_distinct_uuids_without_touching_primary_
         .unwrap();
     assert!(!before_primary.is_resume);
     assert_eq!(before_primary.kind, AgentKind::Claude);
-    assert_eq!(before_primary.socket.as_deref(), Some("/tmp/jpr.sock"));
+    assert_eq!(
+        before_primary.socket.as_deref(),
+        Some("/tmp/ava-review.sock")
+    );
     assert_rfc4122_v4_uuid(&before_primary.session_id);
     assert!(fakes.store.saved().session.agent_session_id.is_none());
     assert!(fakes.store.saved().session.agent_kind.is_none());

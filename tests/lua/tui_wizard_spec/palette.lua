@@ -3,7 +3,7 @@ local function test_palette_renders_floating_window_wraps_hover_navigation_and_c
     local helpers, wizard = context.helpers, context.wizard
     local executed_calls = {}
     local commands = context.create_palette_commands(executed_calls)
-    wizard.open_palette(commands, { has_session = true, title = " Jpr Palette " })
+    wizard.open_palette(commands, { has_session = true, title = " AvaReview Palette " })
     assert(wizard.is_open() == true, "palette opens")
 
     local prompt_window = helpers.current_floating_window()
@@ -12,9 +12,9 @@ local function test_palette_renders_floating_window_wraps_hover_navigation_and_c
     local results_buffer = vim.api.nvim_win_get_buf(results_window)
     local prompt_config = vim.api.nvim_win_get_config(prompt_window)
     assert(prompt_window ~= results_window, "palette opens stacked prompt and results windows")
-    assert(helpers.window_title(prompt_window) == " Jpr Palette ", "uses custom context title on prompt window")
-    assert(vim.bo[prompt_buffer].filetype == "jpr-tui-input" and vim.bo[prompt_buffer].modifiable == true, "prompt editable")
-    assert(vim.bo[results_buffer].filetype == "jpr-tui" and vim.bo[results_buffer].buftype == "nofile", "results options")
+    assert(helpers.window_title(prompt_window) == " AvaReview Palette ", "uses custom context title on prompt window")
+    assert(vim.bo[prompt_buffer].filetype == "ava-review-tui-input" and vim.bo[prompt_buffer].modifiable == true, "prompt editable")
+    assert(vim.bo[results_buffer].filetype == "ava-review-tui" and vim.bo[results_buffer].buftype == "nofile", "results options")
     assert(vim.bo[results_buffer].modifiable == false and vim.wo[results_window].cursorline == true and vim.wo[results_window].wrap == false, "results window")
     assert(vim.deep_equal(prompt_config.border, { "╭", "─", "╮", "│", "╯", "─", "╰", "│" }), "prompt rounded border")
 
@@ -213,7 +213,7 @@ local function test_palette_syncs_selection_on_cursor_moved_and_cancels_on_q_or_
     local prompt_window = helpers.current_floating_window()
     local results_window = helpers.palette_results_window()
     local results_buffer = vim.api.nvim_win_get_buf(results_window)
-    assert(helpers.window_title(prompt_window) == " Jpr Commands ", "default palette title")
+    assert(helpers.window_title(prompt_window) == " Ava Review Commands ", "default palette title")
 
     local sync_row = helpers.find_line_number(helpers.palette_results_lines(), "Sync with GitHub")
     assert(sync_row ~= nil, "found sync command row")

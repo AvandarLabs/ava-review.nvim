@@ -1,9 +1,9 @@
 local root = vim.fs.dirname(vim.fs.dirname(vim.fs.dirname(vim.fn.fnamemodify(debug.getinfo(1, "S").source:sub(2), ":p"))))
 package.path = root .. "/lua/?.lua;" .. root .. "/lua/?/init.lua;" .. package.path
 
-require("jpr.highlights").define_highlights()
-local gutter = require("jpr.views.conversation.gutter")
-local card_gutter = require("jpr.render.threads.card_gutter")
+require("ava-review.highlights").define_highlights()
+local gutter = require("ava-review.views.conversation.gutter")
+local card_gutter = require("ava-review.render.threads.card_gutter")
 
 local function find_line_number(lines, text)
     for line_number, line in ipairs(lines) do
@@ -80,9 +80,9 @@ for line_number, expected in pairs(expected_rows) do
     assert(evaluated.str == expected, line_number .. ": [" .. evaluated.str .. "]")
     assert(evaluated.width == 5, line_number .. ": width " .. evaluated.width)
 end
-assert(has_group(evaluate_gutter(gutter_window, 2), "JprCommentGutter"), "root rail draws on the card background")
-assert(has_group(evaluate_gutter(gutter_window, 9), "JprCommentReplyGutter"), "reply rail uses the reply gutter group")
-assert(has_group(evaluate_gutter(gutter_window, 11), "JprCommentReplyRail"), "reply bottom edge uses the reply rail group")
+assert(has_group(evaluate_gutter(gutter_window, 2), "AvaReviewCommentGutter"), "root rail draws on the card background")
+assert(has_group(evaluate_gutter(gutter_window, 9), "AvaReviewCommentReplyGutter"), "reply rail uses the reply gutter group")
+assert(has_group(evaluate_gutter(gutter_window, 11), "AvaReviewCommentReplyRail"), "reply bottom edge uses the reply rail group")
 
 -- Cursor marker: a heavy rail on the cursor line, only while 'cursorline' is set.
 vim.api.nvim_win_set_cursor(gutter_window, { 4, 0 })
@@ -122,7 +122,7 @@ vim.cmd.buffer(conversation_buffer)
 assert(vim.wo[gutter_window].statuscolumn == gutter.STATUSCOLUMN, "the card gutter returns after :buffer")
 
 -- Painted conversations in a 40-column window: cards, nested reply cards, and edges.
-local layout_module = require("jpr.views.conversation.layout")
+local layout_module = require("ava-review.views.conversation.layout")
 local window_width = 40
 local session_stub = {
     mode = "pr",
@@ -194,8 +194,8 @@ assert(not screen_text:find("____", 1, true), "no ASCII box rules:\n" .. screen_
 
 -- Painted card lines use the background-only line groups, never the source
 -- card group, whose foreground would cover the header's author and date.
-vim.api.nvim_set_hl(0, "JprCommentCard", { fg = 0xffffff, bg = 0x2c323c })
-require("jpr.highlights").define_highlights()
+vim.api.nvim_set_hl(0, "AvaReviewCommentCard", { fg = 0xffffff, bg = 0x2c323c })
+require("ava-review.highlights").define_highlights()
 local painted_groups = {}
 local card_extmarks = vim.api.nvim_buf_get_extmarks(vim.api.nvim_win_get_buf(gutter_window), -1, 0, -1, { details = true })
 for _, extmark in ipairs(card_extmarks) do
@@ -205,7 +205,7 @@ for _, extmark in ipairs(card_extmarks) do
     end
 end
 assert(
-    vim.deep_equal(painted_groups, { JprCommentCardLine = true, JprCommentReplyCardLine = true }),
+    vim.deep_equal(painted_groups, { AvaReviewCommentCardLine = true, AvaReviewCommentReplyCardLine = true }),
     "card lines are painted with the line groups: " .. vim.inspect(painted_groups)
 )
 for group_name in pairs(painted_groups) do

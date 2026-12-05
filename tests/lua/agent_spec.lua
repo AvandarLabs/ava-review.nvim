@@ -1,13 +1,13 @@
 local root = vim.fs.dirname(vim.fs.dirname(vim.fs.dirname(vim.fn.fnamemodify(debug.getinfo(1, "S").source:sub(2), ":p"))))
 package.path = root .. "/lua/?.lua;" .. root .. "/lua/?/init.lua;" .. package.path
 
-dofile(root .. "/plugin/jpr.lua")
+dofile(root .. "/plugin/ava-review.lua")
 local helpers = dofile(root .. "/tests/lua/support/helpers.lua")
 
-local jpr = require("jpr")
-local session = require("jpr.session")
-local view_mode = require("jpr.view_mode")
-local agent = require("jpr.agent")
+local ava_review = require("ava-review")
+local session = require("ava-review.session")
+local view_mode = require("ava-review.view_mode")
+local agent = require("ava-review.agent")
 
 local function read_bytes(path)
     local file_descriptor = vim.uv.fs_open(path, "r", 438)
@@ -23,7 +23,7 @@ end
 local function create_fake_agent_script(script_path, metadata_log, capture_file)
     local lines = {
         "#!/bin/sh",
-        "printf '%s\\n' \"$PWD|$JPR_SOCKET|$JPR_PR|$*\" >> " .. vim.fn.shellescape(metadata_log),
+        "printf '%s\\n' \"$PWD|$AVA_REVIEW_SOCKET|$AVA_REVIEW_PR|$*\" >> " .. vim.fn.shellescape(metadata_log),
         "printf '\\033[?2004h'",
         "stty raw -echo 2>/dev/null || true",
         "exec cat > " .. vim.fn.shellescape(capture_file),
@@ -49,7 +49,7 @@ local function setup_session_environment()
     local engine_log = vim.fn.tempname()
     local worktree, fake_agent, metadata_log, capture_file = create_fake_agent_workspace()
     vim.env.FAKE_ENGINE_LOG = engine_log
-    jpr.setup({
+    ava_review.setup({
         binary = root .. "/tests/lua/fixtures/fake_engine.sh",
         claude_cmd = fake_agent,
         codex_cmd = fake_agent,
@@ -63,8 +63,8 @@ local function setup_session_environment()
     })
 
     local errors, infos = {}, {}
-    jpr.error = function(message) errors[#errors + 1] = message end
-    jpr.info = function(message) infos[#infos + 1] = message end
+    ava_review.error = function(message) errors[#errors + 1] = message end
+    ava_review.info = function(message) infos[#infos + 1] = message end
 
     session.start({ worktree = worktree, repo = "octo/widgets", number = 7 })
     local review = session.current()

@@ -2,9 +2,9 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** Codify `jpr-nvim`'s binding four-tier Neovim shortcut convention in `AGENTS.md`, align `docs/decisions.md` and `docs/architecture.md` with the rule and full keymap audit, and guard `M.defaults.keys` and `plugin/jpr.lua` with an automated Lua invariant spec.
+**Goal:** Codify `ava-review.nvim`'s binding four-tier Neovim shortcut convention in `AGENTS.md`, align `docs/decisions.md` and `docs/architecture.md` with the rule and full keymap audit, and guard `M.defaults.keys` and `plugin/ava-review.lua` with an automated Lua invariant spec.
 
-**Architecture:** `AGENTS.md` holds the single canonical binding rule beside the Schema-to-TUI invariant. `docs/decisions.md` records the ADR, rationale, and codebase audit results (leaving `<leader>J` -> `<leader>a` and `ga` -> `<leader>A` to `JPR-4`), while `docs/architecture.md` documents `jpr.keymaps` and the new spec. `tests/lua/shortcut_conventions_spec.lua` enforces the Tier 1 and Tier 2 defaults invariant plus `<Plug>` registration parity using pure validator helpers tested against both live plugin defaults and synthetic violation inputs.
+**Architecture:** `AGENTS.md` holds the single canonical binding rule beside the Schema-to-TUI invariant. `docs/decisions.md` records the ADR, rationale, and codebase audit results (leaving `<leader>J` -> `<leader>a` and `ga` -> `<leader>A` to `JPR-4`), while `docs/architecture.md` documents `ava-review.keymaps` and the new spec. `tests/lua/shortcut_conventions_spec.lua` enforces the Tier 1 and Tier 2 defaults invariant plus `<Plug>` registration parity using pure validator helpers tested against both live plugin defaults and synthetic violation inputs.
 
 **Tech Stack:** Markdown documentation, Lua (Neovim 0.11+ headless spec via `./scripts/test-lua.sh`), `just check`.
 
@@ -14,8 +14,8 @@
 
 - **Modify:** `AGENTS.md` - add binding `## Keybinding / Shortcut Conventions` section immediately after `## Interactive Command Palette & Schema-to-TUI Invariant`.
 - **Modify:** `docs/decisions.md` - append `## Four-tier Neovim shortcut convention` ADR documenting the rule, rationale, audit findings, `JPR-4` transition, `<M-s>` grandfathered note, and automated guard.
-- **Modify:** `docs/architecture.md` - add `jpr.keymaps` to the Neovim plugin module table and register `tests/lua/shortcut_conventions_spec.lua` under `## Tests`.
-- **Create:** `tests/lua/shortcut_conventions_spec.lua` - self-tested invariant spec validating `jpr.defaults.keys` and `plugin/jpr.lua` against Tier 1, Tier 2, duplicate-binding, and `<Plug>(jpr-*)` parity rules.
+- **Modify:** `docs/architecture.md` - add `ava-review.keymaps` to the Neovim plugin module table and register `tests/lua/shortcut_conventions_spec.lua` under `## Tests`.
+- **Create:** `tests/lua/shortcut_conventions_spec.lua` - self-tested invariant spec validating `ava-review.defaults.keys` and `plugin/ava-review.lua` against Tier 1, Tier 2, duplicate-binding, and `<Plug>(ava-review-*)` parity rules.
 
 ---
 
@@ -26,19 +26,19 @@
 
 - [ ] **Step 1: Write `tests/lua/shortcut_conventions_spec.lua`**
 
-Create `tests/lua/shortcut_conventions_spec.lua` with pure helpers (each `<= 45` lines, descriptive business-noun identifiers, no em dashes) and tests covering both live `jpr.defaults.keys` / `plugin/jpr.lua` and synthetic failing inputs:
+Create `tests/lua/shortcut_conventions_spec.lua` with pure helpers (each `<= 45` lines, descriptive business-noun identifiers, no em dashes) and tests covering both live `ava-review.defaults.keys` / `plugin/ava-review.lua` and synthetic failing inputs:
 
 ```lua
 -- Enforces the four-tier Neovim shortcut convention from AGENTS.md against
--- `jpr.defaults.keys` and `plugin/jpr.lua`: Tier 1 editor defaults stay
+-- `ava-review.defaults.keys` and `plugin/ava-review.lua`: Tier 1 editor defaults stay
 -- `g`-prefixed (or Vim bracket jumps `]x`/`[x`), Tier 2 `<leader>` defaults
 -- stay restricted to explicitly approved panel/modal openers, no default keys
--- collide, and every default key has a matching `<Plug>(jpr-*)` mapping.
+-- collide, and every default key has a matching `<Plug>(ava-review-*)` mapping.
 local root = vim.fs.dirname(vim.fs.dirname(vim.fn.fnamemodify(debug.getinfo(1, "S").source:sub(2), ":p")))
 package.path = root .. "/lua/?.lua;" .. root .. "/lua/?/init.lua;" .. package.path
 
-dofile(root .. "/plugin/jpr.lua")
-local jpr = require("jpr")
+dofile(root .. "/plugin/ava-review.lua")
+local jpr = require("ava-review")
 
 -- Only top-level panel/modal openers explicitly requested by the user may use
 -- `<leader>` defaults (`palette` and `toggle_agent`, with JPR-4 migrating them
@@ -77,7 +77,7 @@ local function is_valid_editor_shortcut(lhs)
 end
 
 local function key_name_to_plug_mapping(key_name)
-    return "<Plug>(jpr-" .. key_name:gsub("_", "-") .. ")"
+    return "<Plug>(ava-review-" .. key_name:gsub("_", "-") .. ")"
 end
 
 local function validate_single_default_key(key_name, key_lhs, approved_leader_keys)
@@ -146,8 +146,8 @@ local function collect_plug_parity_violations(defaults_keys, lookup_normal_map)
     local palette_lhs = defaults_keys and defaults_keys.palette or nil
     if type(palette_lhs) == "string" and palette_lhs ~= "" then
         local palette_map = lookup(palette_lhs)
-        if type(palette_map) ~= "table" or palette_map.rhs ~= "<Plug>(jpr-palette)" then
-            violations[#violations + 1] = ("plugin/jpr.lua must bind %q to <Plug>(jpr-palette)"):format(palette_lhs)
+        if type(palette_map) ~= "table" or palette_map.rhs ~= "<Plug>(ava-review-palette)" then
+            violations[#violations + 1] = ("plugin/ava-review.lua must bind %q to <Plug>(ava-review-palette)"):format(palette_lhs)
         end
     end
     return violations
@@ -172,7 +172,7 @@ local function test_real_default_keys_satisfy_shortcut_conventions()
     local plug_violations = collect_plug_parity_violations(jpr.defaults.keys)
     assert(
         #plug_violations == 0,
-        "plugin/jpr.lua broke default key <Plug> parity:\n" .. table.concat(plug_violations, "\n")
+        "plugin/ava-review.lua broke default key <Plug> parity:\n" .. table.concat(plug_violations, "\n")
     )
 end
 
@@ -223,15 +223,15 @@ local function test_plug_parity_validator_catches_missing_plug_and_palette_drift
         missing_action = "gm",
     }
     local fake_maps = {
-        ["<Plug>(jpr-palette)"] = { lhs = "<Plug>(jpr-palette)" },
-        ["<Plug>(jpr-comment)"] = { lhs = "<Plug>(jpr-comment)" },
+        ["<Plug>(ava-review-palette)"] = { lhs = "<Plug>(ava-review-palette)" },
+        ["<Plug>(ava-review-comment)"] = { lhs = "<Plug>(ava-review-comment)" },
         ["<leader>a"] = { lhs = "<leader>a", rhs = "<Plug>(other)" },
     }
     local violations = collect_plug_parity_violations(fake_defaults, function(lhs)
         return fake_maps[lhs] or {}
     end)
-    assert(contains_substring(violations, "<Plug>(jpr-missing-action)"), "flags missing <Plug> mapping")
-    assert(contains_substring(violations, 'bind "<leader>a" to <Plug>(jpr-palette)'), "flags palette drift")
+    assert(contains_substring(violations, "<Plug>(ava-review-missing-action)"), "flags missing <Plug> mapping")
+    assert(contains_substring(violations, 'bind "<leader>a" to <Plug>(ava-review-palette)'), "flags palette drift")
 end
 
 test_real_default_keys_satisfy_shortcut_conventions()
@@ -277,8 +277,8 @@ Add the following section immediately after line 67 (between `## Interactive Com
    `gt`, `gS`, `gs`, `gP`; never `gg`) to avoid colliding with user Neovim
    bindings. Standard Vim bracket-jump pairs (`]x` / `[x`, currently `]t` /
    `[t`) are the only non-`g` editor navigation exception. Every editor or
-   session default MUST live in `M.defaults.keys` (`lua/jpr/init.lua`), route
-   through a `<Plug>(jpr-*)` mapping (`plugin/jpr.lua`), and remain remappable
+   session default MUST live in `M.defaults.keys` (`lua/ava-review/init.lua`), route
+   through a `<Plug>(ava-review-*)` mapping (`plugin/ava-review.lua`), and remain remappable
    or disableable (`false`) via `setup({ keys = ... })`.
 2. **Leader-key shortcuts (`<leader>`):** Reserved strictly for opening panels
    or modals for only the most common interactions: the Command Palette and the
@@ -309,7 +309,7 @@ Add the following section immediately after line 67 (between `## Interactive Com
    text-input actions MUST use `<C-*>`.
 
 - Automated enforcement: `tests/lua/shortcut_conventions_spec.lua` checks
-  `M.defaults.keys` and `plugin/jpr.lua` against Tiers 1 and 2 on every
+  `M.defaults.keys` and `plugin/ava-review.lua` against Tiers 1 and 2 on every
   `just check` run (see [`docs/decisions.md`](docs/decisions.md#four-tier-neovim-shortcut-convention)).
 ```
 
@@ -330,7 +330,7 @@ git commit -m "docs(agents): codify four-tier Neovim shortcut conventions"
 
 **Files:**
 - Modify: `docs/decisions.md` (append `## Four-tier Neovim shortcut convention` at the end of the file)
-- Modify: `docs/architecture.md` (add `jpr.keymaps` to the Neovim plugin module table and register `tests/lua/shortcut_conventions_spec.lua` in `## Tests`)
+- Modify: `docs/architecture.md` (add `ava-review.keymaps` to the Neovim plugin module table and register `tests/lua/shortcut_conventions_spec.lua` in `## Tests`)
 
 - [ ] **Step 1: Append the ADR to `docs/decisions.md`**
 
@@ -340,10 +340,10 @@ Append the following section to the end of `docs/decisions.md`:
 
 ## Four-tier Neovim shortcut convention
 
-**Decision.** Neovim keybindings in `jpr-nvim` follow a binding four-tier
+**Decision.** Neovim keybindings in `ava-review.nvim` follow a binding four-tier
 convention codified in `AGENTS.md`: (1) editable review buffers and review-wide
-session defaults (`M.defaults.keys` in `lua/jpr/init.lua`, wired via
-`lua/jpr/keymaps.lua` to `<Plug>(jpr-*)` mappings in `plugin/jpr.lua`) use
+session defaults (`M.defaults.keys` in `lua/ava-review/init.lua`, wired via
+`lua/ava-review/keymaps.lua` to `<Plug>(ava-review-*)` mappings in `plugin/ava-review.lua`) use
 `g`-prefixed shortcuts (`gc`, `gC`, `gf`, `gp`, `gF`, `gv`, `gt`, `gS`, `gs`,
 `gP`; never `gg`), with standard Vim bracket-jump pairs (`]x` / `[x`, currently
 `]t` / `[t`) as the only non-`g` editor navigation exception; (2) `<leader>`
@@ -369,8 +369,8 @@ frequency modal/panel entry points. Read-only plugin surfaces own input
 completely, so bare keys maximize exploration speed without risking edits, and
 `<C-*>` chords work seamlessly inside Insert-mode modals and prompts.
 
-**Consequences.** A full audit of every keymap module (`plugin/jpr.lua`,
-`lua/jpr/init.lua`, `lua/jpr/keymaps.lua`, sidebar, stream, conversation,
+**Consequences.** A full audit of every keymap module (`plugin/ava-review.lua`,
+`lua/ava-review/init.lua`, `lua/ava-review/keymaps.lua`, sidebar, stream, conversation,
 popup, cheatsheet, confirm, auth modal, submit modal, reply history, compose
 editor, palette, wizard steppers, panel input, agent terminal, and
 `crates/cli-tui/src/runner/keys.rs`) confirmed zero non-conforming editor
@@ -378,7 +378,7 @@ defaults outside `JPR-4`'s planned `<leader>a`/`<leader>A` migration. The
 compose float's existing `<M-s>` one-shot alternate-destination submit is
 preserved as a grandfathered companion to `<C-s>`, while new modal/text-input
 actions must use `<C-*>`. `tests/lua/shortcut_conventions_spec.lua` enforces
-Tier 1, Tier 2, duplicate-default checks, and `<Plug>(jpr-*)` parity on every
+Tier 1, Tier 2, duplicate-default checks, and `<Plug>(ava-review-*)` parity on every
 `just check` while leaving user `setup({ keys = ... })` overrides unrestricted.
 
 **Revisit when.** A third top-level panel or modal opener is explicitly
@@ -390,8 +390,8 @@ requested for a `<leader>` default by the user (which requires updating both
 - [ ] **Step 2: Update `docs/architecture.md`**
 
 In `docs/architecture.md`:
-1. Add a row for `jpr.keymaps` (`lua/jpr/keymaps.lua`) right after `jpr` in the `## The Neovim plugin` module table, noting that default bindings follow the four-tier convention in `AGENTS.md` and [`decisions.md`](decisions.md#four-tier-neovim-shortcut-convention).
-2. Add `tests/lua/shortcut_conventions_spec.lua` to the list of Lua specs in `## Tests` and note that it enforces the four-tier shortcut convention and `<Plug>(jpr-*)` parity.
+1. Add a row for `ava-review.keymaps` (`lua/ava-review/keymaps.lua`) right after `ava-review` in the `## The Neovim plugin` module table, noting that default bindings follow the four-tier convention in `AGENTS.md` and [`decisions.md`](decisions.md#four-tier-neovim-shortcut-convention).
+2. Add `tests/lua/shortcut_conventions_spec.lua` to the list of Lua specs in `## Tests` and note that it enforces the four-tier shortcut convention and `<Plug>(ava-review-*)` parity.
 
 - [ ] **Step 3: Run full `just check` and verify zero em dashes**
 

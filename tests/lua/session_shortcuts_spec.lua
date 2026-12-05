@@ -3,14 +3,14 @@
 local root = vim.fs.dirname(vim.fs.dirname(vim.fs.dirname(vim.fn.fnamemodify(debug.getinfo(1, "S").source:sub(2), ":p"))))
 package.path = root .. "/lua/?.lua;" .. root .. "/lua/?/init.lua;" .. package.path
 
-dofile(root .. "/plugin/jpr.lua")
+dofile(root .. "/plugin/ava-review.lua")
 local helpers = dofile(root .. "/tests/lua/support/helpers.lua")
 
-local jpr = require("jpr")
-local session = require("jpr.session")
-local view_mode = require("jpr.view_mode")
-local main_window = require("jpr.views.main_window")
-local conversation_view = require("jpr.views.conversation")
+local ava_review = require("ava-review")
+local session = require("ava-review.session")
+local view_mode = require("ava-review.view_mode")
+local main_window = require("ava-review.views.main_window")
+local conversation_view = require("ava-review.views.conversation")
 
 local function assert_session_maps(buffer, label, expected)
     for lhs, expected_rhs in pairs(expected) do
@@ -34,7 +34,7 @@ local function setup_review_session(setup_options)
     local options = vim.tbl_deep_extend("force", {
         binary = root .. "/tests/lua/fixtures/fake_engine.sh",
     }, setup_options or {})
-    jpr.setup(options)
+    ava_review.setup(options)
 
     session.start({ worktree = worktree, repo = "octo/widgets", number = 7 })
     local review = session.current()
@@ -47,13 +47,13 @@ end
 local function test_default_session_shortcuts_bind_on_all_review_buffers()
     local review = setup_review_session({ view = "split" })
     local default_maps = {
-        gS = "<Plug>(jpr-send-agent)",
-        gs = "<Plug>(jpr-submit-review)",
-        ["<leader>A"] = "<Plug>(jpr-toggle-agent)",
+        gS = "<Plug>(ava-review-send-agent)",
+        gs = "<Plug>(ava-review-submit-review)",
+        ["<leader>A"] = "<Plug>(ava-review-toggle-agent)",
         ga = false,
-        gp = "<Plug>(jpr-pr-comment)",
-        gm = "<Plug>(jpr-comment-mode)",
-        gP = "<Plug>(jpr-toggle-panel)",
+        gp = "<Plug>(ava-review-pr-comment)",
+        gm = "<Plug>(ava-review-comment-mode)",
+        gP = "<Plug>(ava-review-toggle-panel)",
     }
 
     assert_session_maps(review.panel.buf, "panel", default_maps)
@@ -127,8 +127,8 @@ local function test_custom_session_shortcuts_rebind_and_disabled_keys_stay_unbou
         ["<leader>A"] = false,
         ga = false,
         gm = false,
-        gR = "<Plug>(jpr-submit-review)",
-        gM = "<Plug>(jpr-comment-mode)",
+        gR = "<Plug>(ava-review-submit-review)",
+        gM = "<Plug>(ava-review-comment-mode)",
     }
 
     assert_session_maps(review.panel.buf, "custom panel", custom_maps)
@@ -137,13 +137,13 @@ local function test_custom_session_shortcuts_rebind_and_disabled_keys_stay_unbou
     assert_session_maps(review.conversation.buf, "custom conversation", custom_maps)
 
     -- <Plug> mappings remain available even when default buffer keys are disabled.
-    assert(vim.fn.maparg("<Plug>(jpr-send-agent)", "n") ~= "", "<Plug>(jpr-send-agent) stays defined")
-    assert(vim.fn.maparg("<Plug>(jpr-submit-review)", "n") ~= "", "<Plug>(jpr-submit-review) stays defined")
-    assert(vim.fn.maparg("<Plug>(jpr-toggle-agent)", "n") ~= "", "<Plug>(jpr-toggle-agent) stays defined")
-    assert(vim.fn.maparg("<Plug>(jpr-comment-mode)", "n") ~= "", "<Plug>(jpr-comment-mode) stays defined")
+    assert(vim.fn.maparg("<Plug>(ava-review-send-agent)", "n") ~= "", "<Plug>(ava-review-send-agent) stays defined")
+    assert(vim.fn.maparg("<Plug>(ava-review-submit-review)", "n") ~= "", "<Plug>(ava-review-submit-review) stays defined")
+    assert(vim.fn.maparg("<Plug>(ava-review-toggle-agent)", "n") ~= "", "<Plug>(ava-review-toggle-agent) stays defined")
+    assert(vim.fn.maparg("<Plug>(ava-review-comment-mode)", "n") ~= "", "<Plug>(ava-review-comment-mode) stays defined")
 
     session.close_current()
-    jpr.setup({})
+    ava_review.setup({})
 end
 
 test_default_session_shortcuts_bind_on_all_review_buffers()

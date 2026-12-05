@@ -21,7 +21,7 @@ pub struct StateRootConfig {
     pub xdg_state_home: Option<PathBuf>,
     /// User home directory (`$HOME`).
     pub home: PathBuf,
-    /// Application directory name under state home (for example `"jpr"`).
+    /// Application directory name under state home (for example `"ava-review"`).
     pub app: String,
 }
 
@@ -110,10 +110,10 @@ fn ensure_no_live_daemon_in_directory(target_directory: &Path, number: u64) -> R
             .filter(|text| !text.trim().is_empty())
         && UnixStream::connect(Path::new(recorded)).is_ok()
     {
-        bail!("another jpr-review daemon is already serving PR #{number}");
+        bail!("another ava-review daemon is already serving PR #{number}");
     }
     if UnixStream::connect(target_directory.join("s.sock")).is_ok() {
-        bail!("another jpr-review daemon is already serving PR #{number}");
+        bail!("another ava-review daemon is already serving PR #{number}");
     }
     Ok(())
 }
@@ -135,7 +135,7 @@ mod tests {
         StateRootConfig {
             xdg_state_home: Some(temp_directory.path().to_path_buf()),
             home: temp_directory.path().to_path_buf(),
-            app: "jpr".to_owned(),
+            app: "ava-review".to_owned(),
         }
     }
 

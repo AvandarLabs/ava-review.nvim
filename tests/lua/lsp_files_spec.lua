@@ -2,15 +2,15 @@
 local root = vim.fs.dirname(vim.fs.dirname(vim.fs.dirname(vim.fn.fnamemodify(debug.getinfo(1, "S").source:sub(2), ":p"))))
 package.path = root .. "/lua/?.lua;" .. root .. "/lua/?/init.lua;" .. package.path
 
-local jpr = require("jpr")
-local lsp_files = require("jpr.lsp_files")
+local ava_review = require("ava-review")
+local lsp_files = require("ava-review.lsp_files")
 
 local original_get_clients = vim.lsp.get_clients
 local original_ui_select = vim.ui.select
 local original_notify = vim.notify
 
 local context = {
-    jpr = jpr,
+    ava_review = ava_review,
     lsp_files = lsp_files,
     create_temp_worktree = function()
         local directory = vim.fn.tempname()
@@ -46,8 +46,8 @@ local context = {
         vim.lsp.get_clients = original_get_clients
         vim.ui.select = original_ui_select
         vim.notify = original_notify
-        require("jpr.notify").set_listener(nil)
-        jpr.setup({})
+        require("ava-review.notify").set_listener(nil)
+        ava_review.setup({})
     end,
 }
 

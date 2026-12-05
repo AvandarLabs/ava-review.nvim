@@ -2,7 +2,7 @@
 
 use std::fmt;
 
-/// Exit code used by `jpr-review` when a command fails because `gh` is not
+/// Exit code used by `ava-review` when a command fails because `gh` is not
 /// authenticated with GitHub.
 pub const AUTH_EXIT_CODE: u8 = 3;
 

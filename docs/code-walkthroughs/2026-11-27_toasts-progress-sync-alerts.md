@@ -15,7 +15,7 @@
 
 Slow GitHub requests in a pull-request review left the Neovim UI silent and seemingly frozen while waiting for a response, and automatic 60-second background syncs or local coding-agent replies updated state without summarizing what changed or refreshing all open views. This change introduces a unified top-right notification system and engine-level change tracking so the reviewer always sees in-progress feedback, color-coded outcomes, and accurate summaries of external updates.
 
-- Adds a `jpr`-owned top-right floating toast stack with red (error), green (success), blue (automatic update), amber (warning), and animated spinner states.
+- Adds a `ava-review`-owned top-right floating toast stack with red (error), green (success), blue (automatic update), amber (warning), and animated spinner states.
 - Adds centralized in-progress indicators across all engine requests (immediate for GitHub calls, 150 ms delay for fast local calls) and an inline submitting banner inside the Submit Review modal.
 - Computes remote sync deltas in the Rust engine while filtering out the reviewer's own local actions (own comments, optimistic IDs, viewed marks, and pushes).
 - Auto-refreshes open diffs, thread markers, stream, conversation, and thread popups when remote sync changes or local agent replies arrive, showing blue summary toasts.
@@ -31,7 +31,7 @@ crates/
     session/local.rs                 # Local thread mutations and agent_reply
     session/agent_loop.rs            # Agent dispatch and prepass_write
   review-rpc/src/protocol.rs         # JSON-RPC 2.0 wire version (PROTOCOL_VERSION = 12)
-lua/jpr/
+lua/ava-review/
   notify/                            # Top-right color-coded floating toast stack
     init.lua                         # Toast stack state, progress lifecycle, listener, clear
     layout.lua                       # Pure text wrapping, sizing, highlight mapping
@@ -39,7 +39,7 @@ lua/jpr/
   session/
     progress.lua                     # Per-RPC-method progress label and delay policy
     init.lua                         # Centralized session.request wrapper and teardown
-    commands.lua                     # User-facing :Jpr sync, push, toggle handlers
+    commands.lua                     # User-facing :AvaReview sync, push, toggle handlers
     events.lua                       # Engine event notification handlers and auto-refresh
   views/
     submit.lua                       # Submit Review modal controller
@@ -51,8 +51,8 @@ lua/jpr/
 | --- | --- |
 | `review-model::Event` | Tagged JSON-RPC notification variants forwarded from `ReviewSession` to Neovim over stdout. |
 | `review-core::ReviewSession` | Owns persisted PR files, GitHub and local threads, `id_map` optimistic ID mappings, and `pushed_head` tracking. |
-| `jpr.session` | Owns the Neovim tab's RPC client, view state, and request lifecycle. |
-| `jpr.highlights` | Registers semantic `Jpr*` highlight links (`default = true`) refreshed on `ColorScheme`. |
+| `ava-review.session` | Owns the Neovim tab's RPC client, view state, and request lifecycle. |
+| `ava-review.highlights` | Registers semantic `AvaReview*` highlight links (`default = true`) refreshed on `ColorScheme`. |
 
 ## 3. Shape of the solution
 
@@ -87,7 +87,7 @@ This strand establishes protocol version 12 in `crates/review-model`, `crates/re
 `compute_sync_delta` in `crates/review-core/src/sync_delta/mod.rs` compares a pre-pull `SyncComparisonSnapshot` against a post-pull snapshot using four explicit exclusions:
 
 1. **Initial sync (`before.had_pr == false`):** Returns `None` immediately so opening a PR never fires a "12 files changed" toast.
-2. **Own `:Jpr push` (`was_own_push == true`):** Checked in `ReviewSession::apply_pull` when `self.pushed_head.pushed_sha == pr.head_sha`. Suppresses `files_changed` and `head_moved`, while still counting external `new_comments` that arrived concurrently.
+2. **Own `:AvaReview push` (`was_own_push == true`):** Checked in `ReviewSession::apply_pull` when `self.pushed_head.pushed_sha == pr.head_sha`. Suppresses `files_changed` and `head_moved`, while still counting external `new_comments` that arrived concurrently.
 3. **Own viewed marks:** `count_remote_file_changes` counts newly added files, removed files, files with changed `additions`/`deletions`, and `Viewed -> Dismissed` transitions (GitHub invalidating a viewed mark on new commits). It ignores `Unviewed -> Viewed` transitions.
 4. **Own comments and queued `tmp-*` comments:** `build_before_github_maps` indexes every pre-sync GitHub thread and message under both its original ID and its canonical ID from `self.saved.registry.id_map` (following up to 8 hops). When an offline queued comment (`tmp-m-1`) lands on GitHub and returns as `PRRC_99` on the next sync, `id_map` maps `tmp-m-1 -> PRRC_99`, so `PRRC_99` is recognized as already seen and `new_comments` stays `0`. Local threads (`Origin::Local`) are skipped entirely.
 
@@ -99,7 +99,7 @@ Both `ReviewSession::agent_reply` (`crates/review-core/src/session/local.rs`) an
 
 ## 5. A dedicated top-right toast stack provides consistent color coding and live spinners
 
-This strand replaces `vim.notify` calls in `jpr` with `lua/jpr/notify/` (`init.lua`, `layout.lua`, `window.lua`) and `JprNotify*` semantic highlight links in `lua/jpr/highlights/init.lua`.
+This strand replaces `vim.notify` calls in `ava-review` with `lua/ava-review/notify/` (`init.lua`, `layout.lua`, `window.lua`) and `AvaReviewNotify*` semantic highlight links in `lua/ava-review/highlights/init.lua`.
 
 ### 5.1 Color semantics, non-focusable stacking, and window-layout isolation
 
@@ -113,7 +113,7 @@ Every toast opens as a non-focusable (`focusable = false`), rounded floating win
 | `warn` | `DiagnosticWarn` (amber) | 5000 ms | Non-fatal warnings (diverged head, resync failure after push) |
 | `progress` | `DiagnosticInfo` (blue spinner) | None (explicit) | In-flight engine/GitHub operations |
 
-Each toast sets `vim.w[win].jpr_side = true`, and `lua/jpr/views/main_window.lua` (`M.is_side`) also treats any floating window (`config.relative ~= ""`) as a non-editor window. Without that guard, `main_window.find` could mistake an open toast window for the tab's editor window when the editor split is closed.
+Each toast sets `vim.w[win].ava_review_side = true`, and `lua/ava-review/views/main_window.lua` (`M.is_side`) also treats any floating window (`config.relative ~= ""`) as a non-editor window. Without that guard, `main_window.find` could mistake an open toast window for the tab's editor window when the editor split is closed.
 
 ### 5.2 Progress toast lifecycle prevents flicker on fast calls and double-notifications on failure
 
@@ -137,24 +137,24 @@ A single shared 80 ms `vim.uv` timer drives the Braille spinner frames only whil
 
 ## 6. Centralized RPC progress tracking and inline Submit Review status eliminate silent waits
 
-This strand wires `lua/jpr/session/progress.lua` into `lua/jpr/session/init.lua`, `lua/jpr/session/commands.lua`, `lua/jpr/render/submit.lua`, `lua/jpr/views/submit.lua`, and `lua/jpr/session/events.lua`.
+This strand wires `lua/ava-review/session/progress.lua` into `lua/ava-review/session/init.lua`, `lua/ava-review/session/commands.lua`, `lua/ava-review/render/submit.lua`, `lua/ava-review/views/submit.lua`, and `lua/ava-review/session/events.lua`.
 
 - **Immediate (`delay_ms = 0`) vs delayed (`delay_ms = 150`):** `progress.get_spec_from_request` marks all GitHub-bound calls (`submitReview`, `sync`, `push`, `submitPreview`, `promoteThread`, `suggestFromEdit`, GitHub `comment`, `reply`, `editMessage`, `deleteMessage`, `setResolved`, `toggleReaction`, `retryMessage`) as immediate so the user sees feedback at once. Fast/local calls (`setViewed`, `fileDiff`, `stream`, `threads`, local `comment`, `refreshWorktree`, `setCollapsed`) wait 150 ms before opening a window so sub-150 ms responses never flicker.
-- **Single-toast failure handling:** When `session.request` fails, it calls `progress_handle:fail(error_message)` instead of a separate `jpr.error()`, transitioning the spinner toast to red in place with no duplicate error box. On `AUTH_REQUIRED`, the spinner cancels cleanly before opening the auth modal. On `:Jpr close` (`forget`), `progress.cancel_all(session)` cancels every active handle for that tab.
-- **Inline Submit Review state:** `lua/jpr/views/submit.lua` repaints the modal immediately when `state.in_flight = true`, causing `lua/jpr/render/submit.lua` to show `"Submitting review to GitHub..."` at the top of the modal while disabling action hints. On success the modal closes and the progress toast turns green (`"review submitted"`); on error the modal re-enables with the summary body preserved and the toast turns red.
+- **Single-toast failure handling:** When `session.request` fails, it calls `progress_handle:fail(error_message)` instead of a separate `ava-review.error()`, transitioning the spinner toast to red in place with no duplicate error box. On `AUTH_REQUIRED`, the spinner cancels cleanly before opening the auth modal. On `:AvaReview close` (`forget`), `progress.cancel_all(session)` cancels every active handle for that tab.
+- **Inline Submit Review state:** `lua/ava-review/views/submit.lua` repaints the modal immediately when `state.in_flight = true`, causing `lua/ava-review/render/submit.lua` to show `"Submitting review to GitHub..."` at the top of the modal while disabling action hints. On success the modal closes and the progress toast turns green (`"review submitted"`); on error the modal re-enables with the summary body preserved and the toast turns red.
 - **Stream progress:** Outside initial loading (`session.loading`), `streamProgress` notifications update `session.stream_progress_handle` in place instead of echoing to the command line, and close it when `completed >= total`.
 
 ## 7. Sync auto-refresh and blue notifications surface external changes and agent replies
 
-In `lua/jpr/session/events.lua`:
+In `lua/ava-review/session/events.lua`:
 
-- When `synced` arrives with a non-empty `delta`, `handle_synced_notification` runs `diff.redraw_all(session)` on file/head changes, `diff.redraw_threads(session)` plus `conversation.refresh` and `popup.refresh_open` on comment/thread changes, forces `stream.refresh(session, true)`, and emits a blue toast via `jpr.info` (e.g. `"PR #42 updated: 3 files changed, 2 new comments"`). When `delta` is nil (initial sync or no external changes), no change-summary toast is shown.
+- When `synced` arrives with a non-empty `delta`, `handle_synced_notification` runs `diff.redraw_all(session)` on file/head changes, `diff.redraw_threads(session)` plus `conversation.refresh` and `popup.refresh_open` on comment/thread changes, forces `stream.refresh(session, true)`, and emits a blue toast via `ava-review.info` (e.g. `"PR #42 updated: 3 files changed, 2 new comments"`). When `delta` is nil (initial sync or no external changes), no change-summary toast is shown.
 - When `agentReplied` arrives, Neovim emits a blue toast with author and location (`"claude replied on src/a.rs:42"` or `"claude replied on PR conversation"`) and calls `popup.refresh_open(session, params.threadId)` to silently reload the thread popup if it is currently showing that thread.
 - When `agentPrepassWritten` arrives with `count > 0`, Neovim emits a blue toast (`"Agent added 3 pre-pass findings"`).
 
 ## 8. Decisions
 
-- **Build a `jpr`-owned top-right floating toast stack instead of delegating to `vim.notify`.** Standard `vim.log.levels` cannot distinguish green (user-initiated success) from blue (automatic update) or render in-place animated spinners across Neovim setups, and calling both would produce duplicate popups for users running `snacks.notifier` or `noice.nvim`. Reversed if Neovim adds standardized color-coded/progress notification APIs adopted by major notifier plugins.
+- **Build a `ava-review`-owned top-right floating toast stack instead of delegating to `vim.notify`.** Standard `vim.log.levels` cannot distinguish green (user-initiated success) from blue (automatic update) or render in-place animated spinners across Neovim setups, and calling both would produce duplicate popups for users running `snacks.notifier` or `noice.nvim`. Reversed if Neovim adds standardized color-coded/progress notification APIs adopted by major notifier plugins.
 - **Compute `SyncDelta` in pure Rust (`review-core`) rather than diffing `SessionView` counts in Lua.** `SessionView` holds only aggregate counts, not message IDs, `id_map`, or `pushed_head`, so Lua cannot filter out the reviewer's own newly landed comments or own pushes. Reversed only if `SessionView` ever exposed full thread/ID-map state.
 - **Emit `AgentReplied` and `AgentPrepassWritten` alongside `ThreadsChanged` rather than replacing `ThreadsChanged`.** Preserves existing thread-redraw contracts in both Rust tests and Neovim event handlers without duplicating redraw logic.
 - **Use a 150 ms delay threshold for fast/local RPCs and 0 ms for GitHub-bound RPCs.** Prevents visual flicker on instant local actions while guaranteeing that even a slow local diff or worktree refresh displays a spinner.
@@ -163,7 +163,7 @@ In `lua/jpr/session/events.lua`:
 
 - Toast history drawer or interactive click-to-dismiss on toasts (toasts are non-focusable and auto-dismiss).
 - Changing the background sync polling interval (remains 60 seconds via `--poll`).
-- Replacing `vim.notify` for third-party Neovim plugins outside `jpr`.
+- Replacing `vim.notify` for third-party Neovim plugins outside `ava-review`.
 
 <div style="page-break-before: always"></div>
 
@@ -171,13 +171,13 @@ In `lua/jpr/session/events.lua`:
 
 1. Rebuild the release engine binary so Neovim matches protocol version 12:
    ```sh
-   cargo build --release -p jpr-review
+   cargo build --release -p ava-review
    ```
-2. Open a PR in Neovim (`:Jpr open <n>`), press `gs` (`:Jpr submit`), choose a review action, and confirm. Verify the modal shows `"Submitting review to GitHub..."` inline and a top-right blue spinner toast appears immediately, then transitions in place to a green `"review submitted"` toast.
+2. Open a PR in Neovim (`:AvaReview open <n>`), press `gs` (`:AvaReview submit`), choose a review action, and confirm. Verify the modal shows `"Submitting review to GitHub..."` inline and a top-right blue spinner toast appears immediately, then transitions in place to a green `"review submitted"` toast.
 3. Trigger a validation error (such as submitting an empty Comment review with zero drafts) and verify a single red top-right toast appears.
-4. From GitHub web UI, add a comment or push a commit to the PR branch, then wait for the 60-second background poll or run `:Jpr sync`. Verify open diffs, stream, and conversation auto-refresh and a blue top-right toast summarizes the external changes.
-5. Post a comment from Neovim and run `:Jpr sync`. Verify no blue "new comment" toast appears for your own comment.
-6. Run `jpr-review reply <loc-id> "Checked"` from the agent terminal while the thread popup is open. Verify a blue top-right toast announces the reply and the popup refreshes live.
+4. From GitHub web UI, add a comment or push a commit to the PR branch, then wait for the 60-second background poll or run `:AvaReview sync`. Verify open diffs, stream, and conversation auto-refresh and a blue top-right toast summarizes the external changes.
+5. Post a comment from Neovim and run `:AvaReview sync`. Verify no blue "new comment" toast appears for your own comment.
+6. Run `ava-review reply <loc-id> "Checked"` from the agent terminal while the thread popup is open. Verify a blue top-right toast announces the reply and the popup refreshes live.
 
 <div style="page-break-before: always"></div>
 
@@ -185,6 +185,6 @@ In `lua/jpr/session/events.lua`:
 
 1. **SyncDelta**: A structured summary of external GitHub changes detected during a sync (`filesChanged`, `newComments`, `updatedComments`, `resolvedThreads`, `reopenedThreads`, `headMoved`), excluding actions originated locally by the reviewer.
 2. **`id_map`**: Persisted map in `github.json` linking temporary optimistic IDs (`tmp-*`) created for queued offline comment operations to their real GitHub node IDs once replayed.
-3. **`pushed_head`**: In-memory record on `ReviewSession` storing the local commit SHA pushed by `:Jpr push` so the follow-up sync recognizes that `headSha` as the reviewer's own push.
-4. **Progress handle**: Lifecycle object (`{ update, succeed, fail, cancel }`) returned by `jpr.notify.progress` that manages a deferred or visible spinner toast and transitions it in place on completion.
-5. **Toast stack**: Non-focusable rounded floating windows managed by `lua/jpr/notify/` anchored at the top-right (`anchor = "NE"`) that stack downward and reflow automatically.
+3. **`pushed_head`**: In-memory record on `ReviewSession` storing the local commit SHA pushed by `:AvaReview push` so the follow-up sync recognizes that `headSha` as the reviewer's own push.
+4. **Progress handle**: Lifecycle object (`{ update, succeed, fail, cancel }`) returned by `ava-review.notify.progress` that manages a deferred or visible spinner toast and transitions it in place on completion.
+5. **Toast stack**: Non-focusable rounded floating windows managed by `lua/ava-review/notify/` anchored at the top-right (`anchor = "NE"`) that stack downward and reflow automatically.

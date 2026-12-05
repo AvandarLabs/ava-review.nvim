@@ -74,7 +74,7 @@ fn create_sample_snapshot() -> StoreSnapshot {
             worktree: Some("/tmp/widgets-worktrees/pr-7".into()),
             pr: Some(sample_pr()),
             last_synced_at: Some(100),
-            socket: Some("/tmp/jpr.sock".into()),
+            socket: Some("/tmp/ava-review.sock".into()),
             agent_session_id: Some("11111111-2222-3333-4444-555555555555".into()),
             agent_kind: Some(AgentKind::Codex),
         },
@@ -182,7 +182,7 @@ mod tests {
         let store = MemoryStore::default();
         let snapshot = StoreSnapshot {
             session: SessionRecord {
-                socket: Some("/tmp/jpr.sock".into()),
+                socket: Some("/tmp/ava-review.sock".into()),
                 agent_session_id: Some("11111111-2222-3333-4444-555555555555".into()),
                 agent_kind: Some(AgentKind::Codex),
                 ..SessionRecord::default()

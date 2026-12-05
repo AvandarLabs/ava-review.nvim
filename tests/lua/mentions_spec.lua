@@ -1,16 +1,16 @@
 local root = vim.fs.dirname(vim.fs.dirname(vim.fs.dirname(vim.fn.fnamemodify(debug.getinfo(1, "S").source:sub(2), ":p"))))
 package.path = root .. "/lua/?.lua;" .. root .. "/lua/?/init.lua;" .. package.path
 
-dofile(root .. "/plugin/jpr.lua")
+dofile(root .. "/plugin/ava-review.lua")
 local helpers = dofile(root .. "/tests/lua/support/helpers.lua")
 
-local jpr = require("jpr")
-local session = require("jpr.session")
-local view_mode = require("jpr.view_mode")
-local mentions = require("jpr.comments.mentions")
+local ava_review = require("ava-review")
+local session = require("ava-review.session")
+local view_mode = require("ava-review.view_mode")
+local mentions = require("ava-review.comments.mentions")
 
 view_mode.path = vim.fn.tempname()
-jpr.setup({ binary = root .. "/tests/lua/fixtures/fake_engine.sh" })
+ava_review.setup({ binary = root .. "/tests/lua/fixtures/fake_engine.sh" })
 
 local worktree = vim.fn.tempname()
 vim.fn.mkdir(worktree, "p")
@@ -59,7 +59,7 @@ local omnifunc_window = vim.api.nvim_open_win(omnifunc_buffer, true, {
 vim.api.nvim_buf_set_lines(omnifunc_buffer, 0, -1, false, { "hello @a" })
 vim.api.nvim_win_set_cursor(omnifunc_window, { 1, 7 })
 mentions.attach(review, omnifunc_buffer)
-assert(vim.bo[omnifunc_buffer].omnifunc == "v:lua.require'jpr.comments.mentions'.omnifunc", "omnifunc wired")
+assert(vim.bo[omnifunc_buffer].omnifunc == "v:lua.require'ava-review.comments.mentions'.omnifunc", "omnifunc wired")
 assert(vim.wait(3000, function()
     local items = mentions.omnifunc(0, "@a")
     return #items == 1 and items[1].word == "@alice"

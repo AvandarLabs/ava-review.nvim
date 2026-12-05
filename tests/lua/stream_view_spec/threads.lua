@@ -1,7 +1,7 @@
-local session = require("jpr.session")
-local stream_view = require("jpr.views.stream")
+local session = require("ava-review.session")
+local stream_view = require("ava-review.views.stream")
 
-local stream_namespace = vim.api.nvim_create_namespace("jpr-stream")
+local stream_namespace = vim.api.nvim_create_namespace("ava-review-stream")
 
 local function get_eol_marks(buffer)
     local marks = vim.api.nvim_buf_get_extmarks(buffer, stream_namespace, 0, -1, { details = true })

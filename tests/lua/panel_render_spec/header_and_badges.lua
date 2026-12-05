@@ -1,5 +1,5 @@
 local function test_age_and_default_panel_build(context)
-    local panel = require("jpr.render.panel")
+    local panel = require("ava-review.render.panel")
     assert(panel.age(5) == "5s ago" and panel.age(125) == "2m ago" and panel.age(7300) == "2h ago", "ages")
 
     local built = panel.build(context.view, 112)
@@ -30,28 +30,28 @@ local function test_age_and_default_panel_build(context)
 end
 
 local function test_default_highlights_and_comment_mode_pills(context, built)
-    local panel, highlighted = require("jpr.render.panel"), context.highlighted
-    assert(vim.deep_equal(highlighted(built, "JprAdded"), { "+4", "+12", "+1" }))
-    assert(vim.deep_equal(highlighted(built, "JprRemoved"), { "-4", "-3", "-0" }))
-    assert(vim.deep_equal(highlighted(built, "JprViewed"), { "█████", "✓" }))
-    assert(vim.deep_equal(highlighted(built, "JprDismissed"), { "●" }))
-    assert(vim.deep_equal(highlighted(built, "JprThreadPublished"), { "[github]" }))
-    assert(vim.deep_equal(highlighted(built, "JprTitle"), { "#7 Fix the widget", "1/3 (33%)", "  📄 Diff summary", "  💬 Conversation [2]" }))
+    local panel, highlighted = require("ava-review.render.panel"), context.highlighted
+    assert(vim.deep_equal(highlighted(built, "AvaReviewAdded"), { "+4", "+12", "+1" }))
+    assert(vim.deep_equal(highlighted(built, "AvaReviewRemoved"), { "-4", "-3", "-0" }))
+    assert(vim.deep_equal(highlighted(built, "AvaReviewViewed"), { "█████", "✓" }))
+    assert(vim.deep_equal(highlighted(built, "AvaReviewDismissed"), { "●" }))
+    assert(vim.deep_equal(highlighted(built, "AvaReviewThreadPublished"), { "[github]" }))
+    assert(vim.deep_equal(highlighted(built, "AvaReviewTitle"), { "#7 Fix the widget", "1/3 (33%)", "  📄 Diff summary", "  💬 Conversation [2]" }))
     assert(vim.deep_equal(
-        highlighted(built, "JprMuted"),
+        highlighted(built, "AvaReviewMuted"),
         { "░░░░░░░░░░░", "viewed 1/3 · threads 2 · drafts 1", "synced 12s ago", "comments: ", " (gm)", "filter: [u] all files", "▾ docs/", "▾ src/" }
     ))
 
     local local_mode_built = panel.build(context.view, 112, { comment_mode = "local" })
     assert(local_mode_built.lines[5] == "comments: [local] (gm)" and local_mode_built.comment_mode_line == 5)
-    assert(vim.deep_equal(highlighted(local_mode_built, "JprThreadLocal"), { "[local]" }))
-    assert(vim.deep_equal(highlighted(local_mode_built, "JprThreadPublished"), {}))
+    assert(vim.deep_equal(highlighted(local_mode_built, "AvaReviewThreadLocal"), { "[local]" }))
+    assert(vim.deep_equal(highlighted(local_mode_built, "AvaReviewThreadPublished"), {}))
     assert(panel.build(context.view, 112, { comment_mode = "github", comment_mode_key = "gM" }).lines[5] == "comments: [github] (gM)")
     assert(panel.build(context.view, 112, { comment_mode = "local", comment_mode_key = false }).lines[5] == "comments: [local]")
 end
 
 local function test_progress_bar_counts_and_clamping(context)
-    local panel, highlighted = require("jpr.render.panel"), context.highlighted
+    local panel, highlighted = require("ava-review.render.panel"), context.highlighted
     local bar_zero_files = panel.create_progress_bar_from_counts(0, 0)
     assert(bar_zero_files.text == "░░░░░░░░░░░░░░░░  0/0 (0%)" and bar_zero_files.filled_bytes == 0 and bar_zero_files.unfilled_bytes == 48 and bar_zero_files.counter_start == 50 and bar_zero_files.is_complete == false)
 
@@ -77,13 +77,13 @@ local function test_progress_bar_counts_and_clamping(context)
     local complete_view = vim.tbl_deep_extend("force", vim.deepcopy(context.view), { viewedCount = 3 })
     local complete_built = panel.build(complete_view, 112)
     assert(complete_built.lines[2] == "████████████████  3/3 (100%)")
-    local complete_viewed_highlights = highlighted(complete_built, "JprViewed")
+    local complete_viewed_highlights = highlighted(complete_built, "AvaReviewViewed")
     assert(vim.tbl_contains(complete_viewed_highlights, "████████████████") and vim.tbl_contains(complete_viewed_highlights, "3/3 (100%)"))
-    assert(not vim.tbl_contains(highlighted(complete_built, "JprTitle"), "3/3 (100%)"))
+    assert(not vim.tbl_contains(highlighted(complete_built, "AvaReviewTitle"), "3/3 (100%)"))
 end
 
 local function test_counts_text_and_sync_errors(context)
-    local panel, highlighted = require("jpr.render.panel"), context.highlighted
+    local panel, highlighted = require("ava-review.render.panel"), context.highlighted
     assert(panel.build({ files = {}, queuedCount = 2 }, 0).lines[3] == "viewed 0/0 · threads 0 · 2 waiting for GitHub")
     local zero_counts = panel.build({ files = {}, draftCount = 0, conversationCount = 0 }, 0)
     assert(zero_counts.lines[2] == "░░░░░░░░░░░░░░░░  0/0 (0%)" and zero_counts.lines[3] == "viewed 0/0 · threads 0")
@@ -96,7 +96,7 @@ local function test_counts_text_and_sync_errors(context)
 
     local failed = panel.build({ files = {}, sync = { state = "failed", at = 1, message = "offline" } }, 2)
     assert(failed.lines[1] == "Loading pull request…" and failed.lines[4] == "sync failed: offline")
-    assert(vim.deep_equal(highlighted(failed, "JprError"), { "sync failed: offline" }))
+    assert(vim.deep_equal(highlighted(failed, "AvaReviewError"), { "sync failed: offline" }))
     assert(panel.build({}, 0).lines[4] == "not synced yet")
 
     local multi_line = panel.build({
@@ -106,11 +106,11 @@ local function test_counts_text_and_sync_errors(context)
     }, 2)
     assert(multi_line.lines[1] == "#7 Two lines" and multi_line.lines[4] == "sync failed: error connecting check your connection")
     assert(multi_line.lines[10] == "  new line.md  +3 -1" and multi_line.paths[10] == "new\nline.md")
-    assert(vim.deep_equal(highlighted(multi_line, "JprAdded"), { "+3" }))
+    assert(vim.deep_equal(highlighted(multi_line, "AvaReviewAdded"), { "+3" }))
 end
 
 local function test_worktree_and_readonly_badges(context)
-    local panel, view = require("jpr.render.panel"), context.view
+    local panel, view = require("ava-review.render.panel"), context.view
     local clean_status_view = vim.tbl_deep_extend("force", vim.deepcopy(view), { worktreeStatus = { isDirty = false, ahead = 0, behind = 0 } })
     local clean_built = panel.build(clean_status_view, 112)
     assert(panel.build_worktree_badge_from_view(view) == nil and panel.build_worktree_badge_from_view(clean_status_view) == nil)
@@ -131,7 +131,7 @@ local function test_worktree_and_readonly_badges(context)
 end
 
 local function test_file_modified_and_thread_badges(context)
-    local panel, highlighted = require("jpr.render.panel"), context.highlighted
+    local panel, highlighted = require("ava-review.render.panel"), context.highlighted
     assert(panel.build_threads_badge_from_file({ threads = 2, localThreads = 0 }) == "[2]")
     assert(panel.build_threads_badge_from_file({ threads = 3, localThreads = 1 }) == "[2 · 1L]")
     assert(panel.build_threads_badge_from_file({ threads = 1, localThreads = 1 }) == "[1L]")
@@ -157,11 +157,11 @@ local function test_file_modified_and_thread_badges(context)
 
     assert(badges_built.lines[11] == "  ✓ ✎ a.rs  +12 -3 [2 · 1L]" and badges_built.lines[12] == "    b.rs  +1 -0 [1L]")
     assert(badges_built.lines[13] == "    c.rs  +4 -4 [2]" and badges_built.lines[14] == "    d.rs  +0 -1")
-    assert(vim.deep_equal(highlighted(badges_built, "JprModified"), { "✎" }))
-    assert(vim.deep_equal(highlighted(badges_built, "JprAdded"), { "+12", "+1", "+4", "+0" }))
-    assert(vim.deep_equal(highlighted(badges_built, "JprRemoved"), { "-3", "-0", "-4", "-1" }))
+    assert(vim.deep_equal(highlighted(badges_built, "AvaReviewModified"), { "✎" }))
+    assert(vim.deep_equal(highlighted(badges_built, "AvaReviewAdded"), { "+12", "+1", "+4", "+0" }))
+    assert(vim.deep_equal(highlighted(badges_built, "AvaReviewRemoved"), { "-3", "-0", "-4", "-1" }))
 
-    local modified_spans = vim.tbl_filter(function(highlight) return highlight.group == "JprModified" end, badges_built.highlights)
+    local modified_spans = vim.tbl_filter(function(highlight) return highlight.group == "AvaReviewModified" end, badges_built.highlights)
     assert(#modified_spans == 1 and modified_spans[1].line == 10 and modified_spans[1].col_start == 6 and modified_spans[1].col_end == 9)
 end
 

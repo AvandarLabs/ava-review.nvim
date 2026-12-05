@@ -2,25 +2,25 @@
 local root = vim.fs.dirname(vim.fs.dirname(vim.fs.dirname(vim.fn.fnamemodify(debug.getinfo(1, "S").source:sub(2), ":p"))))
 package.path = root .. "/lua/?.lua;" .. root .. "/lua/?/init.lua;" .. package.path
 
-dofile(root .. "/plugin/jpr.lua")
+dofile(root .. "/plugin/ava-review.lua")
 local helpers = dofile(root .. "/tests/lua/support/helpers.lua")
 
-local jpr = require("jpr")
-local session = require("jpr.session")
-local main_window = require("jpr.views.main_window")
-local view_mode = require("jpr.view_mode")
-local threads_view = require("jpr.views.threads")
+local ava_review = require("ava-review")
+local session = require("ava-review.session")
+local main_window = require("ava-review.views.main_window")
+local view_mode = require("ava-review.view_mode")
+local threads_view = require("ava-review.views.threads")
 
 view_mode.path = vim.fn.tempname()
 local log = vim.fn.tempname()
 vim.env.FAKE_ENGINE_LOG = log
-jpr.setup({ binary = root .. "/tests/lua/fixtures/fake_engine.sh" })
+ava_review.setup({ binary = root .. "/tests/lua/fixtures/fake_engine.sh" })
 
 local worktree = vim.fn.tempname()
 vim.fn.mkdir(worktree, "p")
 vim.fn.writefile({ "hello", "new", "tail" }, worktree .. "/README.md")
 
-local thread_namespace = vim.api.nvim_create_namespace("jpr-threads")
+local thread_namespace = vim.api.nvim_create_namespace("ava-review-threads")
 local function get_thread_marks(buffer)
     return vim.api.nvim_buf_get_extmarks(buffer, thread_namespace, 0, -1, { details = true })
 end
@@ -28,7 +28,7 @@ end
 local function find_base_window(tab)
     for _, window in ipairs(vim.api.nvim_tabpage_list_wins(tab)) do
         local name = vim.api.nvim_buf_get_name(vim.api.nvim_win_get_buf(window))
-        if name:find("jpr://base/7/README.md", 1, true) then
+        if name:find("ava-review://base/7/README.md", 1, true) then
             return window
         end
     end
@@ -106,7 +106,7 @@ assert(vim.wait(3000, function()
     return review.view.pr ~= nil
 end), "the review syncs")
 
-local diff_view = require("jpr.views.diff")
+local diff_view = require("ava-review.views.diff")
 local file_window = main_window.find(review)
 main_window.edit(review, file_window, "README.md", 1)
 vim.api.nvim_set_option_value("signcolumn", "no", { win = file_window, scope = "local" })
@@ -114,7 +114,7 @@ local file_buffer = vim.api.nvim_win_get_buf(file_window)
 local mock_state = create_mock_state(review)
 
 local context = {
-    jpr = jpr,
+    ava_review = ava_review,
     session = session,
     diff_view = diff_view,
     view_mode = view_mode,
@@ -135,7 +135,7 @@ dofile(root .. "/tests/lua/threads_view_spec/live_anchors.lua")(context)
 review.client.request = mock_state.original_request
 
 session.close_current()
-assert(#get_thread_marks(file_buffer) == 0, "closing session clears jpr-threads extmarks")
+assert(#get_thread_marks(file_buffer) == 0, "closing session clears ava-review-threads extmarks")
 assert(#threads_view.threads_at_cursor(review, file_buffer, 2) == 0, "closing session clears file buffer threads")
 
 print("threads_view_spec: ok")

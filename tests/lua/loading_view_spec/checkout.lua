@@ -1,9 +1,9 @@
 local function stub_system_and_notify()
     local original_system = vim.system
-    local jpr_notify = require("jpr.notify")
+    local ava_review_notify = require("ava-review.notify")
     local calls, notifications = {}, {}
-    jpr_notify.set_listener(function(_, message, level)
-        notifications[#notifications + 1] = { message = "jpr: " .. message, level = level }
+    ava_review_notify.set_listener(function(_, message, level)
+        notifications[#notifications + 1] = { message = "ava-review: " .. message, level = level }
     end)
     vim.system = function(command, options, on_exit)
         local entry = { command = command, options = options, on_exit = on_exit }
@@ -14,14 +14,14 @@ local function stub_system_and_notify()
     end
     local function restore()
         vim.system = original_system
-        jpr_notify.set_listener(nil)
+        ava_review_notify.set_listener(nil)
     end
     return calls, notifications, restore
 end
 
 local function open_synced_pr_review(context, pr_number)
-    local jpr, session = require("jpr"), require("jpr.session")
-    jpr.setup({ binary = context.fake_engine })
+    local ava_review, session = require("ava-review"), require("ava-review.session")
+    ava_review.setup({ binary = context.fake_engine })
     local calls, _, restore = stub_system_and_notify()
     local worktree = vim.fn.tempname()
     vim.fn.mkdir(worktree, "p")
@@ -40,8 +40,8 @@ local function open_synced_pr_review(context, pr_number)
 end
 
 local function assert_checkout_stderr_updates_loading_detail_dedupes_reopen_and_closes_tab_on_failure(context)
-    local jpr, session, find_line = require("jpr"), require("jpr.session"), context.find_line
-    jpr.setup({ binary = context.fake_engine })
+    local ava_review, session, find_line = require("ava-review"), require("ava-review.session"), context.find_line
+    ava_review.setup({ binary = context.fake_engine })
     local calls, notifications, restore = stub_system_and_notify()
 
     local initial_tab = vim.api.nvim_get_current_tabpage()
@@ -50,7 +50,7 @@ local function assert_checkout_stderr_updates_loading_detail_dedupes_reopen_and_
     assert(#calls == 1 and #vim.api.nvim_list_tabpages() == tabs_before + 1, "open invokes vim.system and creates a new tab")
     local loading_tab = vim.api.nvim_get_current_tabpage()
     local loading_buffer = vim.api.nvim_get_current_buf()
-    assert(vim.bo[loading_buffer].filetype == "jpr-loading", "loading tab shows loading buffer")
+    assert(vim.bo[loading_buffer].filetype == "ava-review-loading", "loading tab shows loading buffer")
     assert(find_line(vim.api.nvim_buf_get_lines(loading_buffer, 0, -1, false), "Looking up pull request #77..."))
 
     assert(type(calls[1].options.stderr) == "function", "passes stderr streaming callback")
@@ -75,13 +75,13 @@ end
 local function assert_checkout_success_renders_stream_and_wipes_loading_buffer(context)
     local review, _, restore = open_synced_pr_review(context, 7)
     assert(review.loading == nil, "stream.draw closes loading state")
-    assert(vim.fn.bufnr("jpr://loading/7") == -1, "loading buffer is wiped after stream.draw")
+    assert(vim.fn.bufnr("ava-review://loading/7") == -1, "loading buffer is wiped after stream.draw")
     restore()
-    require("jpr.session").close_current()
+    require("ava-review.session").close_current()
 end
 
 local function assert_stream_progress_updates_toast_or_loading_bar_without_echo(context)
-    local loading, session, events, notify = require("jpr.views.loading"), require("jpr.session"), require("jpr.session.events"), require("jpr.notify")
+    local loading, session, events, notify = require("ava-review.views.loading"), require("ava-review.session"), require("ava-review.session.events"), require("ava-review.notify")
     local review, _, restore = open_synced_pr_review(context, 7)
     notify.clear()
     local echoed, original_echo = {}, vim.api.nvim_echo
@@ -98,7 +98,7 @@ local function assert_stream_progress_updates_toast_or_loading_bar_without_echo(
     events.on_notification(review, "streamProgress", { completed = 20, total = 20, path = "src/z.rs" }, session.show)
     assert(#notify.get_toasts() == 0, "streamProgress toast closes on completion")
 
-    local editor_window = require("jpr.views.main_window").find(review)
+    local editor_window = require("ava-review.views.main_window").find(review)
     vim.api.nvim_set_current_win(editor_window)
     local loading_buffer = loading.open(review, { number = 7, title = "Fix the widget", stage = 3 })
     events.on_notification(review, "streamProgress", { completed = 8, total = 20, path = "src/a.rs" }, session.show)
@@ -112,9 +112,9 @@ local function assert_stream_progress_updates_toast_or_loading_bar_without_echo(
 end
 
 local function assert_only_if_free_stream_draw_preserves_user_file_and_diff_apply_avoids_echo(context)
-    local session, stream_view, diff_view = require("jpr.session"), require("jpr.views.stream"), require("jpr.views.diff")
+    local session, stream_view, diff_view = require("ava-review.session"), require("ava-review.views.stream"), require("ava-review.views.diff")
     local review, worktree, restore = open_synced_pr_review(context, 7)
-    local editor_window = require("jpr.views.main_window").find(review)
+    local editor_window = require("ava-review.views.main_window").find(review)
     vim.api.nvim_set_current_win(editor_window)
     vim.cmd.edit(vim.fn.fnameescape(worktree .. "/README.md"))
     local user_buffer = vim.api.nvim_win_get_buf(editor_window)
@@ -125,12 +125,12 @@ local function assert_only_if_free_stream_draw_preserves_user_file_and_diff_appl
     vim.api.nvim_echo = function(chunks)
         echoed[#echoed + 1] = chunks
     end
-    local diff_namespace = vim.api.nvim_create_namespace("jpr-diff")
+    local diff_namespace = vim.api.nvim_create_namespace("ava-review-diff")
     diff_view.clear(review, editor_window)
     diff_view.apply(review, editor_window)
     assert(vim.wait(3000, function()
         return #vim.api.nvim_buf_get_extmarks(user_buffer, diff_namespace, 0, -1, {}) > 0
-    end), "diff.apply draws observable jpr-diff extmarks")
+    end), "diff.apply draws observable ava-review-diff extmarks")
     assert(#echoed == 0, "diff.apply uses progress toast rather than nvim_echo")
 
     vim.api.nvim_echo = original_echo
@@ -139,11 +139,11 @@ local function assert_only_if_free_stream_draw_preserves_user_file_and_diff_appl
 end
 
 local function assert_spawn_failure_cleans_up_loading_tab_and_allows_retry(context)
-    local jpr, session, jpr_notify = require("jpr"), require("jpr.session"), require("jpr.notify")
-    jpr.setup({ binary = context.fake_engine })
+    local ava_review, session, ava_review_notify = require("ava-review"), require("ava-review.session"), require("ava-review.notify")
+    ava_review.setup({ binary = context.fake_engine })
     local original_system, notifications, spawn_attempts = vim.system, {}, 0
-    jpr_notify.set_listener(function(_, message, level)
-        notifications[#notifications + 1] = { message = "jpr: " .. message, level = level }
+    ava_review_notify.set_listener(function(_, message, level)
+        notifications[#notifications + 1] = { message = "ava-review: " .. message, level = level }
     end)
     vim.system = function()
         spawn_attempts = spawn_attempts + 1
@@ -155,7 +155,7 @@ local function assert_spawn_failure_cleans_up_loading_tab_and_allows_retry(conte
 
     local tabs_before = #vim.api.nvim_list_tabpages()
     assert(pcall(session.open, 88), "vim.system throw must be caught by session.open")
-    assert(#vim.api.nvim_list_tabpages() == tabs_before and vim.fn.bufnr("jpr://loading/88") == -1)
+    assert(#vim.api.nvim_list_tabpages() == tabs_before and vim.fn.bufnr("ava-review://loading/88") == -1)
     assert(#notifications == 1 and notifications[1].level == vim.log.levels.ERROR)
     assert(notifications[1].message:find("ENOENT: failed to spawn", 1, true) ~= nil, notifications[1].message)
 
@@ -163,12 +163,12 @@ local function assert_spawn_failure_cleans_up_loading_tab_and_allows_retry(conte
     assert(spawn_attempts == 2, "pending state cleared so retry launches a new checkout")
     session.close_current()
     vim.system = original_system
-    jpr_notify.set_listener(nil)
+    ava_review_notify.set_listener(nil)
 end
 
 local function assert_manual_tabclose_kills_pending_checkout_process(context)
-    local jpr, session = require("jpr"), require("jpr.session")
-    jpr.setup({ binary = context.fake_engine })
+    local ava_review, session = require("ava-review"), require("ava-review.session")
+    ava_review.setup({ binary = context.fake_engine })
     local original_system, original_notify = vim.system, vim.notify
     local killed_signals, spawn_count = {}, 0
     vim.notify = function() end
@@ -184,18 +184,18 @@ local function assert_manual_tabclose_kills_pending_checkout_process(context)
     session.open(89)
     assert(spawn_count == 1, "initial checkout spawned")
     vim.cmd("tabclose")
-    assert(#killed_signals == 1 and vim.fn.bufnr("jpr://loading/89") == -1)
+    assert(#killed_signals == 1 and vim.fn.bufnr("ava-review://loading/89") == -1)
 
     session.open(89)
     assert(spawn_count == 2, "manual :tabclose cleared pending state so reopen launches checkout")
     session.close_current()
     vim.system, vim.notify = original_system, original_notify
-    require("jpr.notify").set_listener(nil)
+    require("ava-review.notify").set_listener(nil)
 end
 
 local function assert_tcd_failure_cleans_up_loading_tab(context)
-    local jpr, session = require("jpr"), require("jpr.session")
-    jpr.setup({ binary = context.fake_engine })
+    local ava_review, session = require("ava-review"), require("ava-review.session")
+    ava_review.setup({ binary = context.fake_engine })
     local calls, notifications, restore = stub_system_and_notify()
     local tabs_before = #vim.api.nvim_list_tabpages()
     session.open(90)
@@ -210,13 +210,13 @@ local function assert_tcd_failure_cleans_up_loading_tab(context)
         return #notifications >= 1
     end), "tcd failure notifies error")
     assert(notifications[1].level == vim.log.levels.ERROR and #vim.api.nvim_list_tabpages() == tabs_before)
-    assert(vim.fn.bufnr("jpr://loading/90") == -1 and next(session.by_tab) == nil)
+    assert(vim.fn.bufnr("ava-review://loading/90") == -1 and next(session.by_tab) == nil)
     restore()
 end
 
 local function assert_user_file_in_pending_tab_is_preserved(context)
-    local jpr, session = require("jpr"), require("jpr.session")
-    jpr.setup({ binary = context.fake_engine })
+    local ava_review, session = require("ava-review"), require("ava-review.session")
+    ava_review.setup({ binary = context.fake_engine })
     local calls, _, restore = stub_system_and_notify()
     local worktree = vim.fn.tempname()
     vim.fn.mkdir(worktree, "p")
@@ -234,8 +234,8 @@ local function assert_user_file_in_pending_tab_is_preserved(context)
         return active ~= nil and active.stream ~= nil and active.stream.layout ~= nil
     end), "session started and synced after user opened file in pending tab")
 
-    local editor_window = require("jpr.views.main_window").find(session.by_tab[pr_tab])
-    assert(vim.api.nvim_win_get_buf(editor_window) == user_buffer and vim.fn.bufnr("jpr://loading/91") == -1)
+    local editor_window = require("ava-review.views.main_window").find(session.by_tab[pr_tab])
+    assert(vim.api.nvim_win_get_buf(editor_window) == user_buffer and vim.fn.bufnr("ava-review://loading/91") == -1)
     restore()
     session.close_current()
 end

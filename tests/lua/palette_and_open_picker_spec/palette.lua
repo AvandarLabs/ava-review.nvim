@@ -1,13 +1,13 @@
--- `:Jpr` command schema validation, bare Command Palette dispatch, smart defaults, and direct args specs.
-local function test_command_specs_validate_and_match_jpr_subcommands(context)
-    local jpr, tui_schema, commands_schema = context.jpr, context.tui_schema, context.commands_schema
+-- `:AvaReview` command schema validation, bare Command Palette dispatch, smart defaults, and direct args specs.
+local function test_command_specs_validate_and_match_ava_review_subcommands(context)
+    local ava_review, tui_schema, commands_schema = context.ava_review, context.tui_schema, context.commands_schema
     local specs = commands_schema.create_command_specs()
     local is_valid, validation_error = tui_schema.validate_command_specs(specs)
     assert(is_valid == true, "command specs valid: " .. tostring(validation_error))
-    assert(#specs == 21 and vim.deep_equal(commands_schema.list_command_ids(), jpr.subcommands))
+    assert(#specs == 21 and vim.deep_equal(commands_schema.list_command_ids(), ava_review.subcommands))
     local are_aliases_valid, aliases_error = commands_schema.validate_command_aliases()
     assert(are_aliases_valid == true, "command aliases are valid: " .. tostring(aliases_error))
-    assert(not vim.tbl_contains(jpr.subcommands, "review"))
+    assert(not vim.tbl_contains(ava_review.subcommands, "review"))
 
     local summary_spec = commands_schema.find_command_spec("summary")
     assert(summary_spec ~= nil and summary_spec.label == "Open Diff Summary")
@@ -34,10 +34,10 @@ local function test_format_pr_updated_date_extracts_iso_date_or_falls_back_to_un
     assert(commands_schema.format_pr_updated_date(nil) == "unknown")
 end
 
-local function test_bare_jpr_opens_palette_with_only_executable_commands_outside_session(context)
-    local helpers, jpr, wizard = context.helpers, context.jpr, context.wizard
-    jpr.command({})
-    assert(wizard.is_open() == true, "bare :Jpr opens floating Command Palette")
+local function test_bare_ava_review_opens_palette_with_only_executable_commands_outside_session(context)
+    local helpers, ava_review, wizard = context.helpers, context.ava_review, context.wizard
+    ava_review.command({})
+    assert(wizard.is_open() == true, "bare :AvaReview / :AvaRev opens floating Command Palette")
 
     local first_text = helpers.palette_results_text()
     assert(vim.deep_equal(context.extract_visible_command_ids(first_text), { "open", "local", "keys" }))
@@ -57,7 +57,7 @@ local function with_base_diff_buffer(callback)
     local previous_buffer = vim.api.nvim_get_current_buf()
     local base_buffer = vim.api.nvim_create_buf(false, true)
     vim.api.nvim_win_set_buf(0, base_buffer)
-    vim.b[base_buffer].jpr_base_path = "README.md"
+    vim.b[base_buffer].ava_review_base_path = "README.md"
     local is_ok, call_error = pcall(callback, base_buffer)
     vim.api.nvim_win_set_buf(0, previous_buffer)
     pcall(vim.api.nvim_buf_delete, base_buffer, { force = true })
@@ -67,7 +67,7 @@ local function with_base_diff_buffer(callback)
 end
 
 local function test_palette_toggle_and_agent_steppers_preselect_defaults(context)
-    local helpers, jpr, wizard = context.helpers, context.jpr, context.wizard
+    local helpers, ava_review, wizard = context.helpers, context.ava_review, context.wizard
     context.with_temp_view_mode("unified", function()
         with_base_diff_buffer(function()
             local tab = vim.api.nvim_get_current_tabpage()
@@ -77,14 +77,14 @@ local function test_palette_toggle_and_agent_steppers_preselect_defaults(context
                     set_view_mode = function(mode) recorded[#recorded + 1] = { method = "set_view_mode", mode = mode } end,
                     agent_current = function(provider) recorded[#recorded + 1] = { method = "agent_current", provider = provider } end,
                 }, function()
-                    jpr.command({})
+                    ava_review.command({})
                     context.select_palette_command("toggle")
                     assert(wizard.is_open() and helpers.current_text():find("▸ Side-by-Side Split  [split]", 1, true) ~= nil)
                     helpers.press_key("<CR>")
                     assert(not wizard.is_open() and recorded[#recorded].mode == "split")
 
-                    jpr.setup({ agent = "codex" })
-                    jpr.command({})
+                    ava_review.setup({ agent = "codex" })
+                    ava_review.command({})
                     context.select_palette_command("agent")
                     assert(wizard.is_open() and helpers.current_text():find("▸ Codex  [codex]", 1, true) ~= nil)
                     helpers.press_key("<CR>")
@@ -96,7 +96,7 @@ local function test_palette_toggle_and_agent_steppers_preselect_defaults(context
 end
 
 local function test_palette_comment_and_comment_mode_steppers_preselect_defaults(context)
-    local helpers, jpr, session, wizard = context.helpers, context.jpr, context.session, context.wizard
+    local helpers, ava_review, session, wizard = context.helpers, context.ava_review, context.session, context.wizard
     with_base_diff_buffer(function()
         local tab = vim.api.nvim_get_current_tabpage()
         local recorded = {}
@@ -105,20 +105,20 @@ local function test_palette_comment_and_comment_mode_steppers_preselect_defaults
                 comment_current = function(options) recorded[#recorded + 1] = { method = "comment_current", options = options } end,
                 set_comment_mode_current = function(mode) recorded[#recorded + 1] = { method = "set_comment_mode_current", mode = mode } end,
             }, function()
-                jpr.command({})
+                ava_review.command({})
                 context.select_palette_command("comment")
                 assert(wizard.is_open() and helpers.current_text():find("▸ Line / Selection Comment  [line]", 1, true) ~= nil)
                 helpers.press_key("j<CR>")
                 assert(not wizard.is_open() and recorded[#recorded].options.file == true)
 
-                jpr.command({})
+                ava_review.command({})
                 context.select_palette_command("comment-mode")
                 assert(wizard.is_open() and helpers.current_text():find("▸ Local Agent Comments  [local]", 1, true) ~= nil)
                 helpers.press_key("<CR>")
                 assert(not wizard.is_open() and recorded[#recorded].mode == "local")
 
                 session.by_tab[tab].compose_destination = "local"
-                jpr.command({})
+                ava_review.command({})
                 context.select_palette_command("comment-mode")
                 assert(wizard.is_open() and helpers.current_text():find("▸ GitHub Comments  [github]", 1, true) ~= nil)
                 helpers.press_key("<CR>")
@@ -129,7 +129,7 @@ local function test_palette_comment_and_comment_mode_steppers_preselect_defaults
 end
 
 local function test_direct_subcommand_args_bypass_modal_and_reject_invalid_values(context)
-    local jpr, wizard = context.jpr, context.wizard
+    local ava_review, wizard = context.ava_review, context.wizard
     local recorded = {}
     context.with_stubbed_session_methods({
         set_view_mode = function(mode) recorded[#recorded + 1] = { method = "set_view_mode", mode = mode } end,
@@ -137,15 +137,15 @@ local function test_direct_subcommand_args_bypass_modal_and_reject_invalid_value
         set_comment_mode_current = function(mode) recorded[#recorded + 1] = { method = "set_comment_mode_current", mode = mode } end,
         agent_current = function(provider) recorded[#recorded + 1] = { method = "agent_current", provider = provider } end,
     }, function()
-        jpr.command({ "toggle", "split" })
+        ava_review.command({ "toggle", "split" })
         assert(not wizard.is_open() and recorded[#recorded].mode == "split")
-        jpr.command({ "comment", "file" })
+        ava_review.command({ "comment", "file" })
         assert(not wizard.is_open() and recorded[#recorded].options.file == true)
-        jpr.command({ "comment", "suggest" })
+        ava_review.command({ "comment", "suggest" })
         assert(not wizard.is_open() and recorded[#recorded].options.suggest == true)
-        jpr.command({ "comment-mode", "local" })
+        ava_review.command({ "comment-mode", "local" })
         assert(not wizard.is_open() and recorded[#recorded].mode == "local")
-        jpr.command({ "agent", "codex" })
+        ava_review.command({ "agent", "codex" })
         assert(not wizard.is_open() and recorded[#recorded].provider == "codex")
 
         for _, case in ipairs({
@@ -155,14 +155,14 @@ local function test_direct_subcommand_args_bypass_modal_and_reject_invalid_value
             { { "agent", "invalid" }, "invalid agent" },
         }) do
             context.clear_notifications()
-            jpr.command(case[1])
+            ava_review.command(case[1])
             assert(not wizard.is_open() and context.has_notification(case[2], vim.log.levels.ERROR), case[2])
         end
     end)
 end
 
 local function test_comment_smart_default_preselects_line_on_diff_line(context)
-    local helpers, jpr, wizard = context.helpers, context.jpr, context.wizard
+    local helpers, ava_review, wizard = context.helpers, context.ava_review, context.wizard
     local tab = vim.api.nvim_get_current_tabpage()
     local recorded_options = nil
     with_base_diff_buffer(function()
@@ -172,7 +172,7 @@ local function test_comment_smart_default_preselects_line_on_diff_line(context)
                     recorded_options = options
                 end,
             }, function()
-                jpr.command({})
+                ava_review.command({})
                 context.select_palette_command("comment")
                 assert(wizard.is_open() and helpers.current_text():find("▸ Line / Selection Comment  [line]", 1, true) ~= nil)
                 helpers.press_key("<CR>")
@@ -183,7 +183,7 @@ local function test_comment_smart_default_preselects_line_on_diff_line(context)
 end
 
 local function test_full_diff_command_hides_in_palette_when_stream_is_visible(context)
-    local helpers, jpr, wizard = context.helpers, context.jpr, context.wizard
+    local helpers, ava_review, wizard = context.helpers, context.ava_review, context.wizard
     local tab = vim.api.nvim_get_current_tabpage()
     local stream_buffer = vim.api.nvim_create_buf(false, true)
     local file_buffer = vim.api.nvim_create_buf(false, true)
@@ -191,12 +191,12 @@ local function test_full_diff_command_hides_in_palette_when_stream_is_visible(co
 
     local is_ok, call_error = pcall(context.with_tab_session, { number = 7, repo = "octo/widgets", tab = tab, stream = { buffers = { main = stream_buffer } } }, function()
         vim.api.nvim_win_set_buf(0, stream_buffer)
-        jpr.command({})
+        ava_review.command({})
         assert(wizard.is_open() == true and helpers.palette_results_text():find("Full Branch Diff", 1, true) == nil)
         wizard.close()
 
         vim.api.nvim_win_set_buf(0, file_buffer)
-        jpr.command({})
+        ava_review.command({})
         assert(wizard.is_open() == true and helpers.palette_results_text():find("Full Branch Diff  [stream]", 1, true) ~= nil)
         wizard.close()
     end)
@@ -218,9 +218,9 @@ local function test_leader_a_palette_closes_immediately_on_ctrl_c(context)
 end
 
 return function(context)
-    test_command_specs_validate_and_match_jpr_subcommands(context)
+    test_command_specs_validate_and_match_ava_review_subcommands(context)
     test_format_pr_updated_date_extracts_iso_date_or_falls_back_to_unknown(context)
-    test_bare_jpr_opens_palette_with_only_executable_commands_outside_session(context)
+    test_bare_ava_review_opens_palette_with_only_executable_commands_outside_session(context)
     test_leader_a_palette_closes_immediately_on_ctrl_c(context)
     test_palette_toggle_and_agent_steppers_preselect_defaults(context)
     test_palette_comment_and_comment_mode_steppers_preselect_defaults(context)

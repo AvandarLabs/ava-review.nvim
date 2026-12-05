@@ -2,7 +2,7 @@ local root = vim.fs.dirname(vim.fs.dirname(vim.fs.dirname(vim.fn.fnamemodify(deb
 package.path = root .. "/lua/?.lua;" .. root .. "/lua/?/init.lua;" .. package.path
 
 local helpers = dofile(root .. "/tests/lua/support/helpers.lua")
-local wizard = require("jpr.tui.wizard")
+local wizard = require("ava-review.tui.wizard")
 
 local function read_virt_lines_above(buffer_id)
     local marks = vim.api.nvim_buf_get_extmarks(buffer_id, -1, 0, -1, { details = true })

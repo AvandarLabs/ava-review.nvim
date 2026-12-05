@@ -1,19 +1,19 @@
 -- Unit and integration specs for active comment mode resolution, UI indicators
--- (statusline + diff sidebar header), `gm` / `:Jpr comment-mode`, and `<C-g>` sync.
+-- (statusline + diff sidebar header), `gm` / `:AvaReview comment-mode`, and `<C-g>` sync.
 local root = vim.fs.dirname(vim.fs.dirname(vim.fs.dirname(vim.fn.fnamemodify(debug.getinfo(1, "S").source:sub(2), ":p"))))
 package.path = root .. "/lua/?.lua;" .. root .. "/lua/?/init.lua;" .. package.path
 
-dofile(root .. "/plugin/jpr.lua")
+dofile(root .. "/plugin/ava-review.lua")
 local helpers = dofile(root .. "/tests/lua/support/helpers.lua")
 
-local comment_mode = require("jpr.comments.mode")
-local compose = require("jpr.comments.compose")
-local diff_view = require("jpr.views.diff")
-local jpr = require("jpr")
-local notify = require("jpr.notify")
-local panel_view = require("jpr.views.panel")
-local session = require("jpr.session")
-local view_mode = require("jpr.view_mode")
+local comment_mode = require("ava-review.comments.mode")
+local compose = require("ava-review.comments.compose")
+local diff_view = require("ava-review.views.diff")
+local ava_review = require("ava-review")
+local notify = require("ava-review.notify")
+local panel_view = require("ava-review.views.panel")
+local session = require("ava-review.session")
+local view_mode = require("ava-review.view_mode")
 
 local notifications = {}
 notify.set_listener(function(_, message, level)
@@ -110,7 +110,7 @@ local function setup_pr_review(setup_options)
     local options = vim.tbl_deep_extend("force", {
         binary = root .. "/tests/lua/fixtures/fake_engine.sh",
     }, setup_options or {})
-    jpr.setup(options)
+    ava_review.setup(options)
 
     session.start({ worktree = worktree, repo = "octo/widgets", number = 7 })
     local review = session.current()
@@ -121,14 +121,14 @@ local function setup_pr_review(setup_options)
 end
 
 local function assert_gm_toggles_and_persists_for_new_comments(review)
-    assert(jpr.statusline():find("PR #7 · [github]", 1, true) ~= nil, "initial statusline shows [github]: " .. jpr.statusline())
+    assert(ava_review.statusline():find("PR #7 · [github]", 1, true) ~= nil, "initial statusline shows [github]: " .. ava_review.statusline())
     assert(read_panel_comment_line(review) == "comments: [github] (gm)", "initial sidebar pill: " .. tostring(read_panel_comment_line(review)))
 
     clear_notifications()
     vim.api.nvim_set_current_win(review.panel.win)
     helpers.press_key("gm")
     assert(review.compose_destination == "local", "gm sets sticky compose_destination to local")
-    assert(jpr.statusline():find("PR #7 · [local]", 1, true) ~= nil, "statusline updated to [local]: " .. jpr.statusline())
+    assert(ava_review.statusline():find("PR #7 · [local]", 1, true) ~= nil, "statusline updated to [local]: " .. ava_review.statusline())
     assert(read_panel_comment_line(review) == "comments: [local] (gm)", "sidebar updated to [local]: " .. tostring(read_panel_comment_line(review)))
     assert(has_notification("comment mode: [local]", vim.log.levels.INFO), "gm notifies new mode")
 
@@ -144,27 +144,27 @@ local function assert_compose_ctrl_g_and_command_sync_update_all_ui(review, comp
     assert(helpers.window_title(compose_window) == " [github] PR Conversation ", helpers.window_title(compose_window))
     assert(review.compose_destination == "github", "<C-g> in Normal mode persists github")
     assert(read_panel_comment_line(review) == "comments: [github] (gm)", "sidebar updates live during Normal <C-g>")
-    assert(jpr.statusline():find("PR #7 · [github]", 1, true) ~= nil, "statusline updates live during Normal <C-g>")
+    assert(ava_review.statusline():find("PR #7 · [github]", 1, true) ~= nil, "statusline updates live during Normal <C-g>")
 
     helpers.press_key("i<C-g><Esc>")
     assert(helpers.window_title(compose_window) == " [local] PR Conversation ", helpers.window_title(compose_window))
     assert(review.compose_destination == "local", "<C-g> in Insert mode persists local")
     assert(read_panel_comment_line(review) == "comments: [local] (gm)", "sidebar updates live during Insert <C-g>")
-    assert(jpr.statusline():find("PR #7 · [local]", 1, true) ~= nil, "statusline updates live during Insert <C-g>")
+    assert(ava_review.statusline():find("PR #7 · [local]", 1, true) ~= nil, "statusline updates live during Insert <C-g>")
 
     clear_notifications()
-    jpr.command({ "comment-mode", "github" })
-    assert(review.compose_destination == "github", ":Jpr comment-mode github sets github")
-    assert(helpers.window_title(compose_window) == " [github] PR Conversation ", "open compose title synced by :Jpr comment-mode")
-    assert(read_panel_comment_line(review) == "comments: [github] (gm)", "sidebar synced by :Jpr comment-mode")
-    assert(jpr.statusline():find("PR #7 · [github]", 1, true) ~= nil, "statusline synced by :Jpr comment-mode")
-    assert(has_notification("comment mode: [github]", vim.log.levels.INFO), ":Jpr comment-mode notifies")
+    ava_review.command({ "comment-mode", "github" })
+    assert(review.compose_destination == "github", ":AvaReview comment-mode github sets github")
+    assert(helpers.window_title(compose_window) == " [github] PR Conversation ", "open compose title synced by :AvaReview comment-mode")
+    assert(read_panel_comment_line(review) == "comments: [github] (gm)", "sidebar synced by :AvaReview comment-mode")
+    assert(ava_review.statusline():find("PR #7 · [github]", 1, true) ~= nil, "statusline synced by :AvaReview comment-mode")
+    assert(has_notification("comment mode: [github]", vim.log.levels.INFO), ":AvaReview comment-mode notifies")
     compose.close(review)
 end
 
 local function assert_pill_click_toggles_comment_mode(review)
-    jpr.command({ "comment-mode" })
-    assert(review.compose_destination == "local", "bare :Jpr comment-mode toggles to local")
+    ava_review.command({ "comment-mode" })
+    assert(review.compose_destination == "local", "bare :AvaReview / :AvaRev comment-mode toggles to local")
     assert(read_panel_comment_line(review) == "comments: [local] (gm)", "sidebar reflects bare toggle")
 
     local original_getmousepos = vim.fn.getmousepos
@@ -176,26 +176,26 @@ local function assert_pill_click_toggles_comment_mode(review)
         helpers.press_key("<LeftMouse>")
         assert(review.compose_destination == "github", "clicking comment_mode_line toggles back to github")
         assert(read_panel_comment_line(review) == "comments: [github] (gm)", "sidebar updates after pill click")
-        assert(jpr.statusline():find("PR #7 · [github]", 1, true) ~= nil, "statusline updates after pill click")
+        assert(ava_review.statusline():find("PR #7 · [github]", 1, true) ~= nil, "statusline updates after pill click")
     end)
     vim.fn.getmousepos = original_getmousepos
     assert(is_click_ok, tostring(click_error))
 end
 
 local function assert_tab_aware_gm_and_key_overrides(review, worktree)
-    local main_window = require("jpr.views.main_window").find(review)
+    local main_window = require("ava-review.views.main_window").find(review)
     vim.api.nvim_set_current_win(main_window)
     vim.cmd.edit(vim.fn.fnameescape(worktree .. "/unchanged.txt"))
     diff_view.reconcile(review)
     local unchanged_buffer = vim.api.nvim_win_get_buf(main_window)
     local unchanged_map = helpers.find_buffer_map(unchanged_buffer, "n", "gm")
     assert(unchanged_map ~= nil and unchanged_map.expr == 1, "unchanged worktree buffer binds tab-aware gm")
-    assert(unchanged_map.callback() == "<Plug>(jpr-comment-mode)", "tab-aware gm returns <Plug>(jpr-comment-mode) inside review tab")
+    assert(unchanged_map.callback() == "<Plug>(ava-review-comment-mode)", "tab-aware gm returns <Plug>(ava-review-comment-mode) inside review tab")
     helpers.press_key("gm")
     assert(review.compose_destination == "local", "tab-aware gm toggles mode in unchanged worktree buffer")
 
     local review_tab = review.tab
-    require("jpr.session.clone").with_internal_tabnew(function()
+    require("ava-review.session.clone").with_internal_tabnew(function()
         vim.cmd("tabnew")
     end)
     assert(session.current() == nil, "fresh non-review tab has no active review session")
@@ -203,14 +203,14 @@ local function assert_tab_aware_gm_and_key_overrides(review, worktree)
     vim.cmd("tabclose")
     vim.api.nvim_set_current_tabpage(review_tab)
 
-    jpr.setup({ binary = root .. "/tests/lua/fixtures/fake_engine.sh", keys = { comment_mode = "gM" } })
+    ava_review.setup({ binary = root .. "/tests/lua/fixtures/fake_engine.sh", keys = { comment_mode = "gM" } })
     panel_view.render(review, review.view)
     assert(read_panel_comment_line(review) == "comments: [local] (gM)", "custom key hint rendered in sidebar")
 
-    jpr.setup({ binary = root .. "/tests/lua/fixtures/fake_engine.sh", keys = { comment_mode = false } })
+    ava_review.setup({ binary = root .. "/tests/lua/fixtures/fake_engine.sh", keys = { comment_mode = false } })
     panel_view.render(review, review.view)
     assert(read_panel_comment_line(review) == "comments: [local]", "disabled key omits hint in sidebar")
-    assert(vim.fn.maparg("<Plug>(jpr-comment-mode)", "n") ~= "", "<Plug>(jpr-comment-mode) stays defined when key disabled")
+    assert(vim.fn.maparg("<Plug>(ava-review-comment-mode)", "n") ~= "", "<Plug>(ava-review-comment-mode) stays defined when key disabled")
 end
 
 local function test_linked_pr_mode_toggles_update_indicators_and_compose_floats()
@@ -220,11 +220,11 @@ local function test_linked_pr_mode_toggles_update_indicators_and_compose_floats(
     assert_pill_click_toggles_comment_mode(review)
     assert_tab_aware_gm_and_key_overrides(review, worktree)
     session.close_current()
-    jpr.setup({})
+    ava_review.setup({})
 end
 
 local function create_unlinked_local_session_fixture()
-    jpr.setup({})
+    ava_review.setup({})
     local tab = vim.api.nvim_get_current_tabpage()
     local panel_buffer = vim.api.nvim_create_buf(false, true)
     vim.cmd("vsplit")
@@ -253,7 +253,7 @@ end
 local function test_unlinked_local_session_locks_mode_with_feedback_and_unlocks_on_upgrade()
     local local_session, tab, panel_window, panel_buffer = create_unlinked_local_session_fixture()
     assert(read_panel_comment_line(local_session) == "comments: [local]", "unlinked local sidebar omits (gm)")
-    assert(jpr.statusline():find("LOCAL feat/local · [local]", 1, true) ~= nil, "unlinked local statusline shows [local]")
+    assert(ava_review.statusline():find("LOCAL feat/local · [local]", 1, true) ~= nil, "unlinked local statusline shows [local]")
 
     clear_notifications()
     assert(session.toggle_comment_mode(local_session) == false, "toggle refuses in unlinked local session")
@@ -279,7 +279,7 @@ local function test_unlinked_local_session_locks_mode_with_feedback_and_unlocks_
     local_session.is_read_only = true -- skip stream/diff RPCs during pure upgrade test
     session.show(local_session, linked_view)
     assert(read_panel_comment_line(local_session) == "comments: [github] (gm)", "PR upgrade switches sidebar to [github] (gm)")
-    assert(jpr.statusline():find("PR #7 · [read-only] · [github]", 1, true) ~= nil, "PR upgrade switches statusline to [github]")
+    assert(ava_review.statusline():find("PR #7 · [read-only] · [github]", 1, true) ~= nil, "PR upgrade switches statusline to [github]")
 
     session.by_tab[tab] = nil
     pcall(vim.api.nvim_win_close, panel_window, true)

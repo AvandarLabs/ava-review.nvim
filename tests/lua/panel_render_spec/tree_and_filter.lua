@@ -21,7 +21,7 @@ end
 local function viewed_marks_on_line(result, line_number)
     local marks = {}
     for _, highlight in ipairs(result.highlights) do
-        if highlight.group == "JprViewed" and highlight.line == line_number - 1 then
+        if highlight.group == "AvaReviewViewed" and highlight.line == line_number - 1 then
             marks[#marks + 1] = result.lines[line_number]:sub(highlight.col_start + 1, highlight.col_end)
         end
     end
@@ -29,7 +29,7 @@ local function viewed_marks_on_line(result, line_number)
 end
 
 local function test_collapsed_and_joined_directories(context)
-    local panel, highlighted = require("jpr.render.panel"), context.highlighted
+    local panel, highlighted = require("ava-review.render.panel"), context.highlighted
     local collapsed = panel.build(context.view, 112, { collapsed_dirs = { src = true } })
     assert(vim.deep_equal(collapsed.lines, {
         "#7 Fix the widget", "█████░░░░░░░░░░░  1/3 (33%)", "viewed 1/3 · threads 2 · drafts 1", "synced 12s ago",
@@ -54,11 +54,11 @@ local function test_collapsed_and_joined_directories(context)
     assert(vim.deep_equal(joined_and_local.rows[10], { kind = "dir", path = "docs/x", depth = 0, parent_dir = nil, is_collapsed = false }))
     assert(vim.deep_equal(joined_and_local.rows[12], { kind = "dir", path = "docs/x/sub", depth = 1, parent_dir = "docs/x", is_collapsed = false }))
     assert(vim.deep_equal(joined_and_local.rows[13], { kind = "file", path = "docs/x/sub/b.md", depth = 2, parent_dir = "docs/x/sub" }))
-    assert(vim.deep_equal(highlighted(joined_and_local, "JprThreadLocal"), { "[local]", "[local]" }))
+    assert(vim.deep_equal(highlighted(joined_and_local, "AvaReviewThreadLocal"), { "[local]", "[local]" }))
 end
 
 local function test_directory_toggle_and_next_unviewed()
-    local panel = require("jpr.render.panel")
+    local panel = require("ava-review.render.panel")
     local directory_files = {
         { path = "src/a.rs", additions = 1, deletions = 0, viewed = "VIEWED" },
         { path = "src/sub/b.rs", additions = 2, deletions = 1, viewed = "UNVIEWED" },
@@ -90,7 +90,7 @@ local function test_directory_toggle_and_next_unviewed()
 end
 
 local function test_recursive_directory_checkmarks()
-    local panel = require("jpr.render.panel")
+    local panel = require("ava-review.render.panel")
     local nested_partial = panel.build(create_nested_view("UNVIEWED"), 100, { collapsed_dirs = { ["src/lib"] = true } })
     assert(nested_partial.lines[10] == "▾ src/" and nested_partial.lines[12] == "  ▸ lib/ (1/2)" and nested_partial.lines[13] == nil)
 
@@ -108,7 +108,7 @@ local function test_recursive_directory_checkmarks()
 end
 
 local function test_header_wrapping_and_branch_display()
-    local panel = require("jpr.render.panel")
+    local panel = require("ava-review.render.panel")
     local long_title = "Added deterministic linting for several rules and removed them from non-deterministic reviews"
     local wrapped = panel.build({
         pr = { number = 330, title = long_title, headRef = "feat/oxlint-phase3", baseRef = "develop" },
@@ -135,14 +135,14 @@ local function test_header_wrapping_and_branch_display()
 end
 
 local function test_hide_viewed_filtering_and_all_viewed_state(context)
-    local panel, view, highlighted = require("jpr.render.panel"), context.view, context.highlighted
+    local panel, view, highlighted = require("ava-review.render.panel"), context.view, context.highlighted
     local unviewed_only = panel.build(view, 112, { hide_viewed = true })
     assert(vim.deep_equal(unviewed_only.lines, {
         "#7 Fix the widget", "█████░░░░░░░░░░░  1/3 (33%)", "viewed 1/3 · threads 2 · drafts 1", "synced 12s ago",
         "comments: [github] (gm)", "filter: [u] unviewed only", "", "  📄 Diff summary", "  💬 Conversation [2]",
         "▾ docs/", "    x.md  +4 -4", "▾ src/", "  ● b.rs  +1 -0",
     }), vim.inspect(unviewed_only.lines))
-    assert(unviewed_only.filter_line == 6 and vim.deep_equal(highlighted(unviewed_only, "JprHunk"), { "[u] unviewed only" }))
+    assert(unviewed_only.filter_line == 6 and vim.deep_equal(highlighted(unviewed_only, "AvaReviewHunk"), { "[u] unviewed only" }))
     assert(unviewed_only.paths[11] == "docs/x.md" and unviewed_only.paths[13] == "src/b.rs" and unviewed_only.paths[12] == nil)
     local unviewed_paths = vim.tbl_values(unviewed_only.paths)
     table.sort(unviewed_paths)
@@ -159,7 +159,7 @@ local function test_hide_viewed_filtering_and_all_viewed_state(context)
 end
 
 local function test_nested_hide_viewed_and_collapsed_filter(context)
-    local panel = require("jpr.render.panel")
+    local panel = require("ava-review.render.panel")
     local nested = {
         pr = { number = 7, title = "Fix the widget" },
         files = {
@@ -185,7 +185,7 @@ local function test_nested_hide_viewed_and_collapsed_filter(context)
 end
 
 local function test_independent_and_joined_prefix_collapse()
-    local panel = require("jpr.render.panel")
+    local panel = require("ava-review.render.panel")
     local independent_view = {
         pr = { number = 7, title = "Subdirs" },
         files = {
@@ -215,7 +215,7 @@ local function test_independent_and_joined_prefix_collapse()
 end
 
 local function test_deleted_and_renamed_file_indicators()
-    local panel = require("jpr.render.panel")
+    local panel = require("ava-review.render.panel")
     local status_view = panel.build({
         pr = { number = 7, title = "Deleted and moved" },
         files = {
@@ -242,11 +242,11 @@ local function test_deleted_and_renamed_file_indicators()
 
     local has_deleted_highlight = false
     for _, highlight in ipairs(status_view.highlights) do
-        if highlight.line == 10 and highlight.group == "JprRemoved" and status_view.lines[11]:sub(highlight.col_start + 1, highlight.col_end) == "✕ deleted" then
+        if highlight.line == 10 and highlight.group == "AvaReviewRemoved" and status_view.lines[11]:sub(highlight.col_start + 1, highlight.col_end) == "✕ deleted" then
             has_deleted_highlight = true
         end
     end
-    assert(has_deleted_highlight, "deleted badge must be highlighted with JprRemoved")
+    assert(has_deleted_highlight, "deleted badge must be highlighted with AvaReviewRemoved")
 end
 
 return function(context)

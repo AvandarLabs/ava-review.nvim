@@ -48,7 +48,7 @@ return function(context)
     local reopened_buffer = vim.api.nvim_win_get_buf(reopened_window)
     vim.api.nvim_set_current_win(reopened_window)
 
-    local mouse_module = require("jpr.mouse")
+    local mouse_module = require("ava-review.mouse")
     local original_getmousepos = vim.fn.getmousepos
     local original_passthrough = mouse_module.passthrough
     local conversation_passthrough = {}

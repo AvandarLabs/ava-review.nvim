@@ -290,7 +290,7 @@ impl ReviewSession {
     pub(super) fn require_linked_pr(&self) -> Result<&PullRequest> {
         if !self.is_linked() {
             bail!(
-                "this review is not linked to a GitHub pull request yet; run :Jpr sync once a PR is open"
+                "this review is not linked to a GitHub pull request yet; run :AvaReview sync once a PR is open"
             );
         }
         self.synced_pr()

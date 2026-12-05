@@ -1,7 +1,7 @@
 local root = vim.fs.dirname(vim.fs.dirname(vim.fs.dirname(vim.fn.fnamemodify(debug.getinfo(1, "S").source:sub(2), ":p"))))
 package.path = root .. "/lua/?.lua;" .. root .. "/lua/?/init.lua;" .. package.path
 
-local panel = require("jpr.render.panel")
+local panel = require("ava-review.render.panel")
 
 
 local view = {

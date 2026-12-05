@@ -1,5 +1,5 @@
 local function assert_relative_path_resolution()
-    local diff_view = require("jpr.views.diff")
+    local diff_view = require("ava-review.views.diff")
     local real_worktree = vim.fn.tempname()
     vim.fn.mkdir(real_worktree .. "/docs", "p")
     local linked_worktree = vim.fn.tempname()
@@ -13,7 +13,7 @@ local function assert_relative_path_resolution()
 end
 
 local function assert_worktree_path_safety(context)
-    local jpr, session, main_window = require("jpr"), require("jpr.session"), require("jpr.views.main_window")
+    local ava_review, session, main_window = require("ava-review"), require("ava-review.session"), require("ava-review.views.main_window")
     local worktree = context.worktree
 
     session.start({ worktree = worktree, repo = "octo/widgets", number = 7 })
@@ -22,8 +22,8 @@ local function assert_worktree_path_safety(context)
         return review.view.pr ~= nil
     end), "the review syncs")
 
-    local errors, report_error = {}, jpr.error
-    jpr.error = function(message)
+    local errors, report_error = {}, ava_review.error
+    ava_review.error = function(message)
         errors[#errors + 1] = message
     end
     local outside, not_yet = vim.fn.tempname(), vim.fn.tempname()
@@ -44,15 +44,15 @@ local function assert_worktree_path_safety(context)
     for _, path in ipairs({ "deleted.md", "gone/deeper/deleted.md" }) do
         main_window.edit(review, editor_window, path)
         local deleted_buffer = vim.api.nvim_win_get_buf(editor_window)
-        assert(vim.b[deleted_buffer].jpr_deleted_path == path and vim.bo[deleted_buffer].modifiable == false and vim.bo[deleted_buffer].readonly == true)
+        assert(vim.b[deleted_buffer].ava_review_deleted_path == path and vim.bo[deleted_buffer].modifiable == false and vim.bo[deleted_buffer].readonly == true)
         assert(vim.deep_equal(vim.api.nvim_buf_get_lines(deleted_buffer, 0, -1, false), { "" }), "deleted file is empty")
     end
-    jpr.error = report_error
+    ava_review.error = report_error
     return review, editor_window, report_error
 end
 
 local function assert_unified_overlay_and_twin_window(context, review, editor_window, namespace, count_overlay_marks)
-    local main_window, diff_view = require("jpr.views.main_window"), require("jpr.views.diff")
+    local main_window, diff_view = require("ava-review.views.main_window"), require("ava-review.views.diff")
     main_window.edit(review, editor_window, "README.md", 1)
     local readme_buffer = vim.api.nvim_win_get_buf(editor_window)
     assert(vim.wait(3000, function()
@@ -61,7 +61,7 @@ local function assert_unified_overlay_and_twin_window(context, review, editor_wi
     local has_added_line, removed_text = false, nil
     for _, mark in ipairs(vim.api.nvim_buf_get_extmarks(readme_buffer, namespace, 0, -1, { details = true })) do
         local details = mark[4]
-        if mark[2] == 1 and details.line_hl_group == "JprDiffAdd" then
+        if mark[2] == 1 and details.line_hl_group == "AvaReviewDiffAdd" then
             has_added_line = true
         end
         if details.virt_lines then
@@ -84,7 +84,7 @@ local function assert_unified_overlay_and_twin_window(context, review, editor_wi
 end
 
 local function assert_save_and_cross_tab_close_refresh(context, review, editor_window, readme_buffer, count_overlay_marks)
-    local diff_view, worktree, count_requests = require("jpr.views.diff"), context.worktree, context.count_requests
+    local diff_view, worktree, count_requests = require("ava-review.views.diff"), context.worktree, context.count_requests
     vim.api.nvim_set_current_win(editor_window)
     local diffs_before_save = count_requests('"method":"fileDiff"', "README.md")
     vim.cmd("silent write")
@@ -111,7 +111,7 @@ end
 
 local function has_base_split_window(tab)
     for _, window_id in ipairs(vim.api.nvim_tabpage_list_wins(tab)) do
-        if vim.api.nvim_buf_get_name(vim.api.nvim_win_get_buf(window_id)):find("jpr://base/", 1, true) ~= nil then
+        if vim.api.nvim_buf_get_name(vim.api.nvim_win_get_buf(window_id)):find("ava-review://base/", 1, true) ~= nil then
             return true
         end
     end
@@ -119,15 +119,15 @@ local function has_base_split_window(tab)
 end
 
 local function assert_viewed_event_and_failed_diff_retry(context, review, editor_window, count_overlay_marks, report_error)
-    local jpr, session, main_window, diff_view = require("jpr"), require("jpr.session"), require("jpr.views.main_window"), require("jpr.views.diff")
+    local ava_review, session, main_window, diff_view = require("ava-review"), require("ava-review.session"), require("ava-review.views.main_window"), require("ava-review.views.diff")
     local worktree, count_requests = context.worktree, context.count_requests
 
     session.request(review, "setViewed", { path = "README.md", viewed = true }, function() end)
     assert(vim.wait(3000, function() return review.view.files[1].viewed == "VIEWED" end), "the viewedChanged view is shown")
 
     local errors = {}
-    jpr.error = function(message) errors[#errors + 1] = message end
-    require("jpr.notify").set_listener(function(kind, message)
+    ava_review.error = function(message) errors[#errors + 1] = message end
+    require("ava-review.notify").set_listener(function(kind, message)
         if kind == "error" then errors[#errors + 1] = message end
     end)
     local files = vim.deepcopy(review.view.files)
@@ -157,11 +157,11 @@ local function assert_viewed_event_and_failed_diff_retry(context, review, editor
     assert(vim.wait(3000, function() return #errors > 0 and errors[#errors]:find("no diff for NULL.md", 1, true) ~= nil end), vim.inspect(errors))
     local null_buffer = vim.api.nvim_win_get_buf(editor_window)
     assert(count_overlay_marks(null_buffer) == 0 and not vim.wo[editor_window].diff and not has_base_split_window(review.tab))
-    jpr.error = report_error
+    ava_review.error = report_error
 end
 
 return function(context)
-    local namespace = vim.api.nvim_create_namespace("jpr-diff")
+    local namespace = vim.api.nvim_create_namespace("ava-review-diff")
     local function count_overlay_marks(target)
         return #vim.api.nvim_buf_get_extmarks(target, namespace, 0, -1, {})
     end

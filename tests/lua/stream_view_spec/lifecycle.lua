@@ -1,8 +1,8 @@
-local jpr = require("jpr")
-local session = require("jpr.session")
-local stream_view = require("jpr.views.stream")
-local main_window = require("jpr.views.main_window")
-local view_mode = require("jpr.view_mode")
+local ava_review = require("ava-review")
+local session = require("ava-review.session")
+local stream_view = require("ava-review.views.stream")
+local main_window = require("ava-review.views.main_window")
+local view_mode = require("ava-review.view_mode")
 
 local function test_redraw_preserves_view_and_viewed_toggle_without_redraw(context)
     local review = context.review
@@ -33,8 +33,8 @@ end
 local function test_refused_viewed_leaves_no_pending_jump_on_refresh(context)
     local review = context.review
     local errors = {}
-    local jpr_notify = require("jpr.notify")
-    jpr_notify.set_listener(function(kind, message)
+    local ava_review_notify = require("ava-review.notify")
+    ava_review_notify.set_listener(function(kind, message)
         if kind == "error" then
             errors[#errors + 1] = message
         end
@@ -51,7 +51,7 @@ local function test_refused_viewed_leaves_no_pending_jump_on_refresh(context)
     vim.api.nvim_win_set_cursor(stream_window, { 1, 0 })
     stream_view.toggle_viewed(review)
     assert(vim.wait(3000, function() return #errors > 0 end), "the refusal is reported")
-    jpr_notify.set_listener(nil)
+    ava_review_notify.set_listener(nil)
     assert(errors[1]:find("GitHub refused BROKEN.md", 1, true), vim.inspect(errors))
 
     vim.api.nvim_win_set_cursor(stream_window, { 2, 0 })
@@ -111,14 +111,14 @@ local function test_split_refused_open_and_window_option_restoration(context)
     local review = context.review
     local split_left = review.stream.left_win
     local errors = {}
-    jpr.error = function(message) errors[#errors + 1] = message end
+    ava_review.error = function(message) errors[#errors + 1] = message end
     context.draw_and_focus(review, {
         mode = "split",
         rows = { context.create_file_row("../escape.txt", false), context.create_added_row("../escape.txt", 1, "y") },
     })
     vim.api.nvim_win_set_cursor(0, { 2, 0 })
     stream_view.open_target(review)
-    jpr.error = context.report_error
+    ava_review.error = context.report_error
     assert(#errors == 1, vim.inspect(errors))
     assert(review.stream.left_win == split_left and vim.api.nvim_win_is_valid(split_left), "the left half stays")
 
@@ -153,7 +153,7 @@ local function take_left_half(review, take)
         return left ~= nil and left ~= taken and vim.api.nvim_win_is_valid(left)
     end), "a new left half opens")
     assert(vim.api.nvim_win_get_buf(taken) == their_buffer, "their buffer is untouched")
-    assert(vim.w[taken].jpr_side == nil, "their window is no longer a side window")
+    assert(vim.w[taken].ava_review_side == nil, "their window is no longer a side window")
     return taken, their_buffer
 end
 
@@ -171,7 +171,7 @@ local function test_left_half_reopen_and_user_taken_windows(context)
         local left = review.stream.left_win
         return left ~= nil and vim.api.nvim_win_is_valid(left)
     end), "a new left half opens")
-    require("jpr.notify").clear()
+    require("ava-review.notify").clear()
     assert(#vim.api.nvim_tabpage_list_wins(review.tab) == 3, "the panel and the halves only")
 
     vim.fn.writefile({ "other" }, context.worktree .. "/OTHER.md")
@@ -222,9 +222,9 @@ local function test_engine_restart_and_read_only_fallback(context)
     session.toggle_view()
     context.wait_for_mode(second, "split")
     local left_window = second.stream.left_win
-    local report_warn = jpr.warn
-    jpr.error = function() end
-    jpr.warn = function() end
+    local report_warn = ava_review.warn
+    ava_review.error = function() end
+    ava_review.warn = function() end
     local first_client = second.client
     first_client:stop()
     assert(vim.wait(3000, function()
@@ -232,8 +232,8 @@ local function test_engine_restart_and_read_only_fallback(context)
     end), "first stop restarts the engine")
     second.client:stop()
     assert(vim.wait(3000, function() return second.is_read_only == true and second.client == nil end), "read-only mode")
-    jpr.error = context.report_error
-    jpr.warn = report_warn
+    ava_review.error = context.report_error
+    ava_review.warn = report_warn
     assert(vim.api.nvim_tabpage_is_valid(second.tab) and vim.api.nvim_win_is_valid(left_window), "keeps split stream")
     vim.cmd.tabclose()
     assert(second.stream == nil, "closing the tab lets go of its stream")

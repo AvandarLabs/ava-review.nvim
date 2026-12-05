@@ -18,7 +18,7 @@ Make the `gt` floating thread popup feel fast and natural during PR review:
 
 1. **Resolve (`R`) auto-closes:** When `R` marks a thread resolved (`resolved = true`), close the popup upon RPC success. When `R` unresolves a thread (`resolved = false`), keep the popup open and refresh it in place.
 2. **Docked two-pane reply modal (`r`):** When replying to a thread that has messages, display a stacked two-pane floating modal:
-   - **Top pane (read-only history):** Renders the thread's messages using the existing thread layout (`jpr.render.threads`), without the popup action footer, pre-scrolled to the start of the last comment.
+   - **Top pane (read-only history):** Renders the thread's messages using the existing thread layout (`ava-review.render.threads`), without the popup action footer, pre-scrolled to the start of the last comment.
    - **Bottom pane (editable reply):** Docked directly beneath the top pane with matching width, holding the standard markdown compose buffer (`<C-s>` submit, `@` mentions, `<C-g>s` suggestion fence, dirty-check cancel).
    - **Navigation and lifecycle:** Focus starts in the reply pane. `<C-w>k` / `<C-w>j` and Normal-mode `<Tab>` switch focus between the reply and history panes so the user can press `<Esc>` out of Insert mode and scroll the thread. `q` / `<Esc>` in Normal mode on either pane runs the same cancel flow (confirming if unsaved reply text exists). `<C-s>` submits and closes both panes. Closing or wiping either pane cleans up its companion so no orphan window remains.
 3. **Initial scroll to start of last comment (`gt`):** When opening `popup.open`, place the cursor on `last_range.first` (the first line of the last entry in `popup.layout.message_ranges`). Scroll to the bottom (`zb` on the last line) so short trailing comments do not leave empty space at the bottom; if the viewport `topline` is then greater than `last_range.first` (meaning the last comment is taller than the popup, including wrapped lines), snap `last_range.first` to the top (`zt`).
@@ -26,7 +26,7 @@ Make the `gt` floating thread popup feel fast and natural during PR review:
 ### Non-Goals
 
 - No Rust engine or JSON-RPC protocol changes.
-- No changes to `:Jpr` command schema or CLI Command Palette.
+- No changes to `:AvaReview` command schema or CLI Command Palette.
 - No changes to `open_new`, `open_edit`, or `open_promote` compose layouts.
 
 ### Anti-Goals

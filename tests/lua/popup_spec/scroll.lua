@@ -1,6 +1,6 @@
 -- Popup initial-scroll specs: short threads, tall threads with short trailing
 -- comments, multi-line tall trailing comments, and line-wrapped trailing comments.
-local popup_module = require("jpr.comments.popup")
+local popup_module = require("ava-review.comments.popup")
 
 local function build_numbered_body(prefix, num_lines)
     local body_lines = {}

@@ -1,5 +1,5 @@
 //! Advisory lock file (`local.lock`) for fallback CLI writes to `local.json`
-//! when no `jpr-review serve` daemon is running.
+//! when no `ava-review serve` daemon is running.
 
 use std::fs::{self, OpenOptions};
 use std::io::{ErrorKind, Write};
@@ -76,7 +76,7 @@ fn acquire_lock_with_timeout(lock_path: &Path, timeout: Duration) -> Result<Lock
                 }
                 if Instant::now() >= deadline {
                     bail!(
-                        "timed out waiting for {} (another jpr-review process is writing local state)",
+                        "timed out waiting for {} (another ava-review process is writing local state)",
                         lock_path.display()
                     );
                 }

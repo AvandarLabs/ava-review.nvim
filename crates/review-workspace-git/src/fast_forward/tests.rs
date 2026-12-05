@@ -123,7 +123,7 @@ fn clean_worktree_fast_forwards_fetching_missing_commit_from_origin() {
 fn run_isolated_without_git_identity(test_name: &str) {
     let output = Command::new(std::env::current_exe().unwrap())
         .args(["--exact", test_name, "--quiet"])
-        .env("JPR_TEST_ISOLATED_GIT_CONFIG", "1")
+        .env("AVA_REVIEW_TEST_ISOLATED_GIT_CONFIG", "1")
         .env("GIT_CONFIG_GLOBAL", "/dev/null")
         .env("GIT_CONFIG_NOSYSTEM", "1")
         .env_remove("GIT_AUTHOR_NAME")
@@ -141,7 +141,7 @@ fn run_isolated_without_git_identity(test_name: &str) {
 
 #[test]
 fn dirty_worktree_stashes_tracked_and_untracked_fast_forwards_and_restores() {
-    if std::env::var_os("JPR_TEST_ISOLATED_GIT_CONFIG").is_none() {
+    if std::env::var_os("AVA_REVIEW_TEST_ISOLATED_GIT_CONFIG").is_none() {
         run_isolated_without_git_identity(
             "fast_forward::tests::dirty_worktree_stashes_tracked_and_untracked_fast_forwards_and_restores",
         );

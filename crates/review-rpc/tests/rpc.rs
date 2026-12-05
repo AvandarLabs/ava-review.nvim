@@ -19,7 +19,7 @@ use support::{
 
 #[test]
 fn socket_agent_reply_pushes_threads_changed_to_stdio_and_refuses_github_threads() {
-    let socket_path = create_temp_socket_path("jpr-rpc");
+    let socket_path = create_temp_socket_path("ava-review-rpc");
     let (session, _) = workspace_with_disk(&forge());
     let options = ServeOptions {
         socket_path: Some(socket_path.0.clone()),

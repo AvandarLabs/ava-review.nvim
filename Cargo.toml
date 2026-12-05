@@ -1,12 +1,12 @@
 # A workspace: generic review crates (`crates/review-*`) that any frontend can
-# reuse, and one binary (`crates/jpr-review`) that wires them together for the
+# reuse, and one binary (`crates/ava-review`) that wires them together for the
 # Neovim plugin. The dependency rule is in docs/architecture.md.
 [workspace]
 resolver = "3"
 members = ["crates/*"]
 
 [workspace.package]
-version = "0.8.0"
+version = "0.9.0"
 edition = "2024"
 rust-version = "1.85"
 license = "MIT"

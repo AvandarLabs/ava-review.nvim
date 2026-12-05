@@ -49,10 +49,10 @@ the same change.
 
 **This invariant is binding for every command and option change.**
 
-- Every command and option in **both** `:Jpr` (`lua/jpr/commands/schema.lua`)
-  and `jpr-review` (`crates/jpr-review/src/tui_schema/`) MUST be registered in
+- Every command and option in **both** `:AvaReview` (`lua/ava-review/commands/schema.lua`)
+  and `ava-review` (`crates/ava-review/src/tui_schema/`) MUST be registered in
   its declarative command schema so it is interactively launchable from the
-  Command Palette (bare `:Jpr` in Neovim, bare `jpr-review` on a TTY).
+  Command Palette (bare `:AvaReview` in Neovim, bare `ava-review` on a TTY).
 - Every schema entry MUST define:
   1. A human-readable display label (never just the raw command literal) paired
      with `[<id>]`.
@@ -74,7 +74,7 @@ the same change.
   6. Full non-interactive flag and argument parity so scripts, pipes, CI, and
      coding agents never hit interactive prompts.
 - Schema completeness is enforced by automated unit tests in both Rust
-  (`crates/jpr-review/src/tui_schema/tests/`) and Lua
+  (`crates/ava-review/src/tui_schema/tests/`) and Lua
   (`tests/lua/palette_and_open_picker_spec.lua`).
 
 ## Narrate by default, detail under `--verbose`

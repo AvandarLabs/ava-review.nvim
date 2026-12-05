@@ -3,12 +3,12 @@
 local root = vim.fs.dirname(vim.fs.dirname(vim.fs.dirname(vim.fn.fnamemodify(debug.getinfo(1, "S").source:sub(2), ":p"))))
 package.path = root .. "/lua/?.lua;" .. root .. "/lua/?/init.lua;" .. package.path
 
-dofile(root .. "/plugin/jpr.lua")
+dofile(root .. "/plugin/ava-review.lua")
 
-local jpr = require("jpr")
-local agent = require("jpr.agent")
-local command = require("jpr.agent.command")
-local delivery = require("jpr.agent.delivery")
+local ava_review = require("ava-review")
+local agent = require("ava-review.agent")
+local command = require("ava-review.agent.command")
+local delivery = require("ava-review.agent.delivery")
 
 local function create_fake_agent_state(buffer_lines, is_ready, kind)
     local terminal_buffer = vim.api.nvim_create_buf(false, true)
@@ -76,7 +76,7 @@ local function test_submit_bytes_and_delays_honor_queue_config_and_provider_defa
     assert(delivery.get_submit_bytes_from_config({ agent_queue_messages = true }, { submitKey = "tab" }, "claude") == "\24\r", "live claude terminal overrides mismatched tab profile")
     assert(delivery.get_chord_delay_ms({}) == 50, "default chord delay is 50ms")
     assert(delivery.get_chord_delay_ms({ agent_chord_delay_ms = 10 }) == 10, "chord delay override wins")
-    assert(agent.get_submit_bytes_from_config({}, { submitKey = "enter" }, "claude") == "\24\r", "jpr.agent exposes get_submit_bytes_from_config")
+    assert(agent.get_submit_bytes_from_config({}, { submitKey = "enter" }, "claude") == "\24\r", "ava_review.agent exposes get_submit_bytes_from_config")
     assert(delivery.get_submit_delay_ms({}, { submitDelayMs = 200 }, "claude") == 350, "claude enforces >= 350ms settle")
     assert(delivery.get_submit_delay_ms({}, { submitDelayMs = 200 }, "codex") == 200, "codex keeps 200ms")
     assert(delivery.get_submit_delay_ms({ agent_submit_delay_ms = 25 }, { submitDelayMs = 200 }, "claude") == 25, "config override wins")
@@ -107,7 +107,7 @@ end
 
 local function test_pty_dispatch_flushes_after_bracketed_paste_ready_sequence()
     with_delivery_stubs(false, function(writes)
-        jpr.setup({ agent_submit_delay_ms = 20, agent_ready_settle_ms = 10, agent_chord_delay_ms = 10 })
+        ava_review.setup({ agent_submit_delay_ms = 20, agent_ready_settle_ms = 10, agent_chord_delay_ms = 10 })
         local submitted = {}
         local session, agent_state = create_fake_agent_state({ "> " }, false)
         delivery.enqueue_pty_dispatch(session, agent_state, create_sample_dispatch("Hello agent", 20), function(done_dispatch)
@@ -126,7 +126,7 @@ end
 
 local function test_pty_dispatch_flushes_after_split_chunk_ready_sequence()
     with_delivery_stubs(false, function(writes)
-        jpr.setup({ agent_submit_delay_ms = 20, agent_ready_settle_ms = 10, agent_chord_delay_ms = 10 })
+        ava_review.setup({ agent_submit_delay_ms = 20, agent_ready_settle_ms = 10, agent_chord_delay_ms = 10 })
         local submitted = {}
         local split_session, split_state = create_fake_agent_state({ "> " }, false)
         delivery.enqueue_pty_dispatch(split_session, split_state, create_sample_dispatch("Hello agent", 20), function(done_dispatch)
@@ -143,7 +143,7 @@ end
 
 local function test_pty_dispatch_serializes_arrivals_during_settle_window_in_fifo_order()
     with_delivery_stubs(false, function(writes)
-        jpr.setup({ agent_submit_delay_ms = 35, agent_ready_settle_ms = 40, agent_chord_delay_ms = 15 })
+        ava_review.setup({ agent_submit_delay_ms = 35, agent_ready_settle_ms = 40, agent_chord_delay_ms = 15 })
         local submitted = {}
         local serial_session, serial_state = create_fake_agent_state({ "> " }, false)
         delivery.enqueue_pty_dispatch(serial_session, serial_state, create_sample_dispatch("First", 35), function(done_dispatch)
@@ -165,7 +165,7 @@ end
 
 local function test_pty_dispatch_flushes_when_fallback_readiness_timer_fires()
     with_delivery_stubs(false, function(writes)
-        jpr.setup({ agent_submit_delay_ms = 20, agent_ready_settle_ms = 10, agent_chord_delay_ms = 10 })
+        ava_review.setup({ agent_submit_delay_ms = 20, agent_ready_settle_ms = 10, agent_chord_delay_ms = 10 })
         local submitted = {}
         local fallback_session, fallback_state = create_fake_agent_state({ "" }, false)
         delivery.start_ready_fallback_timer(fallback_session, fallback_state, 40)
@@ -188,7 +188,7 @@ local function test_queue_toggle_switches_warm_claude_and_codex_submit_bytes()
     for _, test_case in ipairs(cases) do
         with_delivery_stubs(false, function(writes)
             local submitted = {}
-            jpr.setup({ agent_submit_delay_ms = 20, agent_chord_delay_ms = 10, agent_queue_messages = test_case.should_queue_messages })
+            ava_review.setup({ agent_submit_delay_ms = 20, agent_chord_delay_ms = 10, agent_queue_messages = test_case.should_queue_messages })
             local session, agent_state = create_fake_agent_state({ "> " }, true, test_case.kind)
             delivery.enqueue_pty_dispatch(session, agent_state, create_sample_dispatch("Hello", 20, test_case.submit_key), function(done_dispatch)
                 submitted[#submitted + 1] = done_dispatch
@@ -202,7 +202,7 @@ end
 
 local function test_claude_vim_mode_sends_esc_only_from_visual_mode_before_paste()
     with_delivery_stubs(true, function(writes)
-        jpr.setup({ agent_submit_delay_ms = 20, agent_chord_delay_ms = 10 })
+        ava_review.setup({ agent_submit_delay_ms = 20, agent_chord_delay_ms = 10 })
         local dispatch = create_sample_dispatch("Normal mode send", 20)
         local submitted = {}
         local normal_session, normal_state = create_fake_agent_state({ "prompt>", "-- NORMAL --" }, true)
@@ -215,7 +215,7 @@ local function test_claude_vim_mode_sends_esc_only_from_visual_mode_before_paste
     end)
 
     with_delivery_stubs(true, function(writes)
-        jpr.setup({ agent_submit_delay_ms = 20, agent_chord_delay_ms = 10 })
+        ava_review.setup({ agent_submit_delay_ms = 20, agent_chord_delay_ms = 10 })
         local dispatch = create_sample_dispatch("Normal mode send", 20)
         local submitted = {}
         local visual_session, visual_state = create_fake_agent_state({ "prompt>", "-- VISUAL --" }, true)
@@ -231,7 +231,7 @@ end
 local function test_pty_dispatch_skips_submit_and_callback_when_agent_exits_during_settle()
     with_delivery_stubs(true, function(writes)
         local submitted = {}
-        jpr.setup({ agent_submit_delay_ms = 80, agent_chord_delay_ms = 10 })
+        ava_review.setup({ agent_submit_delay_ms = 80, agent_chord_delay_ms = 10 })
         local exit_session, exit_state = create_fake_agent_state({ "-- NORMAL --" }, true)
         delivery.enqueue_pty_dispatch(exit_session, exit_state, create_sample_dispatch("Normal mode send", 20), function(done_dispatch)
             submitted[#submitted + 1] = done_dispatch
@@ -252,7 +252,7 @@ local function test_mid_chord_exit_and_close_skip_trailing_cr()
     local dispatch = create_sample_dispatch("First", 15)
     for _, abort_kind in ipairs({ "exited", "closing" }) do
         local writes, submitted = {}, {}
-        jpr.setup({ agent_submit_delay_ms = 15, agent_chord_delay_ms = 30 })
+        ava_review.setup({ agent_submit_delay_ms = 15, agent_chord_delay_ms = 30 })
         local session, agent_state = create_fake_agent_state({ "> " }, true, "claude")
         vim.fn.chansend = function(job, bytes)
             writes[#writes + 1] = { job = job, bytes = bytes }
@@ -280,7 +280,7 @@ local function test_mid_chord_arrival_preserves_fifo_serialization()
     command.is_claude_vim_mode_enabled = function() return false end
 
     local writes, submitted = {}, {}
-    jpr.setup({ agent_submit_delay_ms = 15, agent_chord_delay_ms = 25 })
+    ava_review.setup({ agent_submit_delay_ms = 15, agent_chord_delay_ms = 25 })
     local session, agent_state = create_fake_agent_state({ "> " }, true, "claude")
     local has_enqueued_second = false
     vim.fn.chansend = function(job, bytes)

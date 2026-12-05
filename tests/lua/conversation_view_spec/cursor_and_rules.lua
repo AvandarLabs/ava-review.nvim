@@ -27,7 +27,7 @@ end
 -- painted card holds exactly that body: the header, a spacer, the body
 -- lines, a trailing blank, and the bottom edge (no notes or reactions).
 local function refresh_with_body(context, message_id, body)
-    local conversation = require("jpr.views.conversation")
+    local conversation = require("ava-review.views.conversation")
     find_fixture_message(context.pr_threads_fixture, message_id).body = body
     conversation.refresh(context.review)
     local body_lines = vim.split(body, "\n", { plain = true })
@@ -39,8 +39,8 @@ local function refresh_with_body(context, message_id, body)
 end
 
 local function read_rule_extmark_width(conversation_buffer)
-    local conversation_namespace = vim.api.nvim_get_namespaces()["jpr-conversation"]
-    assert(conversation_namespace ~= nil, "jpr-conversation namespace exists")
+    local conversation_namespace = vim.api.nvim_get_namespaces()["ava-review-conversation"]
+    assert(conversation_namespace ~= nil, "ava-review-conversation namespace exists")
     local extmarks = vim.api.nvim_buf_get_extmarks(conversation_buffer, conversation_namespace, 0, -1, { details = true })
     local detected_width = nil
     for _, extmark in ipairs(extmarks) do
@@ -63,7 +63,7 @@ end
 
 local function assert_cursor_anchoring_on_message_and_footer(context)
     local review, conversation_buffer, conversation_window = context.review, context.conversation_buffer, context.conversation_window
-    local render_threads = require("jpr.render.threads")
+    local render_threads = require("ava-review.render.threads")
     local function read_cursor_line()
         return vim.api.nvim_win_get_cursor(conversation_window)[1]
     end
@@ -88,7 +88,7 @@ end
 
 local function assert_cursor_anchoring_on_appended_card(context)
     local review, conversation_window, pr_threads_fixture = context.review, context.conversation_window, context.pr_threads_fixture
-    local conversation = require("jpr.views.conversation")
+    local conversation = require("ava-review.views.conversation")
     vim.api.nvim_win_set_cursor(conversation_window, { find_message_range(review, "M_PR_LOCAL").last + 1, 0 })
     pr_threads_fixture[#pr_threads_fixture + 1] = {
         id = "T_PR_NEW",
@@ -115,7 +115,7 @@ end
 
 local function assert_rule_width_resize_and_hidden_refresh(context)
     local review, conversation_buffer, conversation_window = context.review, context.conversation_buffer, context.conversation_window
-    local main_window, view_mode, conversation = require("jpr.views.main_window"), require("jpr.view_mode"), require("jpr.views.conversation")
+    local main_window, view_mode, conversation = require("ava-review.views.main_window"), require("ava-review.view_mode"), require("ava-review.views.conversation")
 
     -- Card text does not depend on the window width, so a window resize
     -- keeps the painted layout.

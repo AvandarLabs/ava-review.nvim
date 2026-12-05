@@ -13,15 +13,15 @@
 > described in Spike 3 and Design Details 3 to 7 are gone; the view now
 > redraws only when `columns` grows past the rule width.
 > Card lines are painted with derived background-only groups
-> (`JprCommentCardLine`, `JprCommentReplyCardLine`) instead of
-> `JprCommentCard` and `JprCommentReplyCard`, whose `NormalFloat` foreground
+> (`AvaReviewCommentCardLine`, `AvaReviewCommentReplyCardLine`) instead of
+> `AvaReviewCommentCard` and `AvaReviewCommentReplyCard`, whose `NormalFloat` foreground
 > flattened the header colors. See `docs/decisions.md` ("Reply cards nest by
 > their rail, and card lines are painted background-only") for the current
 > design.
 
 ## Intent and Why
 
-The unified Diff summary + Conversation buffer (`jpr://conversation/<key>`,
+The unified Diff summary + Conversation buffer (`ava-review://conversation/<key>`,
 `filetype=markdown`) is drawn by the reviewer's Markdown renderer
 (render-markdown.nvim in practice). Each PR conversation comment should read as
 its own card in a thread, replies should read as indented cards (text included)
@@ -30,7 +30,7 @@ bold, code) must render as Markdown.
 
 ## Root Cause of the Current Bug
 
-`lua/jpr/render/comment_text.lua` `build_box_lines` draws each message as an
+`lua/ava-review/render/comment_text.lua` `build_box_lines` draws each message as an
 ASCII box made of buffer text: `|` on both sides of every row, `____` top and
 bottom rules, and each row hard-wrapped to the box width. Because the buffer is
 Markdown:
@@ -40,9 +40,9 @@ Markdown:
 - a `____` rule parses as a thematic break;
 - hard wrapping splits long lines, links, and table rows mid-token.
 
-The callers are `lua/jpr/render/threads/popup_layout.lua`
+The callers are `lua/ava-review/render/threads/popup_layout.lua`
 (`append_boxed_message`, used when `opts.box`) and
-`lua/jpr/views/conversation/layout.lua` (`append_thread` passes `box = true`,
+`lua/ava-review/views/conversation/layout.lua` (`append_thread` passes `box = true`,
 replies `indent = 4`). No other caller exists (thread popups use the plain
 layout).
 
@@ -66,7 +66,7 @@ layout).
   edge. A reply card, text included, is the root card shifted right by two
   cells, with a different rail color.
 - Sync tags, `syncError`, the recoverable-body note, reactions, and local
-  thread tags (highlighted `JprThreadLocal`) stay visible.
+  thread tags (highlighted `AvaReviewThreadLocal`) stay visible.
 - `message_ranges` keep mapping every card line, header included, to its
   message so `r`, `e`, `d`, `p`, `s`, `+`, `X` and mouse selection keep working.
 - Markdown blocks never merge across cards.
@@ -75,11 +75,11 @@ layout).
 
 ## Non-Goals
 
-- Changing thread popups, stream thread previews, or `:Jpr expand` lines.
+- Changing thread popups, stream thread previews, or `:AvaReview expand` lines.
 - Reflowing root comments (they soft-wrap cleanly) or the PR description.
 - Stripping link reference definitions such as Vercel's `[vc]: #...` (follow-up).
 - Reformatting timestamps, collapsing long threads, or adding commands. No
-  `:Jpr` command or option changes, so the Command Palette schemas are untouched.
+  `:AvaReview` command or option changes, so the Command Palette schemas are untouched.
 
 ## Constraints
 
@@ -228,13 +228,13 @@ sees a blank line between cards.
 
 `card_header.create_card_header_from_message(message, opts)` returns `{ text, spans }`:
 
-- `↳ ` (reply only, `JprCommentReplyRail`), then `@login` (`JprAuthor`), then
-  ` · created` plus ` (edited)` when `updated ~= created` (`JprMuted`).
-- A sync tag after ` · `: `draft`, `queued`, `sending` (`JprThreadDraft`) or
-  `failed` (`JprThreadFailed`). Published messages have none.
+- `↳ ` (reply only, `AvaReviewCommentReplyRail`), then `@login` (`AvaReviewAuthor`), then
+  ` · created` plus ` (edited)` when `updated ~= created` (`AvaReviewMuted`).
+- A sync tag after ` · `: `draft`, `queued`, `sending` (`AvaReviewThreadDraft`) or
+  `failed` (`AvaReviewThreadFailed`). Published messages have none.
 - On a local thread's root card, its tags after ` · `: `local`,
   `local · unsent`, `local · sent #N`, or `local · answered`, then `promoted`
-  (each `JprThreadLocal`). `threads.create_local_tags_from_thread(thread)`
+  (each `AvaReviewThreadLocal`). `threads.create_local_tags_from_thread(thread)`
   produces them, and `build_local_badge_from_thread` is rebuilt on top of it
   so popups, stream previews, and the panel keep their exact `[...]` badges.
 - A bot login `name[bot]` shows as `name (bot)`, since Markdown would conceal
@@ -251,11 +251,11 @@ Notes and reactions are not Markdown, so they never enter buffer text. Each one
 is inline virtual text on its own blank card line, which wraps with `wrap` and
 keeps the rail on wrapped rows:
 
-- `syncError`: `error: <one_line(syncError)>` in `JprError`.
+- `syncError`: `error: <one_line(syncError)>` in `AvaReviewError`.
 - `recoverableBody`: `concurrent edit on GitHub won; press e to recover your
-  offline text` in `JprThreadDraft` (the brackets of the old wording are gone).
+  offline text` in `AvaReviewThreadDraft` (the brackets of the old wording are gone).
 - Reactions: `threads.build_reactions_line(reactions)` (`👍 2*  👀 1`) in
-  `JprReactionActive`, placed after the trailing blank so it never sits where
+  `AvaReviewReactionActive`, placed after the trailing blank so it never sits where
   render-markdown draws a table's bottom border.
 
 On a reply line, the note chunk follows the reply indent chunk in the same
@@ -268,9 +268,9 @@ The pure layout records chrome in two new layout fields that
 
 - `layout.extmarks`: `{ line (0-based), col, opts }` specs for
   `nvim_buf_set_extmark`:
-  - `line_hl_group` (`JprCommentCard` or `JprCommentReplyCard`, priority 10;
-    superseded by the background-only `JprCommentCardLine` and
-    `JprCommentReplyCardLine`)
+  - `line_hl_group` (`AvaReviewCommentCard` or `AvaReviewCommentReplyCard`, priority 10;
+    superseded by the background-only `AvaReviewCommentCardLine` and
+    `AvaReviewCommentReplyCardLine`)
     on every `top` and `inner` line;
   - on the header, an `eol` rule (`─` repeated `rule_width` times) in the
     gutter group, drawn after Neovim's one-cell end-of-line gap;
@@ -315,7 +315,7 @@ screen row.
   (`┃`, and `┎` on a header row). The `statuscolumn` is redrawn on cursor
   movement only while `cursorline` is set, so the marker follows the same
   switch the reviewer already uses.
-- `lua/jpr/views/conversation/gutter.lua` owns the runtime side: a registry
+- `lua/ava-review/views/conversation/gutter.lua` owns the runtime side: a registry
   from buffer to `card_lines` (`attach` on every paint, `detach` on
   `BufWipeout`), `render()` (the `statuscolumn` entry point, which reads
   `g:statusline_winid`, `v:lnum`, and `v:virtnum` and returns a blank gutter
@@ -391,16 +391,16 @@ it.
 
 ### 9. Highlight groups
 
-Defined in `lua/jpr/highlights/init.lua`:
+Defined in `lua/ava-review/highlights/init.lua`:
 
 | Group | Default | Purpose |
 | --- | --- | --- |
-| `JprCommentCard` | link `NormalFloat` | root card background |
-| `JprCommentReplyCard` | link `JprCommentCard` | reply card background (same by default, overridable) |
-| `JprCommentRail` | link `DiagnosticInfo` | root rail, edges, and rules |
-| `JprCommentReplyRail` | link `DiagnosticOk` | reply rail, edges, rules, and the `↳` marker |
-| `JprCommentGutter` | derived | `JprCommentRail` foreground on `JprCommentCard` background |
-| `JprCommentReplyGutter` | derived | `JprCommentReplyRail` foreground on `JprCommentReplyCard` background |
+| `AvaReviewCommentCard` | link `NormalFloat` | root card background |
+| `AvaReviewCommentReplyCard` | link `AvaReviewCommentCard` | reply card background (same by default, overridable) |
+| `AvaReviewCommentRail` | link `DiagnosticInfo` | root rail, edges, and rules |
+| `AvaReviewCommentReplyRail` | link `DiagnosticOk` | reply rail, edges, rules, and the `↳` marker |
+| `AvaReviewCommentGutter` | derived | `AvaReviewCommentRail` foreground on `AvaReviewCommentCard` background |
+| `AvaReviewCommentReplyGutter` | derived | `AvaReviewCommentReplyRail` foreground on `AvaReviewCommentReplyCard` background |
 
 A `statuscolumn` item takes exactly one highlight group and cannot stack two,
 so the gutter groups are derived (`create_gutter_highlight_from_rail_and_card`, foreground
@@ -415,23 +415,23 @@ Each card's range runs from its header through its bottom edge, recorded by a
 shared `popup_layout.add_message_range(layout, thread, message, first_line)`
 that the plain popup path uses too. The blank line between threads belongs to
 no range, so `find_message_at_line` resolves it to the preceding message, as
-the blank after each boxed message did before. `jpr.views.conversation.actions`
+the blank after each boxed message did before. `ava-review.views.conversation.actions`
 does not change.
 
 ### 11. Modules
 
 | File | Status | Responsibility |
 | --- | --- | --- |
-| `lua/jpr/render/comment_text/` | modified (split from `comment_text.lua`) | `close_unterminated_blocks` (`block_state.lua`), `separate_tables` (`tables.lua`), `reflow_markdown_lines` (`reflow.lua`); loses `build_box_lines` and its helpers |
-| `lua/jpr/render/threads/card_header.lua` | new | pure header text and highlight spans |
-| `lua/jpr/render/threads/card_gutter.lua` | new | pure gutter text, reply indent chunks, widths, card group names |
-| `lua/jpr/render/threads/card_layout.lua` | new | pure card lines, card parts, extmark specs, reply reflow, and range |
-| `lua/jpr/render/threads/popup_layout.lua` | modified | layout gains `extmarks` and `card_lines`; shared `add_message_range`; boxed path removed |
-| `lua/jpr/render/threads/init.lua` | modified | `create_local_tags_from_thread`, `append_card_message`; `append_formatted_message` loses `opts` |
-| `lua/jpr/views/conversation/gutter.lua` | new | gutter registry, `statuscolumn` entry, text width, window options |
-| `lua/jpr/views/conversation/layout.lua` | modified | threads as cards, PR body fence closing, paints extmarks, attaches the gutter, anchors cursors |
-| `lua/jpr/views/conversation/init.lua` | modified | applies window options, caches threads, relayouts on `WinResized`, detaches on wipe |
-| `lua/jpr/highlights/init.lua` | modified | card groups and derived gutter groups |
+| `lua/ava-review/render/comment_text/` | modified (split from `comment_text.lua`) | `close_unterminated_blocks` (`block_state.lua`), `separate_tables` (`tables.lua`), `reflow_markdown_lines` (`reflow.lua`); loses `build_box_lines` and its helpers |
+| `lua/ava-review/render/threads/card_header.lua` | new | pure header text and highlight spans |
+| `lua/ava-review/render/threads/card_gutter.lua` | new | pure gutter text, reply indent chunks, widths, card group names |
+| `lua/ava-review/render/threads/card_layout.lua` | new | pure card lines, card parts, extmark specs, reply reflow, and range |
+| `lua/ava-review/render/threads/popup_layout.lua` | modified | layout gains `extmarks` and `card_lines`; shared `add_message_range`; boxed path removed |
+| `lua/ava-review/render/threads/init.lua` | modified | `create_local_tags_from_thread`, `append_card_message`; `append_formatted_message` loses `opts` |
+| `lua/ava-review/views/conversation/gutter.lua` | new | gutter registry, `statuscolumn` entry, text width, window options |
+| `lua/ava-review/views/conversation/layout.lua` | modified | threads as cards, PR body fence closing, paints extmarks, attaches the gutter, anchors cursors |
+| `lua/ava-review/views/conversation/init.lua` | modified | applies window options, caches threads, relayouts on `WinResized`, detaches on wipe |
+| `lua/ava-review/highlights/init.lua` | modified | card groups and derived gutter groups |
 
 ### 12. Removing the ASCII box
 
@@ -490,8 +490,8 @@ layout and `tests/lua/comment_text_spec.lua` are the only users.
 
 ## Documentation
 
-`docs/architecture.md` (the `jpr.render.comment_text`, `jpr.render.threads`,
-`jpr.views.conversation`, and `jpr.highlights` rows, plus the spec list),
+`docs/architecture.md` (the `ava-review.render.comment_text`, `ava-review.render.threads`,
+`ava-review.views.conversation`, and `ava-review.highlights` rows, plus the spec list),
 `docs/decisions.md` (a new decision entry), and `README.md` (the highlight
 groups paragraph) are updated in the same branch.
 
@@ -503,7 +503,7 @@ groups paragraph) are updated in the same branch.
   render-markdown's opt-in `indent` feature) may tie with the reply padding.
   Default render-markdown settings use higher priorities.
 - **`NormalFloat` equals `Normal` in some colorschemes.** Cards still have rails
-  and edges; users can override `JprCommentCard`.
+  and edges; users can override `AvaReviewCommentCard`.
 - **A raw HTML block of types 1 to 5 (`<script`, `<style`, `<pre` left open)
   ignores blank lines.** `render_body` converts paired tags and drops comments,
   so this needs a malformed body; noted, not handled.

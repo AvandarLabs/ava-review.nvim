@@ -1,11 +1,11 @@
--- Specs for the reusable centered floating confirmation modal (`jpr.views.confirm`).
+-- Specs for the reusable centered floating confirmation modal (`ava-review.views.confirm`).
 local root = vim.fs.dirname(vim.fs.dirname(vim.fs.dirname(vim.fn.fnamemodify(debug.getinfo(1, "S").source:sub(2), ":p"))))
 package.path = root .. "/lua/?.lua;" .. root .. "/lua/?/init.lua;" .. package.path
 
-dofile(root .. "/plugin/jpr.lua")
+dofile(root .. "/plugin/ava-review.lua")
 local helpers = dofile(root .. "/tests/lua/support/helpers.lua")
 
-local confirm = require("jpr.views.confirm")
+local confirm = require("ava-review.views.confirm")
 
 local function has_highlight(layout, line_number, expected_group)
     local line_index = line_number - 1
@@ -57,7 +57,7 @@ local function test_layout_renders_headline_items_selection_and_hover_help()
     assert(first_text:find("  Cancel  [cancel]", 1, true) ~= nil, "cancel unselected")
     assert(first_text:find("Dismiss without sending.", 1, true) == nil, "cancel help hidden when unselected")
     assert(first_text:find("[j/k] move  [Enter/Click] select  [q/Esc] cancel", 1, true) ~= nil, "footer present")
-    assert(has_highlight(first_layout, first_layout.cursor_line, "JprTitle"), "selected option highlighted")
+    assert(has_highlight(first_layout, first_layout.cursor_line, "AvaReviewTitle"), "selected option highlighted")
 
     local second_layout = confirm.create_layout(spec, 2, 70)
     local second_text = table.concat(second_layout.lines, "\n")

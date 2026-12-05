@@ -1,6 +1,6 @@
 -- Agent provider switching, view mode redraws, and `list_open_prs` CLI error path specs.
 local function test_live_agent_skips_provider_step_from_palette(context)
-    local jpr, agent, session, wizard = context.jpr, context.agent, context.session, context.wizard
+    local ava_review, agent, session, wizard = context.ava_review, context.agent, context.session, context.wizard
     local tab = vim.api.nvim_get_current_tabpage()
     local current_window = vim.api.nvim_get_current_win()
     local live_buffer = vim.api.nvim_create_buf(false, true)
@@ -18,13 +18,13 @@ local function test_live_agent_skips_provider_step_from_palette(context)
             end,
         }, function()
             assert(agent.is_open(session.by_tab[tab]) == true, "agent.is_open detects open window")
-            jpr.command({})
+            ava_review.command({})
             context.select_palette_command("agent")
             assert(not wizard.is_open() and #agent_calls == 1 and agent_calls[1].provider == nil, "open agent skips stepper")
 
             session.by_tab[tab].agent.win = nil
             assert(agent.is_open(session.by_tab[tab]) == false and agent.has_live_agent(session.by_tab[tab]) == true)
-            jpr.command({})
+            ava_review.command({})
             context.select_palette_command("agent")
             assert(not wizard.is_open() and #agent_calls == 2 and agent_calls[2].provider == nil, "hidden live agent skips stepper")
         end)
@@ -45,7 +45,7 @@ local function test_agent_toggle_launches_explicit_provider_when_idle(context)
             end
         end,
     }, function()
-        context.jpr.setup({ agent = "claude" })
+        context.ava_review.setup({ agent = "claude" })
         context.agent.toggle(fake_session, "codex")
         assert(launched_params ~= nil and launched_params.agent == "codex", "agent.toggle launches explicit provider")
     end)
@@ -94,10 +94,10 @@ local function test_real_session_set_view_mode_updates_mode_and_redraws(context)
     local session, view_mode = context.session, context.view_mode
     context.with_temp_view_mode("unified", function()
         local tab = vim.api.nvim_get_current_tabpage()
-        local original_diff, original_stream = package.loaded["jpr.views.diff"], package.loaded["jpr.views.stream"]
+        local original_diff, original_stream = package.loaded["ava-review.views.diff"], package.loaded["ava-review.views.stream"]
         local diff_redraws, stream_refreshes = 0, 0
-        package.loaded["jpr.views.diff"] = { redraw_all = function() diff_redraws = diff_redraws + 1 end }
-        package.loaded["jpr.views.stream"] = { refresh = function() stream_refreshes = stream_refreshes + 1 end }
+        package.loaded["ava-review.views.diff"] = { redraw_all = function() diff_redraws = diff_redraws + 1 end }
+        package.loaded["ava-review.views.stream"] = { refresh = function() stream_refreshes = stream_refreshes + 1 end }
 
         local is_ok, call_error = pcall(context.with_tab_session, { number = 7, tab = tab, client = {}, is_read_only = false }, function()
             context.clear_notifications()
@@ -115,7 +115,7 @@ local function test_real_session_set_view_mode_updates_mode_and_redraws(context)
             assert(view_mode.get() == "unified" and diff_redraws == 2)
             assert(context.has_notification("invalid diff view", vim.log.levels.ERROR))
         end)
-        package.loaded["jpr.views.diff"], package.loaded["jpr.views.stream"] = original_diff, original_stream
+        package.loaded["ava-review.views.diff"], package.loaded["ava-review.views.stream"] = original_diff, original_stream
         if not is_ok then
             error(call_error, 0)
         end
@@ -124,7 +124,7 @@ end
 
 local function collect_list_open_prs_error(context, binary_path)
     local received_error = nil
-    context.jpr.setup({ binary = binary_path })
+    context.ava_review.setup({ binary = binary_path })
     context.session.list_open_prs(function()
         error("expected list_open_prs to fail for " .. tostring(binary_path))
     end, function(error_message)
@@ -133,13 +133,13 @@ local function collect_list_open_prs_error(context, binary_path)
     assert(vim.wait(3000, function()
         return received_error ~= nil
     end), "expected on_error callback to fire")
-    context.jpr.setup({})
+    context.ava_review.setup({})
     return received_error
 end
 
 local function test_list_open_prs_reports_build_hint_sanitizes_stderr_and_rejects_invalid_json(context)
-    local missing_error = collect_list_open_prs_error(context, vim.fn.tempname() .. "/missing-jpr-review")
-    assert(missing_error:find(":Lazy build jpr-nvim", 1, true) ~= nil, missing_error)
+    local missing_error = collect_list_open_prs_error(context, vim.fn.tempname() .. "/missing-ava-review")
+    assert(missing_error:find(":Lazy build ava-review.nvim", 1, true) ~= nil, missing_error)
 
     local failing_binary = context.write_executable_script({
         "#!/bin/sh",

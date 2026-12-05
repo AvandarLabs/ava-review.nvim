@@ -10,13 +10,13 @@
   rules live in Rust; Lua only draws view models and manages windows. Read
   [`docs/architecture.md`](docs/architecture.md) before adding a module, and
   [`docs/protocol.md`](docs/protocol.md) before changing a request or event.
-- The binary crate `crates/jpr-review` is the composition root: clap (derive)
+- The binary crate `crates/ava-review` is the composition root: clap (derive)
   for the command-line surface, anyhow errors with context, and a thin
   `src/main.rs`.
 - Every command is reachable with flags alone. On an interactive TTY, bare
-  `jpr-review` opens the declarative Command Palette (`crates/cli-tui` +
-  `crates/jpr-review/src/tui_schema/`), and subcommands missing required inputs
-  run their interactive stepper (with `crates/jpr-review/src/prompt.rs` for
+  `ava-review` opens the declarative Command Palette (`crates/cli-tui` +
+  `crates/ava-review/src/tui_schema/`), and subcommands missing required inputs
+  run their interactive stepper (with `crates/ava-review/src/prompt.rs` for
   line-prompt fallback and non-TTY flag errors); `serve` takes only flags when
   driven non-interactively because its stdin is the protocol.
 - Tasks live in the `justfile` (`just --list`). Every recipe is a single
@@ -27,10 +27,10 @@
 
 **This invariant is binding for every command and option change.**
 
-- Every command and option in **both** `:Jpr` (`lua/jpr/commands/schema.lua`)
-  and `jpr-review` (`crates/jpr-review/src/tui_schema/`) MUST be registered in
+- Every command and option in **both** `:AvaReview` (alias `:AvaRev`, schema under `lua/ava-review/commands/schema/`)
+  and `ava-review` (`crates/ava-review/src/tui_schema/`) MUST be registered in
   its declarative command schema so it is interactively launchable from the
-  Command Palette (bare `:Jpr` in Neovim, bare `jpr-review` on a TTY).
+  Command Palette (bare `:AvaReview` / `:AvaRev` in Neovim, bare `ava-review` on a TTY).
 - Every schema entry MUST define:
   1. A human-readable display label (never just the raw command literal) paired
      with `[<id>]`.
@@ -59,10 +59,10 @@
   6. Full non-interactive flag and argument parity so scripts, pipes, CI, and
      coding agents never hit interactive prompts.
 - Schema completeness is enforced by automated unit tests in both Rust
-  (`crates/jpr-review/src/tui_schema/tests/`) and Lua
+  (`crates/ava-review/src/tui_schema/tests/`) and Lua
   (`tests/lua/palette_and_open_picker_spec.lua`).
 - A command alias is an extra typed name for an existing command, tracked in
-  `COMMAND_ALIASES` inside `lua/jpr/commands/schema.lua`. It resolves to the
+  `COMMAND_ALIASES` inside `lua/ava-review/commands/schema/init.lua`. It resolves to the
   canonical id before dispatch. It is not a palette entry, a completion
   candidate, or a new schema command. Document aliases in the README and
   `docs/` only.
@@ -81,8 +81,8 @@
    approved global tab-aware built-in window-command overrides (currently
    `reset_layout = "<C-w>="`, falling through to native `<C-w>=` outside review
    tabs) are tracked in `APPROVED_WINDOW_OVERRIDES`. Every editor or
-   session default MUST live in `M.defaults.keys` (`lua/jpr/init.lua`), route
-   through a `<Plug>(jpr-*)` mapping (`plugin/jpr.lua`), and remain remappable
+   session default MUST live in `M.defaults.keys` (`lua/ava-review/init.lua`), route
+   through a `<Plug>(ava-review-*)` mapping (`plugin/ava-review.lua`), and remain remappable
    or disableable (`false`) via `setup({ keys = ... })`.
 2. **Leader-key shortcuts (`<leader>`):** Reserved strictly for opening panels
    or modals for only the most common interactions: the Command Palette and the
@@ -102,7 +102,7 @@
    Explicitly approved configurable diff-sidebar-only open shortcuts
    (`panel_open_tab = "<C-t>"`, `panel_open_vsplit = "<C-v>"`, and
    `panel_open_split = "<C-x>"`, never bound in editable buffers) are tracked in
-   `APPROVED_PANEL_SHORTCUTS` and route through `<Plug>(jpr-panel-open-*)`.
+   `APPROVED_PANEL_SHORTCUTS` and route through `<Plug>(ava-review-panel-open-*)`.
 4. **Modal and text-input actions (`<C-*>`):** Control-based shortcuts
    (`<C-*>`, e.g., `<C-s>` save/submit, `<C-g>` flip comment destination,
    `<C-g>s` insert suggestion fence, `<C-j>`/`<C-k>` move palette selection
@@ -116,7 +116,7 @@
    text-input actions MUST use `<C-*>`.
 
 - Automated enforcement: `tests/lua/shortcut_conventions_spec.lua` checks
-  `M.defaults.keys` and `plugin/jpr.lua` against Tiers 1 and 2 on every
+  `M.defaults.keys` and `plugin/ava-review.lua` against Tiers 1 and 2 on every
   `just check` run (see [`docs/decisions.md`](docs/decisions.md#four-tier-neovim-shortcut-convention)).
 
 ## Documentation
@@ -261,8 +261,8 @@ also type by hand.
 
 ```sh
 # run the engine (bare on a TTY opens the Command Palette; non-TTY prints help)
-cargo run -p jpr-review -- --help                    # just run --help
-cargo run -p jpr-review -- state-path --pr 7 --repo octo/widgets
+cargo run -p ava-review -- --help                    # just run --help
+cargo run -p ava-review -- state-path --pr 7 --repo octo/widgets
 
 # the Rust tests: every crate, with the shared fakes and port contracts
 cargo test --workspace --all-features                # just test
@@ -327,10 +327,10 @@ The rules for this project's language and frameworks live in `docs/rules/`:
   is scriptable, every value a person omits is asked for, every color is
   semantic.
 - [`docs/rules/cli-rust.md`](docs/rules/cli-rust.md): where those rules live in
-  this Rust code: `crates/cli-tui` and `crates/jpr-review/src/tui_schema/` for
-  the interactive Command Palette and steppers, `crates/jpr-review/src/prompt.rs`
+  this Rust code: `crates/cli-tui` and `crates/ava-review/src/tui_schema/` for
+  the interactive Command Palette and steppers, `crates/ava-review/src/prompt.rs`
   for line-prompt fallback and non-TTY flag errors, and
-  `crates/jpr-review/src/theme.rs` for color.
+  `crates/ava-review/src/theme.rs` for color.
 
 ## PR smoke tests
 

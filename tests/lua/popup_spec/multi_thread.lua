@@ -1,7 +1,7 @@
-local session = require("jpr.session")
-local main_window = require("jpr.views.main_window")
-local threads_view = require("jpr.views.threads")
-local popup_module = require("jpr.comments.popup")
+local session = require("ava-review.session")
+local main_window = require("ava-review.views.main_window")
+local threads_view = require("ava-review.views.threads")
+local popup_module = require("ava-review.comments.popup")
 
 local function create_multi_thread_fixtures()
     local long_body = table.concat({

@@ -2,8 +2,8 @@
 local root = vim.fs.dirname(vim.fs.dirname(vim.fs.dirname(vim.fn.fnamemodify(debug.getinfo(1, "S").source:sub(2), ":p"))))
 package.path = root .. "/lua/?.lua;" .. root .. "/lua/?/init.lua;" .. package.path
 
-local jpr = require("jpr")
-local command = require("jpr.agent.command")
+local ava_review = require("ava-review")
+local command = require("ava-review.agent.command")
 
 local EXPECTED_CODEX_QUEUE_ARGS = {
     "-c",
@@ -175,7 +175,7 @@ local function test_codex_launch_argv_defaults_queue_overrides_and_respects_fals
     local fresh_plan = { kind = "codex", sessionId = session_id, isResume = false }
     local resume_plan = { kind = "codex", sessionId = session_id, isResume = true }
 
-    assert(jpr.defaults.agent_queue_messages == true, "agent_queue_messages defaults to true")
+    assert(ava_review.defaults.agent_queue_messages == true, "agent_queue_messages defaults to true")
     assert(vim.deep_equal(command.create_launch_argv_from_plan({ codex_cmd = "codex" }, worktree, fresh_plan, home_directory), create_expected_codex_argv({ "codex" })), "omitted flag enables overrides")
     assert(vim.deep_equal(command.create_launch_argv_from_plan({ codex_cmd = "codex", agent_queue_messages = true }, worktree, fresh_plan, home_directory), create_expected_codex_argv({ "codex" })), "explicit true enables overrides")
 
@@ -242,7 +242,7 @@ end
 local function test_extract_prompt_preview_items_truncates_and_caps_preview_list()
     local prompt = table.concat({
         "Address 7 local review comments on PR #7 (octo/widgets).",
-        "First run `jpr-review guide`.",
+        "First run `ava-review guide`.",
         "",
         "1. [loc-1] src/a.rs:L7",
         "   New comment: rename",

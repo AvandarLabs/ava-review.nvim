@@ -1,5 +1,5 @@
 -- Automatic width reconciliation across panel/editor/agent transitions and
--- `:Jpr panel` / `gP` toggling.
+-- `:AvaReview panel` / `gP` toggling.
 local function assert_wide_topology_widths(layout)
     local cases = {
         { label = "all three", has_panel = true, has_editor = true, has_agent = true, panel = 44, fix_panel = true, agent = 60, fix_agent = true },
@@ -47,7 +47,7 @@ end
 
 local function test_panel_and_agent_resize_automatically_across_window_open_and_close_transitions(context)
     local review = context.setup_session()
-    local main_window, panel_view = require("jpr.views.main_window"), context.panel_view
+    local main_window, panel_view = require("ava-review.views.main_window"), context.panel_view
 
     local initial_editor_window = main_window.find(review)
     vim.api.nvim_win_close(initial_editor_window, true)
@@ -87,7 +87,7 @@ local function test_panel_and_agent_resize_automatically_across_window_open_and_
 
     context.close_fake_agent(review, agent_window, agent_buffer)
     context.session.close_current()
-    context.jpr.setup({})
+    context.ava_review.setup({})
 end
 
 local function test_manual_panel_resize_persists_when_tab_topology_is_unchanged(context)
@@ -96,7 +96,7 @@ local function test_manual_panel_resize_persists_when_tab_topology_is_unchanged(
     context.layout.reconcile(review)
     assert(vim.api.nvim_win_get_width(review.panel.win) == 54, "manual resize preserved when topology unchanged")
     context.session.close_current()
-    context.jpr.setup({})
+    context.ava_review.setup({})
 end
 
 local function read_panel_text(review)
@@ -106,7 +106,7 @@ end
 local function test_panel_toggle_preserves_collapsed_dirs_and_applies_sync_updates_on_reopen(context)
     local review = context.setup_session()
     local helpers, panel_view, session = context.helpers, context.panel_view, context.session
-    local main_window = require("jpr.views.main_window")
+    local main_window = require("ava-review.views.main_window")
     local agent_window, agent_buffer = context.attach_fake_agent(review, "vertical")
 
     review.view.files = {
@@ -119,7 +119,7 @@ local function test_panel_toggle_preserves_collapsed_dirs_and_applies_sync_updat
     assert(read_panel_text(review):find("main.lua", 1, true) == nil, "main.lua hidden while src is collapsed")
 
     session.panel_current()
-    assert(not panel_view.is_open(review), "panel closed by :Jpr panel")
+    assert(not panel_view.is_open(review), "panel closed by :AvaReview panel")
     assert(vim.wait(1000, function()
         return vim.api.nvim_win_get_width(agent_window) == 50 and vim.api.nvim_win_get_width(main_window.find(review)) >= 120
     end), "editor takes main width and AI stays 50 when sidebar closed")
@@ -142,28 +142,28 @@ local function test_panel_toggle_preserves_collapsed_dirs_and_applies_sync_updat
 
     context.close_fake_agent(review, agent_window, agent_buffer)
     session.close_current()
-    context.jpr.setup({})
+    context.ava_review.setup({})
 end
 
 local function test_panel_toggle_reports_error_and_keeps_panel_open_when_sole_window(context)
     local review = context.setup_session()
-    local main_window, panel_view, session = require("jpr.views.main_window"), context.panel_view, context.session
+    local main_window, panel_view, session = require("ava-review.views.main_window"), context.panel_view, context.session
 
     vim.api.nvim_win_close(main_window.find(review), true)
     local errors = {}
-    local jpr_notify = require("jpr.notify")
-    jpr_notify.set_listener(function(kind, message)
+    local ava_review_notify = require("ava-review.notify")
+    ava_review_notify.set_listener(function(kind, message)
         if kind == "error" then
             errors[#errors + 1] = message
         end
     end)
     session.panel_current()
-    jpr_notify.set_listener(nil)
+    ava_review_notify.set_listener(nil)
     assert(panel_view.is_open(review), "panel stays open when it is the last window")
     assert(#errors >= 1, "closing last window reports an error")
 
     session.close_current()
-    context.jpr.setup({})
+    context.ava_review.setup({})
 end
 
 return function(context)

@@ -26,7 +26,7 @@ pub fn is_forbidden_github_thread_target(
         })
 }
 
-/// Whether `thread` should be sent on `:Jpr send`: local, open, `Unsent`, and
+/// Whether `thread` should be sent on `:AvaReview send`: local, open, `Unsent`, and
 /// ending with a reviewer-authored message.
 #[must_use]
 pub fn is_thread_dispatchable(thread: &Thread) -> bool {
@@ -96,7 +96,7 @@ pub fn build_send_prompt_from_threads(pr: &PullRequest, threads: &[&Thread]) -> 
     let target_description = format!("on PR #{} ({}/{})", pr.number, pr.owner, pr.repo);
     build_send_prompt(
         &target_description,
-        "Reply to every item above with `jpr-review reply <thread-id> --body \"...\"`. Never push and never touch GitHub.",
+        "Reply to every item above with `ava-review reply <thread-id> --body \"...\"`. Never push and never touch GitHub.",
         threads,
     )
 }
@@ -115,7 +115,7 @@ pub fn build_local_send_prompt_from_threads(
     );
     build_send_prompt(
         &target_description,
-        "Reply to every item above with `jpr-review reply <thread-id> --body \"...\"`. Keep edits unstaged in this worktree for the reviewer to stage and commit. Never commit, never push, and never touch GitHub.",
+        "Reply to every item above with `ava-review reply <thread-id> --body \"...\"`. Keep edits unstaged in this worktree for the reviewer to stage and commit. Never commit, never push, and never touch GitHub.",
         threads,
     )
 }
@@ -132,7 +132,7 @@ fn build_send_prompt(target_description: &str, footer: &str, threads: &[&Thread]
         output,
         "Address {thread_count} local review {noun} {target_description}."
     );
-    output.push_str("First run `jpr-review guide` and follow every rule in that contract.\n\n");
+    output.push_str("First run `ava-review guide` and follow every rule in that contract.\n\n");
     for (index, thread) in threads.iter().enumerate() {
         append_thread_item(&mut output, index + 1, thread);
     }
@@ -140,15 +140,15 @@ fn build_send_prompt(target_description: &str, footer: &str, threads: &[&Thread]
     output
 }
 
-/// Builds the `:Jpr prepass` prompt for an unlinked local worktree review.
+/// Builds the `:AvaReview prepass` prompt for an unlinked local worktree review.
 #[must_use]
 pub fn build_local_prepass_prompt_from_context(context: &LocalReviewContext) -> String {
     let short_sha = context.base_sha.get(..7).unwrap_or(&context.base_sha);
     format!(
         "Run a local pre-pass code review of local branch `{}` against `{}` (`{short_sha}`).\n\
-         1. Run `jpr-review guide` first and follow the Pre-pass section.\n\
+         1. Run `ava-review guide` first and follow the Pre-pass section.\n\
          2. Inspect the diff against `{}` in this worktree and verify surrounding callers before flagging anything.\n\
-         3. Write only high-signal findings (`[critical]`, `[high]`, `[medium]`, `[low]`, or `[nit]`) as JSON to `jpr-review prepass-write`.\n\
+         3. Write only high-signal findings (`[critical]`, `[high]`, `[medium]`, `[low]`, or `[nit]`) as JSON to `ava-review prepass-write`.\n\
          4. Keep edits unstaged in this worktree for the reviewer to stage and commit. Never commit, never push, and never touch GitHub.",
         context.branch, context.base_ref, context.base_sha
     )
@@ -191,15 +191,15 @@ fn append_thread_item(output: &mut String, item_number: usize, thread: &Thread) 
     }
 }
 
-/// Builds the `:Jpr prepass` prompt instructing the agent to critique `pr` and
-/// record findings as local threads through `jpr-review prepass-write`.
+/// Builds the `:AvaReview prepass` prompt instructing the agent to critique `pr` and
+/// record findings as local threads through `ava-review prepass-write`.
 #[must_use]
 pub fn build_prepass_prompt_from_pr(pr: &PullRequest) -> String {
     format!(
         "Run a local pre-pass code review of PR #{} ({}/{}: {:?}, base `{}` -> head `{}`).\n\
-         1. Run `jpr-review guide` first and follow the Pre-pass section.\n\
+         1. Run `ava-review guide` first and follow the Pre-pass section.\n\
          2. Inspect the diff against `{}` in this worktree and verify surrounding callers before flagging anything.\n\
-         3. Write only high-signal findings (`[critical]`, `[high]`, `[medium]`, `[low]`, or `[nit]`) as JSON to `jpr-review prepass-write`.\n\
+         3. Write only high-signal findings (`[critical]`, `[high]`, `[medium]`, `[low]`, or `[nit]`) as JSON to `ava-review prepass-write`.\n\
          4. Never push and never touch GitHub.",
         pr.number, pr.owner, pr.repo, pr.title, pr.base_ref, pr.head_ref, pr.base_sha
     )

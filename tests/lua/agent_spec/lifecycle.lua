@@ -1,7 +1,7 @@
 -- Agent lifecycle, tab toggle, recovery, error handling, and float notice specs.
-local jpr = require("jpr")
-local session = require("jpr.session")
-local agent = require("jpr.agent")
+local ava_review = require("ava-review")
+local session = require("ava-review.session")
+local agent = require("ava-review.agent")
 
 local function test_codex_warm_dispatch_submits_with_tab_byte(context)
     local helpers = context.helpers
@@ -27,7 +27,7 @@ local function test_exited_agent_skips_confirm_and_replaces_dead_buffer_on_ensur
     local helpers = context.helpers
     local review = context.review
     local confirm_before = #helpers.read_requests(context.engine_log, "confirmSend")
-    jpr.config.agent_submit_delay_ms = 150
+    ava_review.config.agent_submit_delay_ms = 150
     agent.deliver_dispatch(review, {
         round = 5,
         kind = "send",
@@ -39,7 +39,7 @@ local function test_exited_agent_skips_confirm_and_replaces_dead_buffer_on_ensur
     assert(vim.wait(3000, function() return review.agent.exited == true end), "stopped job marks agent exited")
     vim.wait(250, function() return false end)
     assert(#helpers.read_requests(context.engine_log, "confirmSend") == confirm_before, "exited job skips confirmSend")
-    jpr.config.agent_submit_delay_ms = 20
+    ava_review.config.agent_submit_delay_ms = 20
 
     local dead_buffer = review.agent.buf
     agent.ensure_open(review)
@@ -145,8 +145,8 @@ end
 local function test_dedicated_agent_tab_hides_back_to_review_tab_while_keeping_job_alive(context)
     local helpers = context.helpers
     local review = context.review
-    local saved_direction = jpr.config.agent_direction
-    jpr.config.agent_direction = "tab"
+    local saved_direction = ava_review.config.agent_direction
+    ava_review.config.agent_direction = "tab"
     session.agent_current()
     assert(vim.wait(3000, function()
         return review.agent ~= nil and review.agent.win ~= nil and vim.api.nvim_win_get_tabpage(review.agent.win) ~= review.tab
@@ -154,41 +154,41 @@ local function test_dedicated_agent_tab_hides_back_to_review_tab_while_keeping_j
     vim.cmd("stopinsert")
     assert(vim.api.nvim_get_current_tabpage() ~= review.tab, "cursor is in dedicated agent tab")
     session.agent_current()
-    assert(vim.api.nvim_get_current_tabpage() == review.tab, ":Jpr agent from dedicated tab returns to review.tab")
-    assert(agent.has_live_agent(review), "agent stays alive after :Jpr agent hides dedicated tab")
+    assert(vim.api.nvim_get_current_tabpage() == review.tab, ":AvaReview agent from dedicated tab returns to review.tab")
+    assert(agent.has_live_agent(review), "agent stays alive after :AvaReview agent hides dedicated tab")
     session.agent_current()
     vim.cmd("stopinsert")
-    assert(vim.api.nvim_get_current_tabpage() ~= review.tab, ":Jpr agent re-enters dedicated tab")
+    assert(vim.api.nvim_get_current_tabpage() ~= review.tab, ":AvaReview agent re-enters dedicated tab")
     helpers.press_key("<leader>A")
     assert(vim.api.nvim_get_current_tabpage() == review.tab, "<leader>A inside dedicated agent tab hides and returns to review.tab")
     assert(agent.has_live_agent(review), "agent stays alive after <leader>A hides dedicated tab")
     agent.close(review)
-    jpr.config.agent_direction = saved_direction
+    ava_review.config.agent_direction = saved_direction
 end
 
 local function test_missing_agent_binary_notifies_error_without_stray_window(context)
     local review = context.review
-    local original_command = jpr.config.claude_cmd
-    jpr.config.claude_cmd = context.worktree .. "/missing-agent"
+    local original_command = ava_review.config.claude_cmd
+    ava_review.config.claude_cmd = context.worktree .. "/missing-agent"
     local errors_before = #context.errors
     local windows_before = #vim.api.nvim_tabpage_list_wins(review.tab)
     agent.ensure_open(review)
     assert(vim.wait(3000, function() return #context.errors > errors_before end), "missing agent binary notifies error")
     assert(review.agent == nil and #vim.api.nvim_tabpage_list_wins(review.tab) == windows_before, "failed spawn leaves no stray window")
-    jpr.config.claude_cmd = original_command
+    ava_review.config.claude_cmd = original_command
 end
 
 local function test_build_background_float_notice_from_config_uses_configured_or_fallback_hint()
-    assert(agent.build_background_float_notice_from_config(jpr.defaults, { threadIds = { "loc-1", "loc-2" } }) == "sent 2 thread(s) to agent (press <leader>A to open)", "default float notice uses <leader>A for threads")
-    assert(agent.build_background_float_notice_from_config(jpr.defaults, {}) == "sent prompt to agent (press <leader>A to open)", "default float notice uses <leader>A for prompt")
+    assert(agent.build_background_float_notice_from_config(ava_review.defaults, { threadIds = { "loc-1", "loc-2" } }) == "sent 2 thread(s) to agent (press <leader>A to open)", "default float notice uses <leader>A for threads")
+    assert(agent.build_background_float_notice_from_config(ava_review.defaults, {}) == "sent prompt to agent (press <leader>A to open)", "default float notice uses <leader>A for prompt")
     assert(agent.build_background_float_notice_from_config({ keys = { toggle_agent = "gA" } }, { threadIds = { "loc-1" } }) == "sent 1 thread(s) to agent (press gA to open)", "custom float notice reflects keys.toggle_agent")
-    assert(agent.build_background_float_notice_from_config({ keys = { toggle_agent = false } }, { threadIds = { "loc-1" } }) == "sent 1 thread(s) to agent (run :Jpr agent to open)", "disabled toggle_agent falls back to :Jpr agent")
+    assert(agent.build_background_float_notice_from_config({ keys = { toggle_agent = false } }, { threadIds = { "loc-1" } }) == "sent 1 thread(s) to agent (run :AvaReview agent to open)", "disabled toggle_agent falls back to :AvaReview agent")
 end
 
 local function test_background_float_delivery_notifies_with_default_toggle_agent_key(context)
     local review = context.review
-    local saved_direction = jpr.config.agent_direction
-    jpr.config.agent_direction = "float"
+    local saved_direction = ava_review.config.agent_direction
+    ava_review.config.agent_direction = "float"
     local infos_before = #context.infos
     agent.deliver_dispatch(review, {
         round = 8,
@@ -200,7 +200,7 @@ local function test_background_float_delivery_notifies_with_default_toggle_agent
     assert(vim.wait(3000, function() return #context.infos > infos_before end), "background float delivery emits info notice")
     assert(context.infos[#context.infos] == "sent 1 thread(s) to agent (press <leader>A to open)", "live float notice uses <leader>A: " .. tostring(context.infos[#context.infos]))
     agent.close(review)
-    jpr.config.agent_direction = saved_direction
+    ava_review.config.agent_direction = saved_direction
 end
 
 local function test_agent_toggle_preserves_last_window_and_session_close_stops_job(context)
@@ -220,7 +220,7 @@ local function test_agent_toggle_preserves_last_window_and_session_close_stops_j
     local second_buffer = review.agent.buf
     local second_job = review.agent.job
     session.close_current()
-    assert(review.agent == nil, "session.close_current closes jpr.agent")
+    assert(review.agent == nil, "session.close_current closes ava_review.agent")
     assert(not vim.api.nvim_buf_is_valid(second_buffer), "session.close_current deletes agent buffer")
     assert(vim.fn.jobwait({ second_job }, 3000)[1] ~= -1, "session.close_current stops agent job")
 end

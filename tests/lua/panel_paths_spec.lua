@@ -1,7 +1,7 @@
 local root = vim.fs.dirname(vim.fs.dirname(vim.fs.dirname(vim.fn.fnamemodify(debug.getinfo(1, "S").source:sub(2), ":p"))))
 package.path = root .. "/lua/?.lua;" .. root .. "/lua/?/init.lua;" .. package.path
 
-local panel_paths = require("jpr.views.panel_paths")
+local panel_paths = require("ava-review.views.panel_paths")
 
 local worktree = vim.fn.tempname()
 vim.fn.mkdir(worktree .. "/src/api", "p")

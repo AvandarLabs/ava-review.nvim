@@ -13,7 +13,7 @@
 
 ## 1. Purpose
 
-In `jpr-nvim`'s full branch diff stream<sup>G2</sup>, viewed files start collapsed onto a single header line as manual Neovim folds. Reviewers could expand a collapsed viewed file with `l` or `<Right>` through Neovim's default `foldopen` horizontal-motion rule, but pressing `h` or `<Left>` on that file's header line moved the cursor horizontally instead of collapsing it back, and pressing `h` or `<Left>` on an already-collapsed file could open it unexpectedly. Expanded unviewed and dismissed files had no manual fold<sup>G4</sup> ranges at all, so reviewers could not collapse them temporarily without marking them viewed. In side-by-side split stream mode<sup>G5</sup>, unmapped `l` and `<Right>` opened only the focused pane, leaving the paired base or head pane collapsed out of alignment.
+In `ava-review.nvim`'s full branch diff stream<sup>G2</sup>, viewed files start collapsed onto a single header line as manual Neovim folds. Reviewers could expand a collapsed viewed file with `l` or `<Right>` through Neovim's default `foldopen` horizontal-motion rule, but pressing `h` or `<Left>` on that file's header line moved the cursor horizontally instead of collapsing it back, and pressing `h` or `<Left>` on an already-collapsed file could open it unexpectedly. Expanded unviewed and dismissed files had no manual fold<sup>G4</sup> ranges at all, so reviewers could not collapse them temporarily without marking them viewed. In side-by-side split stream mode<sup>G5</sup>, unmapped `l` and `<Right>` opened only the focused pane, leaving the paired base or head pane collapsed out of alignment.
 
 This change:
 
@@ -24,7 +24,7 @@ This change:
 ## 2. Background technical context
 
 ```text
-lua/jpr/
+lua/ava-review/
 ├── render/
 │   └── stream.lua          (changed)
 └── views/
@@ -40,9 +40,9 @@ lua/jpr/
 | Unit | What it is |
 | --- | --- |
 | `render/stream.lua` | Pure layout builder turning engine `StreamView` rows into unified/split columns, file headers, anchors, and fold ranges<sup>G1</sup>. Called by `views/stream/init.lua` and `navigation.lua`. |
-| `views/cheatsheet.lua` | Centered floating keyboard shortcuts modal (`:Jpr keys` and `?` in read-only views) combining `jpr.config.keys` with fixed view shortcut rows. |
-| `views/stream/init.lua` | Lifecycle controller for `jpr://stream/<n>` and split `/base` buffers; places the scroll-bound left window and delegates fold setup and keymaps to `folds.lua` and `navigation.lua`. |
-| `views/stream/folds.lua` | Manages manual fold<sup>G4</sup> options, single-line `foldtext`, draw-time fold creation, and split-pane fold toggling; re-exported onto `jpr.views.stream` by `init.lua`. |
+| `views/cheatsheet.lua` | Centered floating keyboard shortcuts modal (`:AvaReview keys` and `?` in read-only views) combining `ava-review.config.keys` with fixed view shortcut rows. |
+| `views/stream/init.lua` | Lifecycle controller for `ava-review://stream/<n>` and split `/base` buffers; places the scroll-bound left window and delegates fold setup and keymaps to `folds.lua` and `navigation.lua`. |
+| `views/stream/folds.lua` | Manages manual fold<sup>G4</sup> options, single-line `foldtext`, draw-time fold creation, and split-pane fold toggling; re-exported onto `ava-review.views.stream` by `init.lua`. |
 | `views/stream/navigation.lua` | Binds read-only Normal-mode navigation and fold keys (`h`/`<Left>`, `l`/`<Right>`, `zo`/`zc`/`za`, `]f`/`[f`, `]h`/`[h`, `<CR>`, `v`, `?`) on main and split-left stream buffers. |
 
 </small>
@@ -84,13 +84,13 @@ flowchart TD
 
 ## 4. Every file with diff body rows gets a manual fold range that survives redraws without scrolling
 
-This strand explains how `lua/jpr/render/stream.lua` records fold ranges<sup>G1</sup> for every file that has body rows and how `lua/jpr/views/stream/folds.lua` applies those open and closed folds on draw without disrupting scroll position or header glyphs.
+This strand explains how `lua/ava-review/render/stream.lua` records fold ranges<sup>G1</sup> for every file that has body rows and how `lua/ava-review/views/stream/folds.lua` applies those open and closed folds on draw without disrupting scroll position or header glyphs.
 
 ### 4.1 Recording open and closed fold ranges for every foldable file
 
-This subsection covers the changed `layout.folds` data shape in `lua/jpr/render/stream.lua` and the resulting lifecycle of each file section in a stream window.
+This subsection covers the changed `layout.folds` data shape in `lua/ava-review/render/stream.lua` and the resulting lifecycle of each file section in a stream window.
 
-**File: `lua/jpr/render/stream.lua`**
+**File: `lua/ava-review/render/stream.lua`**
 
 ```lua {3-7}
 local function record_file_fold(layout, first_line, last_line, is_closed)
@@ -104,7 +104,7 @@ local function record_file_fold(layout, first_line, last_line, is_closed)
 end
 ```
 
-**File: `lua/jpr/render/stream.lua`**
+**File: `lua/ava-review/render/stream.lua`**
 
 ```lua {3-4,9-11,15}
 function M.create_layout_from_stream(stream, opts)
@@ -156,7 +156,7 @@ stateDiagram-v2
 
 This subsection explains why `set_folds` saves and restores the window view around manual fold<sup>G4</sup> creation and why `foldtext` normalizes leading header indicators.
 
-**File: `lua/jpr/views/stream/folds.lua`**
+**File: `lua/ava-review/views/stream/folds.lua`**
 
 ```lua {3,7-9,11}
 function M.set_folds(win, folds)
@@ -176,13 +176,13 @@ end
 
 Neovim's `:first,last fold` command always creates a closed fold and jumps the window cursor to `first`. Once unviewed files also create manual folds<sup>G4</sup> during draw, a 100-line unviewed file scrolled to `topline = 50, lnum = 60` would snap back to line 1 on every redraw unless `set_folds` captures `winsaveview()` beforehand and calls `winrestview(saved_view)` afterwards. In Neovim, `winrestview` restores both `topline` and `lnum` for open folds and keeps closed folds closed even when `saved_view.lnum` falls inside a newly closed fold range<sup>G1</sup>. Checking `fold.closed == false` explicitly preserves backwards compatibility with callers that omit `closed` (defaulting to closed).
 
-**File: `lua/jpr/views/stream/folds.lua`**
+**File: `lua/ava-review/views/stream/folds.lua`**
 
 ```lua {3-4}
 function M.foldtext()
     local line_text = vim.fn.getline(vim.v.foldstart)
     local collapsed_line = line_text:gsub("^▾", "▸")
-    return { { vim.fn.strtrans(collapsed_line), "JprFileHeader" } }
+    return { { vim.fn.strtrans(collapsed_line), "AvaReviewFileHeader" } }
 end
 ```
 
@@ -190,7 +190,7 @@ Because `render/stream.lua` writes `▾   a.md  +1 -0` for unviewed files and `�
 
 ## 5. Pressing `h` or `<Left>` collapses expanded file headers while `l` or `<Right>` expands closed folds across both split panes
 
-This strand traces how `lua/jpr/views/stream/navigation.lua` dispatches Normal-mode horizontal keys on stream buffers and how `lua/jpr/views/stream/folds.lua` keeps split stream windows synchronized.
+This strand traces how `lua/ava-review/views/stream/navigation.lua` dispatches Normal-mode horizontal keys on stream buffers and how `lua/ava-review/views/stream/folds.lua` keeps split stream windows synchronized.
 
 ### 5.1 Separating file-header collapse from body-line movement and `foldopen=hor`
 
@@ -200,7 +200,7 @@ Neovim's default `'foldopen'` option includes `hor`, which makes native horizont
 
 #### The Solution
 
-`lua/jpr/views/stream/navigation.lua` binds Normal-mode `h`, `<Left>`, `l`, and `<Right>` on both `main` and `left` stream buffers (leaving Visual and Operator-pending modes untouched so range comments and yanks keep native motions). On left keys, an already-closed fold short-circuits as a no-op before any horizontal motion runs; an expanded file header with `foldlevel > 0` calls `toggle_fold(session, "zc")`; every body row, hunk row, or header-only row falls back to native `normal!` motion with `vim.v.count1`. On right keys, any closed fold normalizes the cursor to `foldclosed(cursor_line)` and calls `toggle_fold(session, "zo")`, independent of `'foldopen'`.
+`lua/ava-review/views/stream/navigation.lua` binds Normal-mode `h`, `<Left>`, `l`, and `<Right>` on both `main` and `left` stream buffers (leaving Visual and Operator-pending modes untouched so range comments and yanks keep native motions). On left keys, an already-closed fold short-circuits as a no-op before any horizontal motion runs; an expanded file header with `foldlevel > 0` calls `toggle_fold(session, "zc")`; every body row, hunk row, or header-only row falls back to native `normal!` motion with `vim.v.count1`. On right keys, any closed fold normalizes the cursor to `foldclosed(cursor_line)` and calls `toggle_fold(session, "zo")`, independent of `'foldopen'`.
 
 ```mermaid
 %%{init: {'themeVariables': {'fontSize': '18px'}, 'flowchart': {'wrappingWidth': 360, 'nodeSpacing': 32, 'rankSpacing': 34}}}%%
@@ -230,7 +230,7 @@ flowchart TD
 > | **foldlevel** | Neovim built-in returning `> 0` when a manual fold<sup>G4</sup> covers `cursor_line`, and `0` on header-only files<sup>G3</sup>. |
 > | **count1** | Neovim's `vim.v.count1` count prefix (`1` when omitted) forwarded to native `normal!` horizontal movement. |
 
-**File: `lua/jpr/views/stream/navigation.lua`**
+**File: `lua/ava-review/views/stream/navigation.lua`**
 
 ```lua {3-9}
 local function collapse_header_or_move_left(stream_view, session, fallback_motion)
@@ -246,7 +246,7 @@ local function collapse_header_or_move_left(stream_view, session, fallback_motio
 end
 ```
 
-**File: `lua/jpr/views/stream/navigation.lua`**
+**File: `lua/ava-review/views/stream/navigation.lua`**
 
 ```lua {3-7}
 local function expand_fold_or_move_right(stream_view, session, fallback_motion)
@@ -262,7 +262,7 @@ end
 
 Passing replaced `<Left>` and `<Right>` termcodes separately from `"h"` and `"l"` preserves Neovim's `'whichwrap'` distinction between `h`/`l` and `<`/`>` on fallback lines, while `vim.v.count1` preserves numeric counts (`3h`, `2<Left>`, `2<Right>`). In `expand_fold_or_move_right`, moving the cursor to `closed_fold_start` before `toggle_fold(session, "zo")` guarantees that even if a redraw left the logical cursor on an inner hidden line (such as line 7 inside closed fold 4..8), expanding with `l` or `<Right>` places the cursor on the file header (line 4) so an immediate `h` collapses the file back.
 
-`render.is_file_header_line(layout, line)` in `lua/jpr/render/stream.lua` delegates to `M.find_file_at_line(layout, line)` and checks `file ~= nil and file.line == line`, reusing the single sorted `layout.files` index with no secondary lookup table that could drift.
+`render.is_file_header_line(layout, line)` in `lua/ava-review/render/stream.lua` delegates to `M.find_file_at_line(layout, line)` and checks `file ~= nil and file.line == line`, reusing the single sorted `layout.files` index with no secondary lookup table that could drift.
 
 Concrete trace on a unified stream with unviewed `a.md` (lines 1..3), viewed `b.md` (lines 4..8, initially closed), and header-only `empty.md` (line 9):
 
@@ -273,9 +273,9 @@ Concrete trace on a unified stream with unviewed `a.md` (lines 1..3), viewed `b.
 
 ### 5.2 Synchronizing folds across split panes within the active review tab
 
-This subsection explains how `toggle_fold` in `lua/jpr/views/stream/folds.lua` pairs the split base and head windows and keeps their scroll positions aligned.
+This subsection explains how `toggle_fold` in `lua/ava-review/views/stream/folds.lua` pairs the split base and head windows and keeps their scroll positions aligned.
 
-**File: `lua/jpr/views/stream/folds.lua`**
+**File: `lua/ava-review/views/stream/folds.lua`**
 
 ```lua {6-12,20,28-32}
 local function find_tab_window_for_buffer(session, target_buffer)
@@ -317,7 +317,7 @@ Because `views/stream/init.lua` binds `map_keys` on both `buffers.main` and `buf
 
 ## 6. Interface changes
 
-Screenshot capture is blocked because `jpr-nvim` is a terminal Neovim plugin with no web server or browser UI, so the wireframes below show the updated terminal rendering and cheatsheet rows.
+Screenshot capture is blocked because `ava-review.nvim` is a terminal Neovim plugin with no web server or browser UI, so the wireframes below show the updated terminal rendering and cheatsheet rows.
 
 ```text
 Unified stream (before pressing h on a.md header):
@@ -331,13 +331,13 @@ Unified stream (after pressing h on a.md header):
   ▸ ✓ b.md  +1 -0            <- press l or <Right> to expand cleanly
   ▾ ● d.md  +1 -0            <- pressing h on header collapses to: ▸ ● d.md  +1 -0
 Split stream (pressing h/<Left> or l/<Right> in either pane):
-  Left pane (jpr://stream/7/base)     | Right pane (jpr://stream/7)
+  Left pane (ava-review://stream/7/base)     | Right pane (ava-review://stream/7)
   ▸   a.md  +1 -0                     | ▸   a.md  +1 -0          <- both panes collapse together
   ▸ ✓ b.md  +1 -0                     | ▸ ✓ b.md  +1 -0          <- both panes expand together
 Key: ▾ / ▸ expanded / collapsed indicator; ✓ / ● viewed / dismissed (blank = unviewed)
 ```
 
-In the `?` / `:Jpr keys` keyboard shortcuts modal (`lua/jpr/views/cheatsheet.lua`), three rows are added under **Diff & Stream Views**:
+In the `?` / `:AvaReview keys` keyboard shortcuts modal (`lua/ava-review/views/cheatsheet.lua`), three rows are added under **Diff & Stream Views**:
 
 ```text
 Diff & Stream Views
@@ -349,7 +349,7 @@ Diff & Stream Views
   v                   Toggle viewed and jump to next unviewed (stream)
 
 Key:
-  Highlight group JprHunk colors the left key column for each active shortcut.
+  Highlight group AvaReviewHunk colors the left key column for each active shortcut.
 ```
 
 ## 7. Decisions
@@ -379,9 +379,9 @@ Key:
 
 2. Open a local review session so the full branch diff stream<sup>G2</sup> renders:
 
-   > :Jpr local main
+   > :AvaReview local main
 
-3. In unified stream mode, place the cursor on an expanded unviewed file's header line (such as `▾   lua/jpr/render/stream.lua  +...`) and press `h` or `<Left>`.
+3. In unified stream mode, place the cursor on an expanded unviewed file's header line (such as `▾   lua/ava-review/render/stream.lua  +...`) and press `h` or `<Left>`.
    - **Before this change:** the cursor stayed on the header line (or moved left if past column 0) and the file stayed expanded because unviewed files had no manual fold<sup>G4</sup> range and `h`/`<Left>` were unmapped.
    - **Now:** the file collapses onto a single header line beginning with `▸` (preserving its blank viewed column) with no `+-- N lines` banner.
 4. Keep the cursor on that collapsed file header line and press `h` or `<Left>` again.
@@ -395,7 +395,7 @@ Key:
    - **Now:** expanding and collapsing round-trip cleanly on viewed files.
 8. Switch to split stream mode<sup>G5</sup> and repeat steps 3 to 6 from both the right pane and the left base pane:
 
-   > :Jpr toggle split
+   > :AvaReview toggle split
 
    - **Before this change:** pressing `l` or `<Right>` on a collapsed file opened only the focused pane, leaving the opposite split pane collapsed.
    - **Now:** `h`/`<Left>` on a header collapses both panes together, `l`/`<Right>` on a collapsed fold expands both panes together, and `h`/`<Left>` inside file contents moves horizontally without collapsing either pane.
@@ -426,9 +426,9 @@ Key:
 | Term | Meaning |
 | --- | --- |
 | **G1** Fold range | A contiguous 1-based line interval (`first` through `last`) in a stream buffer covering one file's header line and all diff body rows below it, paired with a `closed` flag setting its initial collapsed state. |
-| **G2** Full branch diff stream | The read-only Neovim view (`jpr://stream/<n>`) that renders every changed file in a pull request or local review in one continuous scrolling buffer (unified) or two scroll-bound buffers (split). |
+| **G2** Full branch diff stream | The read-only Neovim view (`ava-review://stream/<n>`) that renders every changed file in a pull request or local review in one continuous scrolling buffer (unified) or two scroll-bound buffers (split). |
 | **G3** Header-only file | A changed file row in the stream that has zero hunk, diff line, note, or file-thread rows below its header (for example an empty file), so it emits no fold range<sup>G1</sup>. |
 | **G4** Manual fold | A Neovim fold created explicitly via `:first,last fold` under `foldmethod = "manual"` so plugin code controls exact file boundaries and open/closed state. |
-| **G5** Split stream mode | The two-window stream layout that pairs a scroll-bound base buffer (`jpr://stream/<n>/base`) on the left with the main head buffer (`jpr://stream/<n>`) on the right. |
+| **G5** Split stream mode | The two-window stream layout that pairs a scroll-bound base buffer (`ava-review://stream/<n>/base`) on the left with the main head buffer (`ava-review://stream/<n>`) on the right. |
 
 </small>

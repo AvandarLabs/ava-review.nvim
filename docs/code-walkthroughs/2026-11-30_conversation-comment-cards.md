@@ -13,7 +13,7 @@
 
 ## 1. Purpose
 
-The Diff summary<sup>G4</sup> + Conversation buffer that `:Jpr conversation` opens is a Markdown buffer, and most reviewers have render-markdown.nvim draw it. jpr drew each top-level PR comment inside an ASCII box typed into that buffer: a `|` at both ends of every row, a row of underscores above and below, and every row hard-wrapped to the box width. render-markdown.nvim parsed the box characters as Markdown, together with the comment inside them. A comment holding a benchmark table showed raw pipes instead of a table, because every boxed row parsed as one more table row; the underscore row above each top-level box drew as a horizontal rule; long links were cut in half by the hard wrap; and a reply in a local thread<sup>G11</sup>, indented four spaces to sit under the thread's<sup>G23</sup> first comment, rendered as a code block with its bold and links shown as raw syntax. Reviewers could not read a table in any PR conversation comment, or links and emphasis in a reply.
+The Diff summary<sup>G4</sup> + Conversation buffer that `:AvaReview conversation` opens is a Markdown buffer, and most reviewers have render-markdown.nvim draw it. jpr drew each top-level PR comment inside an ASCII box typed into that buffer: a `|` at both ends of every row, a row of underscores above and below, and every row hard-wrapped to the box width. render-markdown.nvim parsed the box characters as Markdown, together with the comment inside them. A comment holding a benchmark table showed raw pipes instead of a table, because every boxed row parsed as one more table row; the underscore row above each top-level box drew as a horizontal rule; long links were cut in half by the hard wrap; and a reply in a local thread<sup>G11</sup>, indented four spaces to sit under the thread's<sup>G23</sup> first comment, rendered as a code block with its bold and links shown as raw syntax. Reviewers could not read a table in any PR conversation comment, or links and emphasis in a reply.
 
 This change:
 
@@ -24,7 +24,7 @@ This change:
 ## 2. Background technical context
 
 ```text
-lua/jpr/
+lua/ava-review/
 ├── session/
 ├── views/conversation/          (changed)
 │   ├── layout.lua               (changed)
@@ -43,17 +43,17 @@ lua/jpr/
 
 | Unit | What it is |
 | --- | --- |
-| `jpr.session` | One review per Neovim tab, including the `jpr-review serve` engine<sup>G5</sup> process it starts. Its `request` sends JSON-RPC requests such as `threads`, which returns the PR's comment threads<sup>G23</sup>. |
-| `jpr.views.conversation` | The view `:Jpr conversation` opens: one buffer with the Diff summary<sup>G4</sup> at the top and the PR's top-level comments below it. It fetches the threads<sup>G23</sup> through `jpr.session`. |
+| `ava-review.session` | One review per Neovim tab, including the `ava-review serve` engine<sup>G5</sup> process it starts. Its `request` sends JSON-RPC requests such as `threads`, which returns the PR's comment threads<sup>G23</sup>. |
+| `ava-review.views.conversation` | The view `:AvaReview conversation` opens: one buffer with the Diff summary<sup>G4</sup> at the top and the PR's top-level comments below it. It fetches the threads<sup>G23</sup> through `ava-review.session`. |
 | `layout` | Builds the conversation buffer's lines from the threads<sup>G23</sup> (`create_layout_from_threads`, pure), and writes them and their extmarks<sup>G6</sup> into the buffer (`paint_buffer`). |
 | `gutter` | Owns the conversation window's `statuscolumn`, which draws each card's<sup>G2</sup> rail<sup>G12</sup>, and measures the window's text width that reply reflow<sup>G14</sup> uses. |
 | `actions` | The conversation's comment keys (`r` reply, `e` edit, `d` delete, and the rest). Each finds the comment under the cursor through the layout's<sup>G9</sup> `message_ranges`. |
-| `jpr.render.threads` | Pure builders that turn review threads<sup>G23</sup> into what jpr draws: diff signs, `:Jpr expand` lines, thread popup<sup>G24</sup> lines, and now conversation cards<sup>G2</sup>. Nothing in it touches a window or buffer. |
+| `ava-review.render.threads` | Pure builders that turn review threads<sup>G23</sup> into what jpr draws: diff signs, `:AvaReview expand` lines, thread popup<sup>G24</sup> lines, and now conversation cards<sup>G2</sup>. Nothing in it touches a window or buffer. |
 | `card_layout` | Appends one comment to a layout<sup>G9</sup> as a card<sup>G2</sup>: its buffer lines, a card part<sup>G3</sup> per line in `card_lines`, and extmark<sup>G6</sup> specs for the background, rules, status notes<sup>G19</sup>, and reactions. |
 | `card_gutter` | Returns the rail<sup>G12</sup> characters and colour for one screen row<sup>G16</sup> of a card<sup>G2</sup>, and a reply's inline indent chunk. `gutter` calls it for every row Neovim draws. |
 | `popup_layout` | Builds the floating thread popup's<sup>G24</sup> lines, and the shared layout<sup>G9</sup> buffer (`create_message_layout`) whose `message_ranges` the popup and the conversation both use. |
-| `jpr.render.comment_text` | Pure conversion of a GitHub comment body into the Markdown lines jpr shows, for example HTML links into Markdown links. A single file before this change, now a directory. |
-| `jpr.highlights` | Defines the `Jpr*` highlight groups through `define_highlights`, and runs it again on every `ColorScheme` event. |
+| `ava-review.render.comment_text` | Pure conversion of a GitHub comment body into the Markdown lines jpr shows, for example HTML links into Markdown links. A single file before this change, now a directory. |
+| `ava-review.highlights` | Defines the `AvaReview*` highlight groups through `define_highlights`, and runs it again on every `ColorScheme` event. |
 
 </small>
 
@@ -148,7 +148,7 @@ Every comment becomes the same sequence of buffer lines. Only the header and the
 
 The builder records this as data rather than painting it. `card_layout.append_card` appends the lines to the shared layout<sup>G9</sup> table, adds one entry to `layout.card_lines` per line, and adds extmark<sup>G6</sup> specs to `layout.extmarks`, which `create_message_layout` now initialises for every layout:
 
-**File: `lua/jpr/render/threads/card_layout.lua`**
+**File: `lua/ava-review/render/threads/card_layout.lua`**
 
 ```lua {4-6}
 local function add_card_line(layout, card, text, part, note_chunk)
@@ -182,9 +182,9 @@ Status notes<sup>G19</sup> and reactions are not Markdown, so they never enter t
 
 A rail<sup>G12</sup> drawn as inline virtual text<sup>G26</sup> at column 0 shows on a line's first screen row<sup>G16</sup> only; the rows a long line wraps onto start at the window's left edge with nothing in front of them. The `statuscolumn` option does not have this gap, because Neovim evaluates it once per screen row and passes the row's position in `v:lnum` (the buffer line) and `v:virtnum` (0 for the first row, positive for a wrapped row, negative for a virtual line<sup>G25</sup> above it) [1].
 
-`jpr.views.conversation.gutter` owns the expression. `paint_buffer` calls `gutter.attach(buf, layout.card_lines)` after every paint, and `gutter.render()`, the function the `statuscolumn` expression calls, looks up the row's card part<sup>G3</sup> and hands it to the pure `card_gutter.build_gutter_text`:
+`ava-review.views.conversation.gutter` owns the expression. `paint_buffer` calls `gutter.attach(buf, layout.card_lines)` after every paint, and `gutter.render()`, the function the `statuscolumn` expression calls, looks up the row's card part<sup>G3</sup> and hands it to the pure `card_gutter.build_gutter_text`:
 
-**File: `lua/jpr/render/threads/card_gutter.lua`**
+**File: `lua/ava-review/render/threads/card_gutter.lua`**
 
 ```lua {5,13-14}
 local ROOT_PREFIXES = { top = "╭─── ", inner = "│    ", bottom = "╰────" }
@@ -216,7 +216,7 @@ The highlighted `virtnum == 0` test is what lets the rail<sup>G12</sup> continue
 
 Two details concern how the rail<sup>G12</sup> is highlighted:
 
-- **The rail's<sup>G12</sup> two `statuscolumn` highlight groups are computed from the card<sup>G2</sup> and rail colours, not linked to an existing group.** The rail needs the rail colour as foreground on the card colour as background, and a `line_hl_group` background never reaches the `statuscolumn`. `jpr.highlights` therefore computes `JprCommentGutter` and `JprCommentReplyGutter` from the four source groups each time `define_highlights` runs, which includes every `ColorScheme` event. Users restyle cards through the source groups `JprCommentCard`, `JprCommentReplyCard`, `JprCommentRail`, and `JprCommentReplyRail`; overriding a derived group is overwritten on the next colorscheme change.
+- **The rail's<sup>G12</sup> two `statuscolumn` highlight groups are computed from the card<sup>G2</sup> and rail colours, not linked to an existing group.** The rail needs the rail colour as foreground on the card colour as background, and a `line_hl_group` background never reaches the `statuscolumn`. `ava-review.highlights` therefore computes `AvaReviewCommentGutter` and `AvaReviewCommentReplyGutter` from the four source groups each time `define_highlights` runs, which includes every `ColorScheme` event. Users restyle cards through the source groups `AvaReviewCommentCard`, `AvaReviewCommentReplyCard`, `AvaReviewCommentRail`, and `AvaReviewCommentReplyRail`; overriding a derived group is overwritten on the next colorscheme change.
 - **The cursor line gets a heavier rail<sup>G12</sup>.** Neovim draws a background-only `CursorLine` beneath the card<sup>G2</sup> background, so on a card line the cursor line is invisible. While `cursorline` is set, the highlighted `is_heavy` branch swaps the light rail for `┃` and the corner for `┎` on the cursor's line.
 
 The view sets the `statuscolumn` and the options a card<sup>G2</sup> view needs (`wrap`, `linebreak`, `breakindent`, `showbreak=NONE`, no line numbers, sign column, or fold column) with `scope = "local"` in `gutter.apply_window_options`, called right after `show()` puts the conversation buffer in the main window. Neovim keeps local window options per buffer shown in that window, so when the same main window later shows a file or a diff, that buffer gets its own options back and no rail<sup>G12</sup>.
@@ -248,7 +248,7 @@ reply bottom     ␣␣╰──              ──             (bottom rule dr
 ␣ = one blank cell
 ```
 
-**File: `lua/jpr/render/threads/card_gutter.lua`**
+**File: `lua/ava-review/render/threads/card_gutter.lua`**
 
 ```lua {2}
 function M.create_reply_indent_chunk(part)
@@ -269,7 +269,7 @@ The width comes from the window. `gutter.measure_text_width` returns the window 
 
 A line is kept whole, whatever its width, when it is part of a block whose meaning depends on its line breaks: fenced code, a table (reflow<sup>G14</sup> treats any line that contains a `|` as the start of one and keeps it and every line after it until the next blank line, so a row without pipes in the middle of a table is kept too, and so is a paragraph line that merely contains a pipe), a raw `<pre>`, `<textarea>`, `<script>`, or `<style>` block, or a `$$` math block. A line is also kept when it is a heading, a block quote, an HTML line, a link reference definition, a thematic break, or indented. Everything else, which is paragraph and list item text, may be split, but only before a word that cannot start a block:
 
-**File: `lua/jpr/render/comment_text/reflow.lua`**
+**File: `lua/ava-review/render/comment_text/reflow.lua`**
 
 ```lua {2,9}
 local function can_start_continuation(word)
@@ -342,7 +342,7 @@ flowchart TD
 
 A repaint replaces every line, and reflow<sup>G14</sup> changes how many lines a reply has, so restoring the cursor's old line number would drop it into a different comment. `paint_buffer` now takes the previous layout<sup>G9</sup> and anchors each window's cursor before repainting:
 
-**File: `lua/jpr/views/conversation/layout.lua`**
+**File: `lua/ava-review/views/conversation/layout.lua`**
 
 ```lua {10-13}
 local function find_cursor_anchor(layout, line_number)
@@ -367,13 +367,13 @@ Worked example: a reply card<sup>G2</sup> runs from line 44 to line 48 and the c
 
 ## 6. Comment bodies are adjusted so each body's Markdown is drawn inside its own card
 
-This strand is about the text inside the cards<sup>G2</sup> rather than their decoration: all comments share one Markdown buffer, while GitHub renders each comment on its own, so a body that is fine on GitHub can break every card below it here. Both adjustments live in `jpr.render.comment_text`, which this change turns into a directory: `body.lua` holds the existing HTML-to-text conversion, minus the box drawing it used to contain; `block_state.lua` holds the code-fence and raw-block state and the block closer of §6.1 built on it; and `tables.lua` and `reflow.lua` hold the new transforms, which reuse that state.
+This strand is about the text inside the cards<sup>G2</sup> rather than their decoration: all comments share one Markdown buffer, while GitHub renders each comment on its own, so a body that is fine on GitHub can break every card below it here. Both adjustments live in `ava-review.render.comment_text`, which this change turns into a directory: `body.lua` holds the existing HTML-to-text conversion, minus the box drawing it used to contain; `block_state.lua` holds the code-fence and raw-block state and the block closer of §6.1 built on it; and `tables.lua` and `reflow.lua` hold the new transforms, which reuse that state.
 
 ### 6.1 An unclosed code fence or raw HTML block is closed at the end of its body
 
 A blank line does not end a fenced code block, and it does not end a raw `<pre>`, `<textarea>`, `<script>`, or `<style>` block either [2]. The old box could not leak a fence, because its `|` prefix kept a fence line from starting a fence, but the PR description above the comments was raw Markdown already. Once comment bodies are raw Markdown too, a comment whose last code fence is never closed would turn every later card<sup>G2</sup>, header lines included, into code. `close_unterminated_blocks` walks the body line by line with the shared fence and raw-block state and appends the closer that is missing:
 
-**File: `lua/jpr/render/comment_text/block_state.lua`**
+**File: `lua/ava-review/render/comment_text/block_state.lua`**
 
 ```lua {7-10}
 function M.close_unterminated_blocks(lines)
@@ -419,7 +419,7 @@ The only interface that changes is the Conversation section of the Diff summary<
 
 > *Before: the underscore row above each top-level box draws as a horizontal rule, the table rows render as raw pipes inside the box, both replies render as code blocks because of their four-space indent (so `**Thanks.**` shows its asterisks), `vercel[bot]` shows as `vercelbot`, and the `[local · answered]` tag<sup>G22</sup> loses its brackets to link concealment.*
 
-No `:Jpr` command, option, key, or Command Palette entry changes. Comment display outside the conversation buffer keeps its existing look.
+No `:AvaReview` command, option, key, or Command Palette entry changes. Comment display outside the conversation buffer keeps its existing look.
 
 ## 8. Decisions
 
@@ -427,7 +427,7 @@ No `:Jpr` command, option, key, or Command Palette entry changes. Comment displa
 - **The card's<sup>G2</sup> left edge (the rail<sup>G12</sup>) is drawn by a `statuscolumn` set only on the window showing the conversation buffer.** An inline virtual text<sup>G26</sup> rail at column 0 was tried first and rejected because it shows only on a line's first screen row<sup>G16</sup>, and `showbreak` is one value per window, so it cannot put a wrapped row's rail at the root indent for one line and the reply indent for another. A floating window per card was rejected because scrolling, cursor movement, and comment actions across dozens of floats are fragile. Evidence that would reverse it: inline virtual text that repeats on wrapped rows.
 - **Long reply lines are split into shorter buffer lines that Markdown renders as one paragraph.** The rejected alternatives were leading spaces (a code block after four), `showbreak` or `breakindentopt=shift` (one value for the whole window), and `virt_text_win_col` padding (drawn over the text, hiding characters). The cost is that reply lines that cannot be split still wrap two cells left, and yanking a reply copies the split lines. Reverse when Neovim can indent a line's wrapped rows per line, for example `breakindent` counting inline virtual text<sup>G26</sup>.
 - **Header tags<sup>G22</sup> are bracket-free buffer text.** Bracketed tags were rejected because render-markdown conceals the brackets of shortcut reference links<sup>G17</sup>, and end-of-line virtual text<sup>G26</sup> was rejected because Neovim clips it at the window edge. Reverse if the header moved out of the Markdown buffer.
-- **The two highlight groups that colour the rail<sup>G12</sup> in the `statuscolumn` are recomputed from the card<sup>G2</sup> and rail colour groups each time jpr defines its highlights, overwriting any user setting.** Linking them like the other `Jpr*` groups was rejected because a `statuscolumn` item takes one group, and no existing group has the rail's foreground on the card's background. Reverse if Neovim lets a `statuscolumn` item combine a foreground group with a background group.
+- **The two highlight groups that colour the rail<sup>G12</sup> in the `statuscolumn` are recomputed from the card<sup>G2</sup> and rail colour groups each time jpr defines its highlights, overwriting any user setting.** Linking them like the other `AvaReview*` groups was rejected because a `statuscolumn` item takes one group, and no existing group has the rail's foreground on the card's background. Reverse if Neovim lets a `statuscolumn` item combine a foreground group with a background group.
 - **Reply bodies get a blank line before a table that follows a text line.** Leaving the body untouched was rejected because render-markdown's top border would be a virtual line<sup>G25</sup>, which the reply's inline padding<sup>G8</sup> does not shift. Reverse if render-markdown's virtual lines start following inline padding.
 - **Unclosed code fences and raw blocks<sup>G13</sup> are closed, in every comment body and in the PR description.** Leaving bodies as GitHub returned them was rejected because one open fence turns every later card<sup>G2</sup> into code; GitHub renders each comment separately, so the closer only restores what the author saw. Reverse if each comment is rendered as a Markdown document of its own, for example one float per comment, so a block can no longer cross into the next comment.
 - **The conversation's window options (wrapping, the `statuscolumn`, no line numbers) are set only for the conversation buffer in the main window, after the buffer is shown there.** They are set with `scope = "local"`. Setting them on the window globally was rejected because the main window is reused for files and diffs, which would inherit a rail<sup>G12</sup> and lose their line numbers. Reverse if the conversation gets a window of its own that never shows another buffer.
@@ -444,7 +444,7 @@ No `:Jpr` command, option, key, or Command Palette entry changes. Comment displa
 ## 10. Open questions
 
 1. `measure_text_width` uses the first window showing the buffer when the current window does not show it, and `vim.fn.win_findbuf` can return a window in another tab page. Should the width come from the review tab's main window instead, so a conversation also shown in another tab cannot set the reflow<sup>G14</sup> width?
-2. The derived gutter<sup>G7</sup> groups are recomputed even when a user has set them, unlike the linked `Jpr*` groups, which are defined with `default = true` and so yield to a user's definition. The branch does not record why the derived groups do not skip a group the user already set. Should they?
+2. The derived gutter<sup>G7</sup> groups are recomputed even when a user has set them, unlike the linked `AvaReview*` groups, which are defined with `default = true` and so yield to a user's definition. The branch does not record why the derived groups do not skip a group the user already set. Should they?
 
 ## 11. Sources
 
@@ -463,15 +463,15 @@ No `:Jpr` command, option, key, or Command Palette entry changes. Comment displa
 1. Build the engine<sup>G5</sup> from the branch so the plugin can start a review:
 
    ```sh
-   cargo build --release -p jpr-review
+   cargo build --release -p ava-review
    ```
 
-2. Load the plugin from this checkout instead of the released one, with render-markdown.nvim installed. With lazy.nvim, point the `jpsyx/jpr-nvim` spec at the checkout with `dir = "<path to this checkout>"`, then restart Neovim inside the checkout.
+2. Load the plugin from this checkout instead of the released one, with render-markdown.nvim installed. With lazy.nvim, point the `AvandarLabs/ava-review.nvim` spec at the checkout with `dir = "<path to this checkout>"`, then restart Neovim inside the checkout.
 3. Start a local-only review of the branch against `main` and open the conversation. Local notes stay on this machine, so nothing is posted to GitHub:
 
    ```vim
-   :Jpr local main
-   :Jpr conversation
+   :AvaReview local main
+   :AvaReview conversation
    ```
 
    In a local review the conversation section is titled **Local Notes**.
@@ -525,7 +525,7 @@ No `:Jpr` command, option, key, or Command Palette entry changes. Comment displa
 | **G2** Card | How one comment looks in the conversation buffer: a coloured block with a left edge, a header line, the comment's Markdown, and a bottom line. Only the header and the comment text are real buffer text; Neovim draws the rest over the buffer. |
 | **G3** Card part | Which part of a card<sup>G2</sup> a buffer line is: `top` (the header line), `inner` (any line between), or `bottom` (the last, blank, line). The rail's<sup>G12</sup> shape on each screen row<sup>G16</sup> depends on it. |
 | **G4** Diff summary | The top of the conversation buffer: the PR's number and title, its branches, the changed-file counts, and the PR description. |
-| **G5** Engine | The `jpr-review serve` process that each review tab starts. The plugin asks it for the PR's comment threads<sup>G23</sup> and other review data. |
+| **G5** Engine | The `ava-review serve` process that each review tab starts. The plugin asks it for the PR's comment threads<sup>G23</sup> and other review data. |
 | **G6** Extmark | A Neovim mark attached to a position in a buffer that can colour a line or show extra text there without changing the buffer's text. Every part of a card<sup>G2</sup> except its text is drawn with extmarks. |
 | **G7** Gutter | The five screen columns to the left of the text in the conversation window, filled by the window's `statuscolumn` option, which Neovim evaluates once for every screen row<sup>G16</sup>. jpr draws the rail<sup>G12</sup> there. |
 | **G8** Inline padding | Two cells of virtual text<sup>G26</sup> placed at the start of each reply line, drawn in the reply card's<sup>G2</sup> colours. They push the reply's text, and the right end of its rail<sup>G12</sup>, two cells to the right without adding spaces to the buffer. |

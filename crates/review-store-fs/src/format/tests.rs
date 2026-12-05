@@ -15,7 +15,7 @@ fn session() -> SessionRecord {
         worktree: Some("/tmp/widgets-worktrees/pr-7".into()),
         pr: Some(sample_pr()),
         last_synced_at: Some(100),
-        socket: Some("/tmp/jpr.sock".into()),
+        socket: Some("/tmp/ava-review.sock".into()),
         agent_session_id: Some("11111111-2222-3333-4444-555555555555".into()),
         agent_kind: Some(AgentKind::Codex),
     }
@@ -33,7 +33,7 @@ fn a_session_round_trips_inside_a_version_3_envelope() {
     assert_eq!(encoded_json["pr"]["headSha"], json!("abc123"));
     assert_eq!(encoded_json["pr"]["baseSha"], json!("base000"));
     assert_eq!(encoded_json["pr"]["body"], json!("Fixes the widget crash."));
-    assert_eq!(encoded_json["socket"], json!("/tmp/jpr.sock"));
+    assert_eq!(encoded_json["socket"], json!("/tmp/ava-review.sock"));
     assert_eq!(
         encoded_json["agentSessionId"],
         json!("11111111-2222-3333-4444-555555555555")

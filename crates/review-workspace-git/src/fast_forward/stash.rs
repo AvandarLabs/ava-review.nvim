@@ -16,9 +16,9 @@ use crate::worktree_path::{collect_safe_sorted_paths, path_to_safe_relative};
 
 const STASH_IDENTITY_ARGS: [&str; 4] = [
     "-c",
-    "user.name=jpr-review",
+    "user.name=ava-review",
     "-c",
-    "user.email=jpr-review@localhost",
+    "user.email=ava-review@localhost",
 ];
 
 static NEXT_STASH_SEQUENCE: AtomicU64 = AtomicU64::new(1);
@@ -64,7 +64,7 @@ fn build_auto_stash_marker() -> String {
 
 fn push_auto_stash(worktree_directory: &Path, previous_sha: &str) -> Result<Option<String>> {
     let marker = build_auto_stash_marker();
-    let message = format!("jpr-review auto-stash before fast-forward {marker}");
+    let message = format!("ava-review auto-stash before fast-forward {marker}");
     let mut args = STASH_IDENTITY_ARGS.to_vec();
     args.extend(["stash", "push", "--include-untracked", "-m", &message]);
     run("git", &args, worktree_directory).context("stashing local changes before fast-forward")?;
@@ -326,7 +326,7 @@ mod tests {
         let wrong_stash = "a".repeat(40);
         let right_stash = "b".repeat(40);
         let payload = format!(
-            "{wrong_stash}\0{other_base} {index_sha}\0On main: jpr-review [99-1]\0{right_stash}\0{base_sha} {index_sha}\0On main: jpr-review [99-1]\0"
+            "{wrong_stash}\0{other_base} {index_sha}\0On main: ava-review [99-1]\0{right_stash}\0{base_sha} {index_sha}\0On main: ava-review [99-1]\0"
         );
 
         assert_eq!(

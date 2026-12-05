@@ -46,7 +46,7 @@ crates/
 │       └── local_files.rs                    (changed)
 └── review-rpc/src/
     └── protocol.rs                           (changed)
-lua/jpr/
+lua/ava-review/
 ├── rpc.lua                                   (changed)
 ├── render/
 │   ├── panel/
@@ -74,10 +74,10 @@ lua/jpr/
 | `review-core/src/session/sync.rs` | Pulls GitHub state into `ReviewSession`, reconciles viewed marks, and updates local worktree tracking. |
 | `review-core/src/session/local_files.rs` | Merges pull request files with local worktree changes and migrates renames. |
 | `review-core/src/presenter.rs` | Turns `ReviewSession` state into `SessionView` for frontends. |
-| `lua/jpr/render/panel/file_row.lua` | Pure Lua formatter that builds each sidebar file line and its highlight spans. |
-| `lua/jpr/render/stream.lua` | Pure Lua formatter that builds the full diff stream<sup>G1</sup> layout and file header lines. |
-| `lua/jpr/views/main_window.lua` | Opens a selected file from the sidebar or stream in the main Neovim editor window. |
-| `lua/jpr/views/diff/init.lua` | Requests `fileDiff` from the engine and draws unified extmark overlays or split base diffs on open buffers. |
+| `lua/ava-review/render/panel/file_row.lua` | Pure Lua formatter that builds each sidebar file line and its highlight spans. |
+| `lua/ava-review/render/stream.lua` | Pure Lua formatter that builds the full diff stream<sup>G1</sup> layout and file header lines. |
+| `lua/ava-review/views/main_window.lua` | Opens a selected file from the sidebar or stream in the main Neovim editor window. |
+| `lua/ava-review/views/diff/init.lua` | Requests `fileDiff` from the engine and draws unified extmark overlays or split base diffs on open buffers. |
 
 </small>
 
@@ -108,7 +108,7 @@ This strand covers how the Rust engine determines whether each changed file was 
 
 `ChangedFile` (`crates/review-model/src/pr.rs`), `FileRow` (`crates/review-model/src/view/mod.rs`), and `StreamRow::File` (`crates/review-model/src/diff.rs`) each gain `status: FileChangeKind` (`added`, `modified`, `deleted`, or `renamed`, defaulting to `modified`) and `previous_path: Option<String>` (omitted when `None`). `FileDiffView` gains `is_deleted: bool`, set directly from `current.is_missing()` in `crates/review-diff/src/overlay.rs`.
 
-Because `StoredChangedFile` in `crates/review-store-fs/src/format.rs` applies `#[serde(default)]` to both new fields, existing `viewed.json` version 1 files written by earlier builds deserialize cleanly with `status = Modified` and `previous_path = None` until the next sync populates them. Because the wire shape of `FileRow`, `StreamRow::File`, and `FileDiffView` changed, both `crates/review-rpc/src/protocol.rs` and `lua/jpr/rpc.lua` bump `PROTOCOL_VERSION` from 12 to 13.
+Because `StoredChangedFile` in `crates/review-store-fs/src/format.rs` applies `#[serde(default)]` to both new fields, existing `viewed.json` version 1 files written by earlier builds deserialize cleanly with `status = Modified` and `previous_path = None` until the next sync populates them. Because the wire shape of `FileRow`, `StreamRow::File`, and `FileDiffView` changed, both `crates/review-rpc/src/protocol.rs` and `lua/ava-review/rpc.lua` bump `PROTOCOL_VERSION` from 12 to 13.
 
 ### 4.2 Conditional merge-base preparation for GitHub renames
 
@@ -173,12 +173,12 @@ For example, when `src/old.rs` is renamed to `src/new.rs` and `src/old.rs` is no
 
 ## 5. Sidebar and stream rendering for deleted and moved files
 
-This strand covers how the Neovim sidebar (`lua/jpr/render/panel/file_row.lua`) and full diff stream<sup>G1</sup> (`lua/jpr/render/stream.lua`) present deleted and moved files using plain Unicode symbols compatible with terminals without Nerd Fonts.
+This strand covers how the Neovim sidebar (`lua/ava-review/render/panel/file_row.lua`) and full diff stream<sup>G1</sup> (`lua/ava-review/render/stream.lua`) present deleted and moved files using plain Unicode symbols compatible with terminals without Nerd Fonts.
 
 Interactive Neovim terminal screenshots are blocked in this headless environment; the ASCII wireframe below shows the exact sidebar and stream header output verified by `tests/lua/panel_render_spec/tree_and_filter.lua` and `tests/lua/stream_render_spec.lua`.
 
 ```text
-Sidebar panel (lua/jpr/render/panel/file_row.lua):
+Sidebar panel (lua/ava-review/render/panel/file_row.lua):
   ▾ src/
       gone.rs  ✕ deleted [1]
       old_name.rs → new_name.rs
@@ -186,13 +186,13 @@ Sidebar panel (lua/jpr/render/panel/file_row.lua):
       ↪ unknown_origin.rs  moved
       regular.rs  +12 -3
 
-Stream headers (lua/jpr/render/stream.lua):
+Stream headers (lua/ava-review/render/stream.lua):
   ▾   src/gone.rs  ✕ deleted
   ▾   src/old_name.rs → src/new_name.rs
   ▸ ✓ old/dir/origin.rs → src/edited_move.rs  +3 -1
 ```
 
-In `file_row.lua`, `build_file_stats_info` suppresses `+0 -N` for deleted files and returns `✕ deleted` highlighted with `JprRemoved`. For renamed files, `build_renamed_label` compares the directory of `previousPath` against the directory of `file.path`: a same-directory rename renders `old_name.rs → new_name.rs`, while a cross-directory move renders `↪ new_name.rs  ← old/dir/origin.rs`. Pure moves (`additions == 0` and `deletions == 0`) omit `+0 -0`; edited moves append `+x -y`.
+In `file_row.lua`, `build_file_stats_info` suppresses `+0 -N` for deleted files and returns `✕ deleted` highlighted with `AvaReviewRemoved`. For renamed files, `build_renamed_label` compares the directory of `previousPath` against the directory of `file.path`: a same-directory rename renders `old_name.rs → new_name.rs`, while a cross-directory move renders `↪ new_name.rs  ← old/dir/origin.rs`. Pure moves (`additions == 0` and `deletions == 0`) omit `+0 -0`; edited moves append `+x -y`.
 
 ## 6. Read-only deleted buffers and editable moved destinations
 
@@ -203,19 +203,19 @@ stateDiagram-v2
     [*] --> ScratchReadOnly: Sidebar or stream opens deleted file\nvia main_window.edit
     [*] --> WritableFile: User opens file on disk\n(including moved destination)
     [*] --> ManualMissing: User runs :edit on deleted\nor original moved path
-    ManualMissing --> LockedReadOnly: fileDiff returns isDeleted = true\n(jpr_deleted_readonly = true)
+    ManualMissing --> LockedReadOnly: fileDiff returns isDeleted = true\n(ava_review_deleted_readonly = true)
     LockedReadOnly --> WritableFile: File reappears on disk and\nfileDiff returns isDeleted = false
     ScratchReadOnly --> [*]: Buffer wiped on hide
 ```
 
 > *Deleted files opened through jpr never create a writable file buffer on disk; manually opened missing paths are locked non-modifiable as soon as `fileDiff` confirms `isDeleted = true`.*
 
-**File: `lua/jpr/views/main_window.lua`**
+**File: `lua/ava-review/views/main_window.lua`**
 
 ```lua {7-14}
 local function open_deleted_readonly_buffer(session, win, path)
-    local buf_key = require("jpr.session").buf_key(session)
-    local buf_name = ("jpr://deleted/%s/%s"):format(buf_key, path)
+    local buf_key = require("ava-review.session").buf_key(session)
+    local buf_name = ("ava-review://deleted/%s/%s"):format(buf_key, path)
     local existing = vim.fn.bufnr(buf_name)
     local buf = (existing ~= -1 and vim.api.nvim_buf_is_valid(existing)) and existing or vim.api.nvim_create_buf(false, true)
     ...
@@ -224,7 +224,7 @@ local function open_deleted_readonly_buffer(session, win, path)
     vim.bo[buf].swapfile = false
     vim.bo[buf].modifiable = false
     vim.bo[buf].readonly = true
-    vim.b[buf].jpr_deleted_path = path
+    vim.b[buf].ava_review_deleted_path = path
     local matched_filetype = vim.filetype.match({ filename = path })
     if type(matched_filetype) == "string" and matched_filetype ~= "" then
         vim.bo[buf].filetype = matched_filetype
@@ -233,9 +233,9 @@ local function open_deleted_readonly_buffer(session, win, path)
 end
 ```
 
-Setting `buftype = "nofile"`, `modifiable = false`, and `readonly = true` prevents both in-buffer edits (`E21`) and `:w` writes to the worktree, while matching `filetype` from `path` preserves syntax highlighting on the red virtual lines drawn by `jpr.views.diff`. Because `lua/jpr/views/diff/paths.lua` checks `vim.b[buf].jpr_deleted_path` before requiring `buftype == ""`, unified overlays<sup>G4</sup>, split base diffs, thread markers, and `v` viewed toggles work identically on deleted-file buffers. For a moved file, `file.path` is the new path on disk, so `is_deleted_changed_file` returns `false` and `main_window.edit` opens the real editable file buffer.
+Setting `buftype = "nofile"`, `modifiable = false`, and `readonly = true` prevents both in-buffer edits (`E21`) and `:w` writes to the worktree, while matching `filetype` from `path` preserves syntax highlighting on the red virtual lines drawn by `ava-review.views.diff`. Because `lua/ava-review/views/diff/paths.lua` checks `vim.b[buf].ava_review_deleted_path` before requiring `buftype == ""`, unified overlays<sup>G4</sup>, split base diffs, thread markers, and `v` viewed toggles work identically on deleted-file buffers. For a moved file, `file.path` is the new path on disk, so `is_deleted_changed_file` returns `false` and `main_window.edit` opens the real editable file buffer.
 
-As a second line of defense, `lua/jpr/views/diff/init.lua` checks `diff.isDeleted == true` inside the `fileDiff` callback and sets `modifiable = false`, `readonly = true`, and `vim.b[buf].jpr_deleted_readonly = true`, protecting any deleted or original-moved path opened manually with `:edit`. If that path later reappears on disk (for instance after a checkout or agent edit), the same callback restores `modifiable = true` and `readonly = false` on regular buffers that it previously locked.
+As a second line of defense, `lua/ava-review/views/diff/init.lua` checks `diff.isDeleted == true` inside the `fileDiff` callback and sets `modifiable = false`, `readonly = true`, and `vim.b[buf].ava_review_deleted_readonly = true`, protecting any deleted or original-moved path opened manually with `:edit`. If that path later reappears on disk (for instance after a checkout or agent edit), the same callback restores `modifiable = true` and `readonly = false` on regular buffers that it previously locked.
 
 ## 7. Decisions
 
@@ -257,10 +257,10 @@ As a second line of defense, `lua/jpr/views/diff/init.lua` checks `diff.isDelete
 1. Rebuild the bundled Rust binary so Neovim speaks protocol v13:
 
    ```sh
-   cargo build --release -p jpr-review
+   cargo build --release -p ava-review
    ```
 
-2. In a git repository with a branch or pull request that deletes one file, renames one file in the same directory, and moves one file across directories, open Neovim and start a review with `:Jpr local` or `:Jpr open <number>`.
+2. In a git repository with a branch or pull request that deletes one file, renames one file in the same directory, and moves one file across directories, open Neovim and start a review with `:AvaReview local` or `:AvaReview open <number>`.
 3. Inspect the left sidebar panel:
    - **Before this change:** the deleted file showed `+0 -N`, and moved files showed no rename indicator or old path.
    - **Now:** the deleted file shows `✕ deleted` in red without line counts, the same-directory rename shows `old.rs → new.rs`, and the cross-directory move shows `↪ new.rs  ← old/dir/old.rs`.
@@ -268,7 +268,7 @@ As a second line of defense, `lua/jpr/views/diff/init.lua` checks `diff.isDelete
    - **Before this change:** Neovim opened an empty writable `[New File]` buffer where typing or `:w` could recreate the file.
    - **Now:** the all-red removed lines render as before, and typing (`i`, `dd`) or `:w` is blocked because `modifiable` is off and `buftype` is `nofile`.
 5. Press `<CR>` on the moved/renamed file in the sidebar and confirm the new file opens as a normal editable buffer and saves to disk.
-6. Run `:Jpr stream` and confirm file headers display `✕ deleted` for deleted files and `old/path → new/path` for moved files.
+6. Run `:AvaReview stream` and confirm file headers display `✕ deleted` for deleted files and `old/path → new/path` for moved files.
 7. Run the full automated check suite (formatting, clippy, Rust tests, and Lua specs):
 
    ```sh
@@ -285,7 +285,7 @@ As a second line of defense, `lua/jpr/views/diff/init.lua` checks `diff.isDelete
 
 | Term | Meaning |
 | --- | --- |
-| **G1** Diff stream | The scrolling multi-file diff view (`:Jpr stream`) built from `StreamRow` entries (file headers, hunks, lines, notes, and threads). |
+| **G1** Diff stream | The scrolling multi-file diff view (`:AvaReview stream`) built from `StreamRow` entries (file headers, hunks, lines, notes, and threads). |
 | **G2** Merge base | The common ancestor commit between the pull request's base branch and the checked-out `HEAD`, used as the left side of every diff. |
 | **G3** Rename source | The original repository-relative path a moved or renamed file had at the merge base<sup>G2</sup> (`previousPath`). |
 | **G4** Unified overlay | Extmarks and red virtual lines painted directly onto a Neovim file buffer to show additions and removals in place. |

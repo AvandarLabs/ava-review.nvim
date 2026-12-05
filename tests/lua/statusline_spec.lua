@@ -1,15 +1,15 @@
 local root = vim.fs.dirname(vim.fs.dirname(vim.fs.dirname(vim.fn.fnamemodify(debug.getinfo(1, "S").source:sub(2), ":p"))))
 package.path = root .. "/lua/?.lua;" .. root .. "/lua/?/init.lua;" .. package.path
 
-local jpr = require("jpr")
+local ava_review = require("ava-review")
 
--- Zero-cost check: statusline() returns "" when jpr.session has never been loaded,
--- and does NOT eagerly require jpr.session.
-package.loaded["jpr.session"] = nil
-assert(jpr.statusline() == "", "statusline() is empty before any session module is loaded")
-assert(package.loaded["jpr.session"] == nil, "statusline() must not load jpr.session when absent")
+-- Zero-cost check: statusline() returns "" when ava_review.session has never been loaded,
+-- and does NOT eagerly require ava_review.session.
+package.loaded["ava-review.session"] = nil
+assert(ava_review.statusline() == "", "statusline() is empty before any session module is loaded")
+assert(package.loaded["ava-review.session"] == nil, "statusline() must not load ava_review.session when absent")
 
-local statusline = require("jpr.render.statusline")
+local statusline = require("ava-review.render.statusline")
 
 assert(statusline.build_statusline_from_session(nil) == "", "nil session returns empty string")
 assert(statusline.build_statusline_from_session({}) == "", "session without number returns empty string")
@@ -157,14 +157,14 @@ assert(not safe_line:find("EVIL_TITLE", 1, true), "title never appears in status
 assert(not safe_line:find("EVIL_AUTHOR", 1, true), "author never appears in statusline")
 assert(not safe_line:find("%", 1, true), "no statusline format directives leaked")
 
--- require("jpr").statusline() delegates to the active session when jpr.session is loaded.
+-- require("ava-review").statusline() delegates to the active session when ava_review.session is loaded.
 local current_session = nil
-package.loaded["jpr.session"] = {
+package.loaded["ava-review.session"] = {
     current = function()
         return current_session
     end,
 }
-assert(jpr.statusline() == "", "statusline() is empty when current() returns nil")
+assert(ava_review.statusline() == "", "statusline() is empty when current() returns nil")
 current_session = {
     number = 7,
     view = {
@@ -174,9 +174,9 @@ current_session = {
         sync = { state = "synced", at = 100 },
     },
 }
-assert(jpr.statusline() == "PR #7 · [github] · 1/2 viewed", "statusline() formats current session")
+assert(ava_review.statusline() == "PR #7 · [github] · 1/2 viewed", "statusline() formats current session")
 current_session.compose_destination = "local"
-assert(jpr.statusline() == "PR #7 · [local] · 1/2 viewed", "statusline() reflects sticky local comment mode")
-package.loaded["jpr.session"] = nil
+assert(ava_review.statusline() == "PR #7 · [local] · 1/2 viewed", "statusline() reflects sticky local comment mode")
+package.loaded["ava-review.session"] = nil
 
 print("statusline_spec: ok")

@@ -1,7 +1,7 @@
 local root = vim.fs.dirname(vim.fs.dirname(vim.fs.dirname(vim.fn.fnamemodify(debug.getinfo(1, "S").source:sub(2), ":p"))))
 package.path = root .. "/lua/?.lua;" .. root .. "/lua/?/init.lua;" .. package.path
 
-local render = require("jpr.render.threads")
+local render = require("ava-review.render.threads")
 
 local draft_thread = {
     threadId = "T1",
@@ -37,19 +37,19 @@ local draft_thread = {
 }
 
 local sign_text, sign_highlight = render.pick_sign({ draft_thread })
-assert(sign_text == "✎" and sign_highlight == "JprThreadDraft", sign_text .. " " .. sign_highlight)
+assert(sign_text == "✎" and sign_highlight == "AvaReviewThreadDraft", sign_text .. " " .. sign_highlight)
 
 local resolved_thread = vim.tbl_extend("force", vim.deepcopy(draft_thread), { kind = "published", state = "resolved" })
 local resolved_sign, resolved_highlight = render.pick_sign({ resolved_thread })
-assert(resolved_sign == "✓" and resolved_highlight == "JprThreadResolved", resolved_sign .. " " .. resolved_highlight)
+assert(resolved_sign == "✓" and resolved_highlight == "AvaReviewThreadResolved", resolved_sign .. " " .. resolved_highlight)
 
 local failed_thread = vim.tbl_extend("force", vim.deepcopy(draft_thread), { kind = "failed" })
 local failed_sign, failed_highlight = render.pick_sign({ resolved_thread, draft_thread, failed_thread })
-assert(failed_sign == "!" and failed_highlight == "JprThreadFailed", failed_sign .. " " .. failed_highlight)
+assert(failed_sign == "!" and failed_highlight == "AvaReviewThreadFailed", failed_sign .. " " .. failed_highlight)
 
 local open_published_thread = vim.tbl_extend("force", vim.deepcopy(draft_thread), { kind = "published", state = "open" })
 local published_sign, published_highlight = render.pick_sign({ resolved_thread, open_published_thread })
-assert(published_sign == "💬" and published_highlight == "JprThreadPublished", published_sign .. " " .. published_highlight)
+assert(published_sign == "💬" and published_highlight == "AvaReviewThreadPublished", published_sign .. " " .. published_highlight)
 
 local eol_chunks = render.create_eol_chunks_from_threads({ draft_thread })
 assert(eol_chunks[1][1]:find("@pablo", 1, true) and eol_chunks[1][1]:find("(+1)", 1, true), vim.inspect(eol_chunks))
@@ -92,9 +92,9 @@ assert(render.find_message_at_line(popup, #popup.lines).message_id == "M2", "foo
 
 -- Empty threads, nil threads, and empty messages guards.
 local empty_sign, empty_highlight = render.pick_sign({})
-assert(empty_sign == "✓" and empty_highlight == "JprThreadResolved", empty_sign .. " " .. empty_highlight)
+assert(empty_sign == "✓" and empty_highlight == "AvaReviewThreadResolved", empty_sign .. " " .. empty_highlight)
 local nil_sign, nil_highlight = render.pick_sign(nil)
-assert(nil_sign == "✓" and nil_highlight == "JprThreadResolved", nil_sign .. " " .. nil_highlight)
+assert(nil_sign == "✓" and nil_highlight == "AvaReviewThreadResolved", nil_sign .. " " .. nil_highlight)
 
 local empty_eol_chunks = render.create_eol_chunks_from_threads({})
 assert(#empty_eol_chunks == 0, vim.inspect(empty_eol_chunks))
@@ -213,28 +213,28 @@ local local_unsent = {
     },
 }
 local local_sign, local_highlight = render.pick_sign({ local_unsent })
-assert(local_sign == "◆" and local_highlight == "JprThreadLocal", local_sign .. " " .. local_highlight)
+assert(local_sign == "◆" and local_highlight == "AvaReviewThreadLocal", local_sign .. " " .. local_highlight)
 
 local priority_local_sign, priority_local_highlight = render.pick_sign({ resolved_thread, open_published_thread, local_unsent })
-assert(priority_local_sign == "◆" and priority_local_highlight == "JprThreadLocal", "open local outranks open published")
+assert(priority_local_sign == "◆" and priority_local_highlight == "AvaReviewThreadLocal", "open local outranks open published")
 local priority_draft_sign, priority_draft_highlight = render.pick_sign({ local_unsent, draft_thread })
-assert(priority_draft_sign == "✎" and priority_draft_highlight == "JprThreadDraft", "draft outranks open local")
+assert(priority_draft_sign == "✎" and priority_draft_highlight == "AvaReviewThreadDraft", "draft outranks open local")
 local priority_failed_sign, priority_failed_highlight = render.pick_sign({ local_unsent, draft_thread, failed_thread })
-assert(priority_failed_sign == "!" and priority_failed_highlight == "JprThreadFailed", "failed outranks draft and local")
+assert(priority_failed_sign == "!" and priority_failed_highlight == "AvaReviewThreadFailed", "failed outranks draft and local")
 
 local resolved_local = vim.tbl_extend("force", vim.deepcopy(local_unsent), { state = "resolved" })
 local resolved_local_sign, resolved_local_highlight = render.pick_sign({ resolved_local })
-assert(resolved_local_sign == "✓" and resolved_local_highlight == "JprThreadResolved", "resolved local shows resolved sign")
+assert(resolved_local_sign == "✓" and resolved_local_highlight == "AvaReviewThreadResolved", "resolved local shows resolved sign")
 local resolved_local_with_published_sign, resolved_local_with_published_highlight =
     render.pick_sign({ resolved_local, open_published_thread })
 assert(
-    resolved_local_with_published_sign == "💬" and resolved_local_with_published_highlight == "JprThreadPublished",
+    resolved_local_with_published_sign == "💬" and resolved_local_with_published_highlight == "AvaReviewThreadPublished",
     "resolved local does not outrank open published"
 )
 
 local unsent_eol = render.create_eol_chunks_from_threads({ local_unsent })
 assert(unsent_eol[1][1]:find("[local · unsent]", 1, true) ~= nil, vim.inspect(unsent_eol))
-assert(unsent_eol[1][2] == "JprThreadLocal", vim.inspect(unsent_eol))
+assert(unsent_eol[1][2] == "AvaReviewThreadLocal", vim.inspect(unsent_eol))
 
 local local_sent = vim.tbl_extend("force", vim.deepcopy(local_unsent), { agent = { state = "sent", round = 2 } })
 local sent_eol = render.create_eol_chunks_from_threads({ local_sent })
@@ -258,13 +258,13 @@ assert(render.build_local_badge_from_thread(open_published_thread) == "", "non-l
 
 local local_virtual_lines = render.create_expanded_virt_lines_from_threads({ local_unsent }, false)
 assert(local_virtual_lines[1][1][1]:find("[local · unsent]", 1, true) ~= nil, vim.inspect(local_virtual_lines))
-assert(local_virtual_lines[1][1][2] == "JprThreadLocal", vim.inspect(local_virtual_lines))
+assert(local_virtual_lines[1][1][2] == "AvaReviewThreadLocal", vim.inspect(local_virtual_lines))
 assert(not local_virtual_lines[3][1][1]:find("[local · unsent]", 1, true), "reply header omits local badge")
 
 local local_popup = render.create_popup_layout_from_threads({ local_promoted })
 assert(local_popup.lines[1] == "Thread (Open) [local · answered] [promoted]", vim.inspect(local_popup.lines))
 assert(
-    local_popup.highlights[1].line == 0 and local_popup.highlights[1].group == "JprTitle",
+    local_popup.highlights[1].line == 0 and local_popup.highlights[1].group == "AvaReviewTitle",
     vim.inspect(local_popup.highlights[1])
 )
 assert(
@@ -272,7 +272,7 @@ assert(
     vim.inspect(local_popup.highlights[1])
 )
 assert(
-    local_popup.highlights[2].line == 0 and local_popup.highlights[2].group == "JprThreadLocal",
+    local_popup.highlights[2].line == 0 and local_popup.highlights[2].group == "AvaReviewThreadLocal",
     vim.inspect(local_popup.highlights[2])
 )
 assert(

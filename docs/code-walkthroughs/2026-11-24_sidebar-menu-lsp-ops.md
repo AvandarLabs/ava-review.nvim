@@ -42,7 +42,7 @@ crates/
     ├── protocol.rs                       (changed)
     ├── params.rs                         (changed)
     └── server.rs                         (changed)
-lua/jpr/
+lua/ava-review/
 ├── render/panel.lua                      (changed)
 ├── views/
 │   ├── panel.lua                         (changed)
@@ -76,7 +76,7 @@ lua/jpr/
 | `views/panel_input.lua` | Anchored rounded floating input box opened by `r` and `a` in the sidebar. |
 | `lsp_files/` | Native `vim.lsp` file-operations subsystem (`init.lua`, `clients.lua`, `buffers.lua`) for rename and create. |
 | `comments/compose.lua` | Floating markdown editor for creating, replying to, editing, and promoting review comments. |
-| `session/commands.lua` | Wires `:Jpr` session actions and JSON-RPC request helpers onto `jpr.session`. |
+| `session/commands.lua` | Wires `:AvaReview` session actions and JSON-RPC request helpers onto `ava-review.session`. |
 
 </small>
 
@@ -86,9 +86,9 @@ This section maps how the three strands connect from a reviewer's keystroke in N
 
 ```mermaid
 flowchart TD
-    Key["Reviewer presses r or a in sidebar<br/>lua/jpr/views/panel.lua"]
+    Key["Reviewer presses r or a in sidebar<br/>lua/ava-review/views/panel.lua"]
     Input["Anchored input validates path<br/>panel_input.lua + panel_paths.lua"]
-    Lsp["Native LSP file op and disk write<br/>lua/jpr/lsp_files/"]
+    Lsp["Native LSP file op and disk write<br/>lua/ava-review/lsp_files/"]
     Rpc["Stdio JSON-RPC refreshWorktree<br/>protocol v7 in review-rpc"]
     Core["ReviewSession::refresh_worktree<br/>crates/review-core/src/session/local_files.rs"]
     View["SessionView with isLocalOnly rows<br/>presenter.rs -> render/panel.lua"]
@@ -184,7 +184,7 @@ On startup, `poll_worktree_files` calls `announce_initial_local_files` on its fi
 
 ### 4.4 `refreshWorktree` migrates local thread anchors and `local_viewed` across renames (protocol v7)
 
-Waiting up to two seconds for the worktree watcher<sup>G6</sup> after a sidebar rename feels sluggish, and the watcher cannot distinguish a rename from a delete-plus-create when migrating local review threads. `PROTOCOL_VERSION` advances from `6` to `7` (`crates/review-rpc/src/protocol.rs` and `lua/jpr/rpc.lua`), adding the stdio-only `refreshWorktree` RPC accepting optional `{ renames: [{ oldPath, newPath }] }`.
+Waiting up to two seconds for the worktree watcher<sup>G6</sup> after a sidebar rename feels sluggish, and the watcher cannot distinguish a rename from a delete-plus-create when migrating local review threads. `PROTOCOL_VERSION` advances from `6` to `7` (`crates/review-rpc/src/protocol.rs` and `lua/ava-review/rpc.lua`), adding the stdio-only `refreshWorktree` RPC accepting optional `{ renames: [{ oldPath, newPath }] }`.
 
 **File: `crates/review-core/src/session/local_files.rs`**
 
@@ -218,9 +218,9 @@ This strand belongs to the Neovim Lua frontend. It answers how the sidebar preve
 
 ### 5.1 Panel rendering emits row metadata and vertical cursor clamping keeps selection on items
 
-`lua/jpr/render/panel.lua` extends `M.build(view, now, opts)` to accept `{ collapsed_dirs = table }` and return `rows` (keyed by 1-based line number with `kind = "conversation" | "dir" | "file"`, `path`, `depth`, `parent_dir`, and `is_collapsed`) alongside `selectable_lines`. Directory rows render `▾ <name>/` when expanded and `▸ <name>/ (<count>)` when collapsed, where `count_descendant_files` counts hidden file descendants while `render_tree_rows` skips all subsequent tree entries with `row.depth > skip_depth`. File rows with `file.isLocalOnly == true` append `[local]` highlighted with `JprThreadLocal`.
+`lua/ava-review/render/panel.lua` extends `M.build(view, now, opts)` to accept `{ collapsed_dirs = table }` and return `rows` (keyed by 1-based line number with `kind = "conversation" | "dir" | "file"`, `path`, `depth`, `parent_dir`, and `is_collapsed`) alongside `selectable_lines`. Directory rows render `▾ <name>/` when expanded and `▸ <name>/ (<count>)` when collapsed, where `count_descendant_files` counts hidden file descendants while `render_tree_rows` skips all subsequent tree entries with `row.depth > skip_depth`. File rows with `file.isLocalOnly == true` append `[local]` highlighted with `AvaReviewThreadLocal`.
 
-`lua/jpr/views/panel.lua` turns the sidebar window into a vertical-only menu:
+`lua/ava-review/views/panel.lua` turns the sidebar window into a vertical-only menu:
 
 - `HORIZONTAL_NOOP_KEYS` maps `0`, `^`, `$`, `w`, `W`, `b`, `B`, `e`, `E`, `ge`, `gE`, `f`, `F`, `t`, `T`, `;`, and `,` to `<Nop>`, and `style_window` sets `sidescrolloff = 0`.
 - A buffer-local `CursorMoved` autocmd runs `clamp_cursor`, snapping column to `0` and moving any cursor that lands on a non-selectable header or blank line onto the nearest line in `selectable_lines` (guarded by `panel.is_clamping` to prevent recursion).
@@ -230,9 +230,9 @@ This strand belongs to the Neovim Lua frontend. It answers how the sidebar preve
 
 ### 5.2 Three-mode inline path resolution keeps rename and create targets inside the worktree
 
-When a reviewer presses `r` or `a` in the sidebar, they may want to rename a file in place (`new.lua`), move it relative to its folder (`../shared/new.lua`), or move it to an arbitrary path from the repository root (`lua/jpr/new.lua`). `lua/jpr/views/panel_paths.lua` implements this as a pure module with no Neovim window side effects.
+When a reviewer presses `r` or `a` in the sidebar, they may want to rename a file in place (`new.lua`), move it relative to its folder (`../shared/new.lua`), or move it to an arbitrary path from the repository root (`lua/ava-review/new.lua`). `lua/ava-review/views/panel_paths.lua` implements this as a pure module with no Neovim window side effects.
 
-**File: `lua/jpr/views/panel_paths.lua`**
+**File: `lua/ava-review/views/panel_paths.lua`**
 
 ```lua {2-8}
 local function detect_path_mode(body)
@@ -264,15 +264,15 @@ After normalizing `..` segments on a stack, `resolve_input_from_context` also ch
 
 ### 5.3 Anchored floating input (`panel_input.lua`) and local-only compose lock (`compose.lua`)
 
-`lua/jpr/views/panel_input.lua` opens a rounded floating window (`border = "rounded"`, `relative = "win"`, `win = panel.win`) directly below the hovered sidebar row, flipping above (`anchor = "SW"`) when `rel_row + 4 > win_height`. On `TextChangedI` and `TextChanged`, `paint_virt_lines` renders the live resolution hint (or validation error in `JprError`) as a virtual line below the input and resizes the float height to match. `<CR>` validates and invokes `on_confirm(resolved)`; `q` or `<Esc>` in Normal mode, `BufLeave`, or `WinClosed` closes the float and restores panel focus when appropriate.
+`lua/ava-review/views/panel_input.lua` opens a rounded floating window (`border = "rounded"`, `relative = "win"`, `win = panel.win`) directly below the hovered sidebar row, flipping above (`anchor = "SW"`) when `rel_row + 4 > win_height`. On `TextChangedI` and `TextChanged`, `paint_virt_lines` renders the live resolution hint (or validation error in `AvaReviewError`) as a virtual line below the input and resizes the float height to match. `<CR>` validates and invokes `on_confirm(resolved)`; `q` or `<Esc>` in Normal mode, `BufLeave`, or `WinClosed` closes the float and restores panel focus when appropriate.
 
-Both `start_rename` and `start_create` guard against `session.is_read_only` before opening the float. On success, `start_rename` calls `jpr.session.refresh_worktree(session, { { oldPath = ..., newPath = ... } })`; `start_create` calls `jpr.session.refresh_worktree(session, nil)` and opens newly created regular files in the main window via `main_window.edit`.
+Both `start_rename` and `start_create` guard against `session.is_read_only` before opening the float. On success, `start_rename` calls `ava-review.session.refresh_worktree(session, { { oldPath = ..., newPath = ... } })`; `start_create` calls `ava-review.session.refresh_worktree(session, nil)` and opens newly created regular files in the main window via `main_window.edit`.
 
-In `lua/jpr/comments/compose.lua`, `is_local_only_anchor` looks up `anchor.file` in `session.view.files`. When `file.isLocalOnly == true`, `M.open_new` forces `origin = "local"`, sets `allow_destination_toggle = false` (so `<C-g>` and `<M-s>` are not bound), and displays the footer ` <C-s> save · local only (unpushed file) · q cancel `. This matches the Rust engine's origin<sup>G5</sup> split so the reviewer never composes a GitHub draft on an unpushed file only to have submission rejected.
+In `lua/ava-review/comments/compose.lua`, `is_local_only_anchor` looks up `anchor.file` in `session.view.files`. When `file.isLocalOnly == true`, `M.open_new` forces `origin = "local"`, sets `allow_destination_toggle = false` (so `<C-g>` and `<M-s>` are not bound), and displays the footer ` <C-s> save · local only (unpushed file) · q cancel `. This matches the Rust engine's origin<sup>G5</sup> split so the reviewer never composes a GitHub draft on an unpushed file only to have submission rejected.
 
 ## 6. Native Neovim LSP file operations coordinate import updates before mutating disk
 
-This strand belongs to `lua/jpr/lsp_files/` (`init.lua`, `clients.lua`, `buffers.lua`). The structural fact that shapes this pipeline is that **the filesystem rename does not happen first**: Neovim's `lsp_files.rename` collects every `workspace/willRenameFiles` `WorkspaceEdit` from matching language servers while the old path still exists on disk, pauses for user confirmation if any server fails or times out, applies the collected edits before moving the file on disk, and only then renames open buffers, autosaves clean edited buffers, and emits `workspace/didRenameFiles`.
+This strand belongs to `lua/ava-review/lsp_files/` (`init.lua`, `clients.lua`, `buffers.lua`). The structural fact that shapes this pipeline is that **the filesystem rename does not happen first**: Neovim's `lsp_files.rename` collects every `workspace/willRenameFiles` `WorkspaceEdit` from matching language servers while the old path still exists on disk, pauses for user confirmation if any server fails or times out, applies the collected edits before moving the file on disk, and only then renames open buffers, autosaves clean edited buffers, and emits `workspace/didRenameFiles`.
 
 ```mermaid
 stateDiagram-v2
@@ -305,7 +305,7 @@ Finds active clients in `vim.lsp.get_clients()` whose `server_capabilities.works
 
 #### Step 3. `clients.collect_will_edits`
 
-Sends synchronous `client:request_sync("workspace/willRenameFiles", params, op_timeout)` (default `30000` ms) to each matching client, separating valid `WorkspaceEdit` results into `collected_edits` and timeouts or RPC errors into `failures` without applying any edits yet. Without separating collection from application, a failure on the second client would leave the first client's edits already applied. If `#failures > 0`, `M.rename` warns via `jpr.warn` and opens `vim.ui.select` offering `Proceed with rename without full LSP import updates` or `Cancel rename`.
+Sends synchronous `client:request_sync("workspace/willRenameFiles", params, op_timeout)` (default `30000` ms) to each matching client, separating valid `WorkspaceEdit` results into `collected_edits` and timeouts or RPC errors into `failures` without applying any edits yet. Without separating collection from application, a failure on the second client would leave the first client's edits already applied. If `#failures > 0`, `M.rename` warns via `ava-review.warn` and opens `vim.ui.select` offering `Proceed with rename without full LSP import updates` or `Cancel rename`.
 
 #### Step 4. `complete_rename` (`buffers` + `perform_fs_rename`)
 
@@ -323,7 +323,7 @@ Because `collect_will_edits` gathers all responses before `complete_rename` runs
 
 ### 6.3 Guarantee: Case-only renames succeed atomically on case-insensitive filesystems
 
-**File: `lua/jpr/lsp_files/init.lua`**
+**File: `lua/ava-review/lsp_files/init.lua`**
 
 ```lua {7-16}
 local function perform_fs_rename(old_abs, new_abs, is_case_only)
@@ -332,7 +332,7 @@ local function perform_fs_rename(old_abs, new_abs, is_case_only)
         local ok, rename_err = vim.uv.fs_rename(old_abs, new_abs)
         return ok ~= nil, rename_err
     end
-    local temp_abs = ("%s.jpr-rename-tmp-%d"):format(old_abs, vim.uv.hrtime())
+    local temp_abs = ("%s.ava-review-rename-tmp-%d"):format(old_abs, vim.uv.hrtime())
     local step1_ok, step1_err = vim.uv.fs_rename(old_abs, temp_abs)
     if not step1_ok then
         return false, step1_err
@@ -346,11 +346,11 @@ local function perform_fs_rename(old_abs, new_abs, is_case_only)
 end
 ```
 
-When `validate_rename_paths` detects `is_same_fs_entry(old_stat, new_stat)` with equal lowercased paths, `perform_fs_rename` renames `Foo.lua` to `Foo.lua.jpr-rename-tmp-<hrtime>` and then to `foo.lua`. If the second rename fails, it rolls back `temp_abs` to `old_abs` before returning the error.
+When `validate_rename_paths` detects `is_same_fs_entry(old_stat, new_stat)` with equal lowercased paths, `perform_fs_rename` renames `Foo.lua` to `Foo.lua.ava-review-rename-tmp-<hrtime>` and then to `foo.lua`. If the second rename fails, it rolls back `temp_abs` to `old_abs` before returning the error.
 
 ### 6.4 Guarantee: LSP import edits autosave clean buffers without overwriting unsaved user edits
 
-`buffers.create_dirty_snapshot` records `pre_dirty[buf]` and `pre_tick[buf]` for every valid file buffer before `apply_collected_edits`. Afterwards, `buffers.autosave_edited_buffers` checks `curr_tick ~= prev_tick` (or `prev_tick == nil` for buffers newly loaded by `apply_workspace_edit`): clean buffers receive `silent update`, while pre-dirty buffers are left unsaved with a `jpr.warn` message so unsaved work is never silently written to disk.
+`buffers.create_dirty_snapshot` records `pre_dirty[buf]` and `pre_tick[buf]` for every valid file buffer before `apply_collected_edits`. Afterwards, `buffers.autosave_edited_buffers` checks `curr_tick ~= prev_tick` (or `prev_tick == nil` for buffers newly loaded by `apply_workspace_edit`): clean buffers receive `silent update`, while pre-dirty buffers are left unsaved with a `ava-review.warn` message so unsaved work is never silently written to disk.
 
 When `buffers.rename_open_buffers` updates a renamed file's buffer name via `nvim_buf_set_name`, `clear_unloaded_target_buffer` first deletes any stale unloaded, unmodified buffer already holding `target_path` (which would otherwise cause Neovim `E95: Buffer with this name already exists`). Clean loaded buffers then run `silent edit!` so Neovim refreshes filetype and LSP attachment for the new name.
 
@@ -376,7 +376,7 @@ This plugin renders inside a Neovim terminal UI and tests run in headless Neovim
 | +----------------------------------------+ |
 | | Rename · helper.lua                    | |  <- anchored float below row
 | | ../utils/helper.lua                    | |  <- editable input line
-| | Path is relative to current directory  | |  <- virt_line hint (or JprError)
+| | Path is relative to current directory  | |  <- virt_line hint (or AvaReviewError)
 | | -> lua/utils/helper.lua                | |
 | +----------------------------------------+ |
 +--------------------------------------------+
@@ -386,7 +386,7 @@ This plugin renders inside a Neovim terminal UI and tests run in headless Neovim
 
 ```text
 +------------------------------------------------------------+
-|         [Local -> agent] lua/jpr/helper.lua:12             |
+|         [Local -> agent] lua/ava-review/helper.lua:12             |
 |                                                            |
 | Check edge case when path has trailing slash.              |
 |                                                            |
@@ -398,7 +398,7 @@ When a comment is opened on a file with `isLocalOnly == true`, the title is fixe
 
 ## 8. Decisions
 
-- **Implement native `vim.lsp` file operations inside `lua/jpr/lsp_files/` rather than requiring a third-party plugin.** The rejected alternative was delegating to `nvim-lsp-file-operations` or `oil.nvim`. Requiring an external plugin breaks out-of-the-box sidebar renames for reviewers who do not install it and gives no control over atomic error prompts or dirty-aware autosave. Revisit if Neovim ships a built-in high-level `vim.lsp.fs` rename/create helper with cold-start attach<sup>G1</sup> and failure confirmation.
+- **Implement native `vim.lsp` file operations inside `lua/ava-review/lsp_files/` rather than requiring a third-party plugin.** The rejected alternative was delegating to `nvim-lsp-file-operations` or `oil.nvim`. Requiring an external plugin breaks out-of-the-box sidebar renames for reviewers who do not install it and gives no control over atomic error prompts or dirty-aware autosave. Revisit if Neovim ships a built-in high-level `vim.lsp.fs` rename/create helper with cold-start attach<sup>G1</sup> and failure confirmation.
 - **Pause and prompt the reviewer before renaming on disk whenever any `workspace/willRenameFiles` server errors or times out.** The rejected alternative was logging a warning and renaming anyway. Mutating disk after a partial or timed-out `willRenameFiles` call leaves broken imports across the repository that are harder to unwind than cancelling before the move. Revisit if reviewers find a single slow server too disruptive and want a per-server ignore list.
 - **Merge local-only worktree files inside `review-core` rather than splicing them into the panel in Lua.** The rejected alternative was listing `git status` files in Lua and appending them to `render/panel.lua`. Merging in Rust keeps diffs, viewed marks, line counts, and origin<sup>G5</sup>-split comment validation frontend-neutral for any future TUI. Revisit only if `review-core` stops owning session file lists.
 - **Allow local threads on unpushed files while blocking GitHub comments, promotion, and `suggestFromEdit` until pushed.** The rejected alternative was blocking all comments on local-only files<sup>G3</sup>. Reviewers creating files alongside a coding agent need to attach local instructions immediately, whereas GitHub mutations cannot succeed until the file exists in the remote pull request. Revisit if GitHub adds an API for commenting on unpushed local files (not applicable today).
@@ -408,7 +408,7 @@ When a comment is opened on a file with `isLocalOnly == true`, the title is fixe
 
 - **Sidebar delete (`d`) and `workspace/willDeleteFiles`.** Destructive file deletion carries higher risk and undo expectations than create/rename; it is deferred to a follow-up track.
 - **Undo of disk renames.** Once `perform_fs_rename` succeeds, reverting the move requires renaming the file back or running `git checkout`.
-- **Non-`file://` LSP URI schemes.** `matches_glob_filter` in `lua/jpr/lsp_files/clients.lua` ignores filters whose `scheme` is set to anything other than `"file"`.
+- **Non-`file://` LSP URI schemes.** `matches_glob_filter` in `lua/ava-review/lsp_files/clients.lua` ignores filters whose `scheme` is set to anything other than `"file"`.
 - **LSP `willCreateFiles` / `didCreateFiles` for empty directories.** `lsp_files.create` creates directories with `vim.fn.mkdir(..., "p")` and invokes LSP file-creation hooks only for regular files.
 
 <div style="page-break-before: always"></div>
@@ -417,7 +417,7 @@ When a comment is opened on a file with `isLocalOnly == true`, the title is fixe
 
 <small>
 
-1. Build the 0.6.0 `jpr-review` binary and run the full Rust and Lua verification suite:
+1. Build the 0.6.0 `ava-review` binary and run the full Rust and Lua verification suite:
 
    ```sh
    just check
@@ -425,7 +425,7 @@ When a comment is opened on a file with `isLocalOnly == true`, the title is fixe
 
    Expect formatting, clippy, all Rust workspace tests, and all Lua headless specs to pass with zero errors.
 
-2. Open a pull request in Neovim with `:Jpr open <pr-number>`.
+2. Open a pull request in Neovim with `:AvaReview open <pr-number>`.
    - **Before this change:** the sidebar cursor could move onto header lines and horizontally across file names, and directories had no collapse indicators.
    - **Now:** the cursor starts on **Conversation**, `0` / `$` / `w` / `b` do not move horizontally, and directory rows show `▾ <dir>/`.
 

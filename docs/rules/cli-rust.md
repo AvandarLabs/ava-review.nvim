@@ -5,16 +5,16 @@ that file first: it holds the rules, and this one holds the mechanics.
 
 ## Arguments are clap derive
 
-The command-line surface is declared once, in `crates/jpr-review/src/cli.rs`, with clap's derive
+The command-line surface is declared once, in `crates/ava-review/src/cli.rs`, with clap's derive
 API. Every value a command needs is a flag or an argument there, which is what
-keeps every action scriptable. `crates/jpr-review/src/main.rs` stays thin: it parses and hands
+keeps every action scriptable. `crates/ava-review/src/main.rs` stays thin: it parses and hands
 the result to the library, so every decision is reachable from a test.
 
-## Interactive Command Palette & steppers: `crates/cli-tui` and `crates/jpr-review/src/tui_schema/`
+## Interactive Command Palette & steppers: `crates/cli-tui` and `crates/ava-review/src/tui_schema/`
 
 `crates/cli-tui` is a reusable frontend-layer schema-to-TUI crate that lives
 outside `crates/review-*` so every generic `review-*` engine crate remains
-UI-free (enforced by `crates/jpr-review/tests/dependency_rule.rs`).
+UI-free (enforced by `crates/ava-review/tests/dependency_rule.rs`).
 
 - **Pure state and render separation.** `crates/cli-tui/src/schema/`
   (command/step specs, `when` predicate evaluation, validation, and abandoned
@@ -32,14 +32,14 @@ UI-free (enforced by `crates/jpr-review/tests/dependency_rule.rs`).
   coding agents) never enter raw mode or wait on prompts. Color respects
   `NO_COLOR`.
 - **Schema registration and completeness tests.**
-  `crates/jpr-review/src/tui_schema/` (`mod.rs`, `specs.rs`, `steps.rs`,
+  `crates/ava-review/src/tui_schema/` (`mod.rs`, `specs.rs`, `steps.rs`,
   `prefill.rs`, `convert.rs`) registers every `Command` variant from
-  `crates/jpr-review/src/cli.rs` with human-readable labels, helper text, smart
-  defaults, and discriminant-first steps. `crates/jpr-review/src/tui_schema/tests/`
+  `crates/ava-review/src/cli.rs` with human-readable labels, helper text, smart
+  defaults, and discriminant-first steps. `crates/ava-review/src/tui_schema/tests/`
   verifies that every clap subcommand has a valid schema entry and converts
   collected answers back into typed `Command` values.
 
-## Asking for a missing value: `crates/jpr-review/src/prompt.rs`
+## Asking for a missing value: `crates/ava-review/src/prompt.rs`
 
 For line-prompt fallback and non-TTY flag errors, describe the missing value as
 a `Question` (what it is, the flag that answers it, the choices if there is a
@@ -53,11 +53,11 @@ let question = Question::new("pull request number", "Which pull request?", "--pr
 let answer = prompt::ask(&question, theme)?;
 ```
 
-## Color: `crates/jpr-review/src/theme.rs`
+## Color: `crates/ava-review/src/theme.rs`
 
 Every role in `cli-ux.md` is a method on `Theme`, and no other file in
-`crates/jpr-review` writes an escape code (TUI frame styling lives inside
-`crates/cli-tui/src/render/`). The test in `crates/jpr-review/src/theme.rs`
+`crates/ava-review` writes an escape code (TUI frame styling lives inside
+`crates/cli-tui/src/render/`). The test in `crates/ava-review/src/theme.rs`
 keeps every tone in the bright half of the ANSI palette. Color is emitted only
 when stderr is a terminal and `NO_COLOR` is unset.
 

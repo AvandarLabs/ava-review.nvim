@@ -1,9 +1,9 @@
 local root = vim.fs.dirname(vim.fs.dirname(vim.fs.dirname(vim.fn.fnamemodify(debug.getinfo(1, "S").source:sub(2), ":p"))))
 package.path = root .. "/lua/?.lua;" .. root .. "/lua/?/init.lua;" .. package.path
 
-local diff_view = require("jpr.views.diff")
-local main_window = require("jpr.views.main_window")
-local session_module = require("jpr.session")
+local diff_view = require("ava-review.views.diff")
+local main_window = require("ava-review.views.main_window")
+local session_module = require("ava-review.session")
 
 local worktree = vim.fn.tempname()
 vim.fn.mkdir(worktree .. "/src", "p")
@@ -77,10 +77,10 @@ local deleted_buffer = vim.api.nvim_win_get_buf(editor_window)
 assert(vim.bo[deleted_buffer].buftype == "nofile", "deleted buffer must be nofile: " .. vim.bo[deleted_buffer].buftype)
 assert(vim.bo[deleted_buffer].modifiable == false, "deleted buffer must not be modifiable")
 assert(vim.bo[deleted_buffer].readonly == true, "deleted buffer must be readonly")
-assert(vim.b[deleted_buffer].jpr_deleted_path == "src/gone.rs", "deleted buffer tracks its PR path")
+assert(vim.b[deleted_buffer].ava_review_deleted_path == "src/gone.rs", "deleted buffer tracks its PR path")
 assert(diff_view.buffer_to_changed_path(review, deleted_buffer) == "src/gone.rs", "diff view recognizes deleted buffer path")
 
-local diff_namespace = vim.api.nvim_get_namespaces()["jpr-diff"]
+local diff_namespace = vim.api.nvim_get_namespaces()["ava-review-diff"]
 assert(vim.wait(2000, function()
     return #vim.api.nvim_buf_get_extmarks(deleted_buffer, diff_namespace, 0, -1, {}) > 0
 end), "deleted buffer still renders red removed virtual lines")

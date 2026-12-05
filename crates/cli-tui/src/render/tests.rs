@@ -72,7 +72,7 @@ fn render_palette_shows_filter_prompt_labels_ids_and_hover_only_help() {
     let commands = sample_commands();
     let mut state = PaletteState::new();
 
-    let first_frame = render_palette("jpr-review Commands", &commands, &state, 80, false);
+    let first_frame = render_palette("Ava Review Commands", &commands, &state, 80, false);
     assert!(first_frame.contains("> (Type to filter commands...)"));
     assert!(first_frame.contains("▸ List Open Pull Requests  [prs]"));
     assert!(first_frame.contains("  Check Out Pull Request  [checkout]"));
@@ -81,7 +81,7 @@ fn render_palette_shows_filter_prompt_labels_ids_and_hover_only_help() {
     assert!(!first_frame.contains("\x1b["));
 
     let _ = state.handle_key(KeyAction::Down, &commands);
-    let second_frame = render_palette("jpr-review Commands", &commands, &state, 80, false);
+    let second_frame = render_palette("Ava Review Commands", &commands, &state, 80, false);
     assert!(second_frame.contains("  List Open Pull Requests  [prs]"));
     assert!(second_frame.contains("▸ Check Out Pull Request  [checkout]"));
     assert!(!second_frame.contains("Fetches open pull requests"));
@@ -95,7 +95,7 @@ fn render_palette_shows_filter_prompt_labels_ids_and_hover_only_help() {
     for character in "chk".chars() {
         let _ = state.handle_key(KeyAction::Char(character), &commands);
     }
-    let filtered_frame = render_palette("jpr-review Commands", &commands, &state, 80, false);
+    let filtered_frame = render_palette("Ava Review Commands", &commands, &state, 80, false);
     assert!(filtered_frame.contains("> chk"));
     assert!(filtered_frame.contains("▸ Check Out Pull Request  [checkout]"));
     assert!(!filtered_frame.contains("List Open Pull Requests"));
@@ -103,7 +103,7 @@ fn render_palette_shows_filter_prompt_labels_ids_and_hover_only_help() {
     for character in "zzz".chars() {
         let _ = state.handle_key(KeyAction::Char(character), &commands);
     }
-    let no_match_frame = render_palette("jpr-review Commands", &commands, &state, 80, false);
+    let no_match_frame = render_palette("Ava Review Commands", &commands, &state, 80, false);
     assert!(no_match_frame.contains("(no matching commands)"));
 }
 
@@ -128,7 +128,7 @@ fn render_palette_shows_empty_placeholder_and_clamps_out_of_bounds_index() {
 fn render_palette_emits_ansi_dim_when_color_enabled() {
     let commands = sample_commands();
     let state = PaletteState::new();
-    let colored = render_palette("jpr-review Commands", &commands, &state, 80, true);
+    let colored = render_palette("Ava Review Commands", &commands, &state, 80, true);
     assert!(colored.contains("\x1b[90m"));
     assert!(colored.contains("[prs]"));
 }

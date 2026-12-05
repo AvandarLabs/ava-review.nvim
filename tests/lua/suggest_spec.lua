@@ -1,19 +1,19 @@
 local root = vim.fs.dirname(vim.fs.dirname(vim.fs.dirname(vim.fn.fnamemodify(debug.getinfo(1, "S").source:sub(2), ":p"))))
 package.path = root .. "/lua/?.lua;" .. root .. "/lua/?/init.lua;" .. package.path
 
-dofile(root .. "/plugin/jpr.lua")
+dofile(root .. "/plugin/ava-review.lua")
 local helpers = dofile(root .. "/tests/lua/support/helpers.lua")
 
-local jpr = require("jpr")
-local session = require("jpr.session")
-local main_window = require("jpr.views.main_window")
-local view_mode = require("jpr.view_mode")
-local stream_view = require("jpr.views.stream")
+local ava_review = require("ava-review")
+local session = require("ava-review.session")
+local main_window = require("ava-review.views.main_window")
+local view_mode = require("ava-review.view_mode")
+local stream_view = require("ava-review.views.stream")
 
 view_mode.path = vim.fn.tempname()
 local log = vim.fn.tempname()
 vim.env.FAKE_ENGINE_LOG = log
-jpr.setup({ binary = root .. "/tests/lua/fixtures/fake_engine.sh" })
+ava_review.setup({ binary = root .. "/tests/lua/fixtures/fake_engine.sh" })
 
 local worktree = vim.fn.tempname()
 vim.fn.mkdir(worktree, "p")
@@ -47,11 +47,11 @@ local function find_tab_window_by_buffer_name(tab, substring)
 end
 
 local errors = {}
-local original_error, original_info = jpr.error, jpr.info
-jpr.error = function(message)
+local original_error, original_info = ava_review.error, ava_review.info
+ava_review.error = function(message)
     errors[#errors + 1] = message
 end
-jpr.info = function() end
+ava_review.info = function() end
 
 -- 1. Without an active session, suggest_current errors cleanly.
 session.suggest_current()
@@ -67,7 +67,7 @@ end), "the review syncs")
 
 local original_request = review.client.request
 
--- 2. :Jpr suggest refuses non-changed and non-worktree buffers.
+-- 2. :AvaReview suggest refuses non-changed and non-worktree buffers.
 local main_window_id = main_window.find(review)
 vim.api.nvim_set_current_win(main_window_id)
 vim.cmd.edit(vim.fn.fnameescape(worktree .. "/OTHER.md"))
@@ -80,7 +80,7 @@ errors = {}
 session.suggest_current()
 assert(#errors == 1, "suggest refuses file outside worktree")
 
--- 3. :Jpr suggest on unsaved buffer edit (modified = true):
+-- 3. :AvaReview suggest on unsaved buffer edit (modified = true):
 --    sends suggestFromEdit, replaces buffer with revertedText, clears modified when matching disk,
 --    and does NOT rewrite disk.
 main_window.edit(review, main_window_id, "README.md", 1)
@@ -115,7 +115,7 @@ assert(sent_suggest.cursorLine == 2, vim.inspect(sent_suggest))
 assert(vim.deep_equal(vim.api.nvim_buf_get_lines(readme_buffer, 0, -1, false), { "hello", "new" }))
 assert(writefile_calls == 0, "did not unnecessarily rewrite disk when buffer already had modified=true")
 
--- 4. :Jpr suggest on saved buffer edit (modified = false): writes revertedText back to disk and keeps modified = false.
+-- 4. :AvaReview suggest on saved buffer edit (modified = false): writes revertedText back to disk and keeps modified = false.
 vim.api.nvim_buf_set_lines(readme_buffer, 0, -1, false, { "hello", "saved_edit" })
 vim.cmd("silent write")
 assert(vim.bo[readme_buffer].modified == false, "saved edit has modified = false")
@@ -211,11 +211,11 @@ review.client.request = original_request
 write_bytes(worktree .. "/README.md", "hello\nnew\n")
 vim.cmd("silent edit!")
 view_mode.set("split")
-require("jpr.views.diff").redraw_all(review)
+require("ava-review.views.diff").redraw_all(review)
 assert(vim.wait(3000, function()
-    return find_tab_window_by_buffer_name(review.tab, "jpr://base/7/README.md") ~= nil
+    return find_tab_window_by_buffer_name(review.tab, "ava-review://base/7/README.md") ~= nil
 end), "split diff active for suggest")
-local split_base_window = find_tab_window_by_buffer_name(review.tab, "jpr://base/7/README.md")
+local split_base_window = find_tab_window_by_buffer_name(review.tab, "ava-review://base/7/README.md")
 vim.api.nvim_set_current_win(main_window_id)
 vim.api.nvim_buf_set_lines(readme_buffer, 0, -1, false, { "hello", "better" })
 vim.bo[readme_buffer].modified = true
@@ -253,7 +253,7 @@ assert(vim.deep_equal(vim.api.nvim_buf_get_lines(readme_buffer, 0, -1, false), {
 
 review.client.request = original_request
 
--- 9. Visible stream window: :Jpr suggest on a saved edit refreshes the visible stream buffer with reverted disk content.
+-- 9. Visible stream window: :AvaReview suggest on a saved edit refreshes the visible stream buffer with reverted disk content.
 view_mode.set("unified")
 vim.bo[readme_buffer].modified = false
 write_bytes(worktree .. "/README.md", "hello\nsaved_edit\n")
@@ -285,7 +285,7 @@ end
 stream_view.show(review, { focus = true })
 local stream_window
 assert(vim.wait(3000, function()
-    stream_window = find_tab_window_by_buffer_name(review.tab, "jpr://stream/7")
+    stream_window = find_tab_window_by_buffer_name(review.tab, "ava-review://stream/7")
     if not stream_window then
         return false
     end
@@ -310,8 +310,8 @@ assert(vim.wait(3000, function()
 end), "suggest refreshes visible stream buffer with reverted disk content")
 
 review.client.request = original_request
-jpr.error = original_error
-jpr.info = original_info
+ava_review.error = original_error
+ava_review.info = original_info
 session.close_current()
 
 print("suggest_spec: ok")

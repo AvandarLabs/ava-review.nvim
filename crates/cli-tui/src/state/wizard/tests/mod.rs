@@ -51,7 +51,7 @@ pub(super) fn branching_command() -> CommandSpec {
                 "socket",
                 "Socket Path",
                 "Path to running daemon socket.",
-                Some("/tmp/jpr.sock"),
+                Some("/tmp/ava-review.sock"),
             )
             .with_default("/tmp/default.sock")
             .with_when(when_target_mode("socket")),

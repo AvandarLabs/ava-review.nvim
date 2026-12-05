@@ -1,31 +1,31 @@
-//! The agent contract printed by `jpr-review guide`.
+//! The agent contract printed by `ava-review guide`.
 
-/// Returns the interactive agent contract printed by `jpr-review guide`.
+/// Returns the interactive agent contract printed by `ava-review guide`.
 #[must_use]
 pub const fn build_agent_guide() -> &'static str {
-    "# jpr-review Agent Contract\n\
+    "# ava-review Agent Contract\n\
 \n\
 ## Role & Hard Boundaries\n\
 - You are working inside the checked-out PR worktree on local review threads.\n\
 - Never push (`git push` is forbidden).\n\
-- Never touch GitHub (`gh pr comment`, `gh pr review`, `gh api` mutations are forbidden; `jpr-review reply` refuses GitHub thread IDs).\n\
+- Never touch GitHub (`gh pr comment`, `gh pr review`, `gh api` mutations are forbidden; `ava-review reply` refuses GitHub thread IDs).\n\
 \n\
-## Handling Reviewer Comments (`:Jpr send`)\n\
+## Handling Reviewer Comments (`:AvaReview send`)\n\
 1. Classify each numbered `[loc-...]` item before acting:\n\
    - **Question**: answer directly with concrete file paths and symbol references. Make no code edits.\n\
    - **Change Request**: make the minimal, focused edit in the PR worktree, run relevant checks/tests, and create a local git commit.\n\
 2. Reply to **every** item using:\n\
-   `jpr-review reply <thread-id> --body \"<reply>\"`\n\
-   (When `$JPR_SOCKET` is set in your environment, `jpr-review reply` uses it automatically.)\n\
+   `ava-review reply <thread-id> --body \"<reply>\"`\n\
+   (When `$AVA_REVIEW_SOCKET` is set in your environment, `ava-review reply` uses it automatically.)\n\
 3. Keep replies direct and matter-of-fact (1-3 sentences).\n\
    - Default reply for a completed change request: `Done. (<short-sha>)`\n\
    - Add one short sentence after `Done. (<short-sha>)` only if non-obvious behavior changed or a follow-up check failed.\n\
 \n\
-## Running a Pre-pass Review (`:Jpr prepass`)\n\
+## Running a Pre-pass Review (`:AvaReview prepass`)\n\
 1. Inspect `git diff <base>..HEAD` in the PR worktree and verify surrounding callers and invariants before flagging anything.\n\
-2. Write only high-signal findings as a JSON array on stdin to `jpr-review prepass-write`:\n\
+2. Write only high-signal findings as a JSON array on stdin to `ava-review prepass-write`:\n\
    ```sh\n\
-   jpr-review prepass-write <<'EOF'\n\
+   ava-review prepass-write <<'EOF'\n\
    [\n\
      {\n\
        \"anchor\": {\n\
@@ -56,13 +56,13 @@ mod tests {
         assert!(guide.contains("**Change Request**"), "{guide}");
         assert!(guide.contains("local git commit"), "{guide}");
         assert!(
-            guide.contains("jpr-review reply <thread-id> --body"),
+            guide.contains("ava-review reply <thread-id> --body"),
             "{guide}"
         );
         assert!(guide.contains("Done."), "{guide}");
         assert!(guide.contains("Never push"), "{guide}");
         assert!(guide.contains("Never touch GitHub"), "{guide}");
-        assert!(guide.contains("jpr-review prepass-write"), "{guide}");
+        assert!(guide.contains("ava-review prepass-write"), "{guide}");
     }
 
     #[test]

@@ -3,11 +3,11 @@
 local root = vim.fs.dirname(vim.fs.dirname(vim.fs.dirname(vim.fn.fnamemodify(debug.getinfo(1, "S").source:sub(2), ":p"))))
 package.path = root .. "/lua/?.lua;" .. root .. "/lua/?/init.lua;" .. package.path
 
-dofile(root .. "/plugin/jpr.lua")
+dofile(root .. "/plugin/ava-review.lua")
 local helpers = dofile(root .. "/tests/lua/support/helpers.lua")
 
-local jpr = require("jpr")
-local terminal = require("jpr.agent.terminal")
+local ava_review = require("ava-review")
+local terminal = require("ava-review.agent.terminal")
 
 local function create_mock_session()
     vim.cmd("tabnew")
@@ -50,7 +50,7 @@ local function with_fake_toggleterm_modules(callback)
     for name, value in pairs(saved) do
         package.loaded[name] = value
     end
-    jpr.setup({})
+    ava_review.setup({})
     if not is_ok then
         error(callback_error, 0)
     end
@@ -69,7 +69,7 @@ local function test_terminal_loads_toggleterm_on_demand_and_attaches_shading_and
         assert(terminal.ensure_toggleterm_hooks({ agent_load_toggleterm = false }) == false, "disabled skips lazy load")
         assert(#lazy_loads == 0, "no lazy load when disabled")
 
-        jpr.setup({ agent_load_toggleterm = true, agent_direction = "vertical", agent_width = nil })
+        ava_review.setup({ agent_load_toggleterm = true, agent_direction = "vertical", agent_width = nil })
         local session = create_mock_session()
         local toggle_count = 0
         local state = terminal.spawn(session, { "/bin/sh", "-c", "sleep 30" }, {}, {
@@ -103,7 +103,7 @@ local function test_terminal_skips_toggleterm_when_disabled_and_maps_custom_togg
             preloaded_config_hit = preloaded_config_hit + 1
             return { get = function() return true end }
         end
-        jpr.setup({ agent_load_toggleterm = false, agent_direction = "vertical", keys = { toggle_agent = "gA" } })
+        ava_review.setup({ agent_load_toggleterm = false, agent_direction = "vertical", keys = { toggle_agent = "gA" } })
         local disabled_session = create_mock_session()
         local disabled_state = terminal.spawn(disabled_session, { "/bin/sh", "-c", "sleep 30" }, {}, {
             kind = "claude",
@@ -118,14 +118,14 @@ local function test_terminal_skips_toggleterm_when_disabled_and_maps_custom_togg
 end
 
 local function test_hide_keeps_terminal_job_alive_and_preserves_editor_focus()
-    jpr.setup({ agent_load_toggleterm = false, agent_direction = "vertical", agent_width = nil })
+    ava_review.setup({ agent_load_toggleterm = false, agent_direction = "vertical", agent_width = nil })
     local session, origin_window = create_mock_session()
     local state = terminal.spawn(session, { "/bin/sh", "-c", "sleep 30" }, {}, { kind = "claude", focus = false })
     assert(state ~= nil and terminal.has_live_agent(session), "agent job is live")
     assert(vim.api.nvim_get_current_win() == origin_window, "focus = false keeps cursor in origin window")
     assert(vim.fn.mode(1):sub(1, 1) == "n", "focus = false stays in Normal mode")
     assert(vim.bo[state.buf].bufhidden == "hide", "bufhidden is hide")
-    assert(vim.w[state.win].jpr_side == true, "vertical split marked jpr_side")
+    assert(vim.w[state.win].ava_review_side == true, "vertical split marked ava_review_side")
 
     local first_buffer, first_job, first_window = state.buf, state.job, state.win
     vim.api.nvim_win_close(first_window, true)
@@ -147,7 +147,7 @@ local function test_hide_keeps_terminal_job_alive_and_preserves_editor_focus()
 end
 
 local function test_float_direction_spawns_hidden_in_background_when_unfocused()
-    jpr.setup({ agent_load_toggleterm = false, agent_direction = "float" })
+    ava_review.setup({ agent_load_toggleterm = false, agent_direction = "float" })
     local float_session, float_origin = create_mock_session()
     local float_state = terminal.spawn(float_session, { "/bin/sh", "-c", "sleep 30" }, {}, { kind = "claude", focus = false })
     assert(float_state ~= nil and terminal.has_live_agent(float_session), "float background spawn is live")
@@ -164,7 +164,7 @@ local function test_float_direction_spawns_hidden_in_background_when_unfocused()
 end
 
 local function test_dedicated_agent_tab_hide_closes_tab_and_returns_to_review_tab()
-    jpr.setup({ agent_load_toggleterm = false, agent_direction = "tab" })
+    ava_review.setup({ agent_load_toggleterm = false, agent_direction = "tab" })
     local tab_session = create_mock_session()
     local tab_state = terminal.spawn(tab_session, { "/bin/sh", "-c", "sleep 30" }, {}, { kind = "claude", focus = true })
     assert(tab_state ~= nil and tab_state.win ~= nil, "tab agent opened")
@@ -185,7 +185,7 @@ local function test_dedicated_agent_tab_hide_closes_tab_and_returns_to_review_ta
 end
 
 local function test_tab_split_breakout_hide_closes_only_breakout_tab_and_preserves_split()
-    jpr.setup({ agent_load_toggleterm = false, agent_direction = "vertical", keys = { toggle_agent = "gA" } })
+    ava_review.setup({ agent_load_toggleterm = false, agent_direction = "vertical", keys = { toggle_agent = "gA" } })
     local split_session = create_mock_session()
     local split_state = terminal.spawn(split_session, { "/bin/sh", "-c", "sleep 30" }, {}, { kind = "claude", focus = true })
     assert(split_state ~= nil and split_state.win ~= nil, "vertical split agent opened")
@@ -203,11 +203,11 @@ local function test_tab_split_breakout_hide_closes_only_breakout_tab_and_preserv
     assert(terminal.has_live_agent(split_session) == true, "agent job stays alive")
     terminal.close(split_session, split_state)
     pcall(vim.cmd, "tabclose!")
-    jpr.setup({})
+    ava_review.setup({})
 end
 
 local function assert_float_footer(setup_options, expected_key, unexpected_key)
-    jpr.setup(setup_options)
+    ava_review.setup(setup_options)
     local float_session = create_mock_session()
     local float_state = terminal.spawn(float_session, { "/bin/sh", "-c", "sleep 30" }, {}, { kind = "claude", focus = true })
     vim.cmd("stopinsert")
@@ -224,7 +224,7 @@ end
 local function test_float_footer_reflects_default_and_custom_toggle_agent_key()
     assert_float_footer({ agent_load_toggleterm = false, agent_direction = "float" }, "<leader>A", "ga")
     assert_float_footer({ agent_load_toggleterm = false, agent_direction = "float", keys = { toggle_agent = "gA" } }, "gA", nil)
-    jpr.setup({})
+    ava_review.setup({})
 end
 
 test_get_vertical_width_clamps_default_and_explicit_column_widths()

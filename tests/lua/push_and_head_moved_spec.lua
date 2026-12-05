@@ -1,14 +1,14 @@
--- Specs for :Jpr push, worktreeStatusChanged, headMoved notifications, and
+-- Specs for :AvaReview push, worktreeStatusChanged, headMoved notifications, and
 -- restoreConflict resolution ("Resolve myself" and "Ask agent to resolve").
 local root = vim.fs.dirname(vim.fs.dirname(vim.fs.dirname(vim.fn.fnamemodify(debug.getinfo(1, "S").source:sub(2), ":p"))))
 package.path = root .. "/lua/?.lua;" .. root .. "/lua/?/init.lua;" .. package.path
 
-dofile(root .. "/plugin/jpr.lua")
+dofile(root .. "/plugin/ava-review.lua")
 local helpers = dofile(root .. "/tests/lua/support/helpers.lua")
 
-local jpr = require("jpr")
-local session = require("jpr.session")
-local view_mode = require("jpr.view_mode")
+local ava_review = require("ava-review")
+local session = require("ava-review.session")
+local view_mode = require("ava-review.view_mode")
 
 local function read_bytes(path)
     local file_descriptor = vim.uv.fs_open(path, "r", 438)
@@ -45,14 +45,14 @@ local function setup_test_context()
     create_fake_agent_script(fake_agent, capture_file)
 
     local notifications = {}
-    require("jpr.notify").set_listener(function(_, message, level)
-        notifications[#notifications + 1] = { message = "jpr: " .. message, level = level }
+    require("ava-review.notify").set_listener(function(_, message, level)
+        notifications[#notifications + 1] = { message = "ava-review: " .. message, level = level }
     end)
 
     vim.env.FAKE_ENGINE_LOG = engine_log
     vim.env.FAKE_ENGINE_DIFF_FILE = diff_override_file
     vim.env.FAKE_ENGINE_STREAM_FILE = stream_override_file
-    jpr.setup({
+    ava_review.setup({
         binary = root .. "/tests/lua/fixtures/fake_engine.sh",
         claude_cmd = fake_agent,
         codex_cmd = fake_agent,
@@ -95,10 +95,10 @@ end
 local function assert_push_command_updates_view_and_warns_on_sync_error(context)
     clear_list(context.notifications)
     context.review.view.viewedCount = 99
-    jpr.command({ "push" })
+    ava_review.command({ "push" })
     assert(vim.wait(3000, function()
         return find_notification(context.notifications, "pushed abc1234", vim.log.levels.INFO) ~= nil
-    end), ":Jpr push notifies pushed abc1234: " .. vim.inspect(context.notifications))
+    end), ":AvaReview push notifies pushed abc1234: " .. vim.inspect(context.notifications))
     assert(#helpers.read_requests(context.engine_log, "push") == 1, "push RPC sent once")
     assert(context.review.view.viewedCount == 0, "push updates session.view from result.view")
 
@@ -219,7 +219,7 @@ local function assert_restore_conflict_resolve_myself_opens_safe_worktree_path(c
 
     assert(vim.deep_equal(captured_items, { "Resolve myself", "Ask agent to resolve" }), "conflict prompt choices")
     assert(captured_prompt:find("1 file", 1, true) ~= nil, "only safe non-.git relative paths counted: " .. tostring(captured_prompt))
-    local main_window = require("jpr.views.main_window").find(context.review)
+    local main_window = require("ava-review.views.main_window").find(context.review)
     local opened_name = vim.api.nvim_buf_get_name(vim.api.nvim_win_get_buf(main_window))
     assert(
         vim.fn.resolve(opened_name) == vim.fn.resolve(context.worktree .. "/README.md"),
@@ -229,7 +229,7 @@ end
 
 local function assert_restore_conflict_ask_agent_dispatches_safe_paths(context)
     clear_list(context.notifications)
-    require("jpr.agent").resolve_conflicts(context.review, { ".git", ".git/config", "../outside.txt" })
+    require("ava-review.agent").resolve_conflicts(context.review, { ".git", ".git/config", "../outside.txt" })
     assert(#helpers.read_requests(context.engine_log, "prepareConflictResolution") == 0, "unsafe .git paths rejected in agent.resolve_conflicts")
     assert(find_notification(context.notifications, "no conflicted files", vim.log.levels.ERROR) ~= nil, "notifies error when all paths unsafe")
 
@@ -316,17 +316,17 @@ local function emit_head_moved(review, head_sha, outcome, view, conflicted_paths
 end
 
 local function assert_self_healed_head_moved_redraws_unified_diff_and_stream(context)
-    require("jpr.agent").close(context.review)
+    require("ava-review.agent").close(context.review)
     session.stream_current()
     assert(vim.wait(3000, function()
-        return require("jpr.views.stream").is_visible(context.review)
+        return require("ava-review.views.stream").is_visible(context.review)
     end), "initial stream visible")
     local stream_window = vim.fn.win_findbuf(context.review.stream.buffers.main)[1]
 
     local file_window = vim.api.nvim_open_win(0, true, { split = "below", win = stream_window })
     vim.cmd.edit(vim.fn.fnameescape(context.worktree .. "/README.md"))
     local readme_buffer = vim.api.nvim_win_get_buf(file_window)
-    local diff_namespace = vim.api.nvim_create_namespace("jpr-diff")
+    local diff_namespace = vim.api.nvim_create_namespace("ava-review-diff")
     local def_view = vim.deepcopy(context.review.view)
     def_view.pr.headSha = "def456"
     emit_head_moved(context.review, "def456", "failed", def_view)
@@ -344,7 +344,7 @@ local function assert_self_healed_head_moved_redraws_unified_diff_and_stream(con
     assert(vim.wait(3000, function()
         local lines = vim.api.nvim_buf_get_lines(context.review.stream.buffers.main, 0, -1, false)
         return table.concat(lines, "\n"):find("healed-stream-line", 1, true) ~= nil
-    end), "Sync #2 self-healed fastForwarded force-refreshes jpr://stream")
+    end), "Sync #2 self-healed fastForwarded force-refreshes ava-review://stream")
     vim.api.nvim_win_close(file_window, true)
 end
 
@@ -352,8 +352,8 @@ local function assert_self_healed_head_moved_refreshes_split_base_buffer(context
     vim.fn.delete(context.diff_override_file)
     vim.fn.delete(context.stream_override_file)
     session.toggle_view()
-    local main_window = require("jpr.views.main_window").find(context.review)
-    require("jpr.views.main_window").edit(context.review, main_window, "README.md")
+    local main_window = require("ava-review.views.main_window").find(context.review)
+    require("ava-review.views.main_window").edit(context.review, main_window, "README.md")
     local split_view = vim.deepcopy(context.review.view)
     split_view.pr.headSha = "splitdef"
     emit_head_moved(context.review, "splitdef", "failed", split_view)

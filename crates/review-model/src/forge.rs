@@ -2,7 +2,7 @@
 
 use serde::{Deserialize, Serialize};
 
-/// Kind of GitHub account returned by `jpr-review owners`.
+/// Kind of GitHub account returned by `ava-review owners`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum OwnerKind {
@@ -25,7 +25,7 @@ pub struct ForgeOwner {
     pub kind: OwnerKind,
 }
 
-/// Compact summary of a GitHub repository returned by `jpr-review repos`.
+/// Compact summary of a GitHub repository returned by `ava-review repos`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ForgeRepo {

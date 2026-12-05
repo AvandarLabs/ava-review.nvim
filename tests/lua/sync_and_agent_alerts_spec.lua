@@ -3,8 +3,8 @@
 local root = vim.fs.dirname(vim.fs.dirname(vim.fs.dirname(vim.fn.fnamemodify(debug.getinfo(1, "S").source:sub(2), ":p"))))
 package.path = root .. "/lua/?.lua;" .. root .. "/lua/?/init.lua;" .. package.path
 
-local events = require("jpr.session.events")
-local notify = require("jpr.notify")
+local events = require("ava-review.session.events")
+local notify = require("ava-review.notify")
 
 local function assert_eq(actual, expected, label)
     if actual ~= expected then
@@ -64,30 +64,30 @@ local calls = {
     conversation_refresh = 0,
     popup_refresh = 0,
 }
-local original_diff = package.loaded["jpr.views.diff"]
-local original_stream = package.loaded["jpr.views.stream"]
-local original_conversation = package.loaded["jpr.views.conversation"]
-local original_popup = package.loaded["jpr.comments.popup"]
-local original_panel = package.loaded["jpr.views.panel"]
+local original_diff = package.loaded["ava-review.views.diff"]
+local original_stream = package.loaded["ava-review.views.stream"]
+local original_conversation = package.loaded["ava-review.views.conversation"]
+local original_popup = package.loaded["ava-review.comments.popup"]
+local original_panel = package.loaded["ava-review.views.panel"]
 
-package.loaded["jpr.views.diff"] = {
+package.loaded["ava-review.views.diff"] = {
     redraw_all = function() calls.redraw_all = calls.redraw_all + 1 end,
     redraw_threads = function() calls.redraw_threads = calls.redraw_threads + 1 end,
 }
-package.loaded["jpr.views.stream"] = {
+package.loaded["ava-review.views.stream"] = {
     refresh = function(_, should_force)
         if should_force then
             calls.stream_force = calls.stream_force + 1
         end
     end,
 }
-package.loaded["jpr.views.conversation"] = {
+package.loaded["ava-review.views.conversation"] = {
     refresh = function() calls.conversation_refresh = calls.conversation_refresh + 1 end,
 }
-package.loaded["jpr.comments.popup"] = {
+package.loaded["ava-review.comments.popup"] = {
     refresh_open = function() calls.popup_refresh = calls.popup_refresh + 1 end,
 }
-package.loaded["jpr.views.panel"] = {
+package.loaded["ava-review.views.panel"] = {
     render = function() end,
 }
 
@@ -159,11 +159,11 @@ local is_events_ok, events_error = pcall(function()
     test_agent_prepass_written_notification(test_session, show_session)
 end)
 
-package.loaded["jpr.views.diff"] = original_diff
-package.loaded["jpr.views.stream"] = original_stream
-package.loaded["jpr.views.conversation"] = original_conversation
-package.loaded["jpr.comments.popup"] = original_popup
-package.loaded["jpr.views.panel"] = original_panel
+package.loaded["ava-review.views.diff"] = original_diff
+package.loaded["ava-review.views.stream"] = original_stream
+package.loaded["ava-review.views.conversation"] = original_conversation
+package.loaded["ava-review.comments.popup"] = original_popup
+package.loaded["ava-review.views.panel"] = original_panel
 reset()
 assert(is_events_ok, events_error)
 print("sync_and_agent_alerts_spec: ok")

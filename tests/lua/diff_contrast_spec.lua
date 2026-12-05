@@ -1,9 +1,9 @@
 local root = vim.fs.dirname(vim.fs.dirname(vim.fs.dirname(vim.fn.fnamemodify(debug.getinfo(1, "S").source:sub(2), ":p"))))
 package.path = root .. "/lua/?.lua;" .. root .. "/lua/?/init.lua;" .. package.path
 
-local jpr = require("jpr")
-local diff_view = require("jpr.views.diff")
-local diff_contrast = require("jpr.views.diff.contrast")
+local ava_review = require("ava-review")
+local diff_view = require("ava-review.views.diff")
+local diff_contrast = require("ava-review.views.diff.contrast")
 
 vim.o.background = "dark"
 vim.api.nvim_set_hl(0, "Normal", { bg = 0x282c34, fg = 0xabb2bf })
@@ -12,7 +12,7 @@ vim.api.nvim_set_hl(0, "@number", { fg = 0xd19a66 })
 vim.api.nvim_set_hl(0, "@string", { fg = 0x98c379 })
 vim.api.nvim_set_hl(0, "@lsp.type.variable", { fg = 0xe06c75 })
 vim.api.nvim_set_hl(0, "@lsp.type.comment", { fg = 0x5c6370 })
-jpr.define_highlights()
+ava_review.define_highlights()
 
 -- Non-tracked window produces zero viewport contrast marks and negative bounds are safe.
 local plain_window = vim.api.nvim_get_current_win()
@@ -73,7 +73,7 @@ local unified_marks = diff_contrast.collect_viewport_marks(plain_window, unified
 local has_normal_45, has_treesitter_115, has_lsp_135 = false, false, false
 for _, mark in ipairs(unified_marks) do
     assert(mark.row == 1 or mark.row == 2, "only short added rows 1 and 2 receive marks, got row " .. tostring(mark.row))
-    assert(vim.startswith(mark.hl_group, "JprDiffAddFg_"), "added row uses JprDiffAddFg_* group: " .. tostring(mark.hl_group))
+    assert(vim.startswith(mark.hl_group, "AvaReviewDiffAddFg_"), "added row uses AvaReviewDiffAddFg_* group: " .. tostring(mark.hl_group))
     if mark.row == 1 and mark.priority == 45 and mark.col_start == 0 and mark.col_end == #"local added = 42" then
         has_normal_45 = true
     end
@@ -99,17 +99,17 @@ end
 assert(has_multiline_lsp, "multi-line LSP token spanning topline..botline covers full visible row 2")
 
 -- Verify short removed virtual line has syntax contrast and oversized removed line skips syntax parsing.
-local diff_namespace = vim.api.nvim_create_namespace("jpr-diff")
+local diff_namespace = vim.api.nvim_create_namespace("ava-review-diff")
 local has_removed_keyword, has_removed_word, has_oversized_single_chunk = false, false, false
 for _, mark in ipairs(vim.api.nvim_buf_get_extmarks(unified_buffer, diff_namespace, 0, -1, { details = true })) do
     local virtual_lines = mark[4].virt_lines
     if virtual_lines then
         for _, chunk in ipairs(virtual_lines[1]) do
             local text, chunk_highlight = chunk[1], chunk[2]
-            if text == "local" and type(chunk_highlight) == "table" and chunk_highlight[1] == "JprDiffDelete" and vim.startswith(chunk_highlight[2], "JprDiffDeleteFg_") then
+            if text == "local" and type(chunk_highlight) == "table" and chunk_highlight[1] == "AvaReviewDiffDelete" and vim.startswith(chunk_highlight[2], "AvaReviewDiffDeleteFg_") then
                 has_removed_keyword = true
             end
-            if text == "7" and type(chunk_highlight) == "table" and chunk_highlight[1] == "JprDiffDeleteText" and vim.startswith(chunk_highlight[2], "JprDiffDeleteFg_") then
+            if text == "7" and type(chunk_highlight) == "table" and chunk_highlight[1] == "AvaReviewDiffDeleteText" and vim.startswith(chunk_highlight[2], "AvaReviewDiffDeleteFg_") then
                 has_removed_word = true
             end
         end
@@ -119,15 +119,15 @@ for _, mark in ipairs(vim.api.nvim_buf_get_extmarks(unified_buffer, diff_namespa
             and #oversized_chunks == 1
             and oversized_chunks[1][1] == long_removed_line
             and type(oversized_chunks[1][2]) == "table"
-            and oversized_chunks[1][2][1] == "JprDiffDelete"
-            and vim.startswith(oversized_chunks[1][2][2], "JprDiffDeleteFg_")
+            and oversized_chunks[1][2][1] == "AvaReviewDiffDelete"
+            and vim.startswith(oversized_chunks[1][2][2], "AvaReviewDiffDeleteFg_")
         then
             has_oversized_single_chunk = true
         end
     end
 end
-assert(has_removed_keyword, "removed virtual line highlights keyword with contrast-lifted JprDiffDeleteFg_*")
-assert(has_removed_word, "removed virtual line highlights changed word with JprDiffDeleteText + contrast fg")
+assert(has_removed_keyword, "removed virtual line highlights keyword with contrast-lifted AvaReviewDiffDeleteFg_*")
+assert(has_removed_word, "removed virtual line highlights changed word with AvaReviewDiffDeleteText + contrast fg")
 assert(has_oversized_single_chunk, "oversized removed line (>1000 bytes) skips syntax splitting while keeping Normal contrast")
 
 -- Unknown filetype removed virtual line receives Normal-lifted contrast without error.
@@ -144,8 +144,8 @@ local unknown_chunk = unknown_marks[1][4].virt_lines[1][1]
 assert(
     unknown_chunk[1] == "before"
         and type(unknown_chunk[2]) == "table"
-        and unknown_chunk[2][1] == "JprDiffDelete"
-        and vim.startswith(unknown_chunk[2][2], "JprDiffDeleteFg_"),
+        and unknown_chunk[2][1] == "AvaReviewDiffDelete"
+        and vim.startswith(unknown_chunk[2][2], "AvaReviewDiffDeleteFg_"),
     "unknown filetype removed line still gets Normal-lifted contrast"
 )
 

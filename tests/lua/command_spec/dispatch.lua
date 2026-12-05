@@ -1,78 +1,78 @@
-local function test_unknown_and_invalid_subcommands(jpr, messages)
-    jpr.command({ "frobnicate" })
+local function test_unknown_and_invalid_subcommands(ava_review, messages)
+    ava_review.command({ "frobnicate" })
     assert(messages[1].level == vim.log.levels.ERROR, "an unknown subcommand is an error")
     assert(messages[1].text:find("unknown subcommand", 1, true), messages[1].text)
-    jpr.command({ "open", "abc" })
+    ava_review.command({ "open", "abc" })
     assert(messages[2].level == vim.log.levels.ERROR, "open with invalid arg emits ERROR")
     assert(messages[2].text:find("invalid pull request", 1, true), "open with invalid arg mentions invalid pull request: " .. messages[2].text)
-    jpr.warn("watch out")
-    assert(messages[3].level == vim.log.levels.WARN, "jpr.warn emits WARN level")
-    assert(messages[3].text == "jpr: watch out", messages[3].text)
+    ava_review.warn("watch out")
+    assert(messages[3].level == vim.log.levels.WARN, "ava_review.warn emits WARN level")
+    assert(messages[3].text == "ava-review: watch out", messages[3].text)
 end
 
-local function test_open_and_review_dispatch(jpr, messages)
+local function test_open_and_review_dispatch(ava_review, messages)
     local opened = {}
-    package.loaded["jpr.session"] = {
+    package.loaded["ava-review.session"] = {
         open = function(number, repo)
             opened = { number = number, repo = repo }
         end,
     }
-    jpr.command({ "open", "https://github.com/octo/gadgets/pull/12" })
-    assert(opened.number == 12 and opened.repo == "octo/gadgets", ":Jpr open passes the URL's repository on: " .. vim.inspect(opened))
+    ava_review.command({ "open", "https://github.com/octo/gadgets/pull/12" })
+    assert(opened.number == 12 and opened.repo == "octo/gadgets", ":AvaReview open passes the URL's repository on: " .. vim.inspect(opened))
     opened = {}
-    jpr.command({ "review", "123" })
-    assert(opened.number == 123 and opened.repo == nil, ":Jpr review 123 opens pull request 123: " .. vim.inspect(opened))
+    ava_review.command({ "review", "123" })
+    assert(opened.number == 123 and opened.repo == nil, ":AvaReview review 123 opens pull request 123: " .. vim.inspect(opened))
     opened = {}
-    jpr.command({ "review", "#45" })
-    assert(opened.number == 45 and opened.repo == nil, ":Jpr review #45 opens pull request 45: " .. vim.inspect(opened))
+    ava_review.command({ "review", "#45" })
+    assert(opened.number == 45 and opened.repo == nil, ":AvaReview review #45 opens pull request 45: " .. vim.inspect(opened))
     opened = {}
-    jpr.command({ "review", "https://github.com/octo/gadgets/pull/9/files" })
-    assert(opened.number == 9 and opened.repo == "octo/gadgets", ":Jpr review passes the URL's repository on: " .. vim.inspect(opened))
+    ava_review.command({ "review", "https://github.com/octo/gadgets/pull/9/files" })
+    assert(opened.number == 9 and opened.repo == "octo/gadgets", ":AvaReview review passes the URL's repository on: " .. vim.inspect(opened))
     local review_message_count = #messages
-    jpr.command({ "review", "abc" })
+    ava_review.command({ "review", "abc" })
     assert(messages[review_message_count + 1].level == vim.log.levels.ERROR, "review with an invalid arg emits ERROR")
     assert(
         messages[review_message_count + 1].text:find("invalid pull request", 1, true),
         "review with an invalid arg matches open: " .. messages[review_message_count + 1].text
     )
-    jpr.command({ "review", "1", "extra" })
+    ava_review.command({ "review", "1", "extra" })
     assert(
         messages[review_message_count + 2].text:find("too many arguments", 1, true),
         "review rejects extra arguments: " .. messages[review_message_count + 2].text
     )
-    package.loaded["jpr.session"] = nil
+    package.loaded["ava-review.session"] = nil
 end
 
-local function test_pr_id_alias_dispatch(jpr, messages)
+local function test_pr_id_alias_dispatch(ava_review, messages)
     local opened = {}
-    package.loaded["jpr.session"] = {
+    package.loaded["ava-review.session"] = {
         open = function(number, repo)
             opened = { number = number, repo = repo }
         end,
     }
-    jpr.command({ "123" })
-    assert(opened.number == 123 and opened.repo == nil, ":Jpr 123 aliases :Jpr open 123: " .. vim.inspect(opened))
+    ava_review.command({ "123" })
+    assert(opened.number == 123 and opened.repo == nil, ":AvaReview 123 aliases :AvaReview open 123: " .. vim.inspect(opened))
     opened = {}
-    jpr.command({ "#456" })
-    assert(opened.number == 456 and opened.repo == nil, ":Jpr #456 aliases :Jpr open #456: " .. vim.inspect(opened))
+    ava_review.command({ "#456" })
+    assert(opened.number == 456 and opened.repo == nil, ":AvaReview #456 aliases :AvaReview open #456: " .. vim.inspect(opened))
     opened = {}
-    jpr.command({ "https://github.com/octo/gadgets/pull/78" })
-    assert(opened.number == 78 and opened.repo == "octo/gadgets", ":Jpr <url> aliases :Jpr open <url>: " .. vim.inspect(opened))
+    ava_review.command({ "https://github.com/octo/gadgets/pull/78" })
+    assert(opened.number == 78 and opened.repo == "octo/gadgets", ":AvaReview <url> aliases :AvaReview open <url>: " .. vim.inspect(opened))
 
     local before_invalid_pr_id = #messages
-    jpr.command({ "0" })
-    assert(#messages == before_invalid_pr_id + 1 and messages[#messages].level == vim.log.levels.ERROR, ":Jpr 0 emits ERROR")
+    ava_review.command({ "0" })
+    assert(#messages == before_invalid_pr_id + 1 and messages[#messages].level == vim.log.levels.ERROR, ":AvaReview 0 emits ERROR")
     assert(messages[#messages].text:find("invalid pull request", 1, true) ~= nil, messages[#messages].text)
-    jpr.command({ "-7" })
-    assert(messages[#messages].level == vim.log.levels.ERROR, ":Jpr -7 emits ERROR")
+    ava_review.command({ "-7" })
+    assert(messages[#messages].level == vim.log.levels.ERROR, ":AvaReview -7 emits ERROR")
     assert(messages[#messages].text:find("invalid pull request", 1, true) ~= nil, messages[#messages].text)
-    jpr.command({ "3.14" })
-    assert(messages[#messages].level == vim.log.levels.ERROR, ":Jpr 3.14 emits ERROR")
+    ava_review.command({ "3.14" })
+    assert(messages[#messages].level == vim.log.levels.ERROR, ":AvaReview 3.14 emits ERROR")
     assert(messages[#messages].text:find("invalid pull request", 1, true) ~= nil, messages[#messages].text)
-    jpr.command({ "123", "extra" })
-    assert(messages[#messages].level == vim.log.levels.ERROR, ":Jpr 123 extra emits ERROR")
+    ava_review.command({ "123", "extra" })
+    assert(messages[#messages].level == vim.log.levels.ERROR, ":AvaReview 123 extra emits ERROR")
     assert(messages[#messages].text:find("too many arguments", 1, true) ~= nil, messages[#messages].text)
-    package.loaded["jpr.session"] = nil
+    package.loaded["ava-review.session"] = nil
 end
 
 local function create_recording_session_stub(calls)
@@ -104,17 +104,17 @@ local function create_recording_session_stub(calls)
     }
 end
 
-local function test_subcommand_and_action_dispatch(jpr, calls)
+local function test_subcommand_and_action_dispatch(ava_review, calls)
     for _, subcommand in ipairs({ "toggle", "reset-layout", "suggest", "expand", "summary", "conversation", "submit", "push" }) do
-        jpr.command({ subcommand })
+        ava_review.command({ subcommand })
     end
-    vim.cmd("1,2Jpr comment")
+    vim.cmd("1,2AvaReview comment")
     for _, action_name in ipairs({ "comment", "suggest_comment", "file_comment", "thread_popup", "next_thread", "prev_thread", "reset_layout", "comment_mode" }) do
-        jpr.action(action_name)
+        ava_review.action(action_name)
     end
-    jpr.command({ "comment-mode" })
-    jpr.command({ "comment-mode", "local" })
-    jpr.command({ "comment-mode", "github" })
+    ava_review.command({ "comment-mode" })
+    ava_review.command({ "comment-mode", "local" })
+    ava_review.command({ "comment-mode", "github" })
 
     local expected_methods = {
         "toggle_view", "reset_layout_current", "suggest_current", "expand_current",
@@ -137,8 +137,8 @@ local function test_subcommand_and_action_dispatch(jpr, calls)
     assert(calls[20].method_name == "set_comment_mode_current" and calls[20].mode == "github")
 end
 
-local function test_normal_and_visual_comment_keymaps(jpr, calls, range_buffer)
-    jpr.bind_buffer_keys(range_buffer)
+local function test_normal_and_visual_comment_keymaps(ava_review, calls, range_buffer)
+    ava_review.bind_buffer_keys(range_buffer)
     vim.api.nvim_win_set_cursor(0, { 1, 0 })
     vim.api.nvim_feedkeys("gc", "xt", false)
     local normal_comment = calls[#calls]
@@ -182,22 +182,29 @@ local function test_reverse_visual_and_ranged_comment_subcommands(calls)
         "reverse visual Vkk gc: " .. vim.inspect(reverse_visual) .. " mode=" .. vim.fn.mode(1)
     )
 
-    vim.cmd("1,2Jpr comment line")
+    vim.cmd("1,2AvaReview comment line")
     local ranged_line = calls[#calls]
     assert(
         ranged_line.method_name == "comment_current" and ranged_line.options.line1 == 1 and ranged_line.options.line2 == 2 and ranged_line.options.range == 2 and not ranged_line.options.suggest and not ranged_line.options.file,
-        "1,2Jpr comment line preserves range: " .. vim.inspect(ranged_line)
+        "1,2AvaReview comment line preserves range: " .. vim.inspect(ranged_line)
     )
 
-    vim.cmd("1,2Jpr comment suggest")
+    vim.cmd("1,2AvaReview comment suggest")
     local ranged_suggest = calls[#calls]
     assert(
         ranged_suggest.method_name == "comment_current" and ranged_suggest.options.line1 == 1 and ranged_suggest.options.line2 == 2 and ranged_suggest.options.range == 2 and ranged_suggest.options.suggest == true,
-        "1,2Jpr comment suggest preserves range: " .. vim.inspect(ranged_suggest)
+        "1,2AvaReview comment suggest preserves range: " .. vim.inspect(ranged_suggest)
+    )
+
+    vim.cmd("2,3AvaRev comment line")
+    local alias_ranged = calls[#calls]
+    assert(
+        alias_ranged.method_name == "comment_current" and alias_ranged.options.line1 == 2 and alias_ranged.options.line2 == 3 and alias_ranged.options.range == 2 and not alias_ranged.options.suggest and not alias_ranged.options.file,
+        "2,3AvaRev comment line dispatches via alias and preserves range: " .. vim.inspect(alias_ranged)
     )
 end
 
-local function test_subcommand_argument_validation_errors(jpr, messages)
+local function test_subcommand_argument_validation_errors(ava_review, messages)
     local error_cases = {
         { args = { "toggle", "split", "extra" }, expected = "too many arguments", label = "extra arg on toggle errors" },
         { args = { "sync", "unexpected" }, expected = "does not accept arguments", label = "arg on sync errors" },
@@ -207,34 +214,34 @@ local function test_subcommand_argument_validation_errors(jpr, messages)
     }
     for _, case in ipairs(error_cases) do
         local message_count_before = #messages
-        jpr.command(case.args)
+        ava_review.command(case.args)
         assert(#messages == message_count_before + 1 and messages[#messages].level == vim.log.levels.ERROR, case.label)
         assert(messages[#messages].text:find(case.expected, 1, true) ~= nil, messages[#messages].text)
     end
 end
 
 return function()
-    local jpr = require("jpr")
+    local ava_review = require("ava-review")
     local messages = {}
-    require("jpr.notify").set_listener(function(_, message, level)
-        messages[#messages + 1] = { text = "jpr: " .. message, level = level }
+    require("ava-review.notify").set_listener(function(_, message, level)
+        messages[#messages + 1] = { text = "ava-review: " .. message, level = level }
     end)
 
-    test_unknown_and_invalid_subcommands(jpr, messages)
-    test_open_and_review_dispatch(jpr, messages)
-    test_pr_id_alias_dispatch(jpr, messages)
+    test_unknown_and_invalid_subcommands(ava_review, messages)
+    test_open_and_review_dispatch(ava_review, messages)
+    test_pr_id_alias_dispatch(ava_review, messages)
 
     local calls = {}
-    package.loaded["jpr.session"] = create_recording_session_stub(calls)
+    package.loaded["ava-review.session"] = create_recording_session_stub(calls)
     local range_buffer = vim.api.nvim_create_buf(false, true)
     vim.api.nvim_win_set_buf(0, range_buffer)
     vim.api.nvim_buf_set_lines(range_buffer, 0, -1, false, { "one", "two", "three", "four", "five" })
 
-    test_subcommand_and_action_dispatch(jpr, calls)
-    test_normal_and_visual_comment_keymaps(jpr, calls, range_buffer)
+    test_subcommand_and_action_dispatch(ava_review, calls)
+    test_normal_and_visual_comment_keymaps(ava_review, calls, range_buffer)
     test_reverse_visual_and_ranged_comment_subcommands(calls)
-    test_subcommand_argument_validation_errors(jpr, messages)
+    test_subcommand_argument_validation_errors(ava_review, messages)
 
     vim.api.nvim_buf_delete(range_buffer, { force = true })
-    package.loaded["jpr.session"] = nil
+    package.loaded["ava-review.session"] = nil
 end

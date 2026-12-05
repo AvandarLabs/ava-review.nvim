@@ -1,18 +1,18 @@
 -- Multi-tab shared ReviewCore, state fan-out, deduplicated toasts, crash
--- propagation, refcounted engine shutdown, and :Jpr open tab reuse specs.
+-- propagation, refcounted engine shutdown, and :AvaReview open tab reuse specs.
 local root = vim.fs.dirname(vim.fs.dirname(vim.fs.dirname(vim.fn.fnamemodify(debug.getinfo(1, "S").source:sub(2), ":p"))))
 package.path = root .. "/lua/?.lua;" .. root .. "/lua/?/init.lua;" .. package.path
 
-dofile(root .. "/plugin/jpr.lua")
+dofile(root .. "/plugin/ava-review.lua")
 local helpers = dofile(root .. "/tests/lua/support/helpers.lua")
 
-local jpr = require("jpr")
-local main_window = require("jpr.views.main_window")
-local notify = require("jpr.notify")
-local panel_view = require("jpr.views.panel")
-local session = require("jpr.session")
-local stream_view = require("jpr.views.stream")
-local view_mode = require("jpr.view_mode")
+local ava_review = require("ava-review")
+local main_window = require("ava-review.views.main_window")
+local notify = require("ava-review.notify")
+local panel_view = require("ava-review.views.panel")
+local session = require("ava-review.session")
+local stream_view = require("ava-review.views.stream")
+local view_mode = require("ava-review.view_mode")
 
 local fake_engine = root .. "/tests/lua/fixtures/fake_engine.sh"
 
@@ -43,14 +43,14 @@ local function create_two_tab_review()
     vim.fn.writefile({ "hello", "new" }, worktree .. "/README.md")
     vim.fn.writefile({ "local x = 1" }, worktree .. "/src/main.lua")
 
-    jpr.setup({ binary = fake_engine, agent_load_toggleterm = false, view = "unified" })
+    ava_review.setup({ binary = fake_engine, agent_load_toggleterm = false, view = "unified" })
     session.start({ worktree = worktree, repo = "octo/widgets", number = 7 })
     local tab1 = session.current()
     assert(vim.wait(3000, function()
         return tab1.ready == true and tab1.view.pr ~= nil and tab1.panel ~= nil and tab1.stream ~= nil and tab1.stream.layout ~= nil
     end), "tab1 initialized and synced")
 
-    require("jpr.session.clone").with_internal_tabnew(function()
+    require("ava-review.session.clone").with_internal_tabnew(function()
         vim.cmd("tabnew")
     end)
     local tab2_handle = vim.api.nvim_get_current_tabpage()
@@ -137,7 +137,7 @@ local function test_expand_threads_expands_diff_extmarks_and_refreshes_sibling_s
     vim.api.nvim_set_current_tabpage(tab1.tab)
     main_window.edit(tab1, main_window.find(tab1), "README.md")
     local readme_buffer = vim.api.nvim_get_current_buf()
-    local thread_namespace = vim.api.nvim_get_namespaces()["jpr-threads"]
+    local thread_namespace = vim.api.nvim_get_namespaces()["ava-review-threads"]
     assert(vim.wait(2000, function()
         return #vim.api.nvim_buf_get_extmarks(readme_buffer, thread_namespace, 0, -1, {}) > 0
     end), "collapsed thread marker drawn on README.md")
@@ -181,18 +181,18 @@ local function test_agent_replied_event_emits_single_toast_across_sibling_tabs()
     helpers.close_all_review_tabs(session)
 end
 
-local function test_jpr_open_reuses_existing_pr_tab()
+local function test_ava_review_open_reuses_existing_pr_tab()
     local tab1, tab2 = create_two_tab_review()
     vim.api.nvim_set_current_tabpage(tab2.tab)
     session.open(7, "octo/widgets")
-    assert(vim.api.nvim_get_current_tabpage() == tab2.tab, ":Jpr open stays on current tab of PR #7")
-    require("jpr.session.clone").with_internal_tabnew(function()
+    assert(vim.api.nvim_get_current_tabpage() == tab2.tab, ":AvaReview open stays on current tab of PR #7")
+    require("ava-review.session.clone").with_internal_tabnew(function()
         vim.cmd("tabnew")
     end)
     local non_review_tab = vim.api.nvim_get_current_tabpage()
     session.open(7, "octo/widgets")
     local jumped_tab = vim.api.nvim_get_current_tabpage()
-    assert(jumped_tab == tab1.tab or jumped_tab == tab2.tab, ":Jpr open jumps to an existing PR #7 tab")
+    assert(jumped_tab == tab1.tab or jumped_tab == tab2.tab, ":AvaReview open jumps to an existing PR #7 tab")
     vim.cmd.tabclose(vim.api.nvim_tabpage_get_number(non_review_tab))
     helpers.close_all_review_tabs(session)
 end
@@ -244,7 +244,7 @@ test_local_comments_and_comment_mode_sync_across_sibling_tabs()
 test_panel_hide_viewed_filter_stays_tab_local()
 test_expand_threads_expands_diff_extmarks_and_refreshes_sibling_stream()
 test_agent_replied_event_emits_single_toast_across_sibling_tabs()
-test_jpr_open_reuses_existing_pr_tab()
+test_ava_review_open_reuses_existing_pr_tab()
 test_shared_engine_stays_alive_until_last_review_tab_closes()
 test_crash_propagates_read_only_to_all_tabs_with_single_toast()
 

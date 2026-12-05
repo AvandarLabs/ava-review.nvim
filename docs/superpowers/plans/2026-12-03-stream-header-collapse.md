@@ -4,18 +4,18 @@
 
 **Goal:** Enable collapsing any expanded file diff in the full diff stream by pressing `h` or `<Left>` on its file header line (synchronized across split panes), while preserving normal horizontal movement inside file contents and synchronized `l` / `<Right>` expansion on collapsed file headers.
 
-**Architecture:** Extend `lua/jpr/render/stream.lua` so every file with body rows emits a `{ first, last, closed }` entry in `layout.folds` and add `is_file_header_line(layout, line)`. Update `lua/jpr/views/stream/folds.lua` to create open manual folds for unviewed files while preserving the window view on redraw, display `▸` in `foldtext()` for manually collapsed unviewed/dismissed files, and keep split panes synchronized with `syncbind`. Bind Normal-mode `h`, `<Left>`, `l`, and `<Right>` in `lua/jpr/views/stream/navigation.lua`, add stream fold shortcuts to `lua/jpr/views/cheatsheet.lua`, and update active docs and Lua specs.
+**Architecture:** Extend `lua/ava-review/render/stream.lua` so every file with body rows emits a `{ first, last, closed }` entry in `layout.folds` and add `is_file_header_line(layout, line)`. Update `lua/ava-review/views/stream/folds.lua` to create open manual folds for unviewed files while preserving the window view on redraw, display `▸` in `foldtext()` for manually collapsed unviewed/dismissed files, and keep split panes synchronized with `syncbind`. Bind Normal-mode `h`, `<Left>`, `l`, and `<Right>` in `lua/ava-review/views/stream/navigation.lua`, add stream fold shortcuts to `lua/ava-review/views/cheatsheet.lua`, and update active docs and Lua specs.
 
-**Tech Stack:** Neovim Lua (`lua/jpr/`), headless Neovim Lua spec suite (`./scripts/test-lua.sh`), `just check`.
+**Tech Stack:** Neovim Lua (`lua/ava-review/`), headless Neovim Lua spec suite (`./scripts/test-lua.sh`), `just check`.
 
 ---
 
 ## File Structure
 
-- `lua/jpr/render/stream.lua`: Emit `{ first, last, closed }` fold ranges for every file with at least one body row below its header (omitting header-only files), and export pure helper `M.is_file_header_line(layout, line)`.
-- `lua/jpr/views/stream/folds.lua`: Normalize leading `▾` to `▸` in `M.foldtext()`, open `fold.closed == false` ranges while preserving window view (`winsaveview` / `winrestview`) in `M.set_folds(win, folds)`, and resolve tab-scoped `main_win` + `syncbind` in `M.toggle_fold(session, command)`.
-- `lua/jpr/views/stream/navigation.lua`: Add Normal-mode `h`, `<Left>`, `l`, and `<Right>` mappings with count-preserving horizontal fallback, header-only collapse via `toggle_fold(session, "zc")`, idempotent closed-fold guard on left motion, and synchronized `toggle_fold(session, "zo")` expand on right motion.
-- `lua/jpr/views/cheatsheet.lua`: Document `h / <Left>`, `l / <Right>`, and `zo / zc / za` stream fold shortcuts under `Diff & Stream Views`.
+- `lua/ava-review/render/stream.lua`: Emit `{ first, last, closed }` fold ranges for every file with at least one body row below its header (omitting header-only files), and export pure helper `M.is_file_header_line(layout, line)`.
+- `lua/ava-review/views/stream/folds.lua`: Normalize leading `▾` to `▸` in `M.foldtext()`, open `fold.closed == false` ranges while preserving window view (`winsaveview` / `winrestview`) in `M.set_folds(win, folds)`, and resolve tab-scoped `main_win` + `syncbind` in `M.toggle_fold(session, command)`.
+- `lua/ava-review/views/stream/navigation.lua`: Add Normal-mode `h`, `<Left>`, `l`, and `<Right>` mappings with count-preserving horizontal fallback, header-only collapse via `toggle_fold(session, "zc")`, idempotent closed-fold guard on left motion, and synchronized `toggle_fold(session, "zo")` expand on right motion.
+- `lua/ava-review/views/cheatsheet.lua`: Document `h / <Left>`, `l / <Right>`, and `zo / zc / za` stream fold shortcuts under `Diff & Stream Views`.
 - `tests/lua/stream_render_spec.lua`: Unit tests for `{ first, last, closed }` fold ranges on all foldable files and `stream.is_file_header_line`.
 - `tests/lua/stream_view_spec/folds.lua` & `tests/lua/stream_view_spec.lua`: Headless Neovim integration specs exercising real `h`, `<Left>`, `l`, `<Right>` keypresses (including counts, viewed/unviewed/header-only files, body-line movement, `'foldopen'` independence, `foldtext()` glyph, and split-pane synchronization from both panes).
 - `tests/lua/cheatsheet_spec.lua`: Verify the new stream fold shortcut rows appear in the default cheatsheet layout.
@@ -23,10 +23,10 @@
 
 ---
 
-### Task 1: Emit all-file fold ranges and add `is_file_header_line` in `lua/jpr/render/stream.lua`
+### Task 1: Emit all-file fold ranges and add `is_file_header_line` in `lua/ava-review/render/stream.lua`
 
 **Files:**
-- Modify: `lua/jpr/render/stream.lua:178-261`
+- Modify: `lua/ava-review/render/stream.lua:178-261`
 - Test: `tests/lua/stream_render_spec.lua:49-65, 97-103`
 
 - [ ] **Step 1: Write failing tests in `tests/lua/stream_render_spec.lua`**
@@ -70,9 +70,9 @@ assert(stream.is_file_header_line(nil, 1) == false, "nil layout returns false")
 Run: `nvim --headless -u NONE -i NONE -l tests/lua/stream_render_spec.lua`
 Expected: FAIL on `every file with body rows gets a fold range with viewed files closed` because `unified.folds` currently only contains `{ { first = 6, last = 8 } }`.
 
-- [ ] **Step 3: Implement all-file fold recording and `M.is_file_header_line` in `lua/jpr/render/stream.lua`**
+- [ ] **Step 3: Implement all-file fold recording and `M.is_file_header_line` in `lua/ava-review/render/stream.lua`**
 
-Replace `close_fold` (`lua/jpr/render/stream.lua:178-184`) with:
+Replace `close_fold` (`lua/ava-review/render/stream.lua:178-184`) with:
 
 ```lua
 --- Records a file's fold range from `first_line` to `last_line` when the file
@@ -88,7 +88,7 @@ local function record_file_fold(layout, first_line, last_line, is_closed)
 end
 ```
 
-Update `M.create_layout_from_stream` (`lua/jpr/render/stream.lua:229-248`):
+Update `M.create_layout_from_stream` (`lua/ava-review/render/stream.lua:229-248`):
 
 ```lua
     local file_start
@@ -101,7 +101,7 @@ Update `M.create_layout_from_stream` (`lua/jpr/render/stream.lua:229-248`):
             file_start = line
             is_file_closed = row.folded == true
             hunk_index = 0
-            add_line_to_all_columns(layout.columns, M.build_file_header(row), "JprFileHeader")
+            add_line_to_all_columns(layout.columns, M.build_file_header(row), "AvaReviewFileHeader")
             layout.files[#layout.files + 1] = { line = line, path = row.path, viewed = row.viewed }
             layout.targets[line] = { path = row.path, line = 1 }
         else
@@ -136,7 +136,7 @@ Expected: `stream_render_spec: ok`
 - [ ] **Step 5: Commit Task 1**
 
 ```bash
-git add lua/jpr/render/stream.lua tests/lua/stream_render_spec.lua
+git add lua/ava-review/render/stream.lua tests/lua/stream_render_spec.lua
 git commit -m "feat(stream): emit fold ranges for all files and add header-line lookup"
 ```
 
@@ -145,8 +145,8 @@ git commit -m "feat(stream): emit fold ranges for all files and add header-line 
 ### Task 2: Support open/closed folds in `folds.lua` and bind `h` / `<Left>` / `l` / `<Right>` in `navigation.lua`
 
 **Files:**
-- Modify: `lua/jpr/views/stream/folds.lua:1-92`
-- Modify: `lua/jpr/views/stream/navigation.lua:128-155`
+- Modify: `lua/ava-review/views/stream/folds.lua:1-92`
+- Modify: `lua/ava-review/views/stream/navigation.lua:128-155`
 - Create: `tests/lua/stream_view_spec/folds.lua`
 - Modify: `tests/lua/stream_view_spec.lua:33-36`
 
@@ -171,7 +171,7 @@ return function(context)
     local review = context.review
     local folded_stream = context.folded_stream
 
-    local stream_view = require("jpr.views.stream")
+    local stream_view = require("ava-review.views.stream")
 
     local function press_normal_key(lhs)
         local keys = vim.api.nvim_replace_termcodes(lhs, true, false, true)
@@ -370,17 +370,17 @@ end
 Run: `XDG_STATE_HOME=$(mktemp -d) nvim --headless -u NONE -i NONE -l tests/lua/stream_view_spec.lua`
 Expected: FAIL in `tests/lua/stream_view_spec/folds.lua` (`unviewed a.md starts expanded` fails because `set_folds` does not open `closed == false` folds yet, and `h` / `<Left>` / `l` / `<Right>` mappings do not exist yet).
 
-- [ ] **Step 3: Update `lua/jpr/views/stream/folds.lua` and `lua/jpr/views/stream/navigation.lua`**
+- [ ] **Step 3: Update `lua/ava-review/views/stream/folds.lua` and `lua/ava-review/views/stream/navigation.lua`**
 
-Update `M.foldtext`, `M.toggle_fold`, and `M.set_folds` in `lua/jpr/views/stream/folds.lua`:
+Update `M.foldtext`, `M.toggle_fold`, and `M.set_folds` in `lua/ava-review/views/stream/folds.lua`:
 
 ```lua
 --- Virtual-text foldtext for collapsed files: renders only the sanitized file
---- header line with a collapsed `▸` indicator in `JprFileHeader` and no banner.
+--- header line with a collapsed `▸` indicator in `AvaReviewFileHeader` and no banner.
 function M.foldtext()
     local line_text = vim.fn.getline(vim.v.foldstart)
     local collapsed_line = line_text:gsub("^▾", "▸")
-    return { { vim.fn.strtrans(collapsed_line), "JprFileHeader" } }
+    return { { vim.fn.strtrans(collapsed_line), "AvaReviewFileHeader" } }
 end
 ```
 
@@ -447,7 +447,7 @@ function M.set_folds(win, folds)
 end
 ```
 
-In `lua/jpr/views/stream/navigation.lua`, add `LEFT_MOTION`, `RIGHT_MOTION`, `run_horizontal_motion`, `handle_left`, and `handle_right`, and register the mappings in `map_keys`:
+In `lua/ava-review/views/stream/navigation.lua`, add `LEFT_MOTION`, `RIGHT_MOTION`, `run_horizontal_motion`, `handle_left`, and `handle_right`, and register the mappings in `map_keys`:
 
 ```lua
 local LEFT_MOTION = vim.api.nvim_replace_termcodes("<Left>", true, false, true)
@@ -499,16 +499,16 @@ Expected: `stream_view_spec: ok` and `stream_render_spec: ok`
 - [ ] **Step 5: Commit Task 2**
 
 ```bash
-git add lua/jpr/views/stream/folds.lua lua/jpr/views/stream/navigation.lua tests/lua/stream_view_spec.lua tests/lua/stream_view_spec/folds.lua
+git add lua/ava-review/views/stream/folds.lua lua/ava-review/views/stream/navigation.lua tests/lua/stream_view_spec.lua tests/lua/stream_view_spec/folds.lua
 git commit -m "feat(stream): collapse expanded files with h and Left on file header"
 ```
 
 ---
 
-### Task 3: Document stream fold shortcuts in `lua/jpr/views/cheatsheet.lua`
+### Task 3: Document stream fold shortcuts in `lua/ava-review/views/cheatsheet.lua`
 
 **Files:**
-- Modify: `lua/jpr/views/cheatsheet.lua:35-42`
+- Modify: `lua/ava-review/views/cheatsheet.lua:35-42`
 - Test: `tests/lua/cheatsheet_spec.lua:95-99`
 
 - [ ] **Step 1: Write failing assertions in `tests/lua/cheatsheet_spec.lua`**
@@ -526,9 +526,9 @@ Add the following entries to `EXPECTED_DEFAULT_ITEMS` in `tests/lua/cheatsheet_s
 Run: `XDG_STATE_HOME=$(mktemp -d) nvim --headless -u NONE -i NONE -l tests/lua/cheatsheet_spec.lua`
 Expected: FAIL with `default layout missing: Collapse file diff on file header (stream)`.
 
-- [ ] **Step 3: Add stream fold entries in `lua/jpr/views/cheatsheet.lua`**
+- [ ] **Step 3: Add stream fold entries in `lua/ava-review/views/cheatsheet.lua`**
 
-In `create_diff_section_from_keys` (`lua/jpr/views/cheatsheet.lua:35-41`), add:
+In `create_diff_section_from_keys` (`lua/ava-review/views/cheatsheet.lua:35-41`), add:
 
 ```lua
             { key = "<CR>", desc = "Open real file at cursor (stream)" },
@@ -547,7 +547,7 @@ Expected: `cheatsheet_spec: ok`
 - [ ] **Step 5: Commit Task 3**
 
 ```bash
-git add lua/jpr/views/cheatsheet.lua tests/lua/cheatsheet_spec.lua
+git add lua/ava-review/views/cheatsheet.lua tests/lua/cheatsheet_spec.lua
 git commit -m "feat(cheatsheet): document stream fold shortcuts"
 ```
 
@@ -564,7 +564,7 @@ git commit -m "feat(cheatsheet): document stream fold shortcuts"
 
 Update the stream table (`README.md:164-175`) to document `h` / `<Left>`, `l` / `<Right>`, and `zo` / `zc` / `za`, and note that viewed files start folded while any file with diff lines can be collapsed on its header line.
 
-- [ ] **Step 2: Update `docs/architecture.md` `jpr.render.stream` and `jpr.views.stream` entries**
+- [ ] **Step 2: Update `docs/architecture.md` `ava-review.render.stream` and `ava-review.views.stream` entries**
 
 Document all-file fold ranges (`{ first, last, closed }`), `is_file_header_line`, `foldtext()` `▸` normalization, view-preserving `set_folds`, and synchronized `h`/`<Left>` and `l`/`<Right>` stream folding alongside `zo`/`zc`/`za`.
 

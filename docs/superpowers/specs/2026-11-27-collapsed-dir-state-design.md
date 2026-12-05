@@ -18,7 +18,7 @@ Viewed files and local threads survive a restarted review session because they l
 
 ## Non-Goals
 
-- A new `:Jpr` or `jpr-review` command. Collapse stays a sidebar key and mouse action.
+- A new `:AvaReview` or `ava-review` command. Collapse stays a sidebar key and mouse action.
 - Auto-collapse when a file becomes viewed.
 - Expanding because a local-only file's viewed state changed, or because the reviewer edited a file on disk.
 - Changing how the diff stream folds viewed files.
@@ -33,7 +33,7 @@ Viewed files and local threads survive a restarted review session because they l
 
 - Generic crates under `crates/review-*` stay free of Neovim, Lua, and TUI dependencies.
 - `local.json` stays version 1. `collapsedDirs` defaults to empty so older files still load.
-- `PROTOCOL_VERSION` becomes 11 in `crates/review-rpc/src/protocol.rs`, `lua/jpr/rpc.lua`, the fake engine default, `docs/protocol.md`, and `docs/architecture.md`.
+- `PROTOCOL_VERSION` becomes 11 in `crates/review-rpc/src/protocol.rs`, `lua/ava-review/rpc.lua`, the fake engine default, `docs/protocol.md`, and `docs/architecture.md`.
 - `setCollapsed` is stdio-only. The Unix socket refuses it with `-32600`, the same way it refuses `setViewed`.
 - No em dashes in comments, docs, or user-facing copy.
 - New functions stay at or under 45 lines.
@@ -121,9 +121,9 @@ Examples:
 
 ### 6. Sidebar
 
-`jpr.render.panel.build` keeps accepting `opts.collapsed_dirs`, so its drawing tests stay direct.
+`ava-review.render.panel.build` keeps accepting `opts.collapsed_dirs`, so its drawing tests stay direct.
 
-`jpr.views.panel` treats `view.collapsedDirs` as the source of truth:
+`ava-review.views.panel` treats `view.collapsedDirs` as the source of truth:
 
 - Each `render` builds the set from `view.collapsedDirs` (an array of strings; anything else means nothing is collapsed) and passes it to `build`.
 - `h`, `l`, `<CR>`, `o`, and a directory click send `setCollapsed` with that row's `path` and the new boolean, then render from the returned view.

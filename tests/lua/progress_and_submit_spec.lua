@@ -3,12 +3,12 @@
 local root = vim.fs.dirname(vim.fs.dirname(vim.fs.dirname(vim.fn.fnamemodify(debug.getinfo(1, "S").source:sub(2), ":p"))))
 package.path = root .. "/lua/?.lua;" .. root .. "/lua/?/init.lua;" .. package.path
 
-local notify = require("jpr.notify")
-local progress = require("jpr.session.progress")
-local render_submit = require("jpr.render.submit")
-local session = require("jpr.session")
-local submit_view = require("jpr.views.submit")
-local events = require("jpr.session.events")
+local notify = require("ava-review.notify")
+local progress = require("ava-review.session.progress")
+local render_submit = require("ava-review.render.submit")
+local session = require("ava-review.session")
+local submit_view = require("ava-review.views.submit")
+local events = require("ava-review.session.events")
 
 local function assert_eq(actual, expected, label)
     if actual ~= expected then

@@ -20,7 +20,7 @@ This change:
 - Batches multi-file viewed updates into one atomic request and remote sync so toggling a directory completes in a single round-trip (§4).
 - Collapses viewed files in the full branch diff<sup>G4</sup> onto a single file header line while keeping `zo` in-place expansion (§5).
 - Adds recursive directory viewed toggling in the sidebar<sup>G9</sup>, live full-diff collapse and expand updates, and automatic advancement to the next unviewed file (§6).
-- Adds `gF`, `:Jpr full`, and a context-aware `Full Branch Diff` palette<sup>G2</sup> command to return to the full branch diff<sup>G4</sup>, plus `gv` to toggle viewed from any review buffer (§7).
+- Adds `gF`, `:AvaReview full`, and a context-aware `Full Branch Diff` palette<sup>G2</sup> command to return to the full branch diff<sup>G4</sup>, plus `gv` to toggle viewed from any review buffer (§7).
 
 ## 2. Background technical context
 
@@ -29,7 +29,7 @@ crates/
 ├── review-core/          (changed)
 ├── review-forge-github/  (changed)
 └── review-rpc/           (changed)
-lua/jpr/
+lua/ava-review/
 ├── init.lua              (changed)
 ├── rpc.lua               (changed)
 ├── commands/
@@ -50,11 +50,11 @@ lua/jpr/
 | --- | --- |
 | `review-core` | The frontend-neutral Rust review engine that owns pull request and worktree<sup>G10</sup> state, viewed marks, and event broadcasts. Calls the `Forge` port to sync with GitHub and persists state through the store. |
 | `review-forge-github` | The GitHub adapter for the `Forge` port. Runs `gh api graphql` queries and mutations to read pull requests and update viewed marks on GitHub. |
-| `review-rpc` | The stdio JSON-RPC server running inside `jpr-review serve`. Translates Neovim requests (such as `setViewed`) into `ReviewSession` calls and pushes `event` notifications (such as `viewedChanged`) back to Neovim. |
-| `jpr/init.lua` | The Neovim plugin entry point for `setup()`, default review keymaps, and `:Jpr` command dispatch. Builds the palette<sup>G2</sup> context passed to `tui` when the user opens `:Jpr`. |
-| `rpc.lua` | The Neovim client for `review-rpc`. Sends JSON-RPC requests to `jpr-review serve`, verifies `PROTOCOL_VERSION`, and forwards `event` notifications to `session`. |
-| `commands/schema.lua` | The declarative catalog of `:Jpr` commands and `COMMAND_ALIASES` (such as `full` resolving to `stream`). Read by `tui` to populate the command palette<sup>G2</sup>. |
-| `tui` | The interactive `:Jpr` command palette<sup>G2</sup> and schema runner in Neovim. Filters commands with `command.when(context)` predicates and dispatches the selected command. |
+| `review-rpc` | The stdio JSON-RPC server running inside `ava-review serve`. Translates Neovim requests (such as `setViewed`) into `ReviewSession` calls and pushes `event` notifications (such as `viewedChanged`) back to Neovim. |
+| `jpr/init.lua` | The Neovim plugin entry point for `setup()`, default review keymaps, and `:AvaReview` command dispatch. Builds the palette<sup>G2</sup> context passed to `tui` when the user opens `:AvaReview`. |
+| `rpc.lua` | The Neovim client for `review-rpc`. Sends JSON-RPC requests to `ava-review serve`, verifies `PROTOCOL_VERSION`, and forwards `event` notifications to `session`. |
+| `commands/schema.lua` | The declarative catalog of `:AvaReview` commands and `COMMAND_ALIASES` (such as `full` resolving to `stream`). Read by `tui` to populate the command palette<sup>G2</sup>. |
+| `tui` | The interactive `:AvaReview` command palette<sup>G2</sup> and schema runner in Neovim. Filters commands with `command.when(context)` predicates and dispatches the selected command. |
 | `session` | Tracks the active review tab's<sup>G8</sup> `SessionView` in Neovim and fans out engine `event` notifications to open views. Houses buffer-aware commands (`toggle_viewed_current`, `stream_current`) called by keymaps. |
 | `render` | Pure Lua renderers that turn engine read models into buffer text and navigation metadata. Computes file fold ranges for `views/stream` and directory toggle paths and next-unviewed targets for `views/panel.lua`. |
 | `views/stream` | The Full Branch Diff<sup>G4</sup> view showing all changed files in one continuous buffer (unified mode) or two aligned panes (split mode). Manages stream window fold options, `foldtext()`, split-synced fold toggles, and jumps between file headers. |
@@ -71,7 +71,7 @@ This change crosses every layer of the workspace while preserving the architectu
 ```mermaid
 %%{init: {'themeVariables': {'fontSize': '18px'}, 'flowchart': {'wrappingWidth': 360}}}%%
 flowchart TD
-  UserAction["User presses v, gv, gF, or :Jpr in Neovim"]
+  UserAction["User presses v, gv, gF, or :AvaReview in Neovim"]
   PaletteOrNav["Palette filters Full Branch Diff via command.when(context)<br/>or gF calls session.stream_current()"]
   ToggleDispatch["toggle_viewed_current() or panel<br/>toggle_viewed_under_cursor()<br/>collects single path or<br/>recursive directory paths"]
   RpcV10["JSON-RPC v10 setViewed<br/>accepts path or non-empty paths[]"]
@@ -149,7 +149,7 @@ impl ReviewSession {
 
 Validating every path in `classify_viewed_paths` before `apply_linked_viewed_paths` guarantees atomicity: if any single path in a batch is not a changed file in the review, the call returns an error and mutates neither local state nor the forge<sup>G3</sup>. Existing single-file callers continue to work because `ReviewSession::set_viewed` now delegates directly to `set_viewed_paths(&[path.to_owned()], viewed)`.
 
-To keep directory prefix matching consistent with the engine's domain rules (guarding against sibling directories with shared prefixes such as `src/a` versus `src/a-extra`), `crates/review-core/src/viewed.rs` exports `is_path_in_directory` (requiring an exact `"/"` segment boundary after trimming trailing slashes) and `collect_directory_toggle_paths` (returning all descendants to mark viewed when any descendant is `Unviewed` or `Dismissed`, or all descendants to unmark when every descendant is already `Viewed`). The Neovim sidebar<sup>G9</sup> currently evaluates the same rule in Lua (`lua/jpr/render/panel.lua`, §6) before sending `paths` over RPC, while `review-core` re-exports the Rust helpers for future CLI or engine callers.
+To keep directory prefix matching consistent with the engine's domain rules (guarding against sibling directories with shared prefixes such as `src/a` versus `src/a-extra`), `crates/review-core/src/viewed.rs` exports `is_path_in_directory` (requiring an exact `"/"` segment boundary after trimming trailing slashes) and `collect_directory_toggle_paths` (returning all descendants to mark viewed when any descendant is `Unviewed` or `Dismissed`, or all descendants to unmark when every descendant is already `Viewed`). The Neovim sidebar<sup>G9</sup> currently evaluates the same rule in Lua (`lua/ava-review/render/panel.lua`, §6) before sending `paths` over RPC, while `review-core` re-exports the Rust helpers for future CLI or engine callers.
 
 On the GitHub forge<sup>G3</sup> side, `GhForge::set_viewed_many` chunks `paths` into slices of `BATCH_VIEWED_CHUNK_SIZE` (50) and sends one aliased GraphQL mutation per chunk built by `build_batch_viewed_mutation`.
 
@@ -180,7 +180,7 @@ pub fn build_batch_viewed_mutation(
 
 Untrusted file paths from a pull request are never interpolated into the GraphQL query string: each path is bound strictly through a JSON variable (`$p0`, `$p1`, ...), preventing GraphQL injection even when a branch contains quotes, braces, or control characters in filenames. Inside `apply_linked_viewed_paths`, only linked files whose viewed state actually changed or that already have a pending queued mark<sup>G7</sup> are collected into `forge_paths` and sent to GitHub. If the forge<sup>G3</sup> call fails, every path in `forge_paths` is recorded in the persisted retry queue (`saved.registry.queued_viewed`) so the next sync retries them without losing the reviewer's local toggle.
 
-Because `setViewed` now accepts either `{ path: string, viewed: bool }` or `{ paths: string[], viewed: bool }` (rejecting payloads that omit both, pass both, or pass an empty `paths` array via `get_viewed_paths_from_params` in `crates/review-rpc/src/params.rs`), `PROTOCOL_VERSION` in `crates/review-rpc/src/protocol.rs` and `PROTOCOL_VERSION` in `lua/jpr/rpc.lua` bump from `9` to `10`.
+Because `setViewed` now accepts either `{ path: string, viewed: bool }` or `{ paths: string[], viewed: bool }` (rejecting payloads that omit both, pass both, or pass an empty `paths` array via `get_viewed_paths_from_params` in `crates/review-rpc/src/params.rs`), `PROTOCOL_VERSION` in `crates/review-rpc/src/protocol.rs` and `PROTOCOL_VERSION` in `lua/ava-review/rpc.lua` bump from `9` to `10`.
 
 ## 5. Collapsed viewed files in the full branch diff fold onto their header line
 
@@ -188,40 +188,40 @@ Independent of the batching changes in §4, this strand fixes how collapsed view
 
 ### The Problem
 
-Previously, `lua/jpr/render/stream.lua` created manual folds from `header_line + 1` to `body_end`. In Neovim, folding the body below the header left the header line visible on line 1 and Neovim's default fold banner (`+-- N lines: ...`) on line 2, doubling vertical clutter for every viewed file.
+Previously, `lua/ava-review/render/stream.lua` created manual folds from `header_line + 1` to `body_end`. In Neovim, folding the body below the header left the header line visible on line 1 and Neovim's default fold banner (`+-- N lines: ...`) on line 2, doubling vertical clutter for every viewed file.
 
 ### The Solution
 
-File folds now start on `header_line` itself (`first = header_line`, `last = body_end`, created only when `first_line < last_line` so header-only files without diff body lines stay as a single unfolded line), and `lua/jpr/views/stream/init.lua` sets three window-local options on stream<sup>G4</sup> windows: `foldminlines = 0` (so Neovim never refuses to close a short fold based on minimum line count), `foldtext = "v:lua.require('jpr.views.stream').foldtext()"` (to display the header line itself as the fold label), and `fillchars` with `fold: ` (replacing Neovim's default trailing `-` padding after the fold text with blank space while preserving all other user `fillchars` entries).
+File folds now start on `header_line` itself (`first = header_line`, `last = body_end`, created only when `first_line < last_line` so header-only files without diff body lines stay as a single unfolded line), and `lua/ava-review/views/stream/init.lua` sets three window-local options on stream<sup>G4</sup> windows: `foldminlines = 0` (so Neovim never refuses to close a short fold based on minimum line count), `foldtext = "v:lua.require('ava-review.views.stream').foldtext()"` (to display the header line itself as the fold label), and `fillchars` with `fold: ` (replacing Neovim's default trailing `-` padding after the fold text with blank space while preserving all other user `fillchars` entries).
 
-**File: `lua/jpr/views/stream/init.lua`**
+**File: `lua/ava-review/views/stream/init.lua`**
 
 ```lua {1-4,10-17}
 function M.foldtext()
     local line_text = vim.fn.getline(vim.v.foldstart)
-    return { { vim.fn.strtrans(line_text), "JprFileHeader" } }
+    return { { vim.fn.strtrans(line_text), "AvaReviewFileHeader" } }
 end
 ...
 function M.restore_window_fold_options(win)
     if not win or not vim.api.nvim_win_is_valid(win) then
         return
     end
-    local saved = vim.w[win].jpr_stream_fold_opts
+    local saved = vim.w[win].ava_review_stream_fold_opts
     if type(saved) ~= "table" then
         return
     end
-    vim.w[win].jpr_stream_fold_opts = nil
+    vim.w[win].ava_review_stream_fold_opts = nil
     for _, name in ipairs(STREAM_FOLD_OPTIONS) do
         vim.api.nvim_set_option_value(name, saved[name], { win = win, scope = "local" })
     end
 end
 ```
 
-Because `foldtext()` returns virtual text chunks containing `vim.fn.strtrans(line_text)` highlighted with `JprFileHeader`, untrusted filenames with control characters cannot break display rendering, and the collapsed fold renders as the exact single line `▸ ✓ path  +N -M`. When the user opens a normal file in the same main window, a `BufWinLeave` autocommand on the stream<sup>G4</sup> buffer calls `restore_window_fold_options(win)` synchronously so `foldtext`, `fillchars`, and `foldminlines` never leak onto regular code buffers.
+Because `foldtext()` returns virtual text chunks containing `vim.fn.strtrans(line_text)` highlighted with `AvaReviewFileHeader`, untrusted filenames with control characters cannot break display rendering, and the collapsed fold renders as the exact single line `▸ ✓ path  +N -M`. When the user opens a normal file in the same main window, a `BufWinLeave` autocommand on the stream<sup>G4</sup> buffer calls `restore_window_fold_options(win)` synchronously so `foldtext`, `fillchars`, and `foldminlines` never leak onto regular code buffers.
 
 Three navigation details were updated to match header-inclusive folds:
 - **Side-by-side fold commands stay synchronized across both panes:** When the full branch diff<sup>G4</sup> is shown in split mode (base pane on the left, head pane in the main window), `M.toggle_fold(session, command)` intercepts `zo`, `zc`, and `za` and runs the fold command at the same line in both windows so the two panes stay aligned.
-- **File jumps (`]f` and `[f`) still land on collapsed viewed headers:** Because folds now start on `header_line` (making `vim.fn.foldclosed(line) == line`), `jump` in `lua/jpr/views/stream/navigation.lua` now retains `kind == "files"` targets where `closed_start == line` instead of filtering out every line inside a closed fold, so `]f`/`[f` still step across collapsed viewed files while `]h`/`[h` and thread jumps continue skipping folded bodies.
+- **File jumps (`]f` and `[f`) still land on collapsed viewed headers:** Because folds now start on `header_line` (making `vim.fn.foldclosed(line) == line`), `jump` in `lua/ava-review/views/stream/navigation.lua` now retains `kind == "files"` targets where `closed_start == line` instead of filtering out every line inside a closed fold, so `]f`/`[f` still step across collapsed viewed files while `]h`/`[h` and thread jumps continue skipping folded bodies.
 - **Pressing `v` or `gv` in the full branch diff<sup>G4</sup> advances the cursor only when marking a file viewed:** `find_next_unviewed_file(layout, line)` scans the rendered stream's file-header table `layout.files` and wraps around from the top when marking a file viewed; unmarking (`viewed = false`) expands the file and keeps the cursor in place.
 
 ## 6. Toggling a directory marks all descendants in one batch, and marking a file viewed advances to the next unviewed file
@@ -255,18 +255,18 @@ Pressing `v` on a directory row in the sidebar<sup>G9</sup> did nothing, and mar
 
 ### The Solution
 
-`lua/jpr/render/panel.lua` adds two pure functions:
+`lua/ava-review/render/panel.lua` adds two pure functions:
 - `collect_directory_toggle_from_files(files, dir_path)`: matches every changed file under `dir_path` (including nested subdirectories, regardless of whether the directory row is currently expanded or collapsed in the tree) using segment-safe prefix matching. If any descendant is not `"VIEWED"` (meaning `"UNVIEWED"` or `"DISMISSED"`), it returns `{ paths = ..., viewed = true }`; otherwise it returns `{ paths = ..., viewed = false }`.
 - `find_next_unviewed_path(view, current_path)`: traverses the rendered file tree in display order, returning the first unviewed file after `current_path` and wrapping around from the top of the tree if none follow.
 
-`lua/jpr/views/panel.lua` wires both helpers into `toggle_viewed_under_cursor` and `advance_after_viewed`:
+`lua/ava-review/views/panel.lua` wires both helpers into `toggle_viewed_under_cursor` and `advance_after_viewed`:
 
-**File: `lua/jpr/views/panel.lua`**
+**File: `lua/ava-review/views/panel.lua`**
 
 ```lua {4-6,14-23}
 function M.advance_after_viewed(session, updated_view, marked_paths, opts)
     ...
-    local stream = require("jpr.views.stream")
+    local stream = require("ava-review.views.stream")
     if stream.is_visible(session) then
         return
     end
@@ -286,7 +286,7 @@ function M.advance_after_viewed(session, updated_view, marked_paths, opts)
         return
     end
     stream.show(session, { focus = should_focus_next })
-    require("jpr").info("all files viewed")
+    require("ava-review").info("all files viewed")
 end
 ```
 
@@ -294,13 +294,13 @@ When the sidebar<sup>G9</sup> toggles a directory or file while the full branch 
 
 ## 7. Reviewers can return to the full branch diff from any review buffer and toggle viewed state from the editor
 
-This strand connects the capabilities from §4 through §6 to the user-facing entry points: the `:Jpr` command palette<sup>G2</sup>, `:Jpr full`, `gF`, and `gv`.
+This strand connects the capabilities from §4 through §6 to the user-facing entry points: the `:AvaReview` command palette<sup>G2</sup>, `:AvaReview full`, `gF`, and `gv`.
 
-### 7.1 The Full Branch Diff palette command hides itself when the full branch diff is already visible, and `:Jpr full` aliases it
+### 7.1 The Full Branch Diff palette command hides itself when the full branch diff is already visible, and `:AvaReview full` aliases it
 
-In `lua/jpr/commands/schema.lua`, the existing `stream` command is relabeled `"Full Branch Diff"` (`[stream]`), `full = "stream"` is added to `COMMAND_ALIASES` (so `:Jpr full` dispatches to `stream` without creating a duplicate palette<sup>G2</sup> entry), and a `when` predicate hides the command whenever `context.is_stream_visible == true`.
+In `lua/ava-review/commands/schema.lua`, the existing `stream` command is relabeled `"Full Branch Diff"` (`[stream]`), `full = "stream"` is added to `COMMAND_ALIASES` (so `:AvaReview full` dispatches to `stream` without creating a duplicate palette<sup>G2</sup> entry), and a `when` predicate hides the command whenever `context.is_stream_visible == true`.
 
-**File: `lua/jpr/commands/schema.lua`**
+**File: `lua/ava-review/commands/schema.lua`**
 
 ```lua {4,7-9}
 local function create_stream_command_spec()
@@ -317,21 +317,21 @@ local function create_stream_command_spec()
 end
 ```
 
-To evaluate `command.when(context)` uniformly, `lua/jpr/tui/schema.lua` validates optional `when` predicates and exposes `get_active_commands(commands, context)`, which `lua/jpr/tui/wizard/palette.lua` applies on open using `is_stream_visible = stream.is_visible(session)` from `build_tui_context` in `lua/jpr/init.lua`.
+To evaluate `command.when(context)` uniformly, `lua/ava-review/tui/schema.lua` validates optional `when` predicates and exposes `get_active_commands(commands, context)`, which `lua/ava-review/tui/wizard/palette.lua` applies on open using `is_stream_visible = stream.is_visible(session)` from `build_tui_context` in `lua/ava-review/init.lua`.
 
 ### 7.2 Normal-mode `gF` returns to the full branch diff from any buffer in a review tab, and `gv` toggles viewed state across review surfaces
 
-`lua/jpr/init.lua` adds `keys.full_diff = "gF"` and `keys.toggle_viewed = "gv"` (Normal mode only, so Visual mode `gv` keeps Vim's reselect-last-visual behavior), backed by `<Plug>(jpr-full-diff)` and `<Plug>(jpr-toggle-viewed)` in `plugin/jpr.lua`.
+`lua/ava-review/init.lua` adds `keys.full_diff = "gF"` and `keys.toggle_viewed = "gv"` (Normal mode only, so Visual mode `gv` keeps Vim's reselect-last-visual behavior), backed by `<Plug>(ava-review-full-diff)` and `<Plug>(ava-review-toggle-viewed)` in `plugin/ava-review.lua`.
 
 - **`gF` returns to the full branch diff<sup>G4</sup> from any buffer in a review tab<sup>G8</sup> and falls through outside review tabs:** Bound on single-file diff buffers (including side-by-side base-revision panes), pull request conversation buffers, the sidebar<sup>G9</sup> file tree, and unchanged worktree<sup>G10</sup> files opened inside the review tab via `bind_tab_aware_full_diff_key` (which checks `session.current()` on keypress so `gF` falls through to Vim's built-in "go to file at line" motion in non-review tabs).
-- **`gv` toggles viewed state from any changed-file buffer, the full branch diff<sup>G4</sup>, or the sidebar<sup>G9</sup>:** Calls `session.toggle_viewed_current()` in `lua/jpr/session/commands.lua`, which delegates to `panel.toggle_viewed_under_cursor` in the sidebar, `stream.toggle_viewed` in the full branch diff, or toggles the current single-file diff buffer's changed file (including base-revision splits<sup>G1</sup> and binary changed files bound in `lua/jpr/views/diff/init.lua`) and calls `panel.advance_after_viewed(..., { focus_next = true })` when marking viewed. Pressing `gv` on a buffer that does not correspond to a changed file reports an error message instead of mutating state.
+- **`gv` toggles viewed state from any changed-file buffer, the full branch diff<sup>G4</sup>, or the sidebar<sup>G9</sup>:** Calls `session.toggle_viewed_current()` in `lua/ava-review/session/commands.lua`, which delegates to `panel.toggle_viewed_under_cursor` in the sidebar, `stream.toggle_viewed` in the full branch diff, or toggles the current single-file diff buffer's changed file (including base-revision splits<sup>G1</sup> and binary changed files bound in `lua/ava-review/views/diff/init.lua`) and calls `panel.advance_after_viewed(..., { focus_next = true })` when marking viewed. Pressing `gv` on a buffer that does not correspond to a changed file reports an error message instead of mutating state.
 
 ## 8. Decisions
 
 - **Batch viewed updates in Rust and GitHub GraphQL (protocol v10) rather than looping single-path RPC calls in Lua.** Rejected alternative: calling `setViewed` once per file from Lua. Reason: looping produces N disk writes, N `viewedChanged` repaints, and N `gh api graphql` subprocesses, and can leave partial state if one path is invalid. Reversal evidence: if GitHub's GraphQL API rejects aliased `markFileAsViewed` mutations in production.
 - **Collapse viewed files with manual folds starting on the file header line and blank `fillchars` rather than omitting diff lines from the full branch diff<sup>G4</sup> buffer.** Rejected alternative: filtering viewed file hunks out of the rendered stream buffer. Reason: keeping the lines inside a manual fold preserves instant `zo`/`zc`/`za` in-place peeking without re-fetching or re-rendering the entire branch diff. Reversal evidence: if very large pull requests hit Neovim manual-fold performance limits.
 - **Restore window-local fold options synchronously in `BufWinLeave` rather than deferring with `vim.schedule`.** Rejected alternative: restoring `foldtext`, `fillchars`, and `foldminlines` asynchronously on the next event-loop tick. Reason: synchronous buffer switches in the same window observe the leaked options immediately before a scheduled callback runs. Reversal evidence: none; synchronous restoration is strictly safer.
-- **Reuse the `stream` command with `command.when` and `:Jpr full` alias rather than adding a separate `full` command.** Rejected alternative: adding a second palette<sup>G2</sup> command `full` alongside `stream`. Reason: both open the exact same full branch diff<sup>G4</sup> view, and the repository's schema invariant requires one canonical command id per behavior with aliases in `COMMAND_ALIASES`. Reversal evidence: if `full` and `stream` ever diverge in behavior.
+- **Reuse the `stream` command with `command.when` and `:AvaReview full` alias rather than adding a separate `full` command.** Rejected alternative: adding a second palette<sup>G2</sup> command `full` alongside `stream`. Reason: both open the exact same full branch diff<sup>G4</sup> view, and the repository's schema invariant requires one canonical command id per behavior with aliases in `COMMAND_ALIASES`. Reversal evidence: if `full` and `stream` ever diverge in behavior.
 - **Bind `gF` for full branch diff<sup>G4</sup> and Normal-mode `gv` for toggle viewed rather than `gf` or `<leader>` mappings.** Rejected alternative: `gf` (already bound to file-level comment) and Visual-mode `gv` (conflicts with Vim's built-in reselect-last-visual-selection). Reason: avoids shadowing existing review and Vim keymaps while remaining customizable via `setup({ keys = ... })`. Reversal evidence: user overrides in `setup({ keys = ... })`.
 
 ## 9. Deliberately not handled
@@ -347,7 +347,7 @@ To evaluate `command.when(context)` uniformly, `lua/jpr/tui/schema.lua` validate
 1. Build the updated Rust engine binary:
 
    ```sh
-   cargo build --release -p jpr-review
+   cargo build --release -p ava-review
    ```
 
 2. Open a multi-directory branch review in Neovim:
@@ -359,7 +359,7 @@ To evaluate `command.when(context)` uniformly, `lua/jpr/tui/schema.lua` validate
 3. **Single-line collapsed viewed files in Full Branch Diff<sup>G4</sup> (§5):** Mark a file viewed with `v` in **Full Branch Diff**, then press `zo` to expand the diff in place and `zc` to re-collapse it.
    - **Before this change:** Marking a file viewed left both `▸ ✓ <path>  +N -M` and a second `+-- N lines: ...` fold banner below it.
    - **Now:** Only the single header line `▸ ✓ <path>  +N -M` appears with no `+-- N lines` banner, and `zo`/`zc` expand and re-collapse the diff body in place.
-4. **Context-aware Full Branch Diff<sup>G4</sup> palette<sup>G2</sup> entry, `:Jpr full`, and `gF` (§7):** While in **Full Branch Diff**, run `:Jpr` and confirm **Full Branch Diff** (`[stream]`) is hidden. Open a single file from the sidebar<sup>G9</sup> (`<CR>`), run `:Jpr` again, and confirm **Full Branch Diff** (`[stream]`) is listed. Cancel the palette and press `gF` (or run `:Jpr full`) to confirm the main window returns to **Full Branch Diff** with already-viewed files still collapsed.
+4. **Context-aware Full Branch Diff<sup>G4</sup> palette<sup>G2</sup> entry, `:AvaReview full`, and `gF` (§7):** While in **Full Branch Diff**, run `:AvaReview` and confirm **Full Branch Diff** (`[stream]`) is hidden. Open a single file from the sidebar<sup>G9</sup> (`<CR>`), run `:AvaReview` again, and confirm **Full Branch Diff** (`[stream]`) is listed. Cancel the palette and press `gF` (or run `:AvaReview full`) to confirm the main window returns to **Full Branch Diff** with already-viewed files still collapsed.
 5. **Editor `gv` toggle and auto-advancement (§6, §7):** Open an unviewed single file from the sidebar<sup>G9</sup> and press `gv`. Confirm the file marks viewed and the main window immediately opens the next unviewed file. Re-open a viewed file and press `gv` to confirm it unmarks viewed and stays on that file. Mark the final unviewed file viewed with `gv` and confirm Neovim switches to **Full Branch Diff<sup>G4</sup>** and prints `jpr: all files viewed`.
 6. **Recursive directory `v` and live Full Branch Diff<sup>G4</sup> repaint (§4, §6):** Open **Full Branch Diff** in the main window and move focus to the sidebar<sup>G9</sup>. Highlight a directory containing unviewed files (expanded or collapsed) and press `v` to confirm all descendant files mark viewed in one update and immediately collapse in the visible **Full Branch Diff**. Press `v` again on the same directory to confirm all descendants unmark and immediately expand.
 7. Run the automated workspace checks and confirm formatting, clippy, Rust tests, and Lua specs all pass:
@@ -379,7 +379,7 @@ To evaluate `command.when(context)` uniformly, `lua/jpr/tui/schema.lua` validate
 | Term | Meaning |
 | --- | --- |
 | **G1** Base-revision split (base-revision pane) | The optional side-by-side pane showing a changed file's base-branch revision next to the working-tree file. |
-| **G2** Command palette (palette) | The interactive `:Jpr` floating menu in Neovim that lists available review actions for the current session. |
+| **G2** Command palette (palette) | The interactive `:AvaReview` floating menu in Neovim that lists available review actions for the current session. |
 | **G3** Forge | The remote code-hosting service (GitHub) that stores pull request metadata, comments, and viewed marks, accessed through the engine's `Forge` port. |
 | **G4** Full Branch Diff (stream) | The continuous scrolling view that displays every changed file in the pull request or branch in one buffer (unified mode) or two scroll-bound panes (split mode). |
 | **G5** Linked PR path (linked file, linked pull request file) | A changed file tracked by a synced GitHub pull request whose viewed mark is synced remotely via GraphQL. |

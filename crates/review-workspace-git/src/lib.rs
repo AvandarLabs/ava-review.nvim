@@ -52,25 +52,31 @@ mod cache_tests {
             managed_repo_directory(
                 Some(Path::new("/var/cache")),
                 home,
-                "jpr",
+                "ava-review",
                 "acme",
                 "widgets"
             )
             .unwrap(),
-            PathBuf::from("/var/cache/jpr/repos/acme/widgets")
+            PathBuf::from("/var/cache/ava-review/repos/acme/widgets")
         );
         assert_eq!(
-            managed_repo_directory(None, home, "jpr", "acme", "widgets").unwrap(),
-            PathBuf::from("/Users/octo/.cache/jpr/repos/acme/widgets")
+            managed_repo_directory(None, home, "ava-review", "acme", "widgets").unwrap(),
+            PathBuf::from("/Users/octo/.cache/ava-review/repos/acme/widgets")
         );
         assert_eq!(
-            managed_repo_directory(Some(Path::new("relative")), home, "jpr", "acme", "widgets")
-                .unwrap(),
-            PathBuf::from("/Users/octo/.cache/jpr/repos/acme/widgets")
+            managed_repo_directory(
+                Some(Path::new("relative")),
+                home,
+                "ava-review",
+                "acme",
+                "widgets"
+            )
+            .unwrap(),
+            PathBuf::from("/Users/octo/.cache/ava-review/repos/acme/widgets")
         );
         for bad in ["", ".", "..", "-flag", "a/b", "a\\b", "has space"] {
-            assert!(managed_repo_directory(None, home, "jpr", bad, "widgets").is_err());
-            assert!(managed_repo_directory(None, home, "jpr", "acme", bad).is_err());
+            assert!(managed_repo_directory(None, home, "ava-review", bad, "widgets").is_err());
+            assert!(managed_repo_directory(None, home, "ava-review", "acme", bad).is_err());
         }
     }
 

@@ -12,7 +12,7 @@ In the PR sidebar panel, toggling the unviewed-only file filter was mapped to `g
   - Preserve existing session-only persistence (kept across `gP` sidebar toggles, reset when the review session ends, not written to disk).
 - **Non-Goals:**
   - Persisting the filter in `local.json` across sessions.
-  - Adding a `:Jpr` command palette entry or global review-buffer keymap for the sidebar filter.
+  - Adding a `:AvaReview` command palette entry or global review-buffer keymap for the sidebar filter.
   - Adding additional filter lenses beyond all files vs unviewed-only.
 - **Anti-Goals:**
   - Overriding Vim navigation or scrolling keys (such as `<C-u>` half-page up) in long file trees.
@@ -21,15 +21,15 @@ In the PR sidebar panel, toggling the unviewed-only file filter was mapped to `g
 
 ## Constraints
 
-- `jpr.render.panel` remains pure: it computes lines, highlights, row metadata, and `filter_line` without touching Neovim buffers or windows.
-- `jpr.views.panel` handles the `u` keymap and `<LeftMouse>` click on `filter_line`, delegating to a single shared `toggle_unviewed_filter(session)` helper.
+- `ava-review.render.panel` remains pure: it computes lines, highlights, row metadata, and `filter_line` without touching Neovim buffers or windows.
+- `ava-review.views.panel` handles the `u` keymap and `<LeftMouse>` click on `filter_line`, delegating to a single shared `toggle_unviewed_filter(session)` helper.
 - Existing sidebar cursor clamping, preservation across re-renders, and `all files viewed` empty state remain intact.
 
 ## Approaches Considered
 
 1. **Single-key `u` + dedicated clickable header pill (Chosen):**
    - Replaces `gu` with `u` (mnemonic for **u**nviewed, sits next to `v` for **v**iewed, zero built-in operator conflict since undo is a no-op on a read-only panel).
-   - Renders a compact dedicated line in the sidebar header directly under the sync status line: `filter: [u] all files` (muted) when off, and `filter: [u] unviewed only` (`JprHunk` badge) when active, clickable via `<LeftMouse>`.
+   - Renders a compact dedicated line in the sidebar header directly under the sync status line: `filter: [u] all files` (muted) when off, and `filter: [u] unviewed only` (`AvaReviewHunk` badge) when active, clickable via `<LeftMouse>`.
    - Trade-off: adds one header line above the blank separator before `Diff summary`, which shifts `summary_line` and `conversation_line` by +1 and stays visible even in narrow 26-column sidebars.
 2. **Ctrl-based keymap (`<C-v>` or `<C-u>`) without a header pill:**
    - Avoids the `g`-prefix operator collision, but `<C-u>` breaks Vim half-page scroll up in large PRs, `<C-v>` conflicts with terminal paste bindings on some setups, and the filter remains invisible when off.
@@ -38,17 +38,17 @@ In the PR sidebar panel, toggling the unviewed-only file filter was mapped to `g
 
 ## Design Summary
 
-- **Render (`lua/jpr/render/panel.lua`):**
+- **Render (`lua/ava-review/render/panel.lua`):**
   - Keep the counts line strictly as `M.build_counts_text(view)` (removing the ` · unviewed only` suffix).
   - Add a dedicated filter pill line directly beneath the sync status line (and above the blank line before `Diff summary`):
-    - Inactive (`hide_viewed == false`): `filter: [u] all files` highlighted with `JprMuted`.
-    - Active (`hide_viewed == true`): `filter: [u] unviewed only` with `filter: ` in `JprMuted` and `[u] unviewed only` in `JprHunk`.
+    - Inactive (`hide_viewed == false`): `filter: [u] all files` highlighted with `AvaReviewMuted`.
+    - Active (`hide_viewed == true`): `filter: [u] unviewed only` with `filter: ` in `AvaReviewMuted` and `[u] unviewed only` in `AvaReviewHunk`.
   - Return `filter_line` (1-based line index of the pill line) in the table returned by `M.build(...)`.
   - Do not add `filter_line` to `rows` or `selectable_lines`.
-- **View (`lua/jpr/views/panel.lua`):**
+- **View (`lua/ava-review/views/panel.lua`):**
   - Store `panel.filter_line = built.filter_line` during `M.render`.
   - Add `toggle_unviewed_filter(session)` which toggles `session.panel_hide_viewed` and re-renders `M.render(session, session.view or {})`.
   - Remove the `gu` mapping and map `u` (Normal mode, buffer-local, `nowait`, `silent`) to `toggle_unviewed_filter(session)`.
   - In `handle_left_click(session)`, check `click.line == panel.filter_line` before the `panel.rows[click.line] == nil` guard and call `toggle_unviewed_filter(session)`.
 - **Cheatsheet & Docs:**
-  - Update `lua/jpr/views/cheatsheet.lua`, `README.md`, `docs/architecture.md`, and `docs/decisions.md` to document `u` and the clickable header pill.
+  - Update `lua/ava-review/views/cheatsheet.lua`, `README.md`, `docs/architecture.md`, and `docs/decisions.md` to document `u` and the clickable header pill.

@@ -1,4 +1,4 @@
-//! Unix domain socket server for local CLI clients (`jpr-review reply`, etc.).
+//! Unix domain socket server for local CLI clients (`ava-review reply`, etc.).
 
 mod io;
 
@@ -68,7 +68,7 @@ impl SocketServer {
         let is_stopped = Arc::new(AtomicBool::new(false));
         let accept_is_stopped = Arc::clone(&is_stopped);
         let handle = thread::Builder::new()
-            .name("jpr-socket-accept".into())
+            .name("ava-review-socket-accept".into())
             .spawn(move || {
                 run_accept_loop(&listener, &accept_is_stopped, &shared, &server_version);
             })
@@ -209,7 +209,7 @@ fn run_accept_loop<W: Write + Send + 'static>(
                 let client_is_stopped = Arc::clone(is_stopped);
                 let client_version = server_version.to_owned();
                 match thread::Builder::new()
-                    .name("jpr-socket-client".into())
+                    .name("ava-review-socket-client".into())
                     .spawn(move || {
                         handle_socket_client(
                             stream,

@@ -1,13 +1,13 @@
 -- Enforces the four-tier Neovim shortcut convention from AGENTS.md against
--- `jpr.defaults.keys` and `plugin/jpr.lua`: Tier 1 editor defaults stay
+-- `ava-review.defaults.keys` and `plugin/ava-review.lua`: Tier 1 editor defaults stay
 -- `g`-prefixed (or Vim bracket jumps `]x`/`[x`), Tier 2 `<leader>` defaults
 -- stay restricted to explicitly approved panel/modal openers, no default keys
--- collide, and every default key has a matching `<Plug>(jpr-*)` mapping.
+-- collide, and every default key has a matching `<Plug>(ava-review-*)` mapping.
 local root = vim.fs.dirname(vim.fs.dirname(vim.fs.dirname(vim.fn.fnamemodify(debug.getinfo(1, "S").source:sub(2), ":p"))))
 package.path = root .. "/lua/?.lua;" .. root .. "/lua/?/init.lua;" .. package.path
 
-dofile(root .. "/plugin/jpr.lua")
-local jpr = require("jpr")
+dofile(root .. "/plugin/ava-review.lua")
+local ava_review = require("ava-review")
 
 -- Only top-level panel and modal openers explicitly approved by the user may
 -- use `<leader>` defaults (`palette` and `toggle_agent`).
@@ -52,7 +52,7 @@ local function is_valid_editor_shortcut(key_sequence)
 end
 
 local function key_name_to_plug_mapping(key_name)
-    return "<Plug>(jpr-" .. key_name:gsub("_", "-") .. ")"
+    return "<Plug>(ava-review-" .. key_name:gsub("_", "-") .. ")"
 end
 
 local function is_approved_exact_override(key_name, key_sequence, approved_window_overrides, approved_panel_shortcuts)
@@ -148,8 +148,8 @@ local function collect_plug_parity_violations(defaults_keys, lookup_normal_map)
     local palette_sequence = defaults_keys and defaults_keys.palette or nil
     if type(palette_sequence) == "string" and palette_sequence ~= "" then
         local palette_mapping = map_lookup(palette_sequence)
-        if type(palette_mapping) ~= "table" or palette_mapping.rhs ~= "<Plug>(jpr-palette)" then
-            violations[#violations + 1] = ("plugin/jpr.lua must bind %q to <Plug>(jpr-palette)"):format(palette_sequence)
+        if type(palette_mapping) ~= "table" or palette_mapping.rhs ~= "<Plug>(ava-review-palette)" then
+            violations[#violations + 1] = ("plugin/ava-review.lua must bind %q to <Plug>(ava-review-palette)"):format(palette_sequence)
         end
     end
     return violations
@@ -166,22 +166,22 @@ end
 
 local function test_real_default_keys_satisfy_shortcut_conventions()
     local key_violations = collect_default_key_violations(
-        jpr.defaults.keys,
+        ava_review.defaults.keys,
         APPROVED_LEADER_KEYS,
         APPROVED_WINDOW_OVERRIDES,
         APPROVED_PANEL_SHORTCUTS
     )
     assert(
         #key_violations == 0,
-        "jpr.defaults.keys broke AGENTS.md shortcut conventions:\n" .. table.concat(key_violations, "\n")
+        "ava_review.defaults.keys broke AGENTS.md shortcut conventions:\n" .. table.concat(key_violations, "\n")
     )
 end
 
 local function test_plugin_satisfies_plug_parity_for_real_default_keys()
-    local plug_violations = collect_plug_parity_violations(jpr.defaults.keys)
+    local plug_violations = collect_plug_parity_violations(ava_review.defaults.keys)
     assert(
         #plug_violations == 0,
-        "plugin/jpr.lua broke default key <Plug> parity:\n" .. table.concat(plug_violations, "\n")
+        "plugin/ava-review.lua broke default key <Plug> parity:\n" .. table.concat(plug_violations, "\n")
     )
 end
 
@@ -269,13 +269,13 @@ local function test_plug_parity_validator_rejects_missing_plug_mapping()
         missing_action = "gm",
     }
     local sample_maps = {
-        ["<Plug>(jpr-palette)"] = { lhs = "<Plug>(jpr-palette)" },
-        ["<leader>a"] = { lhs = "<leader>a", rhs = "<Plug>(jpr-palette)" },
+        ["<Plug>(ava-review-palette)"] = { lhs = "<Plug>(ava-review-palette)" },
+        ["<leader>a"] = { lhs = "<leader>a", rhs = "<Plug>(ava-review-palette)" },
     }
     local violations = collect_plug_parity_violations(sample_defaults, function(key_sequence)
         return sample_maps[key_sequence] or {}
     end)
-    assert(has_violation_matching(violations, "<Plug>(jpr-missing-action)"), "flags missing <Plug> mapping")
+    assert(has_violation_matching(violations, "<Plug>(ava-review-missing-action)"), "flags missing <Plug> mapping")
 end
 
 local function test_plug_parity_validator_rejects_mismatched_palette_binding()
@@ -283,13 +283,13 @@ local function test_plug_parity_validator_rejects_mismatched_palette_binding()
         palette = "<leader>a",
     }
     local sample_maps = {
-        ["<Plug>(jpr-palette)"] = { lhs = "<Plug>(jpr-palette)" },
+        ["<Plug>(ava-review-palette)"] = { lhs = "<Plug>(ava-review-palette)" },
         ["<leader>a"] = { lhs = "<leader>a", rhs = "<Plug>(other)" },
     }
     local violations = collect_plug_parity_violations(sample_defaults, function(key_sequence)
         return sample_maps[key_sequence] or {}
     end)
-    assert(has_violation_matching(violations, 'bind "<leader>a" to <Plug>(jpr-palette)'), "flags palette drift")
+    assert(has_violation_matching(violations, 'bind "<leader>a" to <Plug>(ava-review-palette)'), "flags palette drift")
 end
 
 test_real_default_keys_satisfy_shortcut_conventions()

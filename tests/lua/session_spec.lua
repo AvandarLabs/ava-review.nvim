@@ -1,14 +1,14 @@
 local root = vim.fs.dirname(vim.fs.dirname(vim.fs.dirname(vim.fn.fnamemodify(debug.getinfo(1, "S").source:sub(2), ":p"))))
 package.path = root .. "/lua/?.lua;" .. root .. "/lua/?/init.lua;" .. package.path
 
-local jpr = require("jpr")
-local session = require("jpr.session")
-local panel_view = require("jpr.views.panel")
+local ava_review = require("ava-review")
+local session = require("ava-review.session")
+local panel_view = require("ava-review.views.panel")
 local fixture = root .. "/tests/lua/fixtures/fake_engine.sh"
 
-jpr.setup({ binary = fixture })
+ava_review.setup({ binary = fixture })
 assert(vim.deep_equal(session.checkout_args(7), { fixture, "checkout", "--pr", "7" }), "checkout args")
-jpr.setup({ binary = fixture, worktree_cmd = "wt pr {n}" })
+ava_review.setup({ binary = fixture, worktree_cmd = "wt pr {n}" })
 assert(
     vim.deep_equal(session.checkout_args(7), { fixture, "checkout", "--pr", "7", "--worktree-cmd", "wt pr {n}" }),
     "checkout args with a worktree command"
@@ -52,27 +52,27 @@ end), "the panel shows the synced pull request")
 local lines = vim.api.nvim_buf_get_lines(review.panel.buf, 0, -1, false)
 assert(lines[11] == "  README.md  +2 -1 [1]", vim.inspect(lines))
 
-local agent_command = require("jpr.agent.command")
-local agent_window = require("jpr.agent.window")
+local agent_command = require("ava-review.agent.command")
+local agent_window = require("ava-review.agent.window")
 assert(
-    vim.deep_equal(agent_command.create_launch_argv_from_plan(jpr.config, worktree, {}), { "claude" }),
+    vim.deep_equal(agent_command.create_launch_argv_from_plan(ava_review.config, worktree, {}), { "claude" }),
     "default agent launch runs claude without --model or --effort"
 )
 assert(
-    agent_command.create_launch_argv_from_plan(jpr.config, worktree, { kind = "codex" })[1] == "codex",
+    agent_command.create_launch_argv_from_plan(ava_review.config, worktree, { kind = "codex" })[1] == "codex",
     "default codex launch runs codex"
 )
 assert(
-    agent_window.get_vertical_width(jpr.config, 200) == 80,
+    agent_window.get_vertical_width(ava_review.config, 200) == 80,
     "default agent width scales proportionally to 40% of terminal columns"
 )
 
-jpr.define_highlights()
-assert(vim.fn.hlexists("JprThreadLocal") == 1, "JprThreadLocal highlight group exists")
+ava_review.define_highlights()
+assert(vim.fn.hlexists("AvaReviewThreadLocal") == 1, "AvaReviewThreadLocal highlight group exists")
 
-local completed = jpr.complete("", "Jpr ")
+local completed = ava_review.complete("", "AvaReview ")
 for _, subcommand in ipairs({ "agent", "send", "prepass" }) do
-    assert(vim.tbl_contains(completed, subcommand), ":Jpr completion includes " .. subcommand)
+    assert(vim.tbl_contains(completed, subcommand), ":AvaReview completion includes " .. subcommand)
 end
 
 vim.api.nvim_set_current_win(review.panel.win)
@@ -82,7 +82,7 @@ assert(vim.api.nvim_get_current_win() ~= review.panel.win, "the file opens besid
 assert(vim.fn.resolve(vim.api.nvim_buf_get_name(0)) == vim.fn.resolve(worktree .. "/README.md"), "the worktree file opens")
 
 local readme_buffer = vim.api.nvim_get_current_buf()
-local diff_namespace = vim.api.nvim_create_namespace("jpr-diff")
+local diff_namespace = vim.api.nvim_create_namespace("ava-review-diff")
 assert(vim.wait(3000, function()
     return #vim.api.nvim_buf_get_extmarks(readme_buffer, diff_namespace, 0, -1, {}) > 0
 end), "initial diff overlay draws on README.md")
@@ -114,12 +114,12 @@ session.on_notification(review, "event", {
 })
 assert(review.view.localUnsentCount == 0, "agentRound updates session.view")
 
--- :Jpr open refocuses the tab only for the same repository.
+-- :AvaReview open refocuses the tab only for the same repository.
 local review_tab = vim.api.nvim_get_current_tabpage()
-jpr.setup({ binary = worktree .. "/missing-engine" })
+ava_review.setup({ binary = worktree .. "/missing-engine" })
 local notified = {}
-require("jpr.notify").set_listener(function(_, message)
-    notified[#notified + 1] = "jpr: " .. message
+require("ava-review.notify").set_listener(function(_, message)
+    notified[#notified + 1] = "ava-review: " .. message
 end)
 vim.cmd("tabfirst")
 local first_tab = vim.api.nvim_get_current_tabpage()
@@ -131,18 +131,18 @@ assert(vim.api.nvim_get_current_tabpage() == review_tab, "the same repository, i
 vim.cmd("tabfirst")
 session.open(7)
 assert(vim.api.nvim_get_current_tabpage() == review_tab, "a bare number refocuses")
-jpr.setup({ binary = fixture })
+ava_review.setup({ binary = fixture })
 
 local helpers = dofile(root .. "/tests/lua/support/helpers.lua")
-local conversation = require("jpr.views.conversation")
-local popup = require("jpr.comments.popup")
-local compose = require("jpr.comments.compose")
-local submit = require("jpr.views.submit")
+local conversation = require("ava-review.views.conversation")
+local popup = require("ava-review.comments.popup")
+local compose = require("ava-review.comments.compose")
+local submit = require("ava-review.views.submit")
 
 conversation.show(review)
-local main_window = require("jpr.views.main_window").find(review)
+local main_window = require("ava-review.views.main_window").find(review)
 local conversation_buffer = vim.api.nvim_win_get_buf(main_window)
-assert(vim.api.nvim_buf_get_name(conversation_buffer) == "jpr://conversation/7", "conversation buffer opens in main window")
+assert(vim.api.nvim_buf_get_name(conversation_buffer) == "ava-review://conversation/7", "conversation buffer opens in main window")
 assert(vim.wait(3000, function()
     local text = table.concat(vim.api.nvim_buf_get_lines(conversation_buffer, 0, -1, false), "\n")
     return text:find("Overall looks clean!", 1, true) ~= nil

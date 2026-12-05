@@ -53,11 +53,11 @@ fn validate_push_status(
     effective_remote_sha: &str,
 ) -> Result<()> {
     if status.ahead == 0 && status.behind > 0 {
-        bail!("local HEAD is behind the pull request head: run :Jpr sync before pushing");
+        bail!("local HEAD is behind the pull request head: run :AvaReview sync before pushing");
     }
     if status.ahead == 0 && local_head_sha == effective_remote_sha {
         if status.is_dirty {
-            bail!("nothing committed to push: commit your changes before running :Jpr push");
+            bail!("nothing committed to push: commit your changes before running :AvaReview push");
         }
         bail!("nothing to push: HEAD is already up to date with the pull request");
     }
@@ -105,7 +105,7 @@ mod tests {
         assert!(
             error
                 .to_string()
-                .contains("commit your changes before running :Jpr push"),
+                .contains("commit your changes before running :AvaReview push"),
             "{error}"
         );
         assert_eq!(fakes.workspace.pushed_refs(), Vec::new());
@@ -171,7 +171,7 @@ mod tests {
         assert!(
             behind_error
                 .to_string()
-                .contains("behind the pull request head: run :Jpr sync"),
+                .contains("behind the pull request head: run :AvaReview sync"),
             "{behind_error}"
         );
         assert_eq!(fakes.workspace.pushed_refs(), Vec::new());

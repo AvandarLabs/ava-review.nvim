@@ -14,7 +14,7 @@
 
 - Generic crates under `crates/review-*` stay free of Neovim, Lua, and TUI dependencies.
 - `local.json` stays version 1. `collapsedDirs` defaults to empty so older files still load.
-- `PROTOCOL_VERSION` becomes 11 in `crates/review-rpc/src/protocol.rs`, `lua/jpr/rpc.lua`, the fake engine default, `docs/protocol.md`, and `docs/architecture.md`.
+- `PROTOCOL_VERSION` becomes 11 in `crates/review-rpc/src/protocol.rs`, `lua/ava-review/rpc.lua`, the fake engine default, `docs/protocol.md`, and `docs/architecture.md`.
 - `setCollapsed` is stdio-only. The Unix socket refuses it with `-32600`, the same way it refuses `setViewed`.
 - No em dashes in comments, docs, or user-facing copy.
 - New functions stay at or under 45 lines.
@@ -296,14 +296,14 @@ help-me-pick: implement L1 (hours=0.75 cause=known material=familiar stakes=none
 - Modify: `crates/review-rpc/src/protocol.rs`
 - Modify: `crates/review-rpc/tests/serve.rs`
 - Modify: `crates/review-rpc/src/socket/tests.rs`
-- Modify: `lua/jpr/rpc.lua`
+- Modify: `lua/ava-review/rpc.lua`
 - Modify: `tests/lua/fixtures/fake_engine.sh` (default protocol only)
 - Test: `crates/review-rpc/tests/serve.rs`
 - Test: `crates/review-rpc/src/socket/tests.rs`
 
 **Interfaces:**
 - Consumes: `ReviewSession::set_collapsed` from Task 3, `get_string_from_params`, `get_bool_from_params`, `validate_safe_relative_path`.
-- Produces: JSON-RPC method `setCollapsed` with params `{ "path": string, "collapsed": bool }` and result `SessionView`. No event. `PROTOCOL_VERSION` is 11 in Rust, `lua/jpr/rpc.lua`, and `FAKE_ENGINE_PROTOCOL:-11`.
+- Produces: JSON-RPC method `setCollapsed` with params `{ "path": string, "collapsed": bool }` and result `SessionView`. No event. `PROTOCOL_VERSION` is 11 in Rust, `lua/ava-review/rpc.lua`, and `FAKE_ENGINE_PROTOCOL:-11`.
 
 - [ ] **Step 1: Write the failing RPC tests**
 
@@ -323,7 +323,7 @@ Expected: FAIL (`-32601` method not found, or the allowlist assertion).
 
 - In `server.rs`, `"setCollapsed"` reads `path` and `collapsed`. If `validate_safe_relative_path(path)` fails, return `RpcError::INVALID_PARAMS` and do not call the session. Otherwise `lock(session)?.set_collapsed(path, collapsed)` and return that view. Do not announce an event.
 - Set `PROTOCOL_VERSION` to 11.
-- Set `M.PROTOCOL_VERSION = 11` in `lua/jpr/rpc.lua`.
+- Set `M.PROTOCOL_VERSION = 11` in `lua/ava-review/rpc.lua`.
 - Set the fake engine default in `tests/lua/fixtures/fake_engine.sh` from `:-10` to `:-11`. Do not add the `setCollapsed` reply yet.
 - Leave `docs/protocol.md` for Task 7 so this commit stays on the code the tests run. `just check` does not parse the protocol doc.
 
@@ -335,7 +335,7 @@ Expected: PASS. Lua still passes because no spec sends `setCollapsed` yet, and i
 - [ ] **Step 5: Commit**
 
 ```bash
-git add crates/review-rpc lua/jpr/rpc.lua tests/lua/fixtures/fake_engine.sh
+git add crates/review-rpc lua/ava-review/rpc.lua tests/lua/fixtures/fake_engine.sh
 git commit -m "feat(rpc): add setCollapsed and bump the protocol to 11"
 ```
 
@@ -346,7 +346,7 @@ git commit -m "feat(rpc): add setCollapsed and bump the protocol to 11"
 help-me-pick: implement L2 (hours=1.5 cause=known material=familiar stakes=none verified=yes)
 
 **Files:**
-- Modify: `lua/jpr/views/panel.lua`
+- Modify: `lua/ava-review/views/panel.lua`
 - Modify: `tests/lua/fixtures/fake_engine.sh`
 - Modify: `tests/lua/panel_view_spec.lua`
 - Modify: `tests/lua/layout_and_panel_toggle_spec.lua`
@@ -357,7 +357,7 @@ help-me-pick: implement L2 (hours=1.5 cause=known material=familiar stakes=none 
 - Test: `tests/lua/layout_and_panel_toggle_spec.lua`
 
 **Interfaces:**
-- Consumes: `setCollapsed` from Task 6, `jpr.session.show(session, view)`, `jpr.render.panel.build(view, now, opts)` which already takes `opts.collapsed_dirs`.
+- Consumes: `setCollapsed` from Task 6, `ava-review.session.show(session, view)`, `ava-review.render.panel.build(view, now, opts)` which already takes `opts.collapsed_dirs`.
 - Produces: `panel.render` builds its collapse set only from `view.collapsedDirs`. Directory keys send `setCollapsed` only when the bit changes, then `show` the returned view. `panel_render_spec.lua` stays on `opts.collapsed_dirs` and is not rewritten.
 
 - [ ] **Step 1: Write the failing Lua tests and point the fake engine at a fixture file**
@@ -389,12 +389,12 @@ Use it before every key or click that changes the collapsed bit, then `vim.wait`
 - Each `<LeftMouse>` on line 9 that changes the bit waits for `setCollapsed`. The three-click sequence still ends with `src/a.rs` visible.
 - `stage_collapsed({})` is not required for `press_panel`: `panel.render(review, tree_view)` with no `collapsedDirs` clears a previously collapsed `src`. Add an assertion that `review.panel.collapsed_dirs["src"] = true` followed by `panel_view.render(review, tree_view)` leaves `collapsed_dirs["src"] == nil`. (Review Focus #5.)
 - Before any collapse key, `tree_view.collapsedDirs = { "src" }`, `panel_view.render(review, tree_view)`, and the `src/` line is collapsed. Clear `collapsedDirs` and render again so the key tests start expanded.
-- `require("jpr.session").show(review, tree_view)` after a collapsed render, with `tree_view.collapsedDirs` removed, draws `src/` expanded and shows `src/a.rs`. (Review Focus #5.)
+- `require("ava-review.session").show(review, tree_view)` after a collapsed render, with `tree_view.collapsedDirs` removed, draws `src/` expanded and shows `src/a.rs`. (Review Focus #5.)
 - `session.request(review, "setCollapsed", { path = "../x", collapsed = true }, function() error("applied") end)` leaves the panel lines unchanged. (Review Focus #5.)
 
 In `tests/lua/layout_and_panel_toggle_spec.lua`, replace `review.panel.collapsed_dirs["src"] = true` with `review.view.collapsedDirs = { "src" }` and `panel_view.render(review, review.view)` before closing the sidebar. After `gP`, `review.panel.collapsed_dirs["src"] == true`.
 
-Add one more layout assertion: close the sidebar while `src` is collapsed, `require("jpr.session").show(review, view_without_collapsed_src)`, reopen with `gP`, and assert `collapsed_dirs["src"] == nil`. (Review Focus #5.)
+Add one more layout assertion: close the sidebar while `src` is collapsed, `require("ava-review.session").show(review, view_without_collapsed_src)`, reopen with `gP`, and assert `collapsed_dirs["src"] == nil`. (Review Focus #5.)
 
 - [ ] **Step 2: Run the Lua specs to verify they fail**
 
@@ -403,17 +403,17 @@ Expected: FAIL (`h` does not send `setCollapsed`, or the directory is not collap
 
 - [ ] **Step 3: Read collapse state from the view**
 
-In `lua/jpr/views/panel.lua`:
+In `lua/ava-review/views/panel.lua`:
 
 - Build the set at the start of `M.render` from `view.collapsedDirs`: an array of strings becomes `{ [path] = true }`; a missing value or a non-array becomes `{}`. Ignore non-string entries. Assign that set to `panel.collapsed_dirs` and pass it to `render.build`. Do not keep a previous local set across this render.
 - `M.open` uses that same derivation from `session.view`, not `session.panel_collapsed_dirs`.
 - `handle_left` on an expanded directory, `handle_open_key` on a collapsed directory, `handle_right` on a collapsed directory, `handle_enter_key` on a directory, and a directory click call `request_set_collapsed(session, row.path, not row.is_collapsed)` only when that boolean differs from `row.is_collapsed`. `h` on a file, `o` on an expanded directory, and `l` on an expanded directory keep their current behavior and send nothing.
-- `request_set_collapsed` calls `require("jpr.session").request(session, "setCollapsed", { path = path, collapsed = collapsed }, function(updated_view) require("jpr.session").show(session, updated_view) end)`. Do not mutate `collapsed_dirs` before the response. A request error uses the existing `request` failure path and leaves the previous view on screen.
+- `request_set_collapsed` calls `require("ava-review.session").request(session, "setCollapsed", { path = path, collapsed = collapsed }, function(updated_view) require("ava-review.session").show(session, updated_view) end)`. Do not mutate `collapsed_dirs` before the response. A request error uses the existing `request` failure path and leaves the previous view on screen.
 
 - [ ] **Step 4: Update the docs**
 
 - `docs/protocol.md`: `protocolVersion` examples become 11. Add a `setCollapsed` row after `setViewed`: params `{ "path": "src/core", "collapsed": true }`, result `SessionView`, no event, stdio-only. Mention it in the stdio-only sentence next to `refreshWorktree`. Document `collapsedDirs` on `SessionView` as a sorted array of joined directory paths, omitted when empty. Add a version 11 note: `setCollapsed` and `collapsedDirs`.
-- `docs/architecture.md`: `PROTOCOL_VERSION = 11`. Add `collapsedDirs` to the `local.json` row. In the `jpr.views.panel` row, say collapse is read from `view.collapsedDirs` on every render and that a directory key sends `setCollapsed` only when the bit changes. Mention `create_collapsed_dirs_after_pull` on the `session/sync.rs` row.
+- `docs/architecture.md`: `PROTOCOL_VERSION = 11`. Add `collapsedDirs` to the `local.json` row. In the `ava-review.views.panel` row, say collapse is read from `view.collapsedDirs` on every render and that a directory key sends `setCollapsed` only when the bit changes. Mention `create_collapsed_dirs_after_pull` on the `session/sync.rs` row.
 - Append this section to `docs/decisions.md`:
 
 ```markdown
@@ -447,6 +447,6 @@ Expected: PASS (format, clippy, Rust tests, Lua specs).
 - [ ] **Step 6: Commit**
 
 ```bash
-git add lua/jpr/views/panel.lua tests/lua/fixtures/fake_engine.sh tests/lua/panel_view_spec.lua tests/lua/layout_and_panel_toggle_spec.lua docs/protocol.md docs/architecture.md docs/decisions.md
+git add lua/ava-review/views/panel.lua tests/lua/fixtures/fake_engine.sh tests/lua/panel_view_spec.lua tests/lua/layout_and_panel_toggle_spec.lua docs/protocol.md docs/architecture.md docs/decisions.md
 git commit -m "feat(panel): restore collapsed directories from the review session"
 ```

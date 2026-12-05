@@ -2,9 +2,9 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** Let reviewers return to the full branch diff view via `gF`, `:Jpr full`, or a conditional `"Full Branch Diff"` Command Palette entry, render collapsed viewed files in the full diff view as a single `▸ ✓ path  +N -M` header line with live collapse/expand repaints, toggle viewed on files or recursive directories (`v` / `gv`) via a single batched Rust/GraphQL call, and automatically advance to the next unviewed file whenever a viewed file is marked done.
+**Goal:** Let reviewers return to the full branch diff view via `gF`, `:AvaReview full`, or a conditional `"Full Branch Diff"` Command Palette entry, render collapsed viewed files in the full diff view as a single `▸ ✓ path  +N -M` header line with live collapse/expand repaints, toggle viewed on files or recursive directories (`v` / `gv`) via a single batched Rust/GraphQL call, and automatically advance to the next unviewed file whenever a viewed file is marked done.
 
-**Architecture:** `review-core` owns batched multi-path viewed validation, mixed linked-PR + local-only file partitioning, queue management, and single-event announcement (`set_viewed_paths`), while `review-forge-github` executes parameterized aliased GraphQL mutations in 50-file chunks (`set_viewed_many`). `review-rpc` bumps `PROTOCOL_VERSION` to `10` so `setViewed` accepts either `path` or `paths`. In Neovim Lua, `jpr.render.stream` and `jpr.views.stream` fold each viewed file onto its own header line with virtual-text `foldtext()` and split-pane fold sync; `jpr.render.panel` and `jpr.views.panel` add recursive directory toggling and tree-order next-unviewed lookup; `jpr.tui.schema`, `jpr.commands.schema`, `jpr.init`, `plugin/jpr.lua`, and `jpr.session.commands` wire conditional palette visibility, `:Jpr full`, `gF`, and `gv`.
+**Architecture:** `review-core` owns batched multi-path viewed validation, mixed linked-PR + local-only file partitioning, queue management, and single-event announcement (`set_viewed_paths`), while `review-forge-github` executes parameterized aliased GraphQL mutations in 50-file chunks (`set_viewed_many`). `review-rpc` bumps `PROTOCOL_VERSION` to `10` so `setViewed` accepts either `path` or `paths`. In Neovim Lua, `ava-review.render.stream` and `ava-review.views.stream` fold each viewed file onto its own header line with virtual-text `foldtext()` and split-pane fold sync; `ava-review.render.panel` and `ava-review.views.panel` add recursive directory toggling and tree-order next-unviewed lookup; `ava-review.tui.schema`, `ava-review.commands.schema`, `ava-review.init`, `plugin/ava-review.lua`, and `ava-review.session.commands` wire conditional palette visibility, `:AvaReview full`, `gF`, and `gv`.
 
 **Tech Stack:** Rust (edition 2024, Cargo workspace: `review-core`, `review-forge-github`, `review-rpc`), Lua (Neovim 0.11+ APIs: `foldtext`, `fillchars`, `<Plug>` mappings, headless Neovim spec runner `./scripts/test-lua.sh`), `just check`.
 
@@ -12,9 +12,9 @@
 
 ## Global Constraints
 
-- Dependency rule: generic crates (`crates/review-*`) never depend on Neovim, Lua, `cli-tui`, or any frontend crate (`crates/jpr-review/tests/dependency_rule.rs`).
-- Protocol lockstep: `PROTOCOL_VERSION = 10` matches across `crates/review-rpc/src/protocol.rs`, `lua/jpr/rpc.lua`, `tests/lua/fixtures/fake_engine.sh`, `docs/protocol.md`, and `docs/architecture.md`.
-- Schema-to-TUI invariant: all 16 `:Jpr` commands remain registered in `lua/jpr/commands/schema.lua`; `full` is registered in `COMMAND_ALIASES` (not a duplicate palette entry or completion candidate).
+- Dependency rule: generic crates (`crates/review-*`) never depend on Neovim, Lua, `cli-tui`, or any frontend crate (`crates/ava-review/tests/dependency_rule.rs`).
+- Protocol lockstep: `PROTOCOL_VERSION = 10` matches across `crates/review-rpc/src/protocol.rs`, `lua/ava-review/rpc.lua`, `tests/lua/fixtures/fake_engine.sh`, `docs/protocol.md`, and `docs/architecture.md`.
+- Schema-to-TUI invariant: all 16 `:AvaReview` commands remain registered in `lua/ava-review/commands/schema.lua`; `full` is registered in `COMMAND_ALIASES` (not a duplicate palette entry or completion candidate).
 - Security: untrusted PR file paths are always passed as GraphQL JSON variables (`$p0`, `$p1`, ...) and sanitized via `vim.fn.strtrans` in `foldtext()`.
 - Code style: zero em dashes in code, comments, tests, or docs; functions `<= 45` lines; descriptive variable and builder names; clippy pedantic + nursery clean (`-D warnings`).
 - Red/Green TDD for every task; `just check` passes cleanly before finishing.
@@ -35,11 +35,11 @@
 | --- | --- | --- |
 | Task 1 | Modify `crates/review-core/src/viewed.rs`, `crates/review-core/src/ports.rs`, `crates/review-core/src/fakes.rs`, `crates/review-core/src/session/viewed.rs` | Pure directory viewed helpers, `Forge::set_viewed_many` trait method + fake support, and atomic `ReviewSession::set_viewed_paths` |
 | Task 2 | Modify `crates/review-forge-github/src/graphql.rs`, `crates/review-forge-github/src/lib.rs` | Pure parameterized aliased GraphQL batch builder (`build_batch_viewed_mutation`) and 50-path chunked `GhForge::set_viewed_many` |
-| Task 3 | Modify `crates/review-rpc/src/protocol.rs`, `crates/review-rpc/src/params.rs`, `crates/review-rpc/src/params/tests.rs`, `crates/review-rpc/src/server.rs`, `crates/review-rpc/tests/serve.rs`, `crates/review-rpc/tests/serve/refresh_worktree.rs`, `lua/jpr/rpc.lua`, `tests/lua/rpc_spec.lua`, `tests/lua/fixtures/fake_engine.sh` | Protocol v10 bump, `setViewed` `path` or `paths` param parser, server routing, and fake engine multi-path support |
-| Task 4 | Modify `lua/jpr/render/stream.lua`, `lua/jpr/views/stream/init.lua`, `lua/jpr/views/stream/navigation.lua`, `tests/lua/stream_render_spec.lua`, `tests/lua/stream_view_spec/core.lua`, `tests/lua/stream_view_spec/threads.lua` | Single-line header folding (`foldtext()`, `fillchars`, `foldminlines = 0`), option save/restore, split `zo`/`zc`/`za` sync, and jump-only-on-mark-viewed with wrap-around |
-| Task 5 | Modify `lua/jpr/render/panel.lua`, `lua/jpr/views/panel.lua`, `tests/lua/panel_render_spec.lua`, `tests/lua/panel_view_spec.lua` | Pure `collect_directory_toggle_from_files` and `find_next_unviewed_path` helpers, recursive directory `v` dispatch, live full-diff repaint verification, and main-window advancement when single file is marked viewed |
-| Task 6 | Modify `plugin/jpr.lua`, `lua/jpr/init.lua`, `lua/jpr/commands/schema.lua`, `lua/jpr/tui/schema.lua`, `lua/jpr/tui/wizard/palette.lua`, `lua/jpr/tui/render.lua`, `lua/jpr/session/commands.lua`, `lua/jpr/views/diff/init.lua`, `lua/jpr/views/panel.lua`, `lua/jpr/views/conversation.lua`, `lua/jpr/views/cheatsheet.lua`, `tests/lua/tui_schema_spec.lua`, `tests/lua/tui_render_spec.lua`, `tests/lua/command_spec.lua`, `tests/lua/cheatsheet_spec.lua`, `tests/lua/palette_and_open_picker_spec/palette.lua`, `tests/lua/diff_view_spec.lua` | `:Jpr full` alias, `"Full Branch Diff"` label + `when` palette filtering on `is_stream_visible`, `gF` and `gv` `<Plug>`/buffer bindings (including binary and unchanged worktree files), `session.toggle_viewed_current()` with next-file advancement, and cheatsheet updates |
-| Task 7 | Modify `docs/protocol.md`, `docs/architecture.md`, `docs/decisions.md`, `README.md` | Document protocol v10, batched `setViewed`, single-line collapsed viewed files, `:Jpr full`, `gF`, `gv`, recursive directory `v`, and next-file advancement; run full `just check` |
+| Task 3 | Modify `crates/review-rpc/src/protocol.rs`, `crates/review-rpc/src/params.rs`, `crates/review-rpc/src/params/tests.rs`, `crates/review-rpc/src/server.rs`, `crates/review-rpc/tests/serve.rs`, `crates/review-rpc/tests/serve/refresh_worktree.rs`, `lua/ava-review/rpc.lua`, `tests/lua/rpc_spec.lua`, `tests/lua/fixtures/fake_engine.sh` | Protocol v10 bump, `setViewed` `path` or `paths` param parser, server routing, and fake engine multi-path support |
+| Task 4 | Modify `lua/ava-review/render/stream.lua`, `lua/ava-review/views/stream/init.lua`, `lua/ava-review/views/stream/navigation.lua`, `tests/lua/stream_render_spec.lua`, `tests/lua/stream_view_spec/core.lua`, `tests/lua/stream_view_spec/threads.lua` | Single-line header folding (`foldtext()`, `fillchars`, `foldminlines = 0`), option save/restore, split `zo`/`zc`/`za` sync, and jump-only-on-mark-viewed with wrap-around |
+| Task 5 | Modify `lua/ava-review/render/panel.lua`, `lua/ava-review/views/panel.lua`, `tests/lua/panel_render_spec.lua`, `tests/lua/panel_view_spec.lua` | Pure `collect_directory_toggle_from_files` and `find_next_unviewed_path` helpers, recursive directory `v` dispatch, live full-diff repaint verification, and main-window advancement when single file is marked viewed |
+| Task 6 | Modify `plugin/ava-review.lua`, `lua/ava-review/init.lua`, `lua/ava-review/commands/schema.lua`, `lua/ava-review/tui/schema.lua`, `lua/ava-review/tui/wizard/palette.lua`, `lua/ava-review/tui/render.lua`, `lua/ava-review/session/commands.lua`, `lua/ava-review/views/diff/init.lua`, `lua/ava-review/views/panel.lua`, `lua/ava-review/views/conversation.lua`, `lua/ava-review/views/cheatsheet.lua`, `tests/lua/tui_schema_spec.lua`, `tests/lua/tui_render_spec.lua`, `tests/lua/command_spec.lua`, `tests/lua/cheatsheet_spec.lua`, `tests/lua/palette_and_open_picker_spec/palette.lua`, `tests/lua/diff_view_spec.lua` | `:AvaReview full` alias, `"Full Branch Diff"` label + `when` palette filtering on `is_stream_visible`, `gF` and `gv` `<Plug>`/buffer bindings (including binary and unchanged worktree files), `session.toggle_viewed_current()` with next-file advancement, and cheatsheet updates |
+| Task 7 | Modify `docs/protocol.md`, `docs/architecture.md`, `docs/decisions.md`, `README.md` | Document protocol v10, batched `setViewed`, single-line collapsed viewed files, `:AvaReview full`, `gF`, `gv`, recursive directory `v`, and next-file advancement; run full `just check` |
 
 ---
 
@@ -152,7 +152,7 @@ git commit -m "feat(forge-github): batch viewed mutations with parameterized Gra
 
 ---
 
-### Task 3: Protocol v10 Multi-Path `setViewed` RPC & Lockstep Updates (`review-rpc`, `lua/jpr/rpc.lua`, `fake_engine.sh`)
+### Task 3: Protocol v10 Multi-Path `setViewed` RPC & Lockstep Updates (`review-rpc`, `lua/ava-review/rpc.lua`, `fake_engine.sh`)
 
 help-me-pick: implement L2 (hours=1 cause=known material=familiar stakes=high verified=yes)
 
@@ -165,14 +165,14 @@ High-risk: yes
 - Modify: `crates/review-rpc/src/server.rs`
 - Modify: `crates/review-rpc/tests/serve.rs`
 - Modify: `crates/review-rpc/tests/serve/refresh_worktree.rs`
-- Modify: `lua/jpr/rpc.lua`
+- Modify: `lua/ava-review/rpc.lua`
 - Modify: `tests/lua/rpc_spec.lua`
 - Modify: `tests/lua/fixtures/fake_engine.sh`
 
 **Interfaces:**
 - Consumes: `ReviewSession::set_viewed_paths` from Task 1.
 - Produces:
-  - `PROTOCOL_VERSION = 10` (`crates/review-rpc/src/protocol.rs` and `lua/jpr/rpc.lua`)
+  - `PROTOCOL_VERSION = 10` (`crates/review-rpc/src/protocol.rs` and `lua/ava-review/rpc.lua`)
   - `review_rpc::params::get_viewed_paths_from_params(params: &Value) -> Result<Vec<String>, RpcError>`
   - JSON-RPC `setViewed` accepting `{ "path": string, "viewed": bool }` OR `{ "paths": string[], "viewed": bool }` (non-empty array; error `-32602` on neither, both, empty array, or non-string items).
 
@@ -189,7 +189,7 @@ Expected: FAIL on protocol version mismatch and missing `get_viewed_paths_from_p
 
 - [ ] **Step 3: Implement protocol v10, `get_viewed_paths_from_params`, `server.rs` routing, and `fake_engine.sh` multi-path support**
 
-1. Bump `PROTOCOL_VERSION` to `10` in `crates/review-rpc/src/protocol.rs`, `lua/jpr/rpc.lua`, and `tests/lua/fixtures/fake_engine.sh`.
+1. Bump `PROTOCOL_VERSION` to `10` in `crates/review-rpc/src/protocol.rs`, `lua/ava-review/rpc.lua`, and `tests/lua/fixtures/fake_engine.sh`.
 2. Add `get_viewed_paths_from_params` in `crates/review-rpc/src/params.rs` and wire `"setViewed"` in `crates/review-rpc/src/server.rs` to call `lock(session)?.set_viewed_paths(&paths, viewed)`.
 3. Update `tests/lua/fixtures/fake_engine.sh` `setViewed` handler:
    - Keep `"BROKEN.md"` error behavior.
@@ -203,32 +203,32 @@ Expected: PASS across all Rust crates and `rpc_spec: ok`.
 - [ ] **Step 5: Commit Task 3**
 
 ```bash
-git add crates/review-rpc lua/jpr/rpc.lua tests/lua/rpc_spec.lua tests/lua/fixtures/fake_engine.sh
+git add crates/review-rpc lua/ava-review/rpc.lua tests/lua/rpc_spec.lua tests/lua/fixtures/fake_engine.sh
 git commit -m "feat(rpc): bump protocol to v10 and support multi-path setViewed"
 ```
 
 ---
 
-### Task 4: Single-Line Collapsed Viewed Files & Navigation in Full Branch Diff (`lua/jpr/render/stream.lua`, `lua/jpr/views/stream/`)
+### Task 4: Single-Line Collapsed Viewed Files & Navigation in Full Branch Diff (`lua/ava-review/render/stream.lua`, `lua/ava-review/views/stream/`)
 
 help-me-pick: implement L2 (hours=1.25 cause=known material=familiar stakes=none verified=yes)
 
 High-risk: no
 
 **Files:**
-- Modify: `lua/jpr/render/stream.lua`
-- Modify: `lua/jpr/views/stream/init.lua`
-- Modify: `lua/jpr/views/stream/navigation.lua`
+- Modify: `lua/ava-review/render/stream.lua`
+- Modify: `lua/ava-review/views/stream/init.lua`
+- Modify: `lua/ava-review/views/stream/navigation.lua`
 - Modify: `tests/lua/stream_render_spec.lua`
 - Modify: `tests/lua/stream_view_spec/core.lua`
 - Modify: `tests/lua/stream_view_spec/threads.lua`
 
 **Interfaces:**
-- Consumes: `StreamView` (`StreamRow::File.folded`), `jpr.render.stream`, `jpr.views.stream`.
+- Consumes: `StreamView` (`StreamRow::File.folded`), `ava-review.render.stream`, `ava-review.views.stream`.
 - Produces:
   - `render.stream.create_layout_from_stream`: `layout.folds` entries `{ first = file_header_line, last = file_last_line }` whenever `row.folded == true` and `file_header_line < file_last_line`
   - `render.stream.find_next_unviewed_file(layout, line_or_path)`: scans forward after the current file and wraps around to earlier unviewed files if none follow
-  - `stream_view.foldtext()`: returns `{ { vim.fn.strtrans(vim.fn.getline(vim.v.foldstart)), "JprFileHeader" } }`
+  - `stream_view.foldtext()`: returns `{ { vim.fn.strtrans(vim.fn.getline(vim.v.foldstart)), "AvaReviewFileHeader" } }`
   - Split-synced `zo` / `zc` / `za` mappings on stream buffers and clean restoration of window-local `foldtext`, `fillchars`, and `foldminlines` when leaving the stream buffer
 
 - [ ] **Step 1: Write failing stream render and view tests**
@@ -250,15 +250,15 @@ Expected: FAIL on fold start line (`7` vs `6`), extra `+--` screen line, and mis
 
 - [ ] **Step 3: Implement single-line header folding, `foldtext()`, option restore, split fold sync, and navigation updates**
 
-1. In `lua/jpr/render/stream.lua`:
+1. In `lua/ava-review/render/stream.lua`:
    - Set `fold_start = row.folded and line or nil` and `close_fold` guard `first_line and first_line < last_line`.
    - Update `find_next_unviewed_file(layout, line)` to scan files after `line` first, then wrap around to files before `line` (skipping the file containing `line`).
-2. In `lua/jpr/views/stream/init.lua`:
-   - Add `M.foldtext()` returning `{ { vim.fn.strtrans(vim.fn.getline(vim.v.foldstart)), "JprFileHeader" } }`.
-   - In `style_window(win, is_bound)`: save prior window-local `foldtext`, `fillchars`, and `foldminlines` (once per window while not already saved), then set `foldmethod = "manual"`, `foldenable = true`, `foldminlines = 0`, `foldtext = "v:lua.require('jpr.views.stream').foldtext()"`, and `fillchars` merging `fold: ` onto existing fillchars.
+2. In `lua/ava-review/views/stream/init.lua`:
+   - Add `M.foldtext()` returning `{ { vim.fn.strtrans(vim.fn.getline(vim.v.foldstart)), "AvaReviewFileHeader" } }`.
+   - In `style_window(win, is_bound)`: save prior window-local `foldtext`, `fillchars`, and `foldminlines` (once per window while not already saved), then set `foldmethod = "manual"`, `foldenable = true`, `foldminlines = 0`, `foldtext = "v:lua.require('ava-review.views.stream').foldtext()"`, and `fillchars` merging `fold: ` onto existing fillchars.
    - Add `restore_window_fold_options(win)` called in `BufWinLeave` (when the window now shows a non-stream buffer) and in `M.close` so opened files inherit zero stream fold options.
    - Add `M.toggle_fold_command(session, command)` mapped to `zo`, `zc`, `za` on stream buffers so split stream panes execute the same fold command on both `main_win` and `left_win` at the cursor line.
-3. In `lua/jpr/views/stream/navigation.lua`:
+3. In `lua/ava-review/views/stream/navigation.lua`:
    - In `jump(session, kind, step)`: keep `lines` unfiltered for `kind == "files"` (or filter only lines strictly inside a closed fold: `foldclosed(line) == -1 or foldclosed(line) == line`), while continuing `foldclosed(line) == -1` for `kind == "hunks"` and `kind == "threads"`.
    - In `toggle_viewed(session)`: compute `target_viewed = file.viewed ~= "VIEWED"` and only arm `state.after_draw = { request_id = state.request_id, run = move_to_next_unviewed }` when `target_viewed == true`.
 
@@ -270,21 +270,21 @@ Expected: PASS (`stream_render_spec: ok` and `stream_view_spec: ok`).
 - [ ] **Step 5: Commit Task 4**
 
 ```bash
-git add lua/jpr/render/stream.lua lua/jpr/views/stream/init.lua lua/jpr/views/stream/navigation.lua tests/lua/stream_render_spec.lua tests/lua/stream_view_spec/core.lua tests/lua/stream_view_spec/threads.lua
+git add lua/ava-review/render/stream.lua lua/ava-review/views/stream/init.lua lua/ava-review/views/stream/navigation.lua tests/lua/stream_render_spec.lua tests/lua/stream_view_spec/core.lua tests/lua/stream_view_spec/threads.lua
 git commit -m "feat(stream): collapse viewed files to a single header line with zo support"
 ```
 
 ---
 
-### Task 5: Recursive Directory `'v'`, Live Full-Diff Collapse/Expand, and Main-Window Advancement (`lua/jpr/render/panel.lua`, `lua/jpr/views/panel.lua`)
+### Task 5: Recursive Directory `'v'`, Live Full-Diff Collapse/Expand, and Main-Window Advancement (`lua/ava-review/render/panel.lua`, `lua/ava-review/views/panel.lua`)
 
 help-me-pick: implement L2 (hours=1.25 cause=known material=familiar stakes=none verified=yes)
 
 High-risk: no
 
 **Files:**
-- Modify: `lua/jpr/render/panel.lua`
-- Modify: `lua/jpr/views/panel.lua`
+- Modify: `lua/ava-review/render/panel.lua`
+- Modify: `lua/ava-review/views/panel.lua`
 - Modify: `tests/lua/panel_render_spec.lua`
 - Modify: `tests/lua/panel_view_spec.lua`
 
@@ -322,17 +322,17 @@ Expected: FAIL with missing `collect_directory_toggle_from_files` / `find_next_u
 
 - [ ] **Step 3: Implement pure panel helpers, recursive directory `v`, and main-window advancement**
 
-1. In `lua/jpr/render/panel.lua`:
+1. In `lua/ava-review/render/panel.lua`:
    - Implement `M.collect_directory_toggle_from_files(files, dir_path)` (strip trailing `/` from `dir_path`, require non-empty, match `vim.startswith(file.path, prefix)`).
    - Implement `M.find_next_unviewed_path(view, current_path)` iterating tree order (`view.tree` -> `files[row.file + 1]`, fallback to `view.files`) forward then wrapping around.
-2. In `lua/jpr/views/panel.lua`:
+2. In `lua/ava-review/views/panel.lua`:
    - Export `M.advance_after_viewed(session, updated_view, marked_paths, opts)` (`opts.focus_next` boolean):
      - If `stream.is_visible(session)` -> return (stream already repaints via `viewedChanged`).
-     - Inspect `main_win = main_window.find(session)` and its buffer (`vim.b[buf].jpr_base_path` or `diff.buffer_to_changed_path(session, buf)`).
+     - Inspect `main_win = main_window.find(session)` and its buffer (`vim.b[buf].ava_review_base_path` or `diff.buffer_to_changed_path(session, buf)`).
      - If that open file path is in `marked_paths`:
        - Compute `next_path = render.find_next_unviewed_path(updated_view, open_path)`.
        - Save `previous_win = vim.api.nvim_get_current_win()`.
-       - If `next_path`: `main_window.edit(session, main_win, next_path, 1)`; else `stream.show(session, { focus = opts.focus_next == true })` and `require("jpr").info("all files viewed")`.
+       - If `next_path`: `main_window.edit(session, main_win, next_path, 1)`; else `stream.show(session, { focus = opts.focus_next == true })` and `require("ava-review").info("all files viewed")`.
        - If `opts.focus_next ~= true` and `vim.api.nvim_win_is_valid(previous_win)`: `vim.api.nvim_set_current_win(previous_win)`.
    - Update `M.toggle_viewed_under_cursor(session)` to read `M.get_row_under_cursor(session)`:
      - `row.kind == "file"`: send `{ path = row.path, viewed = target_viewed }`; on `target_viewed == true` result, call `M.advance_after_viewed(session, updated_view, { row.path }, { focus_next = false })`.
@@ -347,30 +347,30 @@ Expected: PASS (`panel_render_spec: ok` and `panel_view_spec: ok`).
 - [ ] **Step 5: Commit Task 5**
 
 ```bash
-git add lua/jpr/render/panel.lua lua/jpr/views/panel.lua tests/lua/panel_render_spec.lua tests/lua/panel_view_spec.lua
+git add lua/ava-review/render/panel.lua lua/ava-review/views/panel.lua tests/lua/panel_render_spec.lua tests/lua/panel_view_spec.lua
 git commit -m "feat(panel): support recursive directory viewed toggling and next-file advancement"
 ```
 
 ---
 
-### Task 6: Conditional `"Full Branch Diff"` Palette Command, `:Jpr full` Alias, and `gF` / `gv` Shortcuts
+### Task 6: Conditional `"Full Branch Diff"` Palette Command, `:AvaReview full` Alias, and `gF` / `gv` Shortcuts
 
 help-me-pick: implement L2 (hours=1.5 cause=known material=familiar stakes=none verified=yes)
 
 High-risk: no
 
 **Files:**
-- Modify: `plugin/jpr.lua`
-- Modify: `lua/jpr/init.lua`
-- Modify: `lua/jpr/commands/schema.lua`
-- Modify: `lua/jpr/tui/schema.lua`
-- Modify: `lua/jpr/tui/wizard/palette.lua`
-- Modify: `lua/jpr/tui/render.lua`
-- Modify: `lua/jpr/session/commands.lua`
-- Modify: `lua/jpr/views/diff/init.lua`
-- Modify: `lua/jpr/views/panel.lua`
-- Modify: `lua/jpr/views/conversation.lua`
-- Modify: `lua/jpr/views/cheatsheet.lua`
+- Modify: `plugin/ava-review.lua`
+- Modify: `lua/ava-review/init.lua`
+- Modify: `lua/ava-review/commands/schema.lua`
+- Modify: `lua/ava-review/tui/schema.lua`
+- Modify: `lua/ava-review/tui/wizard/palette.lua`
+- Modify: `lua/ava-review/tui/render.lua`
+- Modify: `lua/ava-review/session/commands.lua`
+- Modify: `lua/ava-review/views/diff/init.lua`
+- Modify: `lua/ava-review/views/panel.lua`
+- Modify: `lua/ava-review/views/conversation.lua`
+- Modify: `lua/ava-review/views/cheatsheet.lua`
 - Modify: `tests/lua/tui_schema_spec.lua`
 - Modify: `tests/lua/tui_render_spec.lua`
 - Modify: `tests/lua/command_spec.lua`
@@ -383,8 +383,8 @@ High-risk: no
 - Produces:
   - `tui.schema.get_active_commands(commands, context) -> table[]` (honoring optional `command.when(context)`)
   - `COMMAND_ALIASES.full = "stream"` and `stream` spec labeled `"Full Branch Diff"` with `when = function(context) return not (context and context.is_stream_visible == true) end`
-  - `jpr.defaults.keys.full_diff = "gF"` (`<Plug>(jpr-full-diff)`) and `jpr.defaults.keys.toggle_viewed = "gv"` (`<Plug>(jpr-toggle-viewed)`)
-  - `jpr.bind_review_nav_keys(buf)` for tab-aware `gF` on non-changed worktree buffers, plus panel/conversation bindings
+  - `ava-review.defaults.keys.full_diff = "gF"` (`<Plug>(ava-review-full-diff)`) and `ava-review.defaults.keys.toggle_viewed = "gv"` (`<Plug>(ava-review-toggle-viewed)`)
+  - `ava-review.bind_review_nav_keys(buf)` for tab-aware `gF` on non-changed worktree buffers, plus panel/conversation bindings
   - `session.toggle_viewed_current()` dispatching across panel, stream, and editor/base buffers (advancing to next unviewed file or full branch diff on `viewed == true`, staying put on `viewed == false` or if the reviewer already switched away before the reply arrived)
 
 - [ ] **Step 1: Write failing tests across TUI schema, command, palette, cheatsheet, and diff specs**
@@ -392,9 +392,9 @@ High-risk: no
 1. In `tests/lua/tui_schema_spec.lua`: test `validate_command_specs` rejects non-function `command.when`, and `get_active_commands(commands, context)` filters out commands whose `when(context)` returns `false`.
 2. In `tests/lua/tui_render_spec.lua`: test `create_palette_layout_from_commands` omits commands filtered out by `command.when(context)`.
 3. In `tests/lua/command_spec.lua`:
-   - Assert `full` resolves to `"stream"`, stays out of `list_command_ids()` and `jpr.complete("f", "Jpr f")`, and `:Jpr full` dispatches `session.stream_current()`.
-   - Assert `<Plug>(jpr-full-diff)` and `<Plug>(jpr-toggle-viewed)` exist in Normal mode (and NOT Visual mode for `gv`).
-   - Assert `jpr.defaults.keys.full_diff == "gF"` and `jpr.defaults.keys.toggle_viewed == "gv"`, and `bind_buffer_keys` binds both with `nowait` and skips them when set to `false`.
+   - Assert `full` resolves to `"stream"`, stays out of `list_command_ids()` and `ava-review.complete("f", "Jpr f")`, and `:AvaReview full` dispatches `session.stream_current()`.
+   - Assert `<Plug>(ava-review-full-diff)` and `<Plug>(ava-review-toggle-viewed)` exist in Normal mode (and NOT Visual mode for `gv`).
+   - Assert `ava-review.defaults.keys.full_diff == "gF"` and `ava-review.defaults.keys.toggle_viewed == "gv"`, and `bind_buffer_keys` binds both with `nowait` and skips them when set to `false`.
 4. In `tests/lua/palette_and_open_picker_spec/palette.lua`:
    - Assert `stream` spec has `label == "Full Branch Diff"`.
    - Assert when a session has `stream` visible (`is_stream_visible == true`), opening the Command Palette hides `"Full Branch Diff  [stream]"`.
@@ -402,7 +402,7 @@ High-risk: no
 5. In `tests/lua/cheatsheet_spec.lua`: assert default cheatsheet includes `gF`, `gv`, and `"Toggle file or directory viewed"`, and reflects custom/disabled `full_diff` and `toggle_viewed` keys.
 6. In `tests/lua/diff_view_spec.lua`:
    - Test `gF` from a changed file buffer, a binary changed file buffer, an unchanged worktree file opened in the review tab, PR conversation, and the sidebar panel switches to and focuses the full branch diff view; test `gF` on an unchanged buffer in a **non-review** tab does not call `session.stream_current()`.
-   - Test `gv` from a changed worktree file buffer (and from a split `jpr://base/...` buffer, and from a binary changed file buffer):
+   - Test `gv` from a changed worktree file buffer (and from a split `ava-review://base/...` buffer, and from a binary changed file buffer):
      - Marking `src/a.rs` viewed opens and focuses the next unviewed file (`src/b.rs`).
      - Marking the last unviewed file viewed opens and focuses the full branch diff view and emits `"all files viewed"`.
      - Unmarking a viewed file (`viewed = false`) stays in that open file buffer.
@@ -419,22 +419,22 @@ done
 ```
 Expected: FAIL on each newly added assertion.
 
-- [ ] **Step 3: Implement schema `when` filtering, `:Jpr full`, `gF` / `gv`, `toggle_viewed_current`, and cheatsheet updates**
+- [ ] **Step 3: Implement schema `when` filtering, `:AvaReview full`, `gF` / `gv`, `toggle_viewed_current`, and cheatsheet updates**
 
-1. `lua/jpr/tui/schema.lua`: validate `command.when` is nil or function; add `M.get_active_commands(commands, context)`.
-2. `lua/jpr/tui/wizard/palette.lua` and `lua/jpr/tui/render.lua`: filter `command_list = schema.get_active_commands(commands, current_context)`.
-3. `lua/jpr/commands/schema.lua`: add `full = "stream"` to `COMMAND_ALIASES`; update `stream` spec with `label = "Full Branch Diff"`, updated `help`, and `when = function(context) return not (context and context.is_stream_visible == true) end`.
-4. `plugin/jpr.lua`: register `<Plug>(jpr-full-diff)` -> `require("jpr").action("full_diff")` and `<Plug>(jpr-toggle-viewed)` -> `require("jpr").action("toggle_viewed")` in `"n"` mode.
-5. `lua/jpr/init.lua`:
+1. `lua/ava-review/tui/schema.lua`: validate `command.when` is nil or function; add `M.get_active_commands(commands, context)`.
+2. `lua/ava-review/tui/wizard/palette.lua` and `lua/ava-review/tui/render.lua`: filter `command_list = schema.get_active_commands(commands, current_context)`.
+3. `lua/ava-review/commands/schema.lua`: add `full = "stream"` to `COMMAND_ALIASES`; update `stream` spec with `label = "Full Branch Diff"`, updated `help`, and `when = function(context) return not (context and context.is_stream_visible == true) end`.
+4. `plugin/ava-review.lua`: register `<Plug>(ava-review-full-diff)` -> `require("ava-review").action("full_diff")` and `<Plug>(ava-review-toggle-viewed)` -> `require("ava-review").action("toggle_viewed")` in `"n"` mode.
+5. `lua/ava-review/init.lua`:
    - Add `full_diff = "gF"` and `toggle_viewed = "gv"` to `M.defaults.keys`.
    - Add `is_stream_visible` in `build_tui_context`.
    - In `M.bind_buffer_keys(buf)`: map `keys.full_diff` and `keys.toggle_viewed` in `"n"` mode.
-   - Add `M.bind_tab_aware_full_diff_key(buf)`: binds `keys.full_diff` with `expr = true` on non-changed normal worktree buffers entered in a review tab so it returns `"<Plug>(jpr-full-diff)"` when `package.loaded["jpr.session"] and require("jpr.session").current() ~= nil` and falls back to literal `keys.full_diff` otherwise.
+   - Add `M.bind_tab_aware_full_diff_key(buf)`: binds `keys.full_diff` with `expr = true` on non-changed normal worktree buffers entered in a review tab so it returns `"<Plug>(ava-review-full-diff)"` when `package.loaded["ava-review.session"] and require("ava-review.session").current() ~= nil` and falls back to literal `keys.full_diff` otherwise.
    - Add `full_diff` and `toggle_viewed` entries in `M.action(name)`.
-6. `lua/jpr/session/commands.lua`: implement `session_mod.toggle_viewed_current()` routing panel -> `panel.toggle_viewed_under_cursor`, stream -> `stream.toggle_viewed`, and changed file / split base buffer -> `setViewed` with stale-navigation guard (`is_still_showing_path` check before calling `panel.advance_after_viewed(session, updated_view, { path }, { focus_next = true })` when `target_viewed == true`).
-7. `lua/jpr/views/diff/init.lua`: call `require("jpr").bind_buffer_keys(buf)` BEFORE `if diff.binary then` return; in `M.reconcile(session)`, for windows in `session.tab` showing a normal worktree file (`buftype == ""`) that is not a changed file, call `require("jpr").bind_tab_aware_full_diff_key(buf)`.
-8. `lua/jpr/views/panel.lua` and `lua/jpr/views/conversation.lua`: bind configured `keys.full_diff` (`<Plug>(jpr-full-diff)`) on panel and conversation buffers, and configured `keys.toggle_viewed` (`<Plug>(jpr-toggle-viewed)`) on panel buffers when distinct from `"v"`.
-9. `lua/jpr/views/cheatsheet.lua`: update panel `v` copy to `"Toggle file or directory viewed"`, add dynamic `configured.full_diff` (`"Return to full branch diff view"`) and `configured.toggle_viewed` (`"Toggle viewed for current file"`) entries in `Diff & Stream Views`.
+6. `lua/ava-review/session/commands.lua`: implement `session_mod.toggle_viewed_current()` routing panel -> `panel.toggle_viewed_under_cursor`, stream -> `stream.toggle_viewed`, and changed file / split base buffer -> `setViewed` with stale-navigation guard (`is_still_showing_path` check before calling `panel.advance_after_viewed(session, updated_view, { path }, { focus_next = true })` when `target_viewed == true`).
+7. `lua/ava-review/views/diff/init.lua`: call `require("ava-review").bind_buffer_keys(buf)` BEFORE `if diff.binary then` return; in `M.reconcile(session)`, for windows in `session.tab` showing a normal worktree file (`buftype == ""`) that is not a changed file, call `require("ava-review").bind_tab_aware_full_diff_key(buf)`.
+8. `lua/ava-review/views/panel.lua` and `lua/ava-review/views/conversation.lua`: bind configured `keys.full_diff` (`<Plug>(ava-review-full-diff)`) on panel and conversation buffers, and configured `keys.toggle_viewed` (`<Plug>(ava-review-toggle-viewed)`) on panel buffers when distinct from `"v"`.
+9. `lua/ava-review/views/cheatsheet.lua`: update panel `v` copy to `"Toggle file or directory viewed"`, add dynamic `configured.full_diff` (`"Return to full branch diff view"`) and `configured.toggle_viewed` (`"Toggle viewed for current file"`) entries in `Diff & Stream Views`.
 
 - [ ] **Step 4: Run all Lua specs to verify they pass**
 
@@ -444,8 +444,8 @@ Expected: PASS across every Lua spec file.
 - [ ] **Step 5: Commit Task 6**
 
 ```bash
-git add plugin/jpr.lua lua/jpr tests/lua
-git commit -m "feat(nvim): add Full Branch Diff palette filter, :Jpr full, gF, and gv"
+git add plugin/ava-review.lua lua/ava-review tests/lua
+git commit -m "feat(nvim): add Full Branch Diff palette filter, :AvaReview full, gF, and gv"
 ```
 
 ---
@@ -469,9 +469,9 @@ High-risk: no
 - [ ] **Step 1: Update `docs/protocol.md`, `docs/architecture.md`, `docs/decisions.md`, and `README.md`**
 
 1. `docs/protocol.md`: update heading to `(version 10)`, update `initialize` response example to `protocolVersion: 10`, document `setViewed` accepting `{ "path": string, "viewed": bool }` or `{ "paths": string[], "viewed": bool }`, and add the **Version 10** bullet under `## Versioning`.
-2. `docs/architecture.md`: update `PROTOCOL_VERSION = 10`, note `set_viewed_paths` / aliased GraphQL batching in `review-core` / `review-forge-github`, note `full` alias and conditional `Full Branch Diff` palette visibility (`command.when`), single-line `foldtext()` viewed-file collapsing in `jpr.views.stream`, recursive directory `v` + next-file advancement in `jpr.views.panel`, and `gF` / `gv` keybindings.
+2. `docs/architecture.md`: update `PROTOCOL_VERSION = 10`, note `set_viewed_paths` / aliased GraphQL batching in `review-core` / `review-forge-github`, note `full` alias and conditional `Full Branch Diff` palette visibility (`command.when`), single-line `foldtext()` viewed-file collapsing in `ava-review.views.stream`, recursive directory `v` + next-file advancement in `ava-review.views.panel`, and `gF` / `gv` keybindings.
 3. `docs/decisions.md`: record the decision rationale for parameterized aliased GraphQL batching (50-file chunks), single-line `foldtext()` collapsing (preserving `zo` without a 2-line banner), and auto-advancing to the next unviewed file on mark-viewed.
-4. `README.md`: update `setup({ keys = { ... } })` example with `full_diff = "gF"` and `toggle_viewed = "gv"`, document `:Jpr full` alias for `:Jpr stream` (`Full Branch Diff`), update sidebar `v` to file or directory recursively, and add `gF` and `gv` to the buffer-local keys table.
+4. `README.md`: update `setup({ keys = { ... } })` example with `full_diff = "gF"` and `toggle_viewed = "gv"`, document `:AvaReview full` alias for `:AvaReview stream` (`Full Branch Diff`), update sidebar `v` to file or directory recursively, and add `gF` and `gv` to the buffer-local keys table.
 
 - [ ] **Step 2: Verify zero em dashes in changed docs and run full `just check`**
 

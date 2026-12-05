@@ -1,5 +1,5 @@
 local function assert_no_session_errors_and_start_review(context)
-    local session = require("jpr.session")
+    local session = require("ava-review.session")
     local errors = context.errors
     session.summary_current()
     assert(#errors == 1 and errors[1]:find("no pull request", 1, true), vim.inspect(errors))
@@ -22,21 +22,21 @@ end
 
 local function assert_conversation_opens_and_renders_summary(context, review)
     local helpers, find_window = context.helpers, context.find_tab_window_by_buffer_name
-    local session, main_window, view_mode = require("jpr.session"), require("jpr.views.main_window"), require("jpr.view_mode")
+    local session, main_window, view_mode = require("ava-review.session"), require("ava-review.views.main_window"), require("ava-review.view_mode")
 
     local editor_window = main_window.find(review)
     view_mode.set("split")
     main_window.edit(review, editor_window, "README.md", 1)
     assert(vim.wait(3000, function()
-        return find_window(review.tab, "jpr://base/7/README.md") ~= nil
+        return find_window(review.tab, "ava-review://base/7/README.md") ~= nil
     end), "split diff opens base_window before conversation")
-    local base_window = find_window(review.tab, "jpr://base/7/README.md")
+    local base_window = find_window(review.tab, "ava-review://base/7/README.md")
 
     session.conversation_current()
     assert(not vim.api.nvim_win_is_valid(base_window), "conversation closes diff base_window")
 
     local conversation_buffer = vim.api.nvim_win_get_buf(editor_window)
-    assert(vim.api.nvim_buf_get_name(conversation_buffer) == "jpr://conversation/7")
+    assert(vim.api.nvim_buf_get_name(conversation_buffer) == "ava-review://conversation/7")
     assert(vim.bo[conversation_buffer].buftype == "nofile" and vim.bo[conversation_buffer].filetype == "markdown" and vim.bo[conversation_buffer].modifiable == false)
 
     assert(vim.wait(3000, function()
@@ -51,7 +51,7 @@ local function assert_conversation_opens_and_renders_summary(context, review)
     assert(conversation_text:find("\r", 1, true) == nil and conversation_text:find("nit: rename this", 1, true) == nil and conversation_text:find("____", 1, true) == nil)
     assert(conversation_lines[helpers.find_line_number(conversation_lines, "Overall looks clean!")] == "Overall looks clean!")
     assert(helpers.find_line_number(conversation_lines, "@alice · 2026-11-20T00:00:00Z") ~= nil)
-    assert(vim.wo[editor_window].statuscolumn == require("jpr.views.conversation.gutter").STATUSCOLUMN)
+    assert(vim.wo[editor_window].statuscolumn == require("ava-review.views.conversation.gutter").STATUSCOLUMN)
 
     local conversation_start = helpers.find_line_number(conversation_lines, "Conversation (1 comments)")
     assert(type(conversation_start) == "number" and conversation_start > 1 and vim.api.nvim_win_get_cursor(editor_window)[1] == conversation_start)
@@ -64,7 +64,7 @@ end
 
 local function assert_summary_navigation_and_readonly_refresh(context, review, editor_window, conversation_buffer, conversation_start)
     local helpers, errors = context.helpers, context.errors
-    local session, conversation = require("jpr.session"), require("jpr.views.conversation")
+    local session, conversation = require("ava-review.session"), require("ava-review.views.conversation")
 
     session.summary_current()
     assert(vim.api.nvim_win_get_buf(editor_window) == conversation_buffer, "summary_current reuses the same buffer")
@@ -98,7 +98,7 @@ end
 
 local function assert_blank_body_local_mode_and_window_options(context, review, conversation_buffer)
     local find_window = context.find_tab_window_by_buffer_name
-    local session, main_window, conversation = require("jpr.session"), require("jpr.views.main_window"), require("jpr.views.conversation")
+    local session, main_window, conversation = require("ava-review.session"), require("ava-review.views.main_window"), require("ava-review.views.conversation")
 
     local saved_pr = review.view.pr
     review.view.pr = vim.tbl_extend("force", vim.deepcopy(saved_pr), { body = "   \r\n  " })
@@ -112,7 +112,7 @@ local function assert_blank_body_local_mode_and_window_options(context, review, 
     conversation.refresh(review)
     assert(vim.wait(3000, function()
         local text = table.concat(vim.api.nvim_buf_get_lines(conversation_buffer, 0, -1, false), "\n")
-        return text:find("LOCAL feat/local-x vs main", 1, true) ~= nil and text:find("run :Jpr sync once a PR is open", 1, true) ~= nil and text:find("Local Notes", 1, true) ~= nil
+        return text:find("LOCAL feat/local-x vs main", 1, true) ~= nil and text:find("run :AvaReview sync once a PR is open", 1, true) ~= nil and text:find("Local Notes", 1, true) ~= nil
     end), "unlinked local mode renders local diff summary and Local Notes")
 
     review.mode, review.branch, review.view.pr, review.view.localContext = "pr", nil, saved_pr, nil
@@ -121,19 +121,19 @@ local function assert_blank_body_local_mode_and_window_options(context, review, 
         return table.concat(vim.api.nvim_buf_get_lines(conversation_buffer, 0, -1, false), "\n"):find("Fixes widget crash.", 1, true) ~= nil
     end), "restored PR summary")
 
-    require("jpr.views.stream").show(review, { focus = true })
+    require("ava-review.views.stream").show(review, { focus = true })
     assert(vim.wait(3000, function()
-        return find_window(review.tab, "jpr://stream/7/base") ~= nil
+        return find_window(review.tab, "ava-review://stream/7/base") ~= nil
     end), "split stream opens left_window")
-    local stream_left_window = find_window(review.tab, "jpr://stream/7/base")
+    local stream_left_window = find_window(review.tab, "ava-review://stream/7/base")
     session.conversation_current()
     assert(not vim.api.nvim_win_is_valid(stream_left_window) and vim.api.nvim_win_get_buf(main_window.find(review)) == conversation_buffer)
 
-    local conversation_gutter, card_window = require("jpr.views.conversation.gutter"), main_window.find(review)
+    local conversation_gutter, card_window = require("ava-review.views.conversation.gutter"), main_window.find(review)
     assert(vim.wo[card_window].statuscolumn == conversation_gutter.STATUSCOLUMN)
     main_window.edit(review, card_window, "README.md", 1)
     assert(vim.wait(3000, function()
-        return find_window(review.tab, "jpr://base/7/README.md") ~= nil
+        return find_window(review.tab, "ava-review://base/7/README.md") ~= nil
     end), "README.md reopens with its split diff")
     assert(vim.wo[card_window].statuscolumn == "" and vim.wo[card_window].showbreak ~= "NONE" and not vim.wo[card_window].linebreak)
     session.conversation_current()
@@ -141,7 +141,7 @@ local function assert_blank_body_local_mode_and_window_options(context, review, 
 end
 
 local function submit_conversation_compose(context, review, trigger_key, body, should_toggle_local)
-    local helpers, log, main_window = context.helpers, context.log, require("jpr.views.main_window")
+    local helpers, log, main_window = context.helpers, context.log, require("ava-review.views.main_window")
     local comments_before = #helpers.read_requests(log, "comment")
     vim.api.nvim_set_current_win(main_window.find(review))
     helpers.press_key(trigger_key)

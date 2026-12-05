@@ -1,7 +1,7 @@
-local jpr = require("jpr")
-local session = require("jpr.session")
-local panel_view = require("jpr.views.panel")
-local stream_view = require("jpr.views.stream")
+local ava_review = require("ava-review")
+local session = require("ava-review.session")
+local panel_view = require("ava-review.views.panel")
+local stream_view = require("ava-review.views.stream")
 
 local function create_hostile_file(path)
     return { path = path, additions = 1, deletions = 0, viewed = "UNVIEWED", threads = 0 }
@@ -16,12 +16,12 @@ local function assert_panel_window_options_stay_local(context)
     vim.api.nvim_set_current_win(panel_window)
     local panel_guicursor = vim.api.nvim_get_option_value("guicursor", {})
     assert(
-        panel_guicursor:find("JprPanelHiddenCursor", 1, true),
+        panel_guicursor:find("AvaReviewPanelHiddenCursor", 1, true),
         "sidebar focus hides the cursor block: " .. panel_guicursor
     )
     local panel_winhighlight = vim.api.nvim_get_option_value("winhighlight", { win = panel_window, scope = "local" })
     assert(
-        panel_winhighlight:find("CursorLine:JprPanelCursorLine", 1, true),
+        panel_winhighlight:find("CursorLine:AvaReviewPanelCursorLine", 1, true),
         "sidebar row uses the bright cursorline: " .. panel_winhighlight
     )
     for _, name in ipairs(context.PANEL_OPTIONS) do
@@ -49,7 +49,7 @@ local function assert_enter_and_o_open_file_beside_panel(context, panel_window)
     )
     local file_guicursor = vim.api.nvim_get_option_value("guicursor", {})
     assert(
-        not file_guicursor:find("JprPanelHiddenCursor", 1, true),
+        not file_guicursor:find("AvaReviewPanelHiddenCursor", 1, true),
         "leaving the sidebar restores the cursor: " .. file_guicursor
     )
     for _, name in ipairs(context.PANEL_OPTIONS) do
@@ -79,8 +79,8 @@ end
 
 local function assert_hostile_tree_paths_refuse_to_open(context, panel_window, file_window)
     local errors = {}
-    local report_error = jpr.error
-    jpr.error = function(message)
+    local report_error = ava_review.error
+    ava_review.error = function(message)
         errors[#errors + 1] = message
     end
     local outside = vim.fn.tempname()
@@ -104,7 +104,7 @@ local function assert_hostile_tree_paths_refuse_to_open(context, panel_window, f
             vim.inspect(errors)
         )
     end
-    jpr.error = report_error
+    ava_review.error = report_error
     panel_view.render(context.review, context.review.view)
 end
 
@@ -128,14 +128,14 @@ local function assert_v_toggles_viewed_on_file_rows(context)
 end
 
 local function assert_summary_row_opens_unified_view(context, panel_window)
-    local conversation_view = require("jpr.views.conversation")
+    local conversation_view = require("ava-review.views.conversation")
     context.press("<CR>", 9)
     local summary_window = vim.api.nvim_get_current_win()
     assert(summary_window ~= panel_window, "<CR> on Diff summary focuses the main window beside the panel")
     local summary_buffer = vim.api.nvim_win_get_buf(summary_window)
     assert(
-        vim.api.nvim_buf_get_name(summary_buffer) == "jpr://conversation/7",
-        "<CR> on Diff summary opens jpr://conversation/7"
+        vim.api.nvim_buf_get_name(summary_buffer) == "ava-review://conversation/7",
+        "<CR> on Diff summary opens ava-review://conversation/7"
     )
     assert(vim.wait(3000, function()
         local text = table.concat(vim.api.nvim_buf_get_lines(summary_buffer, 0, -1, false), "\n")
@@ -145,14 +145,14 @@ local function assert_summary_row_opens_unified_view(context, panel_window)
 end
 
 local function assert_conversation_row_opens_unified_view(context, panel_window)
-    local conversation_view = require("jpr.views.conversation")
+    local conversation_view = require("ava-review.views.conversation")
     context.press("<CR>", 10)
     local conversation_window = vim.api.nvim_get_current_win()
     assert(conversation_window ~= panel_window, "<CR> on Conversation focuses the main window beside the panel")
     local conversation_buffer = vim.api.nvim_win_get_buf(conversation_window)
     assert(
-        vim.api.nvim_buf_get_name(conversation_buffer) == "jpr://conversation/7",
-        "<CR> on Conversation opens jpr://conversation/7"
+        vim.api.nvim_buf_get_name(conversation_buffer) == "ava-review://conversation/7",
+        "<CR> on Conversation opens ava-review://conversation/7"
     )
     assert(vim.wait(3000, function()
         local lines = vim.api.nvim_buf_get_lines(conversation_buffer, 0, -1, false)
@@ -170,8 +170,8 @@ local function assert_conversation_row_opens_unified_view(context, panel_window)
     assert(conversation_window_from_o ~= panel_window, "o on Conversation focuses the main window beside the panel")
     local conversation_buffer_from_o = vim.api.nvim_win_get_buf(conversation_window_from_o)
     assert(
-        vim.api.nvim_buf_get_name(conversation_buffer_from_o) == "jpr://conversation/7",
-        "o on Conversation opens jpr://conversation/7"
+        vim.api.nvim_buf_get_name(conversation_buffer_from_o) == "ava-review://conversation/7",
+        "o on Conversation opens ava-review://conversation/7"
     )
     assert(vim.wait(3000, function()
         local text = table.concat(vim.api.nvim_buf_get_lines(conversation_buffer_from_o, 0, -1, false), "\n")
@@ -194,7 +194,7 @@ local function assert_enter_in_split_stream_reuses_main_window(context)
     end), "the stream is split")
     local left_window = review.stream.left_win
     local stream_window = vim.fn.win_findbuf(review.stream.buffers.main)[1]
-    require("jpr.notify").clear()
+    require("ava-review.notify").clear()
     assert(#vim.api.nvim_tabpage_list_wins(review.tab) == 3, "the panel and the halves")
     context.press("<CR>", 11)
     assert(vim.api.nvim_get_current_win() == stream_window, "README.md opens in the main window")

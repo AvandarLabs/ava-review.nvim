@@ -1,16 +1,16 @@
--- Specs for `:Jpr keys`, `jpr.views.cheatsheet`, and buffer-local `?` bindings.
+-- Specs for `:AvaReview keys`, `ava-review.views.cheatsheet`, and buffer-local `?` bindings.
 local root = vim.fs.dirname(vim.fs.dirname(vim.fs.dirname(vim.fn.fnamemodify(debug.getinfo(1, "S").source:sub(2), ":p"))))
 package.path = root .. "/lua/?.lua;" .. root .. "/lua/?/init.lua;" .. package.path
 
-dofile(root .. "/plugin/jpr.lua")
+dofile(root .. "/plugin/ava-review.lua")
 local helpers = dofile(root .. "/tests/lua/support/helpers.lua")
 
-local jpr = require("jpr")
-local cheatsheet = require("jpr.views.cheatsheet")
-local session = require("jpr.session")
-local stream_view = require("jpr.views.stream")
-local conversation_view = require("jpr.views.conversation")
-local view_mode = require("jpr.view_mode")
+local ava_review = require("ava-review")
+local cheatsheet = require("ava-review.views.cheatsheet")
+local session = require("ava-review.session")
+local stream_view = require("ava-review.views.stream")
+local conversation_view = require("ava-review.views.conversation")
+local view_mode = require("ava-review.view_mode")
 
 local function join_layout_lines(layout)
     return table.concat(layout.lines, "\n")
@@ -50,7 +50,7 @@ local function count_cheatsheet_windows()
     local window_count = 0
     for _, window in ipairs(vim.api.nvim_list_wins()) do
         local buffer = vim.api.nvim_win_get_buf(window)
-        if vim.bo[buffer].filetype == "jpr-cheatsheet" then
+        if vim.bo[buffer].filetype == "ava-review-cheatsheet" then
             window_count = window_count + 1
         end
     end
@@ -111,8 +111,8 @@ local EXPECTED_DEFAULT_ITEMS = {
     "<C-c>",
     "Close command palette immediately (Insert or Normal)",
     "<leader>a",
-    ":Jpr",
-    ":Jpr keys",
+    ":AvaReview",
+    ":AvaReview keys",
     "j/k/<Down>/<Up>",
     "l/<Right>/<Tab>/<CR>",
     "h/<Left>/<S-Tab>",
@@ -122,7 +122,7 @@ local EXPECTED_DEFAULT_ITEMS = {
 }
 
 local function test_default_layout_contains_all_sections_and_real_keybindings()
-    local layout = cheatsheet.create_layout_from_config(jpr.defaults)
+    local layout = cheatsheet.create_layout_from_config(ava_review.defaults)
     assert(type(layout) == "table" and type(layout.lines) == "table" and type(layout.highlights) == "table", "returns layout table")
     assert(type(layout.width) == "number" and layout.width > 0, "returns positive width")
 
@@ -135,25 +135,25 @@ local function test_default_layout_contains_all_sections_and_real_keybindings()
     end
 
     local panel_header_line = find_line_index(layout.lines, "PR Sidebar Panel")
-    assert(panel_header_line ~= nil and has_highlight(layout, panel_header_line, "PR Sidebar Panel", "JprTitle"), "section header uses JprTitle")
+    assert(panel_header_line ~= nil and has_highlight(layout, panel_header_line, "PR Sidebar Panel", "AvaReviewTitle"), "section header uses AvaReviewTitle")
 
     local comment_line = find_line_index(layout.lines, "New draft comment")
-    assert(comment_line ~= nil and has_highlight(layout, comment_line, "gc", "JprHunk"), "active key uses JprHunk")
+    assert(comment_line ~= nil and has_highlight(layout, comment_line, "gc", "AvaReviewHunk"), "active key uses AvaReviewHunk")
 
     local stream_collapse_line = find_line_index(layout.lines, "Collapse file diff on file header (stream)")
     assert(
-        stream_collapse_line ~= nil and has_highlight(layout, stream_collapse_line, "h / <Left>", "JprHunk"),
-        "stream collapse row renders h / <Left> in JprHunk"
+        stream_collapse_line ~= nil and has_highlight(layout, stream_collapse_line, "h / <Left>", "AvaReviewHunk"),
+        "stream collapse row renders h / <Left> in AvaReviewHunk"
     )
     local stream_expand_line = find_line_index(layout.lines, "Expand collapsed file diff (stream)")
     assert(
-        stream_expand_line ~= nil and has_highlight(layout, stream_expand_line, "l / <Right>", "JprHunk"),
-        "stream expand row renders l / <Right> in JprHunk"
+        stream_expand_line ~= nil and has_highlight(layout, stream_expand_line, "l / <Right>", "AvaReviewHunk"),
+        "stream expand row renders l / <Right> in AvaReviewHunk"
     )
     local stream_fold_line = find_line_index(layout.lines, "Open / close / toggle file diff fold (stream)")
     assert(
-        stream_fold_line ~= nil and has_highlight(layout, stream_fold_line, "zo / zc / za", "JprHunk"),
-        "stream fold row renders zo / zc / za in JprHunk"
+        stream_fold_line ~= nil and has_highlight(layout, stream_fold_line, "zo / zc / za", "AvaReviewHunk"),
+        "stream fold row renders zo / zc / za in AvaReviewHunk"
     )
 end
 
@@ -164,7 +164,7 @@ local function assert_key_highlight(layout, description_substring, expected_key,
     assert(has_highlight(layout, row_line, expected_key, expected_group), expected_key .. " uses " .. expected_group)
 end
 
-local function test_custom_keys_render_in_jpr_hunk_and_disabled_keys_render_muted_disabled()
+local function test_custom_keys_render_in_ava_review_hunk_and_disabled_keys_render_muted_disabled()
     local custom_config = {
         keys = {
             comment = "<leader>c",
@@ -189,19 +189,19 @@ local function test_custom_keys_render_in_jpr_hunk_and_disabled_keys_render_mute
     for _, expected in ipairs({ "<leader>c", "gS", "]n", "[n", "<leader>s", "gA" }) do
         assert(text:find(expected, 1, true) ~= nil, "custom key rendered: " .. expected)
     end
-    assert_key_highlight(layout, "in a new review tab", "T", "JprHunk")
-    assert_key_highlight(layout, "in a vertical split", "V", "JprHunk")
-    assert_key_highlight(layout, "in a horizontal split", "(disabled)", "JprMuted")
-    assert_key_highlight(layout, "Submit GitHub review", "(disabled)", "JprMuted")
-    assert_key_highlight(layout, "New draft comment", "<leader>c", "JprHunk")
-    assert_key_highlight(layout, "New file-level comment", "(disabled)", "JprMuted")
-    assert_key_highlight(layout, "Open review thread popup", "(disabled)", "JprMuted")
-    assert_key_highlight(layout, "Reset review layout (sidebar, agent, and editor splits)", "(disabled)", "JprMuted")
-    assert_key_highlight(layout, "Toggle default comment mode", "(disabled)", "JprMuted")
+    assert_key_highlight(layout, "in a new review tab", "T", "AvaReviewHunk")
+    assert_key_highlight(layout, "in a vertical split", "V", "AvaReviewHunk")
+    assert_key_highlight(layout, "in a horizontal split", "(disabled)", "AvaReviewMuted")
+    assert_key_highlight(layout, "Submit GitHub review", "(disabled)", "AvaReviewMuted")
+    assert_key_highlight(layout, "New draft comment", "<leader>c", "AvaReviewHunk")
+    assert_key_highlight(layout, "New file-level comment", "(disabled)", "AvaReviewMuted")
+    assert_key_highlight(layout, "Open review thread popup", "(disabled)", "AvaReviewMuted")
+    assert_key_highlight(layout, "Reset review layout (sidebar, agent, and editor splits)", "(disabled)", "AvaReviewMuted")
+    assert_key_highlight(layout, "Toggle default comment mode", "(disabled)", "AvaReviewMuted")
 end
 
 local function test_open_creates_readonly_editor_float_with_title_and_footer()
-    jpr.setup({})
+    ava_review.setup({})
     assert(cheatsheet.is_open() == false, "closed initially")
 
     cheatsheet.open()
@@ -212,12 +212,12 @@ local function test_open_creates_readonly_editor_float_with_title_and_footer()
     local first_buffer = vim.api.nvim_win_get_buf(first_window)
     local window_config = vim.api.nvim_win_get_config(first_window)
     assert(window_config.relative == "editor", "cheatsheet floats relative to editor")
-    assert(vim.bo[first_buffer].filetype == "jpr-cheatsheet", "filetype is jpr-cheatsheet")
+    assert(vim.bo[first_buffer].filetype == "ava-review-cheatsheet", "filetype is ava-review-cheatsheet")
     assert(vim.bo[first_buffer].modifiable == false, "buffer is non-modifiable")
     assert(vim.bo[first_buffer].bufhidden == "wipe", "bufhidden is wipe")
 
     local title_text = type(window_config.title) == "table" and window_config.title[1][1] or tostring(window_config.title or "")
-    assert(title_text:find("Jpr · Keyboard Shortcuts", 1, true) ~= nil, "window title set: " .. title_text)
+    assert(title_text:find("Ava Review · Keyboard Shortcuts", 1, true) ~= nil, "window title set: " .. title_text)
     if vim.fn.has("nvim-0.10") == 1 then
         local footer_text = type(window_config.footer) == "table" and window_config.footer[1][1] or tostring(window_config.footer or "")
         assert(footer_text:find("[j/k] scroll", 1, true) ~= nil, "window footer set: " .. footer_text)
@@ -226,12 +226,12 @@ local function test_open_creates_readonly_editor_float_with_title_and_footer()
 end
 
 local function test_repeated_open_refreshes_existing_window_without_duplicating()
-    jpr.setup({})
+    ava_review.setup({})
     cheatsheet.open()
     local first_window = vim.api.nvim_get_current_win()
     local first_buffer = vim.api.nvim_win_get_buf(first_window)
 
-    jpr.setup({ keys = { comment = "<leader>k" } })
+    ava_review.setup({ keys = { comment = "<leader>k" } })
     cheatsheet.open()
     assert(cheatsheet.is_open() == true, "second open() keeps modal open")
     assert(count_cheatsheet_windows() == 1, "second open() does not create duplicate window")
@@ -239,7 +239,7 @@ local function test_repeated_open_refreshes_existing_window_without_duplicating(
     local refreshed_text = table.concat(vim.api.nvim_buf_get_lines(first_buffer, 0, -1, false), "\n")
     assert(refreshed_text:find("<leader>k", 1, true) ~= nil, "second open() refreshes buffer with updated config")
     cheatsheet.close()
-    jpr.setup({})
+    ava_review.setup({})
 end
 
 local function test_q_esc_and_question_mark_close_cheatsheet()
@@ -253,9 +253,9 @@ local function test_q_esc_and_question_mark_close_cheatsheet()
 end
 
 local function test_palette_launches_keyboard_shortcuts_command()
-    local wizard = require("jpr.tui.wizard")
-    jpr.command({})
-    assert(wizard.is_open() == true, "bare :Jpr opens palette")
+    local wizard = require("ava-review.tui.wizard")
+    ava_review.command({})
+    assert(wizard.is_open() == true, "bare :AvaReview / :AvaRev opens palette")
     helpers.press_key("G")
     local palette_text = helpers.palette_results_text()
     assert(palette_text:find("▸ Keyboard Shortcuts  [keys]", 1, true) ~= nil, "keys command highlighted in palette: " .. palette_text)
@@ -266,30 +266,30 @@ local function test_palette_launches_keyboard_shortcuts_command()
     cheatsheet.close()
 end
 
-local function test_jpr_keys_command_opens_cheatsheet_without_session_and_rejects_extra_args()
-    assert(session.current() == nil, "no active session before :Jpr keys")
-    jpr.command({ "keys" })
-    assert(cheatsheet.is_open() == true, ":Jpr keys opens cheatsheet without an active session")
+local function test_ava_review_keys_command_opens_cheatsheet_without_session_and_rejects_extra_args()
+    assert(session.current() == nil, "no active session before :AvaReview keys")
+    ava_review.command({ "keys" })
+    assert(cheatsheet.is_open() == true, ":AvaReview keys opens cheatsheet without an active session")
     cheatsheet.close()
-    assert(cheatsheet.is_open() == false, "cheatsheet closes after :Jpr keys")
+    assert(cheatsheet.is_open() == false, "cheatsheet closes after :AvaReview keys")
 
     local recorded_errors = {}
-    local original_error = jpr.error
-    jpr.error = function(message)
+    local original_error = ava_review.error
+    ava_review.error = function(message)
         recorded_errors[#recorded_errors + 1] = message
     end
-    jpr.command({ "keys", "extra" })
-    jpr.error = original_error
-    assert(cheatsheet.is_open() == false, ":Jpr keys extra does not open cheatsheet")
+    ava_review.command({ "keys", "extra" })
+    ava_review.error = original_error
+    assert(cheatsheet.is_open() == false, ":AvaReview keys extra does not open cheatsheet")
     assert(
-        #recorded_errors == 1 and recorded_errors[1] == ":Jpr keys does not accept arguments",
+        #recorded_errors == 1 and recorded_errors[1] == ":AvaReview keys does not accept arguments",
         "expected exact error message, got: " .. vim.inspect(recorded_errors)
     )
 end
 
 local function assert_buffer_question_mark_opens_cheatsheet(buffer, window, label)
     local mapping = helpers.find_buffer_map(buffer, "n", "?")
-    assert(mapping ~= nil and mapping.desc == "Show Jpr keyboard shortcuts", label .. " maps ?")
+    assert(mapping ~= nil and mapping.desc == "Show Ava Review keyboard shortcuts", label .. " maps ?")
     vim.api.nvim_set_current_win(window)
     helpers.press_key("?")
     assert(cheatsheet.is_open() == true, "? in " .. label .. " opens cheatsheet")
@@ -299,13 +299,13 @@ end
 
 local function test_question_mark_opens_cheatsheet_in_ui_buffers_only()
     local source_buffer = vim.api.nvim_create_buf(false, true)
-    jpr.bind_buffer_keys(source_buffer)
+    ava_review.bind_buffer_keys(source_buffer)
     assert(helpers.find_buffer_map(source_buffer, "n", "?") == nil, "editable source buffers must not override ?")
     vim.api.nvim_buf_delete(source_buffer, { force = true })
 
     view_mode.path = vim.fn.tempname()
     vim.env.FAKE_ENGINE_LOG = vim.fn.tempname()
-    jpr.setup({ binary = root .. "/tests/lua/fixtures/fake_engine.sh" })
+    ava_review.setup({ binary = root .. "/tests/lua/fixtures/fake_engine.sh" })
     local worktree = vim.fn.tempname()
     vim.fn.mkdir(worktree, "p")
     vim.fn.writefile({ "hello", "new" }, worktree .. "/README.md")
@@ -326,7 +326,7 @@ local function test_question_mark_opens_cheatsheet_in_ui_buffers_only()
     assert_buffer_question_mark_opens_cheatsheet(conversation_buffer, vim.fn.win_findbuf(conversation_buffer)[1], "conversation")
 
     session.close_current()
-    jpr.setup({})
+    ava_review.setup({})
 end
 
 local function test_cheatsheet_mouse_outside_click_closes_and_inside_stays_open()
@@ -349,12 +349,12 @@ local function test_cheatsheet_mouse_outside_click_closes_and_inside_stays_open(
 end
 
 test_default_layout_contains_all_sections_and_real_keybindings()
-test_custom_keys_render_in_jpr_hunk_and_disabled_keys_render_muted_disabled()
+test_custom_keys_render_in_ava_review_hunk_and_disabled_keys_render_muted_disabled()
 test_open_creates_readonly_editor_float_with_title_and_footer()
 test_repeated_open_refreshes_existing_window_without_duplicating()
 test_q_esc_and_question_mark_close_cheatsheet()
 test_palette_launches_keyboard_shortcuts_command()
-test_jpr_keys_command_opens_cheatsheet_without_session_and_rejects_extra_args()
+test_ava_review_keys_command_opens_cheatsheet_without_session_and_rejects_extra_args()
 test_question_mark_opens_cheatsheet_in_ui_buffers_only()
 test_cheatsheet_mouse_outside_click_closes_and_inside_stays_open()
 

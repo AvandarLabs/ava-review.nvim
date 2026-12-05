@@ -2,27 +2,27 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** Detect non-git-repo startup on bare `:Jpr` (and bare `:Jpr open`) to pick a GitHub owner/repo before opening the command palette, support checking out PRs for remote repos via a managed XDG clone cache, and wrap every `gh`-backed plugin flow with a single-flight authentication recovery flow.
+**Goal:** Detect non-git-repo startup on bare `:AvaReview` (and bare `:AvaReview open`) to pick a GitHub owner/repo before opening the command palette, support checking out PRs for remote repos via a managed XDG clone cache, and wrap every `gh`-backed plugin flow with a single-flight authentication recovery flow.
 
-**Architecture:** Classify unauthenticated `gh` errors once in `crates/review-core` (`ForgeAuthError`), produce them in `review-forge-github` and `review-workspace-git`, and expose structured signals across CLI exit code `3`, JSON-RPC error `-32001` (`AUTH_REQUIRED`), and `Event::SyncFailed { authRequired, isBackground }` (`PROTOCOL_VERSION = 9`). Add `jpr-review owners`, `jpr-review repos`, and managed-cache out-of-repo `jpr-review checkout` in Rust, and add `lua/jpr/auth.lua` plus `lua/jpr/repo_picker.lua` in Neovim to drive the pre-palette repo flow and unified auth recovery.
+**Architecture:** Classify unauthenticated `gh` errors once in `crates/review-core` (`ForgeAuthError`), produce them in `review-forge-github` and `review-workspace-git`, and expose structured signals across CLI exit code `3`, JSON-RPC error `-32001` (`AUTH_REQUIRED`), and `Event::SyncFailed { authRequired, isBackground }` (`PROTOCOL_VERSION = 9`). Add `ava-review owners`, `ava-review repos`, and managed-cache out-of-repo `ava-review checkout` in Rust, and add `lua/ava-review/auth.lua` plus `lua/ava-review/repo_picker.lua` in Neovim to drive the pre-palette repo flow and unified auth recovery.
 
-**Tech Stack:** Rust (edition 2024 Cargo workspace: `review-model`, `review-core`, `review-forge-github`, `review-workspace-git`, `review-rpc`, `jpr-review`, `cli-tui`), Neovim `>= 0.11` Lua (`vim.system`, `vim.fn.jobstart(..., { term = true })`, floating windows, headless Lua specs via `./scripts/test-lua.sh`).
+**Tech Stack:** Rust (edition 2024 Cargo workspace: `review-model`, `review-core`, `review-forge-github`, `review-workspace-git`, `review-rpc`, `ava-review`, `cli-tui`), Neovim `>= 0.11` Lua (`vim.system`, `vim.fn.jobstart(..., { term = true })`, floating windows, headless Lua specs via `./scripts/test-lua.sh`).
 
 **Spec:** `docs/superpowers/specs/2026-11-25-non-repo-picker-and-gh-auth-design.md`
 
 ## Global Constraints
 
-- **Dependency rule:** `crates/review-*` crates never depend on Neovim, Lua, `cli-tui`, or any terminal/UI crate (`crates/jpr-review/tests/dependency_rule.rs`).
-- **Schema-to-TUI invariant:** Every new `jpr-review` subcommand (`owners`, `repos`) must be registered in `crates/jpr-review/src/tui_schema/` with human-readable labels paired with `[<id>]`, concise helper text, smart defaults, discriminant-first ordering, Neovim-conventional keys, flag parity, and automated completeness tests. All 16 `:Jpr` subcommands in `lua/jpr/commands/schema.lua` remain intact and green.
+- **Dependency rule:** `crates/review-*` crates never depend on Neovim, Lua, `cli-tui`, or any terminal/UI crate (`crates/ava-review/tests/dependency_rule.rs`).
+- **Schema-to-TUI invariant:** Every new `ava-review` subcommand (`owners`, `repos`) must be registered in `crates/ava-review/src/tui_schema/` with human-readable labels paired with `[<id>]`, concise helper text, smart defaults, discriminant-first ordering, Neovim-conventional keys, flag parity, and automated completeness tests. All 16 `:AvaReview` subcommands in `lua/ava-review/commands/schema.lua` remain intact and green.
 - **Code style:** Zero em dashes across code, comments, tests, and docs; functions `<= 45` lines; Red/Green TDD by default; `just check` green (`cargo fmt --all -- --check`, `cargo clippy --workspace --all-targets --all-features -- -D warnings`, `cargo test --workspace --all-features`, `./scripts/test-lua.sh`).
-- **Lockstep release & protocol:** Bump workspace `Cargo.toml` and `lua/jpr/init.lua` to `0.8.0`, and bump `PROTOCOL_VERSION` from `8` to `9` in `crates/review-rpc/src/protocol.rs` and `lua/jpr/rpc.lua`.
+- **Lockstep release & protocol:** Bump workspace `Cargo.toml` and `lua/ava-review/init.lua` to `0.8.0`, and bump `PROTOCOL_VERSION` from `8` to `9` in `crates/review-rpc/src/protocol.rs` and `lua/ava-review/rpc.lua`.
 - **Documentation currency:** Update `docs/architecture.md`, `docs/protocol.md`, `docs/decisions.md`, `docs/rules/cli-ux.md`, and `README.md` in the same branch.
 
 ## Review Focus
 
 - **Simultaneous `syncFailed` event + `sync` RPC `-32001` on one unauthenticated sync:** Must open exactly one auth modal and replay `sync` exactly once after sign-in (pinned in Task 6).
 - **Manual close or Ctrl-C in the `gh auth login` floating terminal:** Must stop the terminal job, run `gh auth status` once anyway (resuming if browser login actually completed), or re-open the auth modal with an inline retry error while preserving the queued callbacks (pinned in Task 5).
-- **Unrelated or wrong-remote directory already at `$XDG_CACHE_HOME/jpr/repos/<owner>/<repo>`:** `ensure_managed_clone` must refuse with guidance and never delete or overwrite existing user files, while cleaning up a partial directory created by a failed `gh repo clone` in the same call (pinned in Task 3).
+- **Unrelated or wrong-remote directory already at `$XDG_CACHE_HOME/ava-review/repos/<owner>/<repo>`:** `ensure_managed_clone` must refuse with guidance and never delete or overwrite existing user files, while cleaning up a partial directory created by a failed `gh repo clone` in the same call (pinned in Task 3).
 - **Zero-org user vs multi-org user vs empty-repo owner:** Zero orgs must skip straight to the repository list; 1+ orgs must list the personal profile first with `[you]`; an owner with 0 repos must show a clear empty state where `h` navigates back to the owner list (pinned in Task 7).
 - **Missing `gh` binary vs unauthenticated `gh` vs HTTP 403/429/5xx or timeout:** Missing `gh` must never be classified as `ForgeAuthError` and must show an install error instead of opening `gh auth login`; non-auth HTTP/network errors must remain `Transient` or `Rejected` (pinned in Task 1 and Task 5).
 
@@ -40,12 +40,12 @@
 | `crates/review-workspace-git/src/process.rs`, `lib.rs` | Modify | Wrap `gh` auth failures in `ForgeAuthError`; re-export cache helpers |
 | `crates/review-workspace-git/src/cache.rs` | Create | `managed_repo_dir` and `ensure_managed_clone` for XDG clone cache |
 | `crates/review-rpc/src/protocol.rs`, `server.rs`, `server/ticker.rs` | Modify | `PROTOCOL_VERSION = 9`, `RpcError::AUTH_REQUIRED = -32001`, auth error RPC mapping, background ticker calls |
-| `crates/jpr-review/src/` (`main.rs`, `cli.rs`, `commands/mod.rs`, `commands/owners.rs`, `commands/repos.rs`, `commands/checkout.rs`, `commands/local.rs`, `tui_schema/*`) | Modify / Create | Exit code `3`, `owners` & `repos` subcommands + `tui_schema`, out-of-repo managed-cache `checkout`, `local` auth propagation |
-| `Cargo.toml`, `lua/jpr/init.lua`, `lua/jpr/rpc.lua` | Modify | Version `0.8.0` and `PROTOCOL_VERSION = 9` lockstep |
-| `lua/jpr/auth/init.lua`, `lua/jpr/auth/modal.lua`, `lua/jpr/auth/terminal.lua` | Create | Single-flight auth queue, keyboard+mouse auth prompt modal, `gh auth login` floating terminal + `gh auth status` verification |
-| `lua/jpr/repo_picker.lua` | Create | Async git repo detection and pre-palette owner -> repository wizard |
-| `lua/jpr/session/` (`init.lua`, `open.lua`, `open_local.lua`, `commands.lua`, `events.lua`), `lua/jpr/comments/compose.lua`, `lua/jpr/views/diff/init.lua`, `lua/jpr/views/loading.lua` | Modify | Global auth gate wiring, compose draft preservation on auth cancel, multi-repo `buf_key` / `pending_by_key` / `open_tab_numbers` safety, `--repo` on `list_open_prs` |
-| `lua/jpr/init.lua`, `lua/jpr/commands/schema.lua`, `lua/jpr/tui/render.lua`, `lua/jpr/tui/wizard/palette.lua` | Modify | Non-git-repo bare `:Jpr` and `:Jpr open` entry, repo-scoped palette (`context.repo`, `context.on_back`, `requires_git_repo`) |
+| `crates/ava-review/src/` (`main.rs`, `cli.rs`, `commands/mod.rs`, `commands/owners.rs`, `commands/repos.rs`, `commands/checkout.rs`, `commands/local.rs`, `tui_schema/*`) | Modify / Create | Exit code `3`, `owners` & `repos` subcommands + `tui_schema`, out-of-repo managed-cache `checkout`, `local` auth propagation |
+| `Cargo.toml`, `lua/ava-review/init.lua`, `lua/ava-review/rpc.lua` | Modify | Version `0.8.0` and `PROTOCOL_VERSION = 9` lockstep |
+| `lua/ava-review/auth/init.lua`, `lua/ava-review/auth/modal.lua`, `lua/ava-review/auth/terminal.lua` | Create | Single-flight auth queue, keyboard+mouse auth prompt modal, `gh auth login` floating terminal + `gh auth status` verification |
+| `lua/ava-review/repo_picker.lua` | Create | Async git repo detection and pre-palette owner -> repository wizard |
+| `lua/ava-review/session/` (`init.lua`, `open.lua`, `open_local.lua`, `commands.lua`, `events.lua`), `lua/ava-review/comments/compose.lua`, `lua/ava-review/views/diff/init.lua`, `lua/ava-review/views/loading.lua` | Modify | Global auth gate wiring, compose draft preservation on auth cancel, multi-repo `buf_key` / `pending_by_key` / `open_tab_numbers` safety, `--repo` on `list_open_prs` |
+| `lua/ava-review/init.lua`, `lua/ava-review/commands/schema.lua`, `lua/ava-review/tui/render.lua`, `lua/ava-review/tui/wizard/palette.lua` | Modify | Non-git-repo bare `:AvaReview` and `:AvaReview open` entry, repo-scoped palette (`context.repo`, `context.on_back`, `requires_git_repo`) |
 | `tests/lua/auth_spec.lua`, `tests/lua/auth_integration_spec.lua`, `tests/lua/repo_picker_spec.lua` | Create | Unit and integration specs for auth modal/terminal, RPC/CLI retry, draft recovery, multi-repo safety, and repo picker |
 | `docs/architecture.md`, `docs/protocol.md`, `docs/decisions.md`, `docs/rules/cli-ux.md`, `README.md` | Modify | Keep documentation current with `0.8.0` and `PROTOCOL_VERSION = 9` |
 
@@ -198,7 +198,7 @@ help-me-pick: implement L2 (hours=1 cause=known material=familiar stakes=medium 
 
 Add tests in `crates/review-workspace-git/src/process.rs` and `crates/review-workspace-git/src/cache.rs`:
 - `get_stdout_from_output("gh", ...)` with stderr `"To get started with GitHub CLI, please run: gh auth login"` returns `Err` satisfying `review_core::is_auth_error`; `get_stdout_from_output("git", ...)` does not.
-- `managed_repo_dir` uses absolute `xdg_cache_home` when provided, falls back to `home/.cache` when `None` or relative, returns `<root>/jpr/repos/<owner>/<repo>`, and rejects unsafe `owner`/`repo` segments (`""`, `"."`, `".."`, `"a/b"`, `"a\\b"`, `"a b"`).
+- `managed_repo_dir` uses absolute `xdg_cache_home` when provided, falls back to `home/.cache` when `None` or relative, returns `<root>/ava-review/repos/<owner>/<repo>`, and rejects unsafe `owner`/`repo` segments (`""`, `"."`, `".."`, `"a/b"`, `"a\\b"`, `"a b"`).
 - `ensure_managed_clone` reuses an existing valid git checkout at `repo_dir` whose `origin` remote matches `owner/repo` (case-insensitive, supporting both HTTPS and SSH remote URLs).
 - `ensure_managed_clone` refuses without deleting or modifying files when `repo_dir` already exists as a non-git directory OR as a git repo pointing at a different `origin` remote (Review Focus #3).
 - `ensure_managed_clone` with an injected clone runner creates parent dirs, runs the clone command, and cleans up a partial directory created at `repo_dir` if cloning fails (while leaving a pre-existing directory untouched) (Review Focus #3).
@@ -227,33 +227,33 @@ git commit -m "feat(workspace): add managed clone cache and gh auth error wrappi
 
 ---
 
-### Task 4: Protocol v9, CLI `owners` / `repos` / Out-of-Repo `checkout` / Exit Code `3` (`review-rpc`, `jpr-review`)
+### Task 4: Protocol v9, CLI `owners` / `repos` / Out-of-Repo `checkout` / Exit Code `3` (`review-rpc`, `ava-review`)
 
 help-me-pick: implement L2 (hours=1.5 cause=known material=familiar stakes=medium verified=yes)
 
 **Files:**
-- Modify: `Cargo.toml`, `lua/jpr/init.lua`, `lua/jpr/rpc.lua` (version `0.8.0` and `PROTOCOL_VERSION = 9` lockstep)
+- Modify: `Cargo.toml`, `lua/ava-review/init.lua`, `lua/ava-review/rpc.lua` (version `0.8.0` and `PROTOCOL_VERSION = 9` lockstep)
 - Modify: `crates/review-rpc/src/protocol.rs`, `crates/review-rpc/src/server.rs`, `crates/review-rpc/src/server/ticker.rs`
-- Create: `crates/jpr-review/src/commands/owners.rs`, `crates/jpr-review/src/commands/repos.rs`
-- Modify: `crates/jpr-review/src/main.rs`, `crates/jpr-review/src/cli.rs`, `crates/jpr-review/src/commands/mod.rs`, `crates/jpr-review/src/commands/checkout.rs`, `crates/jpr-review/src/commands/local.rs`
-- Modify: `crates/jpr-review/src/tui_schema/specs.rs`, `crates/jpr-review/src/tui_schema/steps.rs`, `crates/jpr-review/src/tui_schema/prefill.rs`, `crates/jpr-review/src/tui_schema/convert.rs`, `crates/jpr-review/src/tui_schema/tests/specs.rs`, `crates/jpr-review/src/tui_schema/tests/convert.rs`, `crates/jpr-review/src/tui_schema/tests/prefill.rs`
+- Create: `crates/ava-review/src/commands/owners.rs`, `crates/ava-review/src/commands/repos.rs`
+- Modify: `crates/ava-review/src/main.rs`, `crates/ava-review/src/cli.rs`, `crates/ava-review/src/commands/mod.rs`, `crates/ava-review/src/commands/checkout.rs`, `crates/ava-review/src/commands/local.rs`
+- Modify: `crates/ava-review/src/tui_schema/specs.rs`, `crates/ava-review/src/tui_schema/steps.rs`, `crates/ava-review/src/tui_schema/prefill.rs`, `crates/ava-review/src/tui_schema/convert.rs`, `crates/ava-review/src/tui_schema/tests/specs.rs`, `crates/ava-review/src/tui_schema/tests/convert.rs`, `crates/ava-review/src/tui_schema/tests/prefill.rs`
 
 **Interfaces:**
 - Consumes: `review_core::{AUTH_EXIT_CODE, is_auth_error}`, `review_forge_github::GhForge::{list_owners, list_repos}`, `review_workspace_git::{managed_repo_dir, ensure_managed_clone, main_repo_root}`
 - Produces:
-  - `PROTOCOL_VERSION = 9` (`crates/review-rpc/src/protocol.rs` & `lua/jpr/rpc.lua`), `VERSION = "0.8.0"` (`Cargo.toml` & `lua/jpr/init.lua`)
+  - `PROTOCOL_VERSION = 9` (`crates/review-rpc/src/protocol.rs` & `lua/ava-review/rpc.lua`), `VERSION = "0.8.0"` (`Cargo.toml` & `lua/ava-review/init.lua`)
   - `RpcError::AUTH_REQUIRED = -32001`
-  - CLI subcommands: `jpr-review owners`, `jpr-review repos [--owner <LOGIN>] [--limit <N>]`, out-of-repo `jpr-review checkout --pr <N> --repo <OWNER/NAME>`
-  - Process exit code `3` on `ForgeAuthError` for all `jpr-review` commands
+  - CLI subcommands: `ava-review owners`, `ava-review repos [--owner <LOGIN>] [--limit <N>]`, out-of-repo `ava-review checkout --pr <N> --repo <OWNER/NAME>`
+  - Process exit code `3` on `ForgeAuthError` for all `ava-review` commands
 
 - [ ] **Step 1: Write failing tests for RPC `-32001`, background ticker flag, CLI parsing, `tui_schema`, `local`, `checkout`, and exit code `3`**
 
 Add tests across:
 - `crates/review-rpc/src/server.rs` (or `crates/review-rpc/tests/`): `engine_result_to_rpc(Err(ForgeAuthError))` returns `RpcError::AUTH_REQUIRED` (`-32001`), while non-auth error returns `RpcError::ENGINE_ERROR` (`-32000`); ticker background sync failure emits `Event::SyncFailed { auth_required: true, is_background: true }`.
-- `crates/jpr-review/src/cli.rs`: `owners` parses with no args; `repos` parses defaults (`owner: None, limit: 100`) and `--owner acme --limit 25`, rejecting `--limit 0`.
-- `crates/jpr-review/src/tui_schema/tests/`: `owners` and `repos` are present in `build_command_specs()`, pass `validate_command_specs`, convert answers cleanly in `answers_to_command` (both `owner_scope = "false"` and `owner_scope = "true"`), and satisfy schema completeness.
-- `crates/jpr-review/src/commands/local.rs`: `resolve_local_output` propagates `Err(ForgeAuthError)` instead of falling back to local mode, while non-auth probe errors (`Err(anyhow!("offline"))`) still warn and return `Ok(LocalCommandOutput::Local { .. })`.
-- `crates/jpr-review/src/commands/checkout.rs`: out-of-repo checkout without `--repo` returns a clear error advising `--repo <owner/name>`; helper `exit_code_for_error(&err)` returns `3` for `ForgeAuthError` and `1` otherwise.
+- `crates/ava-review/src/cli.rs`: `owners` parses with no args; `repos` parses defaults (`owner: None, limit: 100`) and `--owner acme --limit 25`, rejecting `--limit 0`.
+- `crates/ava-review/src/tui_schema/tests/`: `owners` and `repos` are present in `build_command_specs()`, pass `validate_command_specs`, convert answers cleanly in `answers_to_command` (both `owner_scope = "false"` and `owner_scope = "true"`), and satisfy schema completeness.
+- `crates/ava-review/src/commands/local.rs`: `resolve_local_output` propagates `Err(ForgeAuthError)` instead of falling back to local mode, while non-auth probe errors (`Err(anyhow!("offline"))`) still warn and return `Ok(LocalCommandOutput::Local { .. })`.
+- `crates/ava-review/src/commands/checkout.rs`: out-of-repo checkout without `--repo` returns a clear error advising `--repo <owner/name>`; helper `exit_code_for_error(&err)` returns `3` for `ForgeAuthError` and `1` otherwise.
 
 - [ ] **Step 2: Run workspace Rust tests to verify failure**
 
@@ -262,9 +262,9 @@ Expected: FAIL (missing `AUTH_REQUIRED`, `Command::Owners`/`Repos`, `tui_schema`
 
 - [ ] **Step 3: Implement RPC v9, `owners`/`repos` commands + `tui_schema`, out-of-repo `checkout`, `local` auth propagation, and exit code `3`**
 
-- Bump `PROTOCOL_VERSION = 9` in `crates/review-rpc/src/protocol.rs` and `lua/jpr/rpc.lua`; bump version to `0.8.0` in `Cargo.toml` and `lua/jpr/init.lua` (also update any existing Rust/Lua tests that hardcode `8` or `"0.7.0"` if present).
+- Bump `PROTOCOL_VERSION = 9` in `crates/review-rpc/src/protocol.rs` and `lua/ava-review/rpc.lua`; bump version to `0.8.0` in `Cargo.toml` and `lua/ava-review/init.lua` (also update any existing Rust/Lua tests that hardcode `8` or `"0.7.0"` if present).
 - In `crates/review-rpc`: add `RpcError::AUTH_REQUIRED = -32001`, map `review_core::is_auth_error(&error)` in `engine_result_to_rpc`, and switch `ticker.rs` to call `guard.sync_background()` and `guard.flush_queued_background()`.
-- In `crates/jpr-review`:
+- In `crates/ava-review`:
   - Add `Command::Owners` and `Command::Repos { owner: Option<String>, limit: u32 }` (default `100`, range `1..`).
   - Create `commands/owners.rs` and `commands/repos.rs` printing JSON arrays via `GhForge::list_owners` and `GhForge::list_repos`.
   - Update `commands/checkout.rs`: check `main_repo_root(&cwd).ok()`. If `Some(_)`, run existing in-repo flow unchanged. If `None`, require `expected_repo`, parse `(owner, repo)`, look up PR via `GhForge::new(cwd, Some(slug)).pull_request(number)?`, resolve `cache_dir = managed_repo_dir(xdg_cache_home, home, STATE_APP, &owner, &repo)?`, narrate clone if `!cache_dir.exists()`, call `ensure_managed_clone(&cache_dir, &owner, &repo)?`, then reuse or run `checkout_pr(&cache_dir, number, &command)?`.
@@ -280,23 +280,23 @@ Expected: PASS with zero warnings (including `dependency_rule.rs` and all `tui_s
 - [ ] **Step 5: Commit**
 
 ```bash
-git add Cargo.toml crates/ lua/jpr/init.lua lua/jpr/rpc.lua
+git add Cargo.toml crates/ lua/ava-review/init.lua lua/ava-review/rpc.lua
 git commit -m "feat(cli,rpc): add protocol v9 auth codes, owners/repos commands, and managed-cache checkout"
 ```
 
 ---
 
-### Task 5: Unified Neovim Auth Recovery Wrapper (`lua/jpr/auth/`)
+### Task 5: Unified Neovim Auth Recovery Wrapper (`lua/ava-review/auth/`)
 
 help-me-pick: implement L2 (hours=1.5 cause=known material=familiar stakes=medium verified=yes)
 
 **Files:**
-- Create: `lua/jpr/auth/init.lua`, `lua/jpr/auth/modal.lua`, `lua/jpr/auth/terminal.lua`
+- Create: `lua/ava-review/auth/init.lua`, `lua/ava-review/auth/modal.lua`, `lua/ava-review/auth/terminal.lua`
 - Test: `tests/lua/auth_spec.lua`
 
 **Interfaces:**
-- Consumes: `jpr.tui.wizard` (`close`), `jpr.tui.wizard.window` (`get_modal_width`, `create_menu_window`, `paint_menu_window`, `close_handle`, `create_window_config`), `jpr.tui.render` (`wrap_text`, `to_single_line`)
-- Produces (`require("jpr.auth")`):
+- Consumes: `ava-review.tui.wizard` (`close`), `ava-review.tui.wizard.window` (`get_modal_width`, `create_menu_window`, `paint_menu_window`, `close_handle`, `create_window_config`), `ava-review.tui.render` (`wrap_text`, `to_single_line`)
+- Produces (`require("ava-review.auth")`):
   - `M.AUTH_EXIT_CODE = 3`, `M.RPC_AUTH_REQUIRED = -32001`
   - `M.is_cli_auth_error(result) -> boolean`
   - `M.is_rpc_auth_error(rpc_error) -> boolean`
@@ -309,7 +309,7 @@ help-me-pick: implement L2 (hours=1.5 cause=known material=familiar stakes=mediu
 Cover every auth state transition (stubbing `vim.fn.executable`, `vim.fn.jobstart`, `vim.system`, and `vim.fn.getmousepos`):
 - `is_cli_auth_error({ code = 3 }) == true`, `is_cli_auth_error({ code = 1 }) == false`; `is_rpc_auth_error({ code = -32001 }) == true`, `is_rpc_auth_error({ code = -32000 }) == false`.
 - Missing `gh` binary (`vim.fn.executable("gh") == 0`): notifies install error, does NOT open modal or call `jobstart`, calls `on_cancel("missing_gh")` (Review Focus #5).
-- Prompt modal shows `"GitHub Authentication Required"`, `"Authenticate with GitHub"` (`[auth]`), and `"Cancel"` (`[cancel]`); closes any open `jpr.tui.wizard` modal cleanly.
+- Prompt modal shows `"GitHub Authentication Required"`, `"Authenticate with GitHub"` (`[auth]`), and `"Cancel"` (`[cancel]`); closes any open `ava-review.tui.wizard` modal cleanly.
 - Keyboard (`<CR>`/`l`) OR `<LeftMouse>` click on the `Authenticate with GitHub` row closes the modal, opens a centered floating terminal running `jobstart({ "gh", "auth", "login" }, { term = true, on_exit = ... })`, and on `on_exit` verifies with `vim.system({ "gh", "auth", "status" })`.
 - When `gh auth status` exits `0`: closes terminal, resumes every queued `on_authenticated()` callback once, and clears background decline suppression.
 - When `gh auth status` exits non-zero (incomplete login / Ctrl-C): closes terminal and re-opens the auth modal with `"GitHub authentication did not complete"` keeping the queue intact so choosing `Authenticate with GitHub` retries and choosing `Cancel` fires `on_cancel("incomplete")` (Review Focus #2).
@@ -322,11 +322,11 @@ Cover every auth state transition (stubbing `vim.fn.executable`, `vim.fn.jobstar
 Run: `nvim --headless -u NONE -l tests/lua/auth_spec.lua`
 Expected: FAIL (`module 'jpr.auth' not found`).
 
-- [ ] **Step 3: Implement `lua/jpr/auth/{init,modal,terminal}.lua`**
+- [ ] **Step 3: Implement `lua/ava-review/auth/{init,modal,terminal}.lua`**
 
-- `lua/jpr/auth/modal.lua`: pure layout builder + centered floating prompt window with `j`/`k`/`<Down>`/`<Up>`/`gg`/`G`, `<CR>`/`l`/`<Right>`/`<Tab>`, `q`/`<Esc>`, and `<LeftMouse>` click activation via `vim.fn.getmousepos()` mapped through `layout.item_for_line`.
-- `lua/jpr/auth/terminal.lua`: centered floating terminal running `vim.fn.jobstart({ "gh", "auth", "login" }, { term = true, on_exit = ... })`, `startinsert`, `WinClosed`/`BufWipeout` guard stopping job and invoking verification callback once (`is_settled` guard so `on_exit` and `WinClosed` never double-verify).
-- `lua/jpr/auth/init.lua`: single-flight coordinator, `gh` executable check, background suppression flag, keyed queue deduplication, `gh auth status` async verification via `vim.system`, and retry/resume draining. Keep every function `<= 45` lines.
+- `lua/ava-review/auth/modal.lua`: pure layout builder + centered floating prompt window with `j`/`k`/`<Down>`/`<Up>`/`gg`/`G`, `<CR>`/`l`/`<Right>`/`<Tab>`, `q`/`<Esc>`, and `<LeftMouse>` click activation via `vim.fn.getmousepos()` mapped through `layout.item_for_line`.
+- `lua/ava-review/auth/terminal.lua`: centered floating terminal running `vim.fn.jobstart({ "gh", "auth", "login" }, { term = true, on_exit = ... })`, `startinsert`, `WinClosed`/`BufWipeout` guard stopping job and invoking verification callback once (`is_settled` guard so `on_exit` and `WinClosed` never double-verify).
+- `lua/ava-review/auth/init.lua`: single-flight coordinator, `gh` executable check, background suppression flag, keyed queue deduplication, `gh auth status` async verification via `vim.system`, and retry/resume draining. Keep every function `<= 45` lines.
 
 - [ ] **Step 4: Run auth spec to verify it passes**
 
@@ -336,7 +336,7 @@ Expected: PASS.
 - [ ] **Step 5: Commit**
 
 ```bash
-git add lua/jpr/auth tests/lua/auth_spec.lua
+git add lua/ava-review/auth tests/lua/auth_spec.lua
 git commit -m "feat(nvim): add unified single-flight gh auth recovery modal and terminal"
 ```
 
@@ -347,31 +347,31 @@ git commit -m "feat(nvim): add unified single-flight gh auth recovery modal and 
 help-me-pick: implement L2 (hours=1.5 cause=known material=familiar stakes=medium verified=yes)
 
 **Files:**
-- Modify: `lua/jpr/session/init.lua`, `lua/jpr/session/open.lua`, `lua/jpr/session/open_local.lua`, `lua/jpr/session/commands.lua`, `lua/jpr/session/events.lua`
-- Modify: `lua/jpr/comments/compose.lua`
-- Modify: `lua/jpr/views/diff/init.lua`, `lua/jpr/views/loading.lua`
+- Modify: `lua/ava-review/session/init.lua`, `lua/ava-review/session/open.lua`, `lua/ava-review/session/open_local.lua`, `lua/ava-review/session/commands.lua`, `lua/ava-review/session/events.lua`
+- Modify: `lua/ava-review/comments/compose.lua`
+- Modify: `lua/ava-review/views/diff/init.lua`, `lua/ava-review/views/loading.lua`
 - Test: `tests/lua/auth_integration_spec.lua`
 
 **Interfaces:**
-- Consumes: `require("jpr.auth")` (`is_cli_auth_error`, `is_rpc_auth_error`, `prompt_and_resume`)
+- Consumes: `require("ava-review.auth")` (`is_cli_auth_error`, `is_rpc_auth_error`, `prompt_and_resume`)
 - Produces:
   - `session.list_open_prs(on_result, on_error, opts)` where `opts = { repo?: string, on_reopen?: fun() }`
   - `session.open_tab_numbers(repo?: string) -> table<integer, boolean>`
   - Collision-safe `session.buf_key(session) -> string` (preserving `tostring(session.number)` when no other session collides, disambiguating by repo/tab on same-PR-number collision across repos)
   - Global auth interception on CLI exit code `3`, RPC `-32001`, and `syncFailed` (`authRequired`, `isBackground`)
-  - Compose draft preservation on auth cancel in `lua/jpr/comments/compose.lua`
+  - Compose draft preservation on auth cancel in `lua/ava-review/comments/compose.lua`
 
 - [ ] **Step 1: Write failing Lua integration specs in `tests/lua/auth_integration_spec.lua`**
 
 Cover:
-- `session.list_open_prs(..., { repo = "octo/widgets" })` passes `--repo octo/widgets` to `jpr-review prs`, intercepts exit code `3`, runs auth, and retries listing PRs (invoking `opts.on_reopen` if the wizard was closed for the auth modal).
+- `session.list_open_prs(..., { repo = "octo/widgets" })` passes `--repo octo/widgets` to `ava-review prs`, intercepts exit code `3`, runs auth, and retries listing PRs (invoking `opts.on_reopen` if the wizard was closed for the auth modal).
 - `session.open(7, "octo/widgets")` hitting checkout exit code `3` cancels/closes the pending loading tab cleanly, runs auth, and re-invokes `session.open(7, "octo/widgets")` on success.
 - `session.open_local()` hitting exit code `3` runs auth and re-invokes `session.open_local()` on success; cancelling aborts cleanly without opening a session.
 - `session.request(session, "comment", ...)` hitting RPC `-32001` runs auth and replays the exact same RPC request on success.
 - Simultaneous `syncFailed { authRequired = true, isBackground = false }` notification AND `sync` RPC `-32001` response on the same tab opens ONE auth modal and sends ONE `sync` retry on completion (Review Focus #1).
 - Background `syncFailed { authRequired = true, isBackground = true }` after decline stays suppressed, whereas foreground `syncFailed { authRequired = true, isBackground = false }` (from `setViewed` or post-push resync) clears suppression and shows the auth modal.
 - Submitting a comment/reply/edit/promote from `compose.lua` when RPC returns `-32001` and the user cancels auth reopens the compose editor prefilled with the user's unsent body text (no lost draft).
-- Opening PR `#7` in `org-a/repo` and PR `#7` in `org-b/repo` in two tabs: `session.buf_key` keeps `"7"` for the first tab and produces a distinct key for the second tab so `jpr://panel/...`, `jpr://stream/...`, `jpr://base/...`, `jpr://conversation/...`, and `jpr://loading/...` never raise `E95`; `open_tab_numbers("org-b/repo")` does not mark `#7` as `[open]` when only `org-a/repo` `#7` is open; `pending_by_key` tracks concurrent checkouts for the same PR number in different repos independently.
+- Opening PR `#7` in `org-a/repo` and PR `#7` in `org-b/repo` in two tabs: `session.buf_key` keeps `"7"` for the first tab and produces a distinct key for the second tab so `ava-review://panel/...`, `ava-review://stream/...`, `ava-review://base/...`, `ava-review://conversation/...`, and `ava-review://loading/...` never raise `E95`; `open_tab_numbers("org-b/repo")` does not mark `#7` as `[open]` when only `org-a/repo` `#7` is open; `pending_by_key` tracks concurrent checkouts for the same PR number in different repos independently.
 
 - [ ] **Step 2: Run the new integration spec to verify failure**
 
@@ -380,18 +380,18 @@ Expected: FAIL.
 
 - [ ] **Step 3: Implement session auth wiring, compose draft recovery, and multi-repo buffer disambiguation**
 
-- `lua/jpr/session/init.lua`:
-  - Update `M.buf_key(session)` to cache/return `session.buf_key_value`, choosing `tostring(session.number)` when no other valid session in `M.by_tab` (and no existing `jpr://panel/<number>` buffer owned by another session) uses that number, otherwise `<sanitized_repo>-<number>` (or `<number>-tab<tab>` fallback).
+- `lua/ava-review/session/init.lua`:
+  - Update `M.buf_key(session)` to cache/return `session.buf_key_value`, choosing `tostring(session.number)` when no other valid session in `M.by_tab` (and no existing `ava-review://panel/<number>` buffer owned by another session) uses that number, otherwise `<sanitized_repo>-<number>` (or `<number>-tab<tab>` fallback).
   - In `M.request`: when `auth.is_rpc_auth_error(request_error)` and `not session.closing`, invoke `auth.prompt_and_resume` to replay `M.request(session, method, params, on_result, on_error)` on auth, or invoke `on_error(request_error)` on cancel without duplicating noisy error banners.
-- `lua/jpr/session/open.lua`:
+- `lua/ava-review/session/open.lua`:
   - Accept optional `opts` (`opts.repo`, `opts.on_reopen`) in `list_open_prs` and append `{ "--repo", opts.repo }`; intercept exit code `3` via `auth.prompt_and_resume`.
   - Key `pending_by_key` by `(repo or ""):lower() .. "#" .. tostring(number)`; filter `collect_open_tab_numbers(session_mod, repo)` by `repo` when supplied.
   - In `on_checkout_exit`: when `auth.is_cli_auth_error(result)`, close loading view + tab cleanly, then call `auth.prompt_and_resume` to re-run `open_pull_request(session_mod, number, repo)`.
-- `lua/jpr/session/open_local.lua`: intercept exit code `3` in `open_local_worktree` via `auth.prompt_and_resume` to re-run `open_local_worktree(session_mod, base_ref)`.
-- `lua/jpr/session/commands.lua`: in `sync_session`, intercept `auth.is_rpc_auth_error(sync_error)` with `key = "sync:" .. tostring(session.tab)`, `is_background = false`, retrying `session_mod.sync(session)`.
-- `lua/jpr/session/events.lua`: in `handle_event_notification` for `syncFailed`, when `params.authRequired == true`, call `auth.prompt_and_resume({ key = "sync:" .. tostring(session.tab), is_background = params.isBackground == true, on_authenticated = function() if not session.closing then require("jpr.session").sync(session) end end })`.
-- `lua/jpr/comments/compose.lua`: pass an `on_error` handler to `session.request` in `open_new`, `open_reply`, `open_edit`, and `open_promote` that reopens `open_editor` with `initial_text = body` (and original origin/title/anchor) whenever `auth.is_rpc_auth_error(err)` and `not session.closing`.
-- `lua/jpr/views/diff/init.lua` & `lua/jpr/views/loading.lua`: route buffer names through `require("jpr.session").buf_key(session)` so multi-repo same-PR-number sessions never collide on `jpr://base/...` or `jpr://loading/...`.
+- `lua/ava-review/session/open_local.lua`: intercept exit code `3` in `open_local_worktree` via `auth.prompt_and_resume` to re-run `open_local_worktree(session_mod, base_ref)`.
+- `lua/ava-review/session/commands.lua`: in `sync_session`, intercept `auth.is_rpc_auth_error(sync_error)` with `key = "sync:" .. tostring(session.tab)`, `is_background = false`, retrying `session_mod.sync(session)`.
+- `lua/ava-review/session/events.lua`: in `handle_event_notification` for `syncFailed`, when `params.authRequired == true`, call `auth.prompt_and_resume({ key = "sync:" .. tostring(session.tab), is_background = params.isBackground == true, on_authenticated = function() if not session.closing then require("ava-review.session").sync(session) end end })`.
+- `lua/ava-review/comments/compose.lua`: pass an `on_error` handler to `session.request` in `open_new`, `open_reply`, `open_edit`, and `open_promote` that reopens `open_editor` with `initial_text = body` (and original origin/title/anchor) whenever `auth.is_rpc_auth_error(err)` and `not session.closing`.
+- `lua/ava-review/views/diff/init.lua` & `lua/ava-review/views/loading.lua`: route buffer names through `require("ava-review.session").buf_key(session)` so multi-repo same-PR-number sessions never collide on `ava-review://base/...` or `ava-review://loading/...`.
 
 - [ ] **Step 4: Run new integration spec and existing Lua specs**
 
@@ -401,7 +401,7 @@ Expected: PASS (all existing specs plus `auth_spec.lua` and `auth_integration_sp
 - [ ] **Step 5: Commit**
 
 ```bash
-git add lua/jpr/session lua/jpr/comments/compose.lua lua/jpr/views/diff/init.lua lua/jpr/views/loading.lua tests/lua/auth_integration_spec.lua
+git add lua/ava-review/session lua/ava-review/comments/compose.lua lua/ava-review/views/diff/init.lua lua/ava-review/views/loading.lua tests/lua/auth_integration_spec.lua
 git commit -m "feat(nvim): wire global gh auth recovery, compose draft preservation, and multi-repo buffer keys"
 ```
 
@@ -412,51 +412,51 @@ git commit -m "feat(nvim): wire global gh auth recovery, compose draft preservat
 help-me-pick: implement L2 (hours=1.5 cause=known material=familiar stakes=low verified=yes)
 
 **Files:**
-- Create: `lua/jpr/repo_picker.lua`
-- Modify: `lua/jpr/init.lua`, `lua/jpr/commands/schema.lua`, `lua/jpr/tui/render.lua`, `lua/jpr/tui/wizard/palette.lua`
+- Create: `lua/ava-review/repo_picker.lua`
+- Modify: `lua/ava-review/init.lua`, `lua/ava-review/commands/schema.lua`, `lua/ava-review/tui/render.lua`, `lua/ava-review/tui/wizard/palette.lua`
 - Test: `tests/lua/repo_picker_spec.lua`
 
 **Interfaces:**
-- Consumes: `require("jpr.auth")`, `require("jpr.tui.wizard")`, `require("jpr.session")` (`list_open_prs`, `open`)
+- Consumes: `require("ava-review.auth")`, `require("ava-review.tui.wizard")`, `require("ava-review.session")` (`list_open_prs`, `open`)
 - Produces:
-  - `require("jpr.repo_picker").detect_git_repo(cwd, callback)`
-  - `require("jpr.repo_picker").pick(on_selected, opts?)`
+  - `require("ava-review.repo_picker").detect_git_repo(cwd, callback)`
+  - `require("ava-review.repo_picker").pick(on_selected, opts?)`
   - Repo-scoped palette context: `context.repo`, `context.is_git_repo`, `context.title`, `context.on_back`
-  - `command.requires_git_repo = true` on `local` in `lua/jpr/commands/schema.lua`
+  - `command.requires_git_repo = true` on `local` in `lua/ava-review/commands/schema.lua`
 
 - [ ] **Step 1: Write failing Lua specs in `tests/lua/repo_picker_spec.lua`**
 
 Cover:
-- Bare `:Jpr` inside a git repo (or when a tab session is already open): skips `repo_picker` and opens the global command palette immediately (unchanged behavior).
-- Bare `:Jpr` outside a git repo with **zero orgs** (`#owners == 1`, personal profile only): skips the owner menu automatically, loads repos for `owners[1].login`, lets the user select a repo, and opens the global command palette with `title = " Jpr Commands · <owner/repo> "` and `context.repo = "<owner/repo>"` (Review Focus #4).
-- Bare `:Jpr` outside a git repo with **1+ orgs** (`#owners > 1`): shows `Step 1 of 2 · Select Account or Organization` with personal profile first (`[you]`) and orgs (`[org]`); picking an org loads `jpr-review repos --owner <org>` showing `[private]`/`[archived]` badges and updated date; pressing `h` in repo list returns to the owner list; picking an owner with 0 repos renders a helpful empty message and lets `h` go back (Review Focus #4).
+- Bare `:AvaReview` inside a git repo (or when a tab session is already open): skips `repo_picker` and opens the global command palette immediately (unchanged behavior).
+- Bare `:AvaReview` outside a git repo with **zero orgs** (`#owners == 1`, personal profile only): skips the owner menu automatically, loads repos for `owners[1].login`, lets the user select a repo, and opens the global command palette with `title = " Ava Review Commands · <owner/repo> "` and `context.repo = "<owner/repo>"` (Review Focus #4).
+- Bare `:AvaReview` outside a git repo with **1+ orgs** (`#owners > 1`): shows `Step 1 of 2 · Select Account or Organization` with personal profile first (`[you]`) and orgs (`[org]`); picking an org loads `ava-review repos --owner <org>` showing `[private]`/`[archived]` badges and updated date; pressing `h` in repo list returns to the owner list; picking an owner with 0 repos renders a helpful empty message and lets `h` go back (Review Focus #4).
 - Pressing `h`/`<Left>`/`<S-Tab>` in the repo-scoped palette calls `context.on_back` to re-open the repo picker, and the palette footer displays `[h] repos`.
 - Inside the repo-scoped palette:
-  - `local` is muted (`JprMuted`) when `context.is_git_repo == false` and executing it notifies a clear error requiring a local git checkout.
+  - `local` is muted (`AvaReviewMuted`) when `context.is_git_repo == false` and executing it notifies a clear error requiring a local git checkout.
   - `open` -> `Pick from Open PRs` passes `repo = context.repo` to `session.list_open_prs` and calls `session.open(number, context.repo)` on selection.
   - `open` -> `Enter PR Number or URL` with `"42"` calls `session.open(42, context.repo)`; with `"https://github.com/other/repo/pull/9"` calls `session.open(9, "other/repo")`.
-- Bare `:Jpr open` outside a git repo runs `repo_picker.pick` first and opens the `:Jpr open` PR picker (`start_step_id = "pr"`) for the chosen repo.
-- Auth failure (exit code `3`) during `jpr-review owners` OR `jpr-review repos` triggers `jpr.auth.prompt_and_resume`, and after auth succeeds resumes at the interrupted step and completes into the repo-scoped palette.
+- Bare `:AvaReview open` outside a git repo runs `repo_picker.pick` first and opens the `:AvaReview open` PR picker (`start_step_id = "pr"`) for the chosen repo.
+- Auth failure (exit code `3`) during `ava-review owners` OR `ava-review repos` triggers `ava-review.auth.prompt_and_resume`, and after auth succeeds resumes at the interrupted step and completes into the repo-scoped palette.
 
 - [ ] **Step 2: Run repo picker spec to verify failure**
 
 Run: `nvim --headless -u NONE -l tests/lua/repo_picker_spec.lua`
 Expected: FAIL (`module 'jpr.repo_picker' not found`).
 
-- [ ] **Step 3: Implement `lua/jpr/repo_picker.lua` and wire `init.lua`, `schema.lua`, `render.lua`, `palette.lua`**
+- [ ] **Step 3: Implement `lua/ava-review/repo_picker.lua` and wire `init.lua`, `schema.lua`, `render.lua`, `palette.lua`**
 
-- Create `lua/jpr/repo_picker.lua`:
+- Create `lua/ava-review/repo_picker.lua`:
   - `detect_git_repo(cwd, callback)` via async `vim.system({ "git", "rev-parse", "--is-inside-work-tree" }, { cwd = cwd, text = true, timeout = 3000 })`.
-  - `list_owners(on_result, on_error)` calling `jpr-review owners` and `list_repos(owner, on_result, on_error)` calling `jpr-review repos --owner <owner>`, both wrapped in `auth.prompt_and_resume` on exit code `3`.
-  - `pick(on_selected)` using `jpr.tui.wizard` (fetching owners, skipping owner step when `#owners == 1`, showing owner -> repo steps when `#owners > 1`, calling `on_selected(repo.nameWithOwner)`).
-- Update `lua/jpr/tui/render.lua` and `lua/jpr/tui/wizard/palette.lua`:
+  - `list_owners(on_result, on_error)` calling `ava-review owners` and `list_repos(owner, on_result, on_error)` calling `ava-review repos --owner <owner>`, both wrapped in `auth.prompt_and_resume` on exit code `3`.
+  - `pick(on_selected)` using `ava-review.tui.wizard` (fetching owners, skipping owner step when `#owners == 1`, showing owner -> repo steps when `#owners > 1`, calling `on_selected(repo.nameWithOwner)`).
+- Update `lua/ava-review/tui/render.lua` and `lua/ava-review/tui/wizard/palette.lua`:
   - Support `context.on_back` (`h`/`<Left>`/`<S-Tab>` bindings + `[h] repos` footer hint).
-  - Mute commands with `command.requires_git_repo and context.is_git_repo == false` using `JprMuted`.
-- Update `lua/jpr/commands/schema.lua`:
+  - Mute commands with `command.requires_git_repo and context.is_git_repo == false` using `AvaReviewMuted`.
+- Update `lua/ava-review/commands/schema.lua`:
   - Pass `context.repo` through `load_open_pr_options` (with `on_reopen` callback that reopens the `open` PR picker step on auth resume) and `execute_open_command` (preserving URL repo override).
   - Add `requires_git_repo = true` on `local` and guard its `execute` when `context and context.is_git_repo == false`.
-- Update `lua/jpr/init.lua`:
-  - On bare `:Jpr` (when `not context.has_session`) and bare `:Jpr open` (when `not context.has_session`): run `repo_picker.detect_git_repo(vim.fn.getcwd(), ...)` before opening the palette / open-PR picker, invoking `repo_picker.pick` when `not is_git_repo`.
+- Update `lua/ava-review/init.lua`:
+  - On bare `:AvaReview` (when `not context.has_session`) and bare `:AvaReview open` (when `not context.has_session`): run `repo_picker.detect_git_repo(vim.fn.getcwd(), ...)` before opening the palette / open-PR picker, invoking `repo_picker.pick` when `not is_git_repo`.
 
 - [ ] **Step 4: Run all Lua specs**
 
@@ -466,7 +466,7 @@ Expected: PASS (every existing spec including `command_spec.lua` and `palette_an
 - [ ] **Step 5: Commit**
 
 ```bash
-git add lua/jpr/repo_picker.lua lua/jpr/init.lua lua/jpr/commands/schema.lua lua/jpr/tui/render.lua lua/jpr/tui/wizard/palette.lua tests/lua/repo_picker_spec.lua
+git add lua/ava-review/repo_picker.lua lua/ava-review/init.lua lua/ava-review/commands/schema.lua lua/ava-review/tui/render.lua lua/ava-review/tui/wizard/palette.lua tests/lua/repo_picker_spec.lua
 git commit -m "feat(nvim): add pre-palette non-git-repo picker and repo-scoped command palette"
 ```
 
@@ -481,21 +481,21 @@ help-me-pick: implement L1 (hours=0.5 cause=known material=familiar stakes=low v
 
 **Interfaces:**
 - Consumes: completed Rust and Lua implementation from Tasks 1-7
-- Produces: up-to-date docs, compiled `target/release/jpr-review` (`0.8.0`, `PROTOCOL_VERSION = 9`), and verified green `just check`
+- Produces: up-to-date docs, compiled `target/release/ava-review` (`0.8.0`, `PROTOCOL_VERSION = 9`), and verified green `just check`
 
 - [ ] **Step 1: Update project documentation to reflect `0.8.0` and `PROTOCOL_VERSION = 9`**
 
 - `docs/protocol.md`: bump header to `version 9`, document `-32001` (`AUTH_REQUIRED`) in Errors, document `authRequired` and `isBackground` on `syncFailed`, add `Version 9` changelog entry.
-- `docs/architecture.md`: document `review-core/src/auth.rs`, `review-forge-github/src/discovery.rs`, `review-workspace-git/src/cache.rs`, `jpr-review owners` / `repos` / out-of-repo managed-cache `checkout` / exit code `3`, `lua/jpr/auth/` and `lua/jpr/repo_picker.lua`, and multi-repo `buf_key` disambiguation.
+- `docs/architecture.md`: document `review-core/src/auth.rs`, `review-forge-github/src/discovery.rs`, `review-workspace-git/src/cache.rs`, `ava-review owners` / `repos` / out-of-repo managed-cache `checkout` / exit code `3`, `lua/ava-review/auth/` and `lua/ava-review/repo_picker.lua`, and multi-repo `buf_key` disambiguation.
 - `docs/decisions.md`: record the managed XDG clone cache decision (A1), structured Rust auth-error signaling (`ForgeAuthError`, exit code `3`, RPC `-32001`, `SyncFailed.authRequired`/`isBackground`) + single-flight Lua auth recovery (B1), and compose draft preservation / multi-repo buffer disambiguation calls.
 - `docs/rules/cli-ux.md`: document exit code `3` for unauthenticated `gh` failures alongside `0`/`1`/`2`.
-- `README.md`: document running `:Jpr` outside a git repository (org -> repo picker + managed clone cache) and automatic `gh auth login` recovery.
+- `README.md`: document running `:AvaReview` outside a git repository (org -> repo picker + managed clone cache) and automatic `gh auth login` recovery.
 - Verify zero em dashes (U+2014) across all edited docs.
 
 - [ ] **Step 2: Rebuild release binary and run full `just check`**
 
-Run: `cargo build --release -p jpr-review && just check`
-Expected: Release binary compiles cleanly (`jpr-review 0.8.0`), `cargo fmt --all -- --check`, `cargo clippy --workspace --all-targets --all-features -- -D warnings`, `cargo test --workspace --all-features`, and `./scripts/test-lua.sh` all PASS.
+Run: `cargo build --release -p ava-review && just check`
+Expected: Release binary compiles cleanly (`ava-review 0.8.0`), `cargo fmt --all -- --check`, `cargo clippy --workspace --all-targets --all-features -- -D warnings`, `cargo test --workspace --all-features`, and `./scripts/test-lua.sh` all PASS.
 
 - [ ] **Step 3: Commit docs**
 

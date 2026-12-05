@@ -2,9 +2,9 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** Add a `Diff summary` sidebar row and `:Jpr summary` command that open the same unified Diff summary + Conversation buffer as `Conversation`, scrolling to line 1 for `summary` and to the `Conversation` heading for `conversation`.
+**Goal:** Add a `Diff summary` sidebar row and `:AvaReview summary` command that open the same unified Diff summary + Conversation buffer as `Conversation`, scrolling to line 1 for `summary` and to the `Conversation` heading for `conversation`.
 
-**Architecture:** Extend `PullRequest` with an additive `#[serde(default)] pub body: String` fetched by `gh pr view` and persisted in `StoredPullRequest`. Render both the Diff summary section and the PR Conversation section in `lua/jpr/views/conversation.lua`, and add a `Diff summary` row directly above `Conversation` in `lua/jpr/render/panel.lua` and `lua/jpr/views/panel.lua`.
+**Architecture:** Extend `PullRequest` with an additive `#[serde(default)] pub body: String` fetched by `gh pr view` and persisted in `StoredPullRequest`. Render both the Diff summary section and the PR Conversation section in `lua/ava-review/views/conversation.lua`, and add a `Diff summary` row directly above `Conversation` in `lua/ava-review/render/panel.lua` and `lua/ava-review/views/panel.lua`.
 
 **Tech Stack:** Rust (edition 2024, `serde`, `serde_json`, `anyhow`), Lua (Neovim API), headless Neovim Lua specs (`./scripts/test-lua.sh`), `just check`.
 
@@ -14,7 +14,7 @@
 
 - Generic Rust crates (`crates/review-*`) never depend on Neovim, Lua, or TUI libraries.
 - `PullRequest.body` and `StoredPullRequest.body` use `#[serde(default)]` so existing `session.json` files and fixtures deserialize without bumping `SESSION_VERSION` or `protocolVersion`.
-- `:Jpr summary` must be registered in `lua/jpr/commands/schema/init.lua` with a human-readable label, concise helper text, and `predicates.is_conversation_executable`.
+- `:AvaReview summary` must be registered in `lua/ava-review/commands/schema/init.lua` with a human-readable label, concise helper text, and `predicates.is_conversation_executable`.
 - No em dashes in code comments, docs, or user-facing strings.
 - Keep functions short (`<= 45` lines) and follow red/green TDD.
 
@@ -85,23 +85,23 @@ help-me-pick: implement L1 (hours=0.5 cause=known material=familiar stakes=low v
 help-me-pick: implement L1 (hours=0.5 cause=known material=familiar stakes=low verified=yes)
 
 **Files:**
-- Modify: `lua/jpr/render/panel.lua`
-- Modify: `lua/jpr/views/panel.lua`
+- Modify: `lua/ava-review/render/panel.lua`
+- Modify: `lua/ava-review/views/panel.lua`
 - Test: `tests/lua/panel_render_spec.lua`
 - Test: `tests/lua/panel_view_spec.lua`
 - Test: `tests/lua/panel_input_spec.lua`
 - Test: `tests/lua/local_review_spec.lua`
 
 **Interfaces:**
-- Consumes: `require("jpr.session").summary_current()` (stubbed/implemented in Task 3; panel view delegates cleanly).
+- Consumes: `require("ava-review.session").summary_current()` (stubbed/implemented in Task 3; panel view delegates cleanly).
 - Produces:
-  - `panel.build(view, now, opts)` returns `summary_line` (1-based line 6) above `conversation_line` (1-based line 7), with `rows[summary_line] = { kind = "summary" }`, `lines[summary_line] == "  📄 Diff summary"`, highlighted with `JprTitle`, and `selectable_lines` starting with `{ summary_line, conversation_line, ... }`.
+  - `panel.build(view, now, opts)` returns `summary_line` (1-based line 6) above `conversation_line` (1-based line 7), with `rows[summary_line] = { kind = "summary" }`, `lines[summary_line] == "  📄 Diff summary"`, highlighted with `AvaReviewTitle`, and `selectable_lines` starting with `{ summary_line, conversation_line, ... }`.
   - `panel.render(session, view)` sets `panel.summary_line = built.summary_line`, preserves cursor on `kind == "summary"`, defaults initial cursor to `built.summary_line or built.conversation_line or built.selectable_lines[1]`.
-  - `panel.open_file_under_cursor(session)` dispatches `cursor_line == panel.summary_line` to `require("jpr.session").summary_current()`.
+  - `panel.open_file_under_cursor(session)` dispatches `cursor_line == panel.summary_line` to `require("ava-review.session").summary_current()`.
 
 - [ ] **Step 1: Update and add failing Lua panel tests**
 
-  - In `tests/lua/panel_render_spec.lua`: update expected lines/indices so line 6 is `"  📄 Diff summary"` (`summary_line == 6`, `rows[6] == { kind = "summary" }`) and line 7 is `"  💬 Conversation [2]"` (`conversation_line == 7`, `rows[7] == { kind = "conversation" }`), and verify `"  📄 Diff summary"` is highlighted with `JprTitle`.
+  - In `tests/lua/panel_render_spec.lua`: update expected lines/indices so line 6 is `"  📄 Diff summary"` (`summary_line == 6`, `rows[6] == { kind = "summary" }`) and line 7 is `"  💬 Conversation [2]"` (`conversation_line == 7`, `rows[7] == { kind = "conversation" }`), and verify `"  📄 Diff summary"` is highlighted with `AvaReviewTitle`.
   - In `tests/lua/local_review_spec.lua`: verify line 6 is `"  📄 Diff summary"` and line 7 is `"  💬 Local Notes"` (unlinked) / `"  💬 Conversation"` (linked).
   - In `tests/lua/panel_view_spec.lua`: add tests verifying `<CR>` / `o` / `<LeftMouse>` on `review.panel.summary_line` calls `summary_current()` (or opens summary at line 1 once Task 3 lands), cursor preservation across `panel.render` stays on `summary_line`, and `v` on `summary_line` is a no-op.
   - In `tests/lua/panel_input_spec.lua`: add checks that pressing `r` on `review.panel.summary_line` is a no-op and pressing `a` opens create input rooted at project root.
@@ -111,10 +111,10 @@ help-me-pick: implement L1 (hours=0.5 cause=known material=familiar stakes=low v
   Run: `nvim --headless -u NONE -l tests/lua/panel_render_spec.lua`
   Expected: FAIL (line 6 is still `"  💬 Conversation [2]"`).
 
-- [ ] **Step 3: Implement `Diff summary` row in `lua/jpr/render/panel.lua` and `lua/jpr/views/panel.lua`**
+- [ ] **Step 3: Implement `Diff summary` row in `lua/ava-review/render/panel.lua` and `lua/ava-review/views/panel.lua`**
 
-  - In `lua/jpr/render/panel.lua`: add `"  📄 Diff summary"` with `JprTitle` right before the Conversation row; record `summary_line`, `rows[summary_line] = { kind = "summary" }`, append to `selectable_lines`, and return `summary_line` in the result table.
-  - In `lua/jpr/views/panel.lua`: store `panel.summary_line = built.summary_line`, update `find_preserved_cursor_line` to handle `prev_row.kind == "summary"` and default to `built.summary_line or built.conversation_line or built.selectable_lines[1]`, and route `cursor_line == panel.summary_line` in `open_file_under_cursor` to `require("jpr.session").summary_current()`.
+  - In `lua/ava-review/render/panel.lua`: add `"  📄 Diff summary"` with `AvaReviewTitle` right before the Conversation row; record `summary_line`, `rows[summary_line] = { kind = "summary" }`, append to `selectable_lines`, and return `summary_line` in the result table.
+  - In `lua/ava-review/views/panel.lua`: store `panel.summary_line = built.summary_line`, update `find_preserved_cursor_line` to handle `prev_row.kind == "summary"` and default to `built.summary_line or built.conversation_line or built.selectable_lines[1]`, and route `cursor_line == panel.summary_line` in `open_file_under_cursor` to `require("ava-review.session").summary_current()`.
 
 - [ ] **Step 4: Run panel Lua specs to verify they pass**
 
@@ -124,7 +124,7 @@ help-me-pick: implement L1 (hours=0.5 cause=known material=familiar stakes=low v
 - [ ] **Step 5: Commit**
 
   ```bash
-  git add lua/jpr/render/panel.lua lua/jpr/views/panel.lua tests/lua/panel_render_spec.lua tests/lua/panel_view_spec.lua tests/lua/panel_input_spec.lua tests/lua/local_review_spec.lua
+  git add lua/ava-review/render/panel.lua lua/ava-review/views/panel.lua tests/lua/panel_render_spec.lua tests/lua/panel_view_spec.lua tests/lua/panel_input_spec.lua tests/lua/local_review_spec.lua
   git commit -m "feat(panel): add Diff summary row above Conversation"
   ```
 
@@ -135,24 +135,24 @@ help-me-pick: implement L1 (hours=0.5 cause=known material=familiar stakes=low v
 help-me-pick: implement L2 (hours=1 cause=known material=familiar stakes=low verified=yes)
 
 **Files:**
-- Modify: `lua/jpr/views/conversation.lua`
-- Modify: `lua/jpr/session/comments.lua`
+- Modify: `lua/ava-review/views/conversation.lua`
+- Modify: `lua/ava-review/session/comments.lua`
 - Modify: `tests/lua/fixtures/fake_engine.sh`
 - Test: `tests/lua/conversation_view_spec.lua`
 
 **Interfaces:**
 - Consumes: `session.view.pr` (`number`, `title`, `author`, `headRef`, `baseRef`, `body`), `session.view.localContext`, `session.view.files`, `session.view.viewedCount`.
 - Produces:
-  - `require("jpr.views.conversation").show(session, opts)` where `opts = { target = "summary" | "conversation" }` (default `"conversation"`).
+  - `require("ava-review.views.conversation").show(session, opts)` where `opts = { target = "summary" | "conversation" }` (default `"conversation"`).
   - `layout.conversation_start_line`: 1-based line number of the `Conversation (...)` / `Local Notes (...)` heading.
-  - `require("jpr.session").summary_current()` and `require("jpr.session").conversation_current()`.
+  - `require("ava-review.session").summary_current()` and `require("ava-review.session").conversation_current()`.
 
 - [ ] **Step 1: Write failing tests in `tests/lua/conversation_view_spec.lua` and update `tests/lua/fixtures/fake_engine.sh`**
 
   - In `tests/lua/fixtures/fake_engine.sh`: enrich `pr` with `"author":"alice","headRef":"fix/widget","baseRef":"main","body":"Fixes widget crash.\r\n\r\nIncludes regression test."`.
   - In `tests/lua/conversation_view_spec.lua`:
     - Assert without an active session, `session.summary_current()` errors with `"no pull request"`.
-    - Assert `session.summary_current()` opens `jpr://conversation/7` showing both the Diff summary (`#7 Fix the widget`, `@alice · fix/widget -> main`, `1 file changed · +2 -1 · 0/1 viewed`, normalized PR description lines with no `\r`, separator) and the `Conversation (1 comments)` section with `"Overall looks clean!"`, with cursor and `topline` at line 1.
+    - Assert `session.summary_current()` opens `ava-review://conversation/7` showing both the Diff summary (`#7 Fix the widget`, `@alice · fix/widget -> main`, `1 file changed · +2 -1 · 0/1 viewed`, normalized PR description lines with no `\r`, separator) and the `Conversation (1 comments)` section with `"Overall looks clean!"`, with cursor and `topline` at line 1.
     - Assert `session.conversation_current()` opens the same buffer with cursor and `topline` at `review.conversation.layout.conversation_start_line` (where the `Conversation` heading starts, > 1).
     - Assert switching targets (`summary_current()` then `conversation_current()` then `summary_current()`) on an already-rendered buffer (including `is_read_only = true` cached mode) scrolls immediately to line 1 or `conversation_start_line`.
     - Assert background `conversation.refresh(review)` preserves the user's current cursor line instead of snapping back to summary or conversation start.
@@ -167,14 +167,14 @@ help-me-pick: implement L2 (hours=1 cause=known material=familiar stakes=low ver
 
 - [ ] **Step 3: Implement unified Diff summary + Conversation rendering and scroll targeting**
 
-  - In `lua/jpr/views/conversation.lua`:
+  - In `lua/ava-review/views/conversation.lua`:
     - Add helper `append_diff_summary(layout, session, is_local)` (splitting and normalizing `\r\n`/`\r` lines from `pr.body`, computing total additions/deletions/viewed from `session.view.files`, rendering linked PR or local-mode summary, followed by a muted horizontal rule `────────────────────────────────────────` and blank line).
     - In `create_layout_from_threads(session, threads)`: call `append_diff_summary`, record `layout.conversation_start_line = #layout.lines + 1`, then append the Conversation / Local Notes heading, threads, and footer.
     - Add helper `scroll_to_target(buf, layout, target)` that computes `target_line = (target == "summary") and 1 or (layout.conversation_start_line or 1)`, clamps to `[1, #layout.lines]`, and for each window showing `buf` calls `vim.api.nvim_win_call(win, function() vim.fn.winrestview({ lnum = clamped, col = 0, topline = clamped }) end)`.
     - Update `M.show(session, opts)` to accept `opts` (`target = (type(opts) == "table" and opts.target) or "conversation"`), set `state.pending_target = target`, call `scroll_to_target` immediately if `state.layout` already exists, and in `fetch_and_draw` apply and clear `state.pending_target` right after `paint_buffer` (while `M.refresh` does not set `pending_target`, preserving cursor/scroll).
-  - In `lua/jpr/session/comments.lua`:
-    - Add `session_mod.summary_current()` calling `require("jpr.views.conversation").show(session, { target = "summary" })`.
-    - Update `session_mod.conversation_current()` to call `require("jpr.views.conversation").show(session, { target = "conversation" })`.
+  - In `lua/ava-review/session/comments.lua`:
+    - Add `session_mod.summary_current()` calling `require("ava-review.views.conversation").show(session, { target = "summary" })`.
+    - Update `session_mod.conversation_current()` to call `require("ava-review.views.conversation").show(session, { target = "conversation" })`.
 
 - [ ] **Step 4: Run conversation and panel specs to verify they pass**
 
@@ -184,45 +184,45 @@ help-me-pick: implement L2 (hours=1 cause=known material=familiar stakes=low ver
 - [ ] **Step 5: Commit**
 
   ```bash
-  git add lua/jpr/views/conversation.lua lua/jpr/session/comments.lua tests/lua/fixtures/fake_engine.sh tests/lua/conversation_view_spec.lua
+  git add lua/ava-review/views/conversation.lua lua/ava-review/session/comments.lua tests/lua/fixtures/fake_engine.sh tests/lua/conversation_view_spec.lua
   git commit -m "feat(views): unify Diff summary and Conversation with scroll targeting"
   ```
 
 ---
 
-### Task 4: Register `:Jpr summary` command, Command Palette schema, cheatsheet, and docs
+### Task 4: Register `:AvaReview summary` command, Command Palette schema, cheatsheet, and docs
 
 help-me-pick: implement L1 (hours=0.5 cause=known material=familiar stakes=low verified=yes)
 
 **Files:**
-- Modify: `lua/jpr/init.lua`
-- Modify: `lua/jpr/commands/schema/init.lua`
-- Modify: `lua/jpr/views/cheatsheet.lua`
+- Modify: `lua/ava-review/init.lua`
+- Modify: `lua/ava-review/commands/schema/init.lua`
+- Modify: `lua/ava-review/views/cheatsheet.lua`
 - Modify: `docs/protocol.md`
 - Test: `tests/lua/palette_and_open_picker_spec/palette.lua`
 - Test: `tests/lua/command_spec.lua`
 - Test: `tests/lua/local_review_spec.lua`
 
 **Interfaces:**
-- Consumes: `require("jpr.session").summary_current()`, `predicates.is_conversation_executable`.
-- Produces: `:Jpr summary` subcommand and `"summary"` (`Open Diff Summary`) Command Palette entry (18 total `:Jpr` subcommands).
+- Consumes: `require("ava-review.session").summary_current()`, `predicates.is_conversation_executable`.
+- Produces: `:AvaReview summary` subcommand and `"summary"` (`Open Diff Summary`) Command Palette entry (18 total `:AvaReview` subcommands).
 
-- [ ] **Step 1: Update tests to assert `:Jpr summary` command and palette registration**
+- [ ] **Step 1: Update tests to assert `:AvaReview summary` command and palette registration**
 
   - In `tests/lua/palette_and_open_picker_spec/palette.lua`: update expected spec count from `17` to `18` and assert `"summary"` is present with label `"Open Diff Summary"`.
   - In `tests/lua/local_review_spec.lua`: update `#ids` assertion from `17` to `18`.
-  - In `tests/lua/command_spec.lua`: add `:Jpr summary` dispatch test asserting `summary_current` is called and rejects extra arguments.
+  - In `tests/lua/command_spec.lua`: add `:AvaReview summary` dispatch test asserting `summary_current` is called and rejects extra arguments.
 
 - [ ] **Step 2: Run command & palette specs to verify they fail**
 
   Run: `nvim --headless -u NONE -l tests/lua/command_spec.lua && nvim --headless -u NONE -l tests/lua/palette_and_open_picker_spec.lua`
   Expected: FAIL (`summary` command unknown / count 17 != 18).
 
-- [ ] **Step 3: Wire `:Jpr summary`, palette spec, cheatsheet, and protocol docs**
+- [ ] **Step 3: Wire `:AvaReview summary`, palette spec, cheatsheet, and protocol docs**
 
-  - In `lua/jpr/init.lua`: add `summary = "summary_current"` to `ZERO_ARG_SESSION_METHODS`.
-  - In `lua/jpr/commands/schema/init.lua`: add `create_session_action_spec("summary", "Open Diff Summary", "View the pull request description and diff stats above the conversation in the main review window.", "summary_current", predicates.is_conversation_executable)` right before `"conversation"`, and update doc comments from `17` to `18`.
-  - In `lua/jpr/views/cheatsheet.lua`: update panel `<CR> / o` description to mention Diff summary, Conversation, or file, and update the `PR Conversation` section heading to `PR Diff Summary & Conversation`.
+  - In `lua/ava-review/init.lua`: add `summary = "summary_current"` to `ZERO_ARG_SESSION_METHODS`.
+  - In `lua/ava-review/commands/schema/init.lua`: add `create_session_action_spec("summary", "Open Diff Summary", "View the pull request description and diff stats above the conversation in the main review window.", "summary_current", predicates.is_conversation_executable)` right before `"conversation"`, and update doc comments from `17` to `18`.
+  - In `lua/ava-review/views/cheatsheet.lua`: update panel `<CR> / o` description to mention Diff summary, Conversation, or file, and update the `PR Conversation` section heading to `PR Diff Summary & Conversation`.
   - In `docs/protocol.md`: document `body` on the `PullRequest` shape.
 
 - [ ] **Step 4: Run full workspace verification (`just check`)**
@@ -233,6 +233,6 @@ help-me-pick: implement L1 (hours=0.5 cause=known material=familiar stakes=low v
 - [ ] **Step 5: Commit**
 
   ```bash
-  git add lua/jpr/init.lua lua/jpr/commands/schema/init.lua lua/jpr/views/cheatsheet.lua docs/protocol.md tests/lua/palette_and_open_picker_spec/palette.lua tests/lua/command_spec.lua tests/lua/local_review_spec.lua
-  git commit -m "feat(commands): register :Jpr summary in command palette and docs"
+  git add lua/ava-review/init.lua lua/ava-review/commands/schema/init.lua lua/ava-review/views/cheatsheet.lua docs/protocol.md tests/lua/palette_and_open_picker_spec/palette.lua tests/lua/command_spec.lua tests/lua/local_review_spec.lua
+  git commit -m "feat(commands): register :AvaReview summary in command palette and docs"
   ```

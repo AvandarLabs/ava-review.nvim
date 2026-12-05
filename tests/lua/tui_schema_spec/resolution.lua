@@ -1,4 +1,4 @@
-local schema = require("jpr.tui.schema")
+local schema = require("ava-review.tui.schema")
 
 local function extract_ids(items)
     local ids = {}

@@ -1,5 +1,5 @@
 #!/bin/sh
-# A stand-in for `jpr-review serve` in the Lua specs: answers by method name and
+# A stand-in for `ava-review serve` in the Lua specs: answers by method name and
 # ignores its arguments. FAKE_ENGINE_PROTOCOL overrides the protocol version it
 # reports (default 14); FAKE_ENGINE_VERSION overrides its server version (default
 # test). When FAKE_ENGINE_LOG names a file, every request line is appended to
@@ -120,9 +120,9 @@ while IFS= read -r line; do
     *'"method":"prepareAgentLaunch"'*'"fresh":true'*|*'"fresh":true'*'"method":"prepareAgentLaunch"'*)
       fresh_agent_sequence=$((fresh_agent_sequence + 1))
       fresh_hex=$(printf '%012x' "$fresh_agent_sequence")
-      reply '{"kind":"'"$(agent_kind "$line")"'","sessionId":"00000000-0000-4000-8000-'"$fresh_hex"'","isResume":false,"socket":"/tmp/jpr-fake.sock","profile":'"$(agent_profile "$line")"'}' ;;
+      reply '{"kind":"'"$(agent_kind "$line")"'","sessionId":"00000000-0000-4000-8000-'"$fresh_hex"'","isResume":false,"socket":"/tmp/ava-review-fake.sock","profile":'"$(agent_profile "$line")"'}' ;;
     *'"method":"prepareAgentLaunch"'*)
-      reply '{"kind":"'"$(agent_kind "$line")"'","sessionId":"00000000-0000-4000-8000-000000000001","isResume":false,"socket":"/tmp/jpr-fake.sock","profile":'"$(agent_profile "$line")"'}' ;;
+      reply '{"kind":"'"$(agent_kind "$line")"'","sessionId":"00000000-0000-4000-8000-000000000001","isResume":false,"socket":"/tmp/ava-review-fake.sock","profile":'"$(agent_profile "$line")"'}' ;;
     *'"method":"prepareSend"'*)
       reply '{"round":1,"kind":"send","threadIds":["loc-1"],"prompt":"Review local thread loc-1","profile":'"$(agent_profile "$line")"'}' ;;
     *'"method":"confirmSend"'*'"kind":"prepass"'*|*'"kind":"prepass"'*'"method":"confirmSend"'*)

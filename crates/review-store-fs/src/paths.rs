@@ -121,7 +121,7 @@ mod tests {
         state_dir(
             xdg_state_home,
             Path::new("/home/u"),
-            "jpr",
+            "ava-review",
             "octo",
             "widgets",
             7,
@@ -137,7 +137,7 @@ mod tests {
         local_state_dir(
             Some(Path::new("/x/state")),
             Path::new("/home/u"),
-            "jpr",
+            "ava-review",
             owner_repo,
             Path::new(worktree_root),
             branch,
@@ -146,7 +146,8 @@ mod tests {
     }
 
     fn error_for(owner: &str, repo: &str) -> String {
-        let error = state_dir(None, Path::new("/home/u"), "jpr", owner, repo, 7).unwrap_err();
+        let error =
+            state_dir(None, Path::new("/home/u"), "ava-review", owner, repo, 7).unwrap_err();
         format!("{error:#}")
     }
 
@@ -154,7 +155,7 @@ mod tests {
     fn state_dir_prefers_an_absolute_xdg_state_home() {
         assert_eq!(
             widgets_directory(Some(Path::new("/x/state"))),
-            PathBuf::from("/x/state/jpr/octo/widgets/pr-7")
+            PathBuf::from("/x/state/ava-review/octo/widgets/pr-7")
         );
     }
 
@@ -162,7 +163,7 @@ mod tests {
     fn state_dir_ignores_a_relative_xdg_state_home() {
         assert_eq!(
             widgets_directory(Some(Path::new("rel"))),
-            PathBuf::from("/home/u/.local/state/jpr/octo/widgets/pr-7")
+            PathBuf::from("/home/u/.local/state/ava-review/octo/widgets/pr-7")
         );
     }
 
@@ -170,7 +171,7 @@ mod tests {
     fn state_dir_defaults_under_home() {
         assert_eq!(
             widgets_directory(None),
-            PathBuf::from("/home/u/.local/state/jpr/octo/widgets/pr-7")
+            PathBuf::from("/home/u/.local/state/ava-review/octo/widgets/pr-7")
         );
     }
 
@@ -198,7 +199,17 @@ mod tests {
 
     #[test]
     fn state_dir_accepts_dotted_names() {
-        assert!(state_dir(None, Path::new("/h"), "jpr", "octo.org", ".github", 1).is_ok());
+        assert!(
+            state_dir(
+                None,
+                Path::new("/h"),
+                "ava-review",
+                "octo.org",
+                ".github",
+                1
+            )
+            .is_ok()
+        );
     }
 
     #[test]
@@ -210,7 +221,7 @@ mod tests {
         );
         let with_repo_text = with_repo.to_string_lossy();
         assert!(
-            with_repo_text.starts_with("/x/state/jpr/octo/widgets/local-feat-auth-"),
+            with_repo_text.starts_with("/x/state/ava-review/octo/widgets/local-feat-auth-"),
             "{with_repo_text}"
         );
 
@@ -246,7 +257,7 @@ mod tests {
             local_state_dir(
                 None,
                 Path::new("/h"),
-                "jpr",
+                "ava-review",
                 Some(("..", "widgets")),
                 Path::new("/w"),
                 "main",

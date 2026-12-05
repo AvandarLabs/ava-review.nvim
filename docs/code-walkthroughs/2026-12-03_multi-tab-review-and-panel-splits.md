@@ -28,7 +28,7 @@ This change:
 crates/
 ├── review-core/          (changed)
 └── review-rpc/           (changed)
-lua/jpr/
+lua/ava-review/
 ├── rpc.lua               (changed)
 ├── session/              (changed)
 │   ├── core.lua          (new)
@@ -49,19 +49,19 @@ lua/jpr/
 | Unit | What it is |
 | --- | --- |
 | `review-core` | The Rust review engine (`ReviewSession`) that owns files, diffs, comments, and agent launch plans<sup>G1</sup> (UUID, resume flag, socket). Persists `session.json`, `viewed.json`, `github.json`, `local.json`, and `rounds.jsonl` through its `ReviewStore` port (backed on disk by `review-store-fs`). |
-| `review-rpc` | The JSON-RPC server and protocol (`PROTOCOL_VERSION`) run by `jpr-review serve` over stdio and a Unix socket. Routes requests from Neovim and coding agents to `review-core`. |
-| `rpc.lua` | Neovim's stdio JSON-RPC client over `jobstart`. Connects `session` to `jpr-review serve` and defines `PROTOCOL_VERSION` (verified by `session/engine.lua` during handshake). |
-| `session` | Tracks open tabs in `session.by_tab`, starts reviews (`open.lua`), and runs `:Jpr` actions (`commands.lua`). Manages `jpr-review serve` (`engine.lua`) via `rpc.lua` and redraws views. |
+| `review-rpc` | The JSON-RPC server and protocol (`PROTOCOL_VERSION`) run by `ava-review serve` over stdio and a Unix socket. Routes requests from Neovim and coding agents to `review-core`. |
+| `rpc.lua` | Neovim's stdio JSON-RPC client over `jobstart`. Connects `session` to `ava-review serve` and defines `PROTOCOL_VERSION` (verified by `session/engine.lua` during handshake). |
+| `session` | Tracks open tabs in `session.by_tab`, starts reviews (`open.lua`), and runs `:AvaReview` actions (`commands.lua`). Manages `ava-review serve` (`engine.lua`) via `rpc.lua` and redraws views. |
 | `core.lua` | Separates review-wide data (`ReviewCore`) from each tab's windows and local filters (`TabSession`) behind a Lua metatable proxy so sibling tabs<sup>G16</sup> share one engine process. |
 | `clone` | Intercepts `:tabnew` to duplicate a tab's diff sidebar<sup>G5</sup>, editor splits, and agent panel<sup>G2</sup> into a sibling tab<sup>G16</sup> on the same `ReviewCore`. Also provides `open_in_new_tab` for sidebar `<C-t>` around a chosen target. |
 | `agent` | Runs each tab's Claude or Codex terminal inside Neovim. Requests launch plans via `prepareAgentLaunch` and calls `layout.lua` when opening the terminal. |
 | `loading.lua` | The 4-stage loading screen shown in a new PR tab during checkout and first sync. Captures the pending session table from `session/open.lua` in its spinner timer and `BufWipeout` callback until the first diff stream<sup>G6</sup> renders or loading closes. |
 | `layout.lua` | Recalculates and enforces diff sidebar<sup>G5</sup>, editor, and vertical agent split widths when windows open, close, or resize. Reports editor focus changes to `main_window.lua`. |
-| `main_window.lua` | Finds and splits the editor area beside side windows<sup>G17</sup> (sidebar, agent, split-diff base, split-stream left panes<sup>G19</sup> marked `jpr_side`, and floating modals). Validates worktree file paths before opening them. |
+| `main_window.lua` | Finds and splits the editor area beside side windows<sup>G17</sup> (sidebar, agent, split-diff base, split-stream left panes<sup>G19</sup> marked `ava_review_side`, and floating modals). Validates worktree file paths before opening them. |
 | `panel` | The left diff sidebar<sup>G5</sup> listing changed files, directories, the `u` unviewed filter<sup>G22</sup>, Diff summary<sup>G7</sup>, and PR conversation<sup>G12</sup> rows. Opens selected items through `main_window.lua` or `clone`. |
-| `diff` | Draws unified diff overlays<sup>G4</sup> or split `jpr://base/...` windows and comment badges on file buffers. Sends updated line numbers for moved local comments to the engine on save (`write_hook.lua`). |
-| `stream` | Draws the full-branch diff stream<sup>G6</sup> (`jpr://stream/...`, unified or split, `:Jpr stream`) inside an editor window, populated by the engine's `stream` RPC. |
-| `conversation` | Draws the unified Diff summary<sup>G7</sup> and PR conversation<sup>G12</sup> (or Local Notes) buffer (`jpr://conversation/...`) in an editor window, scrolling to line 1 for Diff summary or the conversation heading for PR conversation. |
+| `diff` | Draws unified diff overlays<sup>G4</sup> or split `ava-review://base/...` windows and comment badges on file buffers. Sends updated line numbers for moved local comments to the engine on save (`write_hook.lua`). |
+| `stream` | Draws the full-branch diff stream<sup>G6</sup> (`ava-review://stream/...`, unified or split, `:AvaReview stream`) inside an editor window, populated by the engine's `stream` RPC. |
+| `conversation` | Draws the unified Diff summary<sup>G7</sup> and PR conversation<sup>G12</sup> (or Local Notes) buffer (`ava-review://conversation/...`) in an editor window, scrolling to line 1 for Diff summary or the conversation heading for PR conversation. |
 
 </small>
 
@@ -72,7 +72,7 @@ This branch introduces four connected pieces across the Rust review engine and t
 ```mermaid
 %%{init: {'flowchart': {'wrappingWidth': 340}}}%%
 flowchart TD
-  Engine["Rust jpr-review serve engine<br/>one process per PR or local worktree<br/>protocol v14 prepareAgentLaunch fresh"]
+  Engine["Rust ava-review serve engine<br/>one process per PR or local worktree<br/>protocol v14 prepareAgentLaunch fresh"]
   Core["Lua ReviewCore<br/>owns RPC client, synced PR/worktree view,<br/>tabs map, single file-save BufWritePost hook"]
   Tab1["Tab 1 TabSession facade<br/>diff sidebar (Ctrl-v / Ctrl-x splits),<br/>editor splits, u unviewed filter,<br/>resumable primary agent terminal"]
   Tab2["Tab 2 TabSession facade<br/>cloned diff sidebar, editor splits,<br/>u unviewed filter, fresh agent terminal"]
@@ -103,9 +103,9 @@ This first strand separates review-wide data from tab-local windows so multiple 
 
 ### 4.1 A Lua metatable proxy on each tab's session table keeps existing view modules working unchanged
 
-To keep existing view modules working without changing their single-`session` signatures, `lua/jpr/session/core.lua` proxies shared fields through a metatable. View modules read review-wide fields such as `session.client` (the RPC client), `session.view` (the engine's latest synced review snapshot), and `session.threads_expanded` (whether inline comment threads are expanded) directly off the `session` table passed to them.
+To keep existing view modules working without changing their single-`session` signatures, `lua/ava-review/session/core.lua` proxies shared fields through a metatable. View modules read review-wide fields such as `session.client` (the RPC client), `session.view` (the engine's latest synced review snapshot), and `session.threads_expanded` (whether inline comment threads are expanded) directly off the `session` table passed to them.
 
-**File: `lua/jpr/session/core.lua`**
+**File: `lua/ava-review/session/core.lua`**
 
 ```lua {1,17-20,24-31}
 M.SHARED_CORE_KEYS = {
@@ -149,9 +149,9 @@ When `create_tab_session` upgrades an existing pending loading tab created by `s
 
 ### 4.2 Multiple tabs of the same review use tab-suffixed virtual buffer names without colliding with same-number PRs in other repos
 
-Each review tab needs a unique buffer-name suffix (`buf_key`) for its virtual UI buffers (`jpr://panel/<key>`, `jpr://stream/<key>`, `jpr://base/<key>/<path>`, `jpr://conversation/<key>`), because Neovim rejects duplicate buffer names with error `E95`. Because two tabs of the same review share `number` and `repo`, `lua/jpr/session/buf_key.lua` checks whether the tab already using the bare PR number belongs to the same `ReviewCore` before falling back to a repository slug.
+Each review tab needs a unique buffer-name suffix (`buf_key`) for its virtual UI buffers (`ava-review://panel/<key>`, `ava-review://stream/<key>`, `ava-review://base/<key>/<path>`, `ava-review://conversation/<key>`), because Neovim rejects duplicate buffer names with error `E95`. Because two tabs of the same review share `number` and `repo`, `lua/ava-review/session/buf_key.lua` checks whether the tab already using the bare PR number belongs to the same `ReviewCore` before falling back to a repository slug.
 
-**File: `lua/jpr/session/buf_key.lua`**
+**File: `lua/ava-review/session/buf_key.lua`**
 
 ```lua {4,9-19}
 function M.build_buf_key_from_session(session_mod, session)
@@ -180,14 +180,14 @@ When Tab 1 opens PR #7 in `octo/widgets`, it claims `"7"`. When Tab 2 clones tha
 
 ### 4.3 Engine callbacks resolve an active tab through the shared core table so the engine process shuts down only when the last tab closes
 
-If engine callbacks in `lua/jpr/session/engine.lua` closed directly over the first `TabSession`, closing Tab 1 while Tab 2 stayed open would leave notifications and unexpected-exit handlers checking `tab1.closing == true` and dropping every subsequent event. Instead, both `engine.spawn` and `handshake` capture `core` and resolve an active tab on every callback via `core_mod.find_preferred_tab(core)` (which prefers the currently focused tab if it belongs to `core`, or falls back to the first valid non-closing tab in ascending handle order), while `is_target_closing` in `engine.lua` and `handle_unexpected_exit` in `lua/jpr/session/crash.lua` check `core.closing` rather than `tab.closing` so closing one tab never silences the remaining sibling tabs<sup>G16</sup>.
+If engine callbacks in `lua/ava-review/session/engine.lua` closed directly over the first `TabSession`, closing Tab 1 while Tab 2 stayed open would leave notifications and unexpected-exit handlers checking `tab1.closing == true` and dropping every subsequent event. Instead, both `engine.spawn` and `handshake` capture `core` and resolve an active tab on every callback via `core_mod.find_preferred_tab(core)` (which prefers the currently focused tab if it belongs to `core`, or falls back to the first valid non-closing tab in ascending handle order), while `is_target_closing` in `engine.lua` and `handle_unexpected_exit` in `lua/ava-review/session/crash.lua` check `core.closing` rather than `tab.closing` so closing one tab never silences the remaining sibling tabs<sup>G16</sup>.
 
 ```mermaid
 %%{init: {'layout': 'elk'}}%%
 stateDiagram-v2
-  [*] --> PendingCheckout: :Jpr open creates<br/>loading tab
+  [*] --> PendingCheckout: :AvaReview open creates<br/>loading tab
   PendingCheckout --> Active: checkout and handshake<br/>succeed (1 tab)
-  [*] --> Active: :Jpr local creates<br/>core (1 tab)
+  [*] --> Active: :AvaReview local creates<br/>core (1 tab)
   Active --> Active: tabnew or Ctrl-t<br/>attaches sibling tab<br/>(tabs + 1)
   Active --> Active: Jpr close or tabclose<br/>while tabs > 1<br/>(detaches tab only)
   Active --> RestartingOnce: unexpected engine exit<br/>(first crash)
@@ -205,13 +205,13 @@ stateDiagram-v2
 >
 > | | |
 > | --- | --- |
-> | **PendingCheckout** | Loading tab running `jpr-review checkout` before upgrading in place into `Active` (§4.1); cloning skips tabs until `ready == true`. |
+> | **PendingCheckout** | Loading tab running `ava-review checkout` before upgrading in place into `Active` (§4.1); cloning skips tabs until `ready == true`. |
 > | **RestartingOnce** | Transient recovery state during the single automatic engine respawn and handshake attempt after a first crash. |
 > | **has_restarted** | Shared `ReviewCore` flag set after the first crash so a second crash enters read-only mode<sup>G15</sup> instead of looping. |
 > | **ReadOnly** | Read-only mode<sup>G15</sup> entered after a second crash, failed respawn, or failed restart handshake: cached views stay open while engine requests and review mutations are blocked. |
-> | **shutdown_core** | Cancels the shared diff-stream progress toast, detaches the core's `BufWritePost` augroup, sends `shutdown`, and stops `jpr-review serve`. |
+> | **shutdown_core** | Cancels the shared diff-stream progress toast, detaches the core's `BufWritePost` augroup, sends `shutdown`, and stops `ava-review serve`. |
 
-Each state-changing JSON-RPC event from the engine (`synced`, `viewedChanged`, `threadsChanged`, `filesChanged`, `agentRound`, `agentReplied`, `agentPrepassWritten`, `worktreeStatusChanged`, `headMoved`, `syncFailed`) updates the shared `core.view` (or `core.view.sync` on `syncFailed`) once and iterates `core_mod.list_tabs(session)` to redraw the affected views in every tab (the diff sidebar<sup>G5</sup> for all ten events, plus diff overlays<sup>G4</sup>, diff stream<sup>G6</sup>, PR conversation<sup>G12</sup>, and open thread popups where that event changes them). User-facing toasts, GitHub auth recovery prompts (deduplicated per review via `"sync:core-" .. core.id` in `jpr.auth.prompt_and_resume` so repeated `syncFailed` events queue one retry per review instead of one per tab), and fast-forward merge-conflict prompts (`vim.ui.select` on `headMoved`) fire once per `ReviewCore`.
+Each state-changing JSON-RPC event from the engine (`synced`, `viewedChanged`, `threadsChanged`, `filesChanged`, `agentRound`, `agentReplied`, `agentPrepassWritten`, `worktreeStatusChanged`, `headMoved`, `syncFailed`) updates the shared `core.view` (or `core.view.sync` on `syncFailed`) once and iterates `core_mod.list_tabs(session)` to redraw the affected views in every tab (the diff sidebar<sup>G5</sup> for all ten events, plus diff overlays<sup>G4</sup>, diff stream<sup>G6</sup>, PR conversation<sup>G12</sup>, and open thread popups where that event changes them). User-facing toasts, GitHub auth recovery prompts (deduplicated per review via `"sync:core-" .. core.id` in `ava-review.auth.prompt_and_resume` so repeated `syncFailed` events queue one retry per review instead of one per tab), and fast-forward merge-conflict prompts (`vim.ui.select` on `headMoved`) fire once per `ReviewCore`.
 
 Directory collapse changes (`setCollapsed`) call `session.show_panel_only(session, updated_view)` so every sibling diff sidebar<sup>G5</sup> redraws the collapsed folder immediately without triggering diff stream<sup>G6</sup> refreshes. On teardown, `session.forget_tab` closes only the calling tab's views and agent panel<sup>G2</sup>; `engine.shutdown_core(core)` cancels any active diff-stream progress toast (`core.stream_progress_handle`), removes the core's shared file-save `BufWritePost` augroup (§5.1), sends `shutdown`, and stops the engine process only when `core_mod.detach_tab` reports zero remaining live tabs.
 
@@ -221,9 +221,9 @@ Splitting `ReviewCore` from `TabSession` (§4) is not enough on its own, because
 
 ### 5.1 Diff highlights and comment badges on a shared file buffer stay visible when another tab closes, and saving sends moved local comment lines to the engine once
 
-In Neovim, diff overlays<sup>G4</sup> (`jpr-diff` extmarks<sup>G8</sup>), unified foreground contrast highlights, and thread badges<sup>G20</sup> (`jpr-threads` extmarks) attach to the buffer handle rather than the window handle. If Tab 1 and Tab 2 both display `README.md` in unified diff mode<sup>G21</sup> and Tab 1 navigates away or closes, clearing buffer extmarks whenever Tab 1's window clears would strip Tab 2's diff overlays and comment badges.
+In Neovim, diff overlays<sup>G4</sup> (`ava-review-diff` extmarks<sup>G8</sup>), unified foreground contrast highlights, and thread badges<sup>G20</sup> (`ava-review-threads` extmarks) attach to the buffer handle rather than the window handle. If Tab 1 and Tab 2 both display `README.md` in unified diff mode<sup>G21</sup> and Tab 1 navigates away or closes, clearing buffer extmarks whenever Tab 1's window clears would strip Tab 2's diff overlays and comment badges.
 
-**File: `lua/jpr/views/diff/init.lua`**
+**File: `lua/ava-review/views/diff/init.lua`**
 
 ```lua {2,4-6,16-17,19-25}
 local function is_buffer_drawn(session, buf)
@@ -255,9 +255,9 @@ function M.clear(session, win)
 end
 ```
 
-`diff.clear` removes `win` from `session.diff.applied` first and then calls `is_buffer_drawn(session, applied.buf)` across every live sibling tab<sup>G16</sup> before wiping buffer-level diff extmarks<sup>G8</sup>, contrast highlights, or thread metadata (`jpr-threads` and `jpr-local-anchors` extmarks plus cached `buf_threads` and `local_anchor_marks` entries). In split diff mode<sup>G18</sup>, each tab still creates its own `jpr://base/<buf_key>/<path>` buffer and base window<sup>G3</sup>, so closing Tab 1 tears down only Tab 1's base window while leaving Tab 2's base pane and shared file buffer marks intact.
+`diff.clear` removes `win` from `session.diff.applied` first and then calls `is_buffer_drawn(session, applied.buf)` across every live sibling tab<sup>G16</sup> before wiping buffer-level diff extmarks<sup>G8</sup>, contrast highlights, or thread metadata (`ava-review-threads` and `ava-review-local-anchors` extmarks plus cached `buf_threads` and `local_anchor_marks` entries). In split diff mode<sup>G18</sup>, each tab still creates its own `ava-review://base/<buf_key>/<path>` buffer and base window<sup>G3</sup>, so closing Tab 1 tears down only Tab 1's base window while leaving Tab 2's base pane and shared file buffer marks intact.
 
-Separately, attaching a `BufWritePost` autocmd to every tab's augroup would send duplicate `updateLocalAnchors` RPCs on every `:w`, while attaching it only to Tab 1's augroup would stop firing once Tab 1 closed while Tab 2 stayed open. `lua/jpr/views/diff/write_hook.lua` moves `BufWritePost` ownership onto `core.buf_write_group` (one augroup per `ReviewCore`, cleaned up by `engine.shutdown_core` when the last tab closes). On save, `handle_buf_write` reads the updated line ranges of any moved local comment anchors<sup>G11</sup> on that buffer, sends one `updateLocalAnchors` RPC to the engine when any anchor shifted, and then calls `refresh_buffer_across_tabs` followed by `stream.refresh` for every sibling tab<sup>G16</sup>. `refresh_buffer_across_tabs` clears every window displaying the saved buffer in unified diff mode<sup>G21</sup> across all sibling tabs before re-applying diff overlays<sup>G4</sup> so `is_buffer_drawn` allows the stale buffer extmarks<sup>G8</sup> to be wiped before redrawing.
+Separately, attaching a `BufWritePost` autocmd to every tab's augroup would send duplicate `updateLocalAnchors` RPCs on every `:w`, while attaching it only to Tab 1's augroup would stop firing once Tab 1 closed while Tab 2 stayed open. `lua/ava-review/views/diff/write_hook.lua` moves `BufWritePost` ownership onto `core.buf_write_group` (one augroup per `ReviewCore`, cleaned up by `engine.shutdown_core` when the last tab closes). On save, `handle_buf_write` reads the updated line ranges of any moved local comment anchors<sup>G11</sup> on that buffer, sends one `updateLocalAnchors` RPC to the engine when any anchor shifted, and then calls `refresh_buffer_across_tabs` followed by `stream.refresh` for every sibling tab<sup>G16</sup>. `refresh_buffer_across_tabs` clears every window displaying the saved buffer in unified diff mode<sup>G21</sup> across all sibling tabs before re-applying diff overlays<sup>G4</sup> so `is_buffer_drawn` allows the stale buffer extmarks<sup>G8</sup> to be wiped before redrawing.
 
 ### 5.2 JSON-RPC protocol v14 adds a `fresh` flag to `prepareAgentLaunch` so cloned tabs start a separate coding-agent session without overwriting the review's saved session ID
 
@@ -285,11 +285,11 @@ impl ReviewSession {
 }
 ```
 
-`prepare_agent_launch_fresh` increments and persists `saved.local.next_local_id` (the review's monotonic local-ID counter in `local.json`, leaving in-memory state unchanged if `store.save` fails), generates a distinct RFC 4122 v4 UUID from `(seed, now, next_local_id)` (where `seed` is the PR number or a hash of the local worktree context), returns an agent launch plan<sup>G1</sup> with `is_resume: false` and the shared `jpr-review serve` Unix socket path, and leaves `saved.session.agent_session_id` and `saved.session.agent_kind` in `session.json` untouched. `crates/review-rpc/src/server/agent.rs` reads optional `fresh` via `get_optional_bool_from_params` and dispatches to `prepare_agent_launch_fresh` when `fresh == true`, rejecting non-boolean, non-null values with JSON-RPC `-32602` (`INVALID_PARAMS`). Both `crates/review-rpc/src/protocol.rs` and `lua/jpr/rpc.lua` bump `PROTOCOL_VERSION` from `13` to `14` so mismatched engine binaries fail fast at handshake.
+`prepare_agent_launch_fresh` increments and persists `saved.local.next_local_id` (the review's monotonic local-ID counter in `local.json`, leaving in-memory state unchanged if `store.save` fails), generates a distinct RFC 4122 v4 UUID from `(seed, now, next_local_id)` (where `seed` is the PR number or a hash of the local worktree context), returns an agent launch plan<sup>G1</sup> with `is_resume: false` and the shared `ava-review serve` Unix socket path, and leaves `saved.session.agent_session_id` and `saved.session.agent_kind` in `session.json` untouched. `crates/review-rpc/src/server/agent.rs` reads optional `fresh` via `get_optional_bool_from_params` and dispatches to `prepare_agent_launch_fresh` when `fresh == true`, rejecting non-boolean, non-null values with JSON-RPC `-32602` (`INVALID_PARAMS`). Both `crates/review-rpc/src/protocol.rs` and `lua/ava-review/rpc.lua` bump `PROTOCOL_VERSION` from `13` to `14` so mismatched engine binaries fail fast at handshake.
 
-On the Lua side, `lua/jpr/agent/init.lua` determines whether to send `fresh = true` before every `prepareAgentLaunch` call:
+On the Lua side, `lua/ava-review/agent/init.lua` determines whether to send `fresh = true` before every `prepareAgentLaunch` call:
 
-**File: `lua/jpr/agent/init.lua`**
+**File: `lua/ava-review/agent/init.lua`**
 
 ```lua {2-4,9-13}
 local function should_request_fresh_session(session, opts)
@@ -310,12 +310,12 @@ end
 
 Checking `session.is_cloned` first stops a cloned tab from claiming `core.primary_agent_tab` before Tab 1 opens an agent, while `core.primary_agent_tab` adds a second per-core guard so at most one non-cloned tab can ever claim the primary agent session<sup>G13</sup>. Trace of the ordering edge case where a cloned tab opens an agent before Tab 1 ever opens one:
 
-1. Tab 1 starts via `:Jpr open 7`: `tab1.is_cloned = false`, `core.primary_agent_tab = nil`, `session.json` has `agent_session_id = None`.
+1. Tab 1 starts via `:AvaReview open 7`: `tab1.is_cloned = false`, `core.primary_agent_tab = nil`, `session.json` has `agent_session_id = None`.
 2. User clones Tab 2 (`tab2.is_cloned = true`) and presses `ga` (toggle agent panel<sup>G2</sup>) in Tab 2 first. `should_request_fresh_session` returns `true` on `tab2.is_cloned` without setting `core.primary_agent_tab`, sends `{"agent":"claude","fresh":true}`, and gets fresh UUID `U_2` with `isResume = false`; `session.json` still has `agent_session_id = None`.
 3. User returns to Tab 1 and presses `ga`. `should_request_fresh_session` sets `core.primary_agent_tab = tab1.tab`, returns `false`, sends `{"agent":"claude"}`, and gets primary UUID `U_1` persisted in `session.json`.
 4. If Tab 2's agent exits and the user restarts it in Tab 2, `tab2.is_cloned == true` sends `fresh = true` again and receives `U_3`, never attaching to Tab 1's `U_1`.
 
-`lua/jpr/agent/terminal.lua` and `lua/jpr/agent/window.lua` also prefer the current window and then the owning tab in `find_agent_window(agent_state, target_tab)` before falling back to other tabs, honor optional `direction`, `width`, and `height` overrides for cloned agent panels<sup>G2</sup>, and wrap `agent_direction = "tab"` (opening the agent panel in its own dedicated Neovim tab) in `clone.with_internal_tabnew` (§6.2) so opening a dedicated agent tab never triggers review cloning.
+`lua/ava-review/agent/terminal.lua` and `lua/ava-review/agent/window.lua` also prefer the current window and then the owning tab in `find_agent_window(agent_state, target_tab)` before falling back to other tabs, honor optional `direction`, `width`, and `height` overrides for cloned agent panels<sup>G2</sup>, and wrap `agent_direction = "tab"` (opening the agent panel in its own dedicated Neovim tab) in `clone.with_internal_tabnew` (§6.2) so opening a dedicated agent tab never triggers review cloning.
 
 ## 6. Running `:tabnew` inside a review tab duplicates its sidebar, editor splits, and open agent through a four-event autocmd pipeline
 
@@ -323,7 +323,7 @@ Neovim exposes no single "user ran `:tabnew`" hook: `:tabnew`, `:tabnew <file>`,
 
 ### 6.1 Snapshotting the source tab on `TabLeave` and pinning it on `TabNew` lets `TabNewEntered` classify user `:tabnew` commands
 
-Listening only to `TabNew` or `TabNewEntered` fails for two reasons: by `TabNewEntered` the source tab's current window is no longer active, so the plugin can no longer read which kind of window had focus (editor pane, diff sidebar<sup>G5</sup>, agent panel<sup>G2</sup>, or floating modal - the source tab's focus role<sup>G9</sup>), and moving a window out with `<C-w>T` fires those same four event types (with an extra round-trip back to the source tab to close the moved window) and ends on `TabNewEntered` like `:tabnew`. `lua/jpr/session/clone/init.lua` therefore runs a four-step pipeline on the `jpr-session` augroup, suppressed whenever a re-entrant depth counter (`internal_tabnew_depth > 0`, managed by `with_internal_tabnew`, §6.2) marks a plugin-initiated `:tabnew`.
+Listening only to `TabNew` or `TabNewEntered` fails for two reasons: by `TabNewEntered` the source tab's current window is no longer active, so the plugin can no longer read which kind of window had focus (editor pane, diff sidebar<sup>G5</sup>, agent panel<sup>G2</sup>, or floating modal - the source tab's focus role<sup>G9</sup>), and moving a window out with `<C-w>T` fires those same four event types (with an extra round-trip back to the source tab to close the moved window) and ends on `TabNewEntered` like `:tabnew`. `lua/ava-review/session/clone/init.lua` therefore runs a four-step pipeline on the `ava-review-session` augroup, suppressed whenever a re-entrant depth counter (`internal_tabnew_depth > 0`, managed by `with_internal_tabnew`, §6.2) marks a plugin-initiated `:tabnew`.
 
 ```mermaid
 %%{init: {'flowchart': {'wrappingWidth': 340}}}%%
@@ -373,7 +373,7 @@ When Neovim enters a tabpage that has no entry in `pending_clone_by_tab`, `handl
 | `:tab split` on diff sidebar<sup>G5</sup>, diff stream<sup>G6</sup>, base window<sup>G3</sup>, PR conversation<sup>G12</sup>, or agent panel<sup>G2</sup> | source tab's UI buffer | `false` | `false` (`is_source_ui_buffer` detects a source-tab Jpr UI buffer) | Full layout clone instead of duplicating a raw UI buffer into the editor |
 | `<C-w>T` on agent panel<sup>G2</sup> or diff sidebar<sup>G5</sup> window | moved agent or sidebar buffer (now gone from source tab) | `true` | skipped | Aborted without cloning; preserves moved window in its own tab |
 | `<C-w>T` on an editor file window | moved file buffer | `false` (checked only for agent/sidebar) | `true` | Clones diff sidebar<sup>G5</sup> and overlays around the moved file so it stays inside the review |
-| Plugin-initiated `:Jpr open`, `:Jpr local`, `agent_direction = "tab"` | any | skipped (`internal_tabnew_depth > 0`) | skipped | Bypassed completely |
+| Plugin-initiated `:AvaReview open`, `:AvaReview local`, `agent_direction = "tab"` | any | skipped (`internal_tabnew_depth > 0`) | skipped | Bypassed completely |
 
 Both `handle_tab_leave` and `handle_tab_new_entered` (as well as `open_in_new_tab`) deliberately skip cloning when the source review is still loading (`not source.ready`), because its engine handshake and worktree setup have not completed yet.
 
@@ -408,7 +408,7 @@ When a user moves the agent panel<sup>G2</sup> or diff sidebar<sup>G5</sup> wind
 
 Once the pipeline decides to clone a tab, `clone/snapshot.lua` and `clone/editor.lua` preserve nested editor splits while skipping side windows<sup>G17</sup>. `snapshot.capture_tab_snapshot` reads Neovim's nested `row`/`col`/`leaf` split tree from `vim.fn.winlayout(tab_nr)` and passes it to `filter_winlayout_node`:
 
-**File: `lua/jpr/session/clone/snapshot.lua`**
+**File: `lua/ava-review/session/clone/snapshot.lua`**
 
 ```lua {5-7,18-23}
 local function filter_winlayout_node(source_session, node, focused_editor_win)
@@ -438,26 +438,26 @@ local function filter_winlayout_node(source_session, node, focused_editor_win)
 end
 ```
 
-`filter_winlayout_node` strips every window where `main_window.is_side(source_session, win)` is true (diff sidebar<sup>G5</sup>, vertical/horizontal agent panel<sup>G2</sup>, base window<sup>G3</sup>, split-stream left pane<sup>G19</sup>, and floating modals) and collapses single-child `row`/`col` wrappers so an editor-less tab returns `nil` instead of an empty container. Each surviving leaf records its buffer, `winsaveview()`, cursor, dimensions, focus flag, and kind: `"file"` (regular buffer), `"deleted"` (a PR-deleted file displayed in a read-only `jpr://deleted/...` buffer via `vim.b[buf].jpr_deleted_path`), `"stream"` (diff stream<sup>G6</sup>), or `"conversation"` (unified Diff summary<sup>G7</sup> and PR conversation<sup>G12</sup> view).
+`filter_winlayout_node` strips every window where `main_window.is_side(source_session, win)` is true (diff sidebar<sup>G5</sup>, vertical/horizontal agent panel<sup>G2</sup>, base window<sup>G3</sup>, split-stream left pane<sup>G19</sup>, and floating modals) and collapses single-child `row`/`col` wrappers so an editor-less tab returns `nil` instead of an empty container. Each surviving leaf records its buffer, `winsaveview()`, cursor, dimensions, focus flag, and kind: `"file"` (regular buffer), `"deleted"` (a PR-deleted file displayed in a read-only `ava-review://deleted/...` buffer via `vim.b[buf].ava_review_deleted_path`), `"stream"` (diff stream<sup>G6</sup>), or `"conversation"` (unified Diff summary<sup>G7</sup> and PR conversation<sup>G12</sup> view).
 
 Worked example in split diff mode<sup>G18</sup> when Tab 1 has a diff sidebar<sup>G5</sup> (`w1`), split-diff `[Base README (w2) | README.md (w3, focused)]`, `src/main.lua` (`w4`), and a vertical agent panel<sup>G2</sup> (`w5`):
 
 - **Input (`vim.fn.winlayout`):** `{"row", {{"leaf", w1}, {"row", {{"leaf", w2}, {"leaf", w3}}}, {"leaf", w4}, {"leaf", w5}}}`.
 - **Filtered tree:** `w1`, `w2`, and `w5` return `nil` via `is_side`; the inner `row` holding only `w3` collapses to `{type="leaf", kind="file", buf=README.md, is_focused=true}`; the outer `row` keeps `{type="row", children={leaf(README.md), leaf(src/main.lua)}}`.
-- **Reconstructed editor in Tab 2:** `create_editor_windows_from_layout` places `README.md` in `initial_win`, opens `src/main.lua` via `split="right"`, applies their saved dimensions, and lets `diff.reconcile` open Tab 2's own `Base README` left of `README.md`. Without collapsing single-child wrappers, rebuilding nested rows would create redundant scratch splits; without stripping `w2`, cloning would duplicate Tab 1's `jpr://base/...` buffer as an ordinary editor file.
+- **Reconstructed editor in Tab 2:** `create_editor_windows_from_layout` places `README.md` in `initial_win`, opens `src/main.lua` via `split="right"`, applies their saved dimensions, and lets `diff.reconcile` open Tab 2's own `Base README` left of `README.md`. Without collapsing single-child wrappers, rebuilding nested rows would create redundant scratch splits; without stripping `w2`, cloning would duplicate Tab 1's `ava-review://base/...` buffer as an ordinary editor file.
 
 Transient floating modals (such as the `?` cheatsheet or thread popup) are never cloned because `vim.fn.winlayout(tab_nr)` only lists split windows (and `main_window.is_side` also filters floats), while `capture_tab_snapshot` snapshots only the diff sidebar<sup>G5</sup>, filtered editor splits, and any visible in-tab agent panel<sup>G2</sup> (including a floating agent when `agent_direction = "float"`). When the user runs `:tabnew` while focused inside a transient floating modal, `capture_tab_snapshot` replaces the floating `focused_editor_win` with `main_window.find_existing(source_session)` so that editor leaf receives `is_focused = true`, and `get_focus_role_from_window` resolves focus to `"editor"` (falling back to `"panel"` or `"agent"` when no editor is open). If the user was focused in a base window<sup>G3</sup> or split-stream left pane<sup>G19</sup>, `find_focused_editor_win` maps focus back to its paired editor or diff stream<sup>G6</sup> main window.
 
 In the new tab, `editor.setup_cloned_editor` reconstructs the filtered tree with `nvim_open_win(..., { split = "right" | "below" })` and restores per-leaf dimensions and scroll views. For diff stream<sup>G6</sup> and PR conversation<sup>G12</sup> leaves, two caching additions prevent blank loading flashes:
 
-- `lua/jpr/views/stream/init.lua` caches `{ key, data }` in `core.last_stream` and adds `stream.clone_into_window(session, win, opts)`, which redraws the cached diff stream<sup>G6</sup> immediately into `win` whenever `build_stream_key` (encoding unified/split diff mode<sup>G18</sup>, PR or local commit SHAs, session counts, and each file's diff, viewed, and thread counts) matches `core.last_stream.key`, falling back to an RPC `stream` request only if stale.
-- `lua/jpr/views/conversation/init.lua` adds `opts.win`, `opts.initial_threads`, `opts.restore_view`, and `opts.focus` so a cloned PR conversation<sup>G12</sup> renders the source tab's cached threads and scroll offset synchronously before running a background `threads` refresh.
+- `lua/ava-review/views/stream/init.lua` caches `{ key, data }` in `core.last_stream` and adds `stream.clone_into_window(session, win, opts)`, which redraws the cached diff stream<sup>G6</sup> immediately into `win` whenever `build_stream_key` (encoding unified/split diff mode<sup>G18</sup>, PR or local commit SHAs, session counts, and each file's diff, viewed, and thread counts) matches `core.last_stream.key`, falling back to an RPC `stream` request only if stale.
+- `lua/ava-review/views/conversation/init.lua` adds `opts.win`, `opts.initial_threads`, `opts.restore_view`, and `opts.focus` so a cloned PR conversation<sup>G12</sup> renders the source tab's cached threads and scroll offset synchronously before running a background `threads` refresh.
 
 When the source tab had no editor window (diff sidebar<sup>G5</sup> and agent panel<sup>G2</sup> only), `setup_cloned_editor` returns `should_close_placeholder = true`, and `clone_into_tab` closes Neovim's empty tabnew placeholder window once the diff sidebar or fresh agent panel window exists, leaving zero stray editor windows.
 
 ### 6.4 A one-shot width override preserves a manually resized sidebar and vertical agent split when cloning a tab without breaking sidebar toggle (`gP`) defaults
 
-Preserving manual pane resizes across `:tabnew` has to coexist with Jpr's sidebar toggle contract: closing and reopening the diff sidebar<sup>G5</sup> with `gP` must reset it to `config.panel_width` (`tests/lua/layout_and_panel_toggle_spec.lua`). Immediately after `:tabnew`, `layout.reconcile` runs synchronously once `clone_into_tab` finishes opening the diff sidebar and editor, and again asynchronously when a cloned vertical agent split opens after `prepareAgentLaunch` returns. Without a temporary override, either pass would snap a manually resized diff sidebar (for example width 56) or vertical agent panel<sup>G2</sup> (width 62) back to the configured widths (`config.panel_width`, default 44, and `config.agent_width`, default ~40% of terminal columns).
+Preserving manual pane resizes across `:tabnew` has to coexist with Ava Review's sidebar toggle contract: closing and reopening the diff sidebar<sup>G5</sup> with `gP` must reset it to `config.panel_width` (`tests/lua/layout_and_panel_toggle_spec.lua`). Immediately after `:tabnew`, `layout.reconcile` runs synchronously once `clone_into_tab` finishes opening the diff sidebar and editor, and again asynchronously when a cloned vertical agent split opens after `prepareAgentLaunch` returns. Without a temporary override, either pass would snap a manually resized diff sidebar (for example width 56) or vertical agent panel<sup>G2</sup> (width 62) back to the configured widths (`config.panel_width`, default 44, and `config.agent_width`, default ~40% of terminal columns).
 
 ```mermaid
 %%{init: {'layout': 'elk'}}%%
@@ -491,17 +491,17 @@ Reusing the tab-cloning helper from §6, this fourth strand adds split and new-t
 
 Every diff sidebar<sup>G5</sup> open action routes through `panel.open_under_cursor(session, target_mode)` (`"current"`, `"tab"`, `"vsplit"`, or `"split"`). Directory rows, blank header rows, and the clickable unviewed filter<sup>G22</sup> pill (`filter: [u] all files` / `filter: [u] unviewed only`) are strict no-ops for `<C-t>`, `<C-v>`, and `<C-x>`. For file rows, `open_file_target` validates that the PR's file path is a plain relative path inside the worktree before calling `main_window.open_split` or `clone.open_in_new_tab`:
 
-**File: `lua/jpr/views/panel/init.lua`**
+**File: `lua/ava-review/views/panel/init.lua`**
 
 ```lua {3-6,8,12}
 local function open_file_target(session, path, target_mode)
-    local main_window = require("jpr.views.main_window")
+    local main_window = require("ava-review.views.main_window")
     local full_path, validation_error = main_window.validate_worktree_path(session, path)
     if not full_path then
-        return require("jpr").error(validation_error)
+        return require("ava-review").error(validation_error)
     end
     if target_mode == "tab" then
-        return require("jpr.session.clone").open_in_new_tab(session, { kind = "file", path = path })
+        return require("ava-review.session.clone").open_in_new_tab(session, { kind = "file", path = path })
     end
     if target_mode == "vsplit" or target_mode == "split" then
         local direction = target_mode == "vsplit" and "vertical" or "horizontal"
@@ -520,14 +520,14 @@ For `<C-v>` and `<C-x>`, `main_window.open_split(session, direction)` anchors on
 
 Once a tab can hold multiple editor splits, opening a file with `<CR>` in the diff sidebar<sup>G5</sup> and toggling the current file's viewed state with `gv` (`toggle_viewed_current`) need a well-defined target editor window:
 
-- `lua/jpr/views/layout.lua` attaches a `WinEnter` autocmd that calls `main_window.track_last_editor_window(session, win)`. Because `track_last_editor_window` ignores side windows<sup>G17</sup> (diff sidebar<sup>G5</sup>, agent panel<sup>G2</sup>, base window<sup>G3</sup>, split-stream left pane<sup>G19</sup>) and floating modals, `main_window.find_existing` always targets the last real editor pane the user visited rather than jumping arbitrarily to the leftmost split.
-- When a user presses `gv` inside an editor pane (or inside a split-diff read-only base window<sup>G3</sup>), `find_editor_win_for_viewed` in `lua/jpr/session/commands.lua` maps any `base_win` back to its paired `editor_win` in `session.diff.splits` and passes `target_win` to `panel.advance_after_viewed`, so marking a file viewed advances that pane to the next unviewed file without disturbing sibling splits.
+- `lua/ava-review/views/layout.lua` attaches a `WinEnter` autocmd that calls `main_window.track_last_editor_window(session, win)`. Because `track_last_editor_window` ignores side windows<sup>G17</sup> (diff sidebar<sup>G5</sup>, agent panel<sup>G2</sup>, base window<sup>G3</sup>, split-stream left pane<sup>G19</sup>) and floating modals, `main_window.find_existing` always targets the last real editor pane the user visited rather than jumping arbitrarily to the leftmost split.
+- When a user presses `gv` inside an editor pane (or inside a split-diff read-only base window<sup>G3</sup>), `find_editor_win_for_viewed` in `lua/ava-review/session/commands.lua` maps any `base_win` back to its paired `editor_win` in `session.diff.splits` and passes `target_win` to `panel.advance_after_viewed`, so marking a file viewed advances that pane to the next unviewed file without disturbing sibling splits.
 
-All three shortcuts are configurable under `config.keys` (`panel_open_tab = "<C-t>"`, `panel_open_vsplit = "<C-v>"`, `panel_open_split = "<C-x>"`), support `false` to disable, and render dynamically in the `?` / `:Jpr keys` cheatsheet under **PR Sidebar Panel**.
+All three shortcuts are configurable under `config.keys` (`panel_open_tab = "<C-t>"`, `panel_open_vsplit = "<C-v>"`, `panel_open_split = "<C-x>"`), support `false` to disable, and render dynamically in the `?` / `:AvaReview keys` cheatsheet under **PR Sidebar Panel**.
 
 ## 8. Interface changes
 
-Capture note: `jpr-nvim` is a headless terminal Neovim plugin with no web server or browser GUI available in this environment, so user-visible layout changes are shown as ASCII wireframes below.
+Capture note: `ava-review.nvim` is a headless terminal Neovim plugin with no web server or browser GUI available in this environment, so user-visible layout changes are shown as ASCII wireframes below.
 
 ### 8.1 Cloned tabs after `:tabnew` or `<C-t>` share sidebar state while isolating files, widths, and coding-agent sessions
 
@@ -551,19 +551,19 @@ Capture note: `jpr-nvim` is a headless terminal Neovim plugin with no web server
 ```text
 +---------------+------------+-----------+------------+-------------+
 | Diff sidebar  | Base A     | File A    | Base B     | File B      |
-| (panel.win)   | (jpr_side) | (editor)  | (jpr_side) | (new vsplit)|
+| (panel.win)   | (ava_review_side) | (editor)  | (ava_review_side) | (new vsplit)|
 +---------------+------------+-----------+------------+-------------+
 
 +---------------+-------------------+----------------+--------------+
 | Diff sidebar  | stream/base       | stream (main)  | Conversation |
-| (panel.win)   | (jpr_side, bound) | (editor)       | (new vsplit) |
+| (panel.win)   | (ava_review_side, bound) | (editor)       | (new vsplit) |
 +---------------+-------------------+----------------+--------------+
   Keys in sidebar: <C-t> new review tab | <C-v> split right | <C-x> split below.
-  panel.win and jpr_side windows are skipped when placing or tracking editor splits.
+  panel.win and ava_review_side windows are skipped when placing or tracking editor splits.
   Base windows and split-stream left panes stay paired beside their main editor pane.
 ```
 
-### 8.3 The PR Sidebar Panel section in `?` / `:Jpr keys` lists the configurable tab and split shortcuts
+### 8.3 The PR Sidebar Panel section in `?` / `:AvaReview keys` lists the configurable tab and split shortcuts
 
 ```text
 PR Sidebar Panel
@@ -579,7 +579,7 @@ Setting `panel_open_tab`, `panel_open_vsplit`, or `panel_open_split` to another 
 
 - **Each tab's session table forwards review-wide fields to one shared core table via a Lua metatable, rather than rewriting every view module to take separate review and tab arguments.** The alternative of passing both tables explicitly would touch nearly every Lua module and break existing plain-table unit test doubles; the proxy keeps the `(session)` contract stable while keeping tab-local fields isolated. Revisit if strict LuaLS type annotations on `TabSession` later become a priority and metatable proxies obstruct static checking.
 - **The Rust engine allocates new per-tab coding-agent session UUIDs via an optional `fresh` flag on `prepareAgentLaunch` (JSON-RPC protocol v14<sup>G14</sup>), rather than generating UUIDs in Lua or adding a second RPC method.** Generating UUIDs client-side would split RFC 4122 v4 generation and `next_local_id` counter monotonicity across two languages, while a second RPC method would duplicate `AgentLaunchPlan` marshaling. Revisit if the engine later tracks a list of all active per-tab agent sessions persistently across Neovim restarts.
-- **`:Jpr close` closes only the current tab and shuts down the shared engine when the last tab of that review closes, rather than closing every tab of the review at once.** Reviewers using multiple tabs to cross-reference files expect closing one tab to behave like closing one view without discarding sibling work. Revisit by adding an opt-in `:Jpr close --all` command if users ask for bulk teardown.
+- **`:AvaReview close` closes only the current tab and shuts down the shared engine when the last tab of that review closes, rather than closing every tab of the review at once.** Reviewers using multiple tabs to cross-reference files expect closing one tab to behave like closing one view without discarding sibling work. Revisit by adding an opt-in `:AvaReview close --all` command if users ask for bulk teardown.
 - **The left diff sidebar's<sup>G5</sup> `u` unviewed filter<sup>G22</sup> (hiding already-viewed files) is tab-local (inherited when a tab is cloned, then independent) rather than synced across tabs.** Keeping `panel_hide_viewed` tab-local lets a reviewer keep one tab filtered to remaining unviewed files while using a second tab to inspect already-viewed context. Revisit by moving `panel_hide_viewed` into `SHARED_CORE_KEYS` (removing its `rawset` in `create_tab_session`) and redrawing every sibling panel in `toggle_unviewed_filter` if users prefer global filter sync.
 - **A cloned tab preserves manually resized sidebar and vertical agent widths with a one-shot override that clears once the new tab finishes opening or the user toggles the sidebar (`gP`) or agent (`ga`), rather than persisting manual widths across future toggles.** Existing contract tests require closing and reopening the diff sidebar<sup>G5</sup> (`gP`) to restore `config.panel_width`; one-shot overrides honor manual widths during `:tabnew`/`<C-t>` without violating that contract. Revisit if Jpr switches globally to remembering manually resized panel widths across toggles.
 - **Opening a file, Diff summary<sup>G7</sup>, or PR conversation<sup>G12</sup> in a split from the diff sidebar<sup>G5</sup> (`<C-v>` / `<C-x>`) always splits `"right"` or `"below"` via `main_window.open_split`, instead of following Neovim's `splitright` and `splitbelow` options.** Following `nosplitright` in split diff mode<sup>G18</sup> would open new files to the left of the active file window, wedging them between the file and its read-only base window<sup>G3</sup>. Revisit only if split-diff base and file panes are moved into a dedicated container abstraction.
@@ -593,7 +593,7 @@ Setting `panel_open_tab`, `panel_open_vsplit`, or `panel_open_split` to another 
 
 ## 11. Open questions
 
-1. Should `:Jpr close` eventually accept an optional `--all` flag (or companion palette command) to close every sibling tab<sup>G16</sup> of the current review in one step?
+1. Should `:AvaReview close` eventually accept an optional `--all` flag (or companion palette command) to close every sibling tab<sup>G16</sup> of the current review in one step?
 2. When `:tabnew <file>` is run while focused inside a review's coding-agent terminal<sup>G2</sup>, the new tab focuses the newly opened `<file>` and leaves the cloned fresh agent session<sup>G10</sup> unfocused in the background split; confirm that matches your expectation compared to focusing the cloned agent panel.
 
 <div style="page-break-before: always"></div>
@@ -602,10 +602,10 @@ Setting `panel_open_tab`, `panel_open_vsplit`, or `panel_open_split` to another 
 
 <small>
 
-1. Rebuild the release `jpr-review` binary so Neovim speaks protocol v14<sup>G14</sup> with this branch:
+1. Rebuild the release `ava-review` binary so Neovim speaks protocol v14<sup>G14</sup> with this branch:
 
    ```sh
-   cargo build --release -p jpr-review
+   cargo build --release -p ava-review
    ```
 
 2. Run the full Rust and headless Neovim Lua test suite and confirm every check exits 0:
@@ -616,7 +616,7 @@ Setting `panel_open_tab`, `panel_open_vsplit`, or `panel_open_split` to another 
 
 3. Open Neovim inside a git worktree with an open pull request (or local changes) and start a review:
 
-   > :Jpr local
+   > :AvaReview local
 
 4. Open a changed file from the left diff sidebar<sup>G5</sup> (`<CR>`), return focus to the diff sidebar, widen it (`:vertical resize 54`), press `u` to turn on the unviewed filter<sup>G22</sup>, and press `ga` to open the agent panel<sup>G2</sup>.
 5. Run `:tabnew` from the editor window, then again from the diff sidebar<sup>G5</sup>, and again from the agent panel<sup>G2</sup>:
@@ -624,8 +624,8 @@ Setting `panel_open_tab`, `panel_open_vsplit`, or `panel_open_split` to another 
    - **Now:** each new tab opens the diff sidebar<sup>G5</sup> at width 54 with the unviewed filter<sup>G22</sup> inherited, duplicates the editor layout, and opens the agent panel<sup>G2</sup> in a separate fresh agent session<sup>G10</sup>.
 6. In Tab 2, open a different file and resize the diff sidebar<sup>G5</sup> narrower; confirm Tab 1's active file and sidebar width remain unchanged.
 7. In Tab 1, press `v` on a file in the diff sidebar<sup>G5</sup> to toggle its viewed mark<sup>G23</sup>, press `h` on a directory to collapse it, and add a comment with `gc` (`<C-s>` to save; press `<C-g>` first in a PR review to make it local); confirm Tab 2's sidebar counts, collapsed directory, and file thread counts update immediately without changing Tab 2's open file (and if Tab 2 also opens that file, the inline thread badge<sup>G20</sup> appears there too).
-8. Close Tab 1 with `:Jpr close` and confirm Tab 2 stays open and `:Jpr sync` still works; then run `:Jpr close` in each remaining review tab and confirm the engine process exits when the last review tab closes.
-9. Reopen `:Jpr local`, switch to split diff mode<sup>G18</sup> (`:Jpr toggle split`), force reverse split defaults (`:set nosplitright nosplitbelow`), focus the diff sidebar<sup>G5</sup>, and verify:
+8. Close Tab 1 with `:AvaReview close` and confirm Tab 2 stays open and `:AvaReview sync` still works; then run `:AvaReview close` in each remaining review tab and confirm the engine process exits when the last review tab closes.
+9. Reopen `:AvaReview local`, switch to split diff mode<sup>G18</sup> (`:AvaReview toggle split`), force reverse split defaults (`:set nosplitright nosplitbelow`), focus the diff sidebar<sup>G5</sup>, and verify:
    - Pressing `<C-t>` on a file, **Diff summary<sup>G7</sup>**, and **Conversation** (or **Local Notes** in an unlinked local review) opens a cloned review tab showing that target.
    - Pressing `<CR>` on a first file (`File A`) and then `<C-v>` on a second file (`File B`) opens `[Base A | File A | Base B | File B]` without wedging between `Base A` and `File A`.
    - Pressing `<C-x>` opens a horizontal split below the active editor window.
@@ -656,26 +656,26 @@ Setting `panel_open_tab`, `panel_open_vsplit`, or `panel_open_split` to another 
 | Term | Meaning |
 | --- | --- |
 | **G1** Agent launch plan | The engine response (`AgentLaunchPlan`, returned by `prepareAgentLaunch`) that tells Neovim how to start Claude or Codex for a tab: the agent kind, its session UUID, whether to resume an existing conversation, the engine's Unix socket path, and its CLI profile. |
-| **G2** Agent panel (coding-agent terminal) | The interactive Claude or Codex terminal opened inside a review tab (`ga` or `:Jpr agent`) as a vertical split, horizontal split, float, or separate tab. It communicates with the shared `jpr-review serve` engine over the engine's Unix socket (`JPR_SOCKET`). |
-| **G3** Base window (base pane) | The read-only Neovim window (`jpr://base/<buf_key>/<path>`) opened to the left of an editable file in split diff mode<sup>G18</sup> to show the pull request's base-commit text. Each tab creates its own base window, marked `jpr_side` so editor splits never reuse it. |
-| **G4** Diff overlay | Inline buffer highlights (`jpr-diff` extmarks<sup>G8</sup>) and virtual removed lines drawn directly onto an edited file buffer in unified diff mode<sup>G21</sup>, so the reviewer sees additions, word changes, and deletions without opening a second pane. |
-| **G5** Diff sidebar | The left-hand tree panel (`jpr://panel/<buf_key>`, toggled with `gP`) listing the pull request header, review progress bar, unviewed filter<sup>G22</sup> pill, Diff summary<sup>G7</sup> and PR conversation<sup>G12</sup> rows, and changed files and directories. |
-| **G6** Diff stream | The full-branch diff view (`jpr://stream/<buf_key>`, opened with `:Jpr stream` or `gF`) that renders every changed file's hunks and comments in one scrolling buffer (unified diff mode<sup>G21</sup>) or two scroll-bound buffers (split diff mode<sup>G18</sup>). |
-| **G7** Diff summary | The top navigation row in the diff sidebar<sup>G5</sup> (`📄 Diff summary`) that opens the unified `jpr://conversation/<buf_key>` buffer scrolled to line 1, showing the pull request overview above the PR conversation<sup>G12</sup> section. |
-| **G8** Extmark | A Neovim extended mark attached to a buffer line or range that moves automatically as buffer text is edited. Jpr uses buffer-scoped extmarks for diff overlays<sup>G4</sup> (`jpr-diff`), thread badges<sup>G20</sup> (`jpr-threads`), and local comment anchor<sup>G11</sup> tracking (`jpr-local-anchors`). |
+| **G2** Agent panel (coding-agent terminal) | The interactive Claude or Codex terminal opened inside a review tab (`ga` or `:AvaReview agent`) as a vertical split, horizontal split, float, or separate tab. It communicates with the shared `ava-review serve` engine over the engine's Unix socket (`AVA_REVIEW_SOCKET`). |
+| **G3** Base window (base pane) | The read-only Neovim window (`ava-review://base/<buf_key>/<path>`) opened to the left of an editable file in split diff mode<sup>G18</sup> to show the pull request's base-commit text. Each tab creates its own base window, marked `ava_review_side` so editor splits never reuse it. |
+| **G4** Diff overlay | Inline buffer highlights (`ava-review-diff` extmarks<sup>G8</sup>) and virtual removed lines drawn directly onto an edited file buffer in unified diff mode<sup>G21</sup>, so the reviewer sees additions, word changes, and deletions without opening a second pane. |
+| **G5** Diff sidebar | The left-hand tree panel (`ava-review://panel/<buf_key>`, toggled with `gP`) listing the pull request header, review progress bar, unviewed filter<sup>G22</sup> pill, Diff summary<sup>G7</sup> and PR conversation<sup>G12</sup> rows, and changed files and directories. |
+| **G6** Diff stream | The full-branch diff view (`ava-review://stream/<buf_key>`, opened with `:AvaReview stream` or `gF`) that renders every changed file's hunks and comments in one scrolling buffer (unified diff mode<sup>G21</sup>) or two scroll-bound buffers (split diff mode<sup>G18</sup>). |
+| **G7** Diff summary | The top navigation row in the diff sidebar<sup>G5</sup> (`📄 Diff summary`) that opens the unified `ava-review://conversation/<buf_key>` buffer scrolled to line 1, showing the pull request overview above the PR conversation<sup>G12</sup> section. |
+| **G8** Extmark | A Neovim extended mark attached to a buffer line or range that moves automatically as buffer text is edited. Jpr uses buffer-scoped extmarks for diff overlays<sup>G4</sup> (`ava-review-diff`), thread badges<sup>G20</sup> (`ava-review-threads`), and local comment anchor<sup>G11</sup> tracking (`ava-review-local-anchors`). |
 | **G9** Focus role | Which kind of window had keyboard focus in the source tab when the user ran `:tabnew` (editor pane, diff sidebar<sup>G5</sup>, or agent panel<sup>G2</sup>), recorded on `TabLeave` so the cloned tab restores focus to the matching surface. |
 | **G10** Fresh agent session | A one-off coding-agent conversation launched in a cloned tab via `prepareAgentLaunch` with `fresh = true`, receiving a newly allocated UUID (`is_resume = false`) without overwriting the review's saved session ID in `session.json`. |
-| **G11** Local comment anchor | The file path and line range where a local-only review comment is attached. While the reviewer edits a file, Neovim's `jpr-local-anchors` extmarks<sup>G8</sup> track line shifts and send the updated line numbers to the engine on save via `updateLocalAnchors`. |
-| **G12** PR conversation | The review discussion view (`jpr://conversation/<buf_key>`, opened from the `💬 Conversation` or `💬 Local Notes` sidebar row or `:Jpr conversation`) showing top-level PR comments and threads below the Diff summary<sup>G7</sup> section. |
+| **G11** Local comment anchor | The file path and line range where a local-only review comment is attached. While the reviewer edits a file, Neovim's `ava-review-local-anchors` extmarks<sup>G8</sup> track line shifts and send the updated line numbers to the engine on save via `updateLocalAnchors`. |
+| **G12** PR conversation | The review discussion view (`ava-review://conversation/<buf_key>`, opened from the `💬 Conversation` or `💬 Local Notes` sidebar row or `:AvaReview conversation`) showing top-level PR comments and threads below the Diff summary<sup>G7</sup> section. |
 | **G13** Primary agent session | The single resumable coding-agent session ID and kind persisted in `session.json` for a review, used by the review's original tab and restored when reopening the review across Neovim restarts. |
-| **G14** Protocol v14 | Version 14 of the JSON-RPC protocol (`PROTOCOL_VERSION = 14`) checked at handshake between Neovim and `jpr-review serve`, bumped from version 13 to add the optional `fresh` boolean parameter on `prepareAgentLaunch`. |
+| **G14** Protocol v14 | Version 14 of the JSON-RPC protocol (`PROTOCOL_VERSION = 14`) checked at handshake between Neovim and `ava-review serve`, bumped from version 13 to add the optional `fresh` boolean parameter on `prepareAgentLaunch`. |
 | **G15** Read-only mode | The crash-fallback state (`is_read_only = true`) entered across all sibling tabs<sup>G16</sup> after a second engine crash, failed respawn, or failed restart handshake, keeping open tabs and cached views visible while blocking engine requests and review mutations. |
-| **G16** Sibling tab | Another Neovim tab attached to the same review (`ReviewCore`) and `jpr-review serve` engine process, sharing synced PR data and comments while keeping its own open files, editor splits, unviewed filter<sup>G22</sup>, and agent panel<sup>G2</sup>. |
-| **G17** Side window | A non-editor review UI window (diff sidebar<sup>G5</sup>, coding-agent split, base window<sup>G3</sup>, split-stream left pane<sup>G19</sup>, or floating modal), identified by `main_window.is_side` (matching `session.panel.win`, the `jpr_side` window variable, or a floating window's `relative` config) so editor opens, splits, and focus tracking skip it. |
-| **G18** Split diff mode | The side-by-side diff display mode (`:Jpr toggle`) that opens a read-only `jpr://base/...` base window<sup>G3</sup> to the left of each changed file buffer and enables Neovim's native diff mode in both panes. |
-| **G19** Split-stream left pane | The read-only left half (`jpr://stream/<buf_key>/base`, marked `jpr_side`) opened beside the main diff stream<sup>G6</sup> buffer in split diff mode<sup>G18</sup>, scroll-bound and cursor-bound to display base-commit lines alongside head lines. |
-| **G20** Thread badge (comment badge) | Inline buffer signs and virtual-text indicators (`jpr-threads` extmarks<sup>G8</sup>) drawn on lines that carry GitHub or local review comment threads. |
-| **G21** Unified diff mode | The single-pane diff display mode (`:Jpr toggle`, default) that draws added-line tints, word highlights, and virtual removed lines directly on the editable file buffer with extmarks<sup>G8</sup> instead of opening a base window<sup>G3</sup>. |
+| **G16** Sibling tab | Another Neovim tab attached to the same review (`ReviewCore`) and `ava-review serve` engine process, sharing synced PR data and comments while keeping its own open files, editor splits, unviewed filter<sup>G22</sup>, and agent panel<sup>G2</sup>. |
+| **G17** Side window | A non-editor review UI window (diff sidebar<sup>G5</sup>, coding-agent split, base window<sup>G3</sup>, split-stream left pane<sup>G19</sup>, or floating modal), identified by `main_window.is_side` (matching `session.panel.win`, the `ava_review_side` window variable, or a floating window's `relative` config) so editor opens, splits, and focus tracking skip it. |
+| **G18** Split diff mode | The side-by-side diff display mode (`:AvaReview toggle`) that opens a read-only `ava-review://base/...` base window<sup>G3</sup> to the left of each changed file buffer and enables Neovim's native diff mode in both panes. |
+| **G19** Split-stream left pane | The read-only left half (`ava-review://stream/<buf_key>/base`, marked `ava_review_side`) opened beside the main diff stream<sup>G6</sup> buffer in split diff mode<sup>G18</sup>, scroll-bound and cursor-bound to display base-commit lines alongside head lines. |
+| **G20** Thread badge (comment badge) | Inline buffer signs and virtual-text indicators (`ava-review-threads` extmarks<sup>G8</sup>) drawn on lines that carry GitHub or local review comment threads. |
+| **G21** Unified diff mode | The single-pane diff display mode (`:AvaReview toggle`, default) that draws added-line tints, word highlights, and virtual removed lines directly on the editable file buffer with extmarks<sup>G8</sup> instead of opening a base window<sup>G3</sup>. |
 | **G22** Unviewed filter | A tab-local diff sidebar<sup>G5</sup> filter (`panel_hide_viewed`, toggled with `u` or by clicking the `filter: [u] all files` / `filter: [u] unviewed only` header line) that hides files already marked viewed and directories whose files are all viewed. |
 | **G23** Viewed mark | The reviewed state (`VIEWED`, `UNVIEWED`, or `DISMISSED`) tracked per changed file in the diff sidebar<sup>G5</sup> (`v` or `gv`) and synced with GitHub's pull request "Viewed" state across all sibling tabs<sup>G16</sup>. |
 

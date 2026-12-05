@@ -1,12 +1,12 @@
 local root = vim.fs.dirname(vim.fs.dirname(vim.fs.dirname(vim.fn.fnamemodify(debug.getinfo(1, "S").source:sub(2), ":p"))))
 package.path = root .. "/lua/?.lua;" .. root .. "/lua/?/init.lua;" .. package.path
 
-local jpr = require("jpr")
-local view_mode = require("jpr.view_mode")
+local ava_review = require("ava-review")
+local view_mode = require("ava-review.view_mode")
 
-view_mode.path = vim.fn.tempname() .. "/jpr/view-mode"
+view_mode.path = vim.fn.tempname() .. "/ava-review/view-mode"
 assert(view_mode.get() == "unified", "unified by default")
-jpr.setup({ view = "split" })
+ava_review.setup({ view = "split" })
 view_mode.reset()
 assert(view_mode.get() == "split", "setup picks the starting mode")
 assert(view_mode.toggle() == "unified", "toggle flips it")

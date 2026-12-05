@@ -1,22 +1,22 @@
 local root = vim.fs.dirname(vim.fs.dirname(vim.fs.dirname(vim.fn.fnamemodify(debug.getinfo(1, "S").source:sub(2), ":p"))))
 package.path = root .. "/lua/?.lua;" .. root .. "/lua/?/init.lua;" .. package.path
 
-local jpr = require("jpr")
-local session = require("jpr.session")
+local ava_review = require("ava-review")
+local session = require("ava-review.session")
 local fake_engine = root .. "/tests/lua/fixtures/fake_engine.sh"
 local crashing_engine = root .. "/tests/lua/fixtures/crashing_engine.sh"
 
 local messages = {}
 local notifications = {}
-require("jpr.notify").set_listener(function(_, message, level)
-    local formatted = "jpr: " .. message
+require("ava-review.notify").set_listener(function(_, message, level)
+    local formatted = "ava-review: " .. message
     messages[#messages + 1] = formatted
     notifications[#notifications + 1] = { message = formatted, level = level }
 end)
 local function clear_notifications()
     messages = {}
     notifications = {}
-    require("jpr.notify").clear()
+    require("ava-review.notify").clear()
 end
 local function wait_for_message(text)
     return vim.wait(3000, function()
@@ -50,7 +50,7 @@ local function sessions_for(number)
     end, vim.tbl_values(session.by_tab))
 end
 
--- An engine that dies at startup forgets its session, so :Jpr open starts over.
+-- An engine that dies at startup forgets its session, so :AvaReview open starts over.
 local function wait_for_exit(dead)
     return vim.wait(3000, function()
         return dead.client == nil
@@ -65,23 +65,23 @@ local function wait_for_sync(live)
     end)
 end
 
-jpr.setup({ binary = crashing_engine })
+ava_review.setup({ binary = crashing_engine })
 local tabs_before = tab_count()
 local crashed_tab = start_pr(7)
 local crashed = session.by_tab[crashed_tab]
 assert(wait_for_exit(crashed) and session.by_tab[crashed_tab] == nil, "a crashed engine unregisters its session")
 assert(#messages == 1 and messages[1]:find("gh: not logged in", 1, true), "one error, with the engine's stderr: " .. vim.inspect(messages))
-assert(vim.fn.bufnr("jpr://panel/7") == -1, "the dead session's panel buffer is gone")
+assert(vim.fn.bufnr("ava-review://panel/7") == -1, "the dead session's panel buffer is gone")
 assert(not vim.api.nvim_tabpage_is_valid(crashed_tab) and tab_count() == tabs_before, "a failed start leaves no stray tab")
 clear_notifications()
 session.sync_current()
-assert(#messages == 1 and not messages[1]:find("reopen", 1, true), ":Jpr sync does not send the user to a reopen that does nothing")
+assert(#messages == 1 and not messages[1]:find("reopen", 1, true), ":AvaReview sync does not send the user to a reopen that does nothing")
 clear_notifications()
 session.open(7)
-assert(wait_for_message("gh: not logged in"), ":Jpr open checks the PR out again instead of refocusing the dead tab")
+assert(wait_for_message("gh: not logged in"), ":AvaReview open checks the PR out again instead of refocusing the dead tab")
 
 -- Once the engine works again, the same pull request starts and syncs.
-jpr.setup({ binary = fake_engine })
+ava_review.setup({ binary = fake_engine })
 local restarted = session.by_tab[start_pr(7)]
 assert(restarted and restarted.client and restarted.panel, "the restarted session is whole")
 assert(vim.wait(3000, function()
@@ -89,34 +89,34 @@ assert(vim.wait(3000, function()
 end), "the restarted session syncs")
 
 -- A panel that cannot be built leaves no half-built session behind.
-vim.api.nvim_buf_set_name(vim.api.nvim_create_buf(false, true), "jpr://panel/11")
+vim.api.nvim_buf_set_name(vim.api.nvim_create_buf(false, true), "ava-review://panel/11")
 clear_notifications()
 tabs_before = tab_count()
 local buffers_before = #vim.api.nvim_list_bufs()
 start_pr(11)
 assert(sessions_for(11) == 0, "a failed panel registers nothing")
 assert(wait_for_message("E95"), "the panel failure is reported")
-require("jpr.notify").clear()
+require("ava-review.notify").clear()
 assert(tab_count() == tabs_before and #vim.api.nvim_list_bufs() == buffers_before, "a failed panel leaves no stray tab or buffer")
 
 -- An engine that cannot be spawned forgets its session.
-jpr.setup({ binary = worktree .. "/missing-engine" })
+ava_review.setup({ binary = worktree .. "/missing-engine" })
 tabs_before = tab_count()
 start_pr(8)
 assert(sessions_for(8) == 0, "a failed spawn registers nothing")
 assert(tab_count() == tabs_before, "a failed spawn leaves no stray tab")
 
--- Opening a PR when the configured or bundled binary is missing directs the user to :Lazy build jpr-nvim.
-jpr.setup({ binary = worktree .. "/missing-jpr-review\27[31m" })
+-- Opening a PR when the configured or bundled binary is missing directs the user to :Lazy build ava-review.nvim.
+ava_review.setup({ binary = worktree .. "/missing-ava-review\27[31m" })
 clear_notifications()
 session.open(99)
 assert(#notifications == 1 and notifications[1].level == vim.log.levels.ERROR, "missing binary in open notifies ERROR")
-assert(notifications[1].message:find(":Lazy build jpr-nvim", 1, true) ~= nil, "missing binary names :Lazy build jpr-nvim: " .. notifications[1].message)
+assert(notifications[1].message:find(":Lazy build ava-review.nvim", 1, true) ~= nil, "missing binary names :Lazy build ava-review.nvim: " .. notifications[1].message)
 assert(notifications[1].message:find("%c") == nil, "missing binary sanitizes control bytes: " .. notifications[1].message)
 
 -- A protocol mismatch stops the engine and forgets its session.
 vim.env.FAKE_ENGINE_PROTOCOL = "99"
-jpr.setup({ binary = fake_engine })
+ava_review.setup({ binary = fake_engine })
 clear_notifications()
 tabs_before = tab_count()
 local mismatched_tab = start_pr(9)
@@ -130,7 +130,7 @@ vim.env.FAKE_ENGINE_PROTOCOL = nil
 -- A binary/plugin version mismatch or empty version stops the engine and forgets its session.
 local function assert_version_mismatch_stops_engine_and_forgets_session()
     vim.env.FAKE_ENGINE_VERSION = "0.1.0\27[31m\7"
-    jpr.setup({ binary = fake_engine })
+    ava_review.setup({ binary = fake_engine })
     clear_notifications()
     local tab_count_before = tab_count()
     local version_tab = start_pr(14)
@@ -141,9 +141,12 @@ local function assert_version_mismatch_stops_engine_and_forgets_session()
     local error_entry = notifications[1]
     assert(error_entry.level == vim.log.levels.ERROR, "version mismatch notifies ERROR")
     assert(error_entry.message:find("%c") == nil, "version mismatch sanitizes control bytes: " .. error_entry.message)
-    assert(error_entry.message:find("0.8.0", 1, true) ~= nil, "names plugin version 0.8.0: " .. error_entry.message)
+    assert(
+        error_entry.message:find(ava_review.VERSION, 1, true) ~= nil,
+        "names plugin version " .. ava_review.VERSION .. ": " .. error_entry.message
+    )
     assert(error_entry.message:find("0.1.0", 1, true) ~= nil, "names binary version 0.1.0: " .. error_entry.message)
-    assert(error_entry.message:find(":Lazy build jpr-nvim", 1, true) ~= nil, "names :Lazy build jpr-nvim: " .. error_entry.message)
+    assert(error_entry.message:find(":Lazy build ava-review.nvim", 1, true) ~= nil, "names :Lazy build ava-review.nvim: " .. error_entry.message)
     assert(error_entry.message:find("./install.sh", 1, true) == nil, "does not mention ./install.sh: " .. error_entry.message)
     assert(tab_count() == tab_count_before, "a version mismatch leaves no stray tab")
 
@@ -189,7 +192,7 @@ local function assert_first_crash_auto_restarts_and_logs(log_path)
             and died.view.sync.state == "synced"
     end), "first mid-review crash restarts engine and re-syncs")
     assert(vim.api.nvim_tabpage_is_valid(died_tab), "review tab remains valid across restart")
-    assert(vim.fn.bufnr("jpr://panel/12") ~= -1, "panel buffer remains valid across restart")
+    assert(vim.fn.bufnr("ava-review://panel/12") ~= -1, "panel buffer remains valid across restart")
     assert(find_notification("restarting", vim.log.levels.WARN) ~= nil, "warns about restarting: " .. vim.inspect(notifications))
     assert(vim.fn.filereadable(log_path) == 1, "crash log created at " .. log_path)
     local log_stat = vim.uv.fs_stat(log_path)
@@ -200,7 +203,7 @@ local function assert_first_crash_auto_restarts_and_logs(log_path)
 end
 
 local function assert_second_crash_enters_read_only_mode(died_tab, died)
-    local compose = require("jpr.comments.compose")
+    local compose = require("ava-review.comments.compose")
     compose.open_new(died, { kind = "pr", side = "RIGHT" })
     local compose_buffer = died.compose.buf
     vim.api.nvim_buf_set_lines(compose_buffer, 0, -1, false, { "precious draft" })
@@ -210,11 +213,11 @@ local function assert_second_crash_enters_read_only_mode(died_tab, died)
         return died.is_read_only == true and died.client == nil
     end), "second crash transitions session to read-only")
     assert(vim.api.nvim_tabpage_is_valid(died_tab), "review tab stays open in read-only mode")
-    local panel_buffer = vim.fn.bufnr("jpr://panel/12")
+    local panel_buffer = vim.fn.bufnr("ava-review://panel/12")
     assert(panel_buffer ~= -1, "panel buffer stays open in read-only mode")
     local panel_lines = vim.api.nvim_buf_get_lines(panel_buffer, 0, -1, false)
     assert(panel_lines[4] and panel_lines[4]:find("[read-only]", 1, true) ~= nil, "panel renders [read-only]: " .. vim.inspect(panel_lines))
-    require("jpr.views.panel").render(died, { pr = died.view.pr, files = died.view.files })
+    require("ava-review.views.panel").render(died, { pr = died.view.pr, files = died.view.files })
     panel_lines = vim.api.nvim_buf_get_lines(panel_buffer, 0, -1, false)
     assert(panel_lines[4] and panel_lines[4]:find("[read-only]", 1, true) ~= nil, "panel re-render keeps [read-only] badge")
     assert(find_notification("engine-pr-12.log", vim.log.levels.ERROR) ~= nil, "error names engine-pr-12.log: " .. vim.inspect(notifications))
@@ -222,7 +225,7 @@ local function assert_second_crash_enters_read_only_mode(died_tab, died)
 end
 
 local function assert_read_only_guards_preserve_draft_and_block_mutations(died_tab, died, compose_buffer)
-    local compose = require("jpr.comments.compose")
+    local compose = require("ava-review.comments.compose")
     vim.api.nvim_set_current_win(died.compose.win)
     clear_notifications()
     local submit_keys = vim.api.nvim_replace_termcodes("<C-s>", true, false, true)
@@ -236,19 +239,19 @@ local function assert_read_only_guards_preserve_draft_and_block_mutations(died_t
     assert(died.compose == nil and find_notification("read-only mode", vim.log.levels.ERROR) ~= nil, "open_new blocked in read-only")
 
     vim.api.nvim_set_current_tabpage(died_tab)
-    local main_window = require("jpr.views.main_window").find(died)
+    local main_window = require("ava-review.views.main_window").find(died)
     local buffer_before = vim.api.nvim_win_get_buf(main_window)
     clear_notifications()
-    require("jpr.views.conversation").show(died)
+    require("ava-review.views.conversation").show(died)
     assert(vim.api.nvim_win_get_buf(main_window) == buffer_before and died.conversation == nil, "uncached conversation leaves main window untouched")
     assert(find_notification("read-only mode", vim.log.levels.ERROR) ~= nil, "uncached conversation reports read-only mode")
 
     clear_notifications()
-    require("jpr.views.stream").refresh(died, true)
+    require("ava-review.views.stream").refresh(died, true)
     assert(#notifications == 0, "stream.refresh is quiet in read-only mode")
 
     session.sync_current()
-    assert(find_notification(":Jpr close", vim.log.levels.ERROR) ~= nil, "sync_current names :Jpr close in read-only mode")
+    assert(find_notification(":AvaReview close", vim.log.levels.ERROR) ~= nil, "sync_current names :AvaReview close in read-only mode")
     clear_notifications()
     session.push_current()
     assert(find_notification("read-only mode", vim.log.levels.ERROR) ~= nil, "push_current reports read-only mode")
@@ -300,7 +303,7 @@ local function assert_keys_blocked_in_read_only(keys, extra_check)
 end
 
 local function assert_read_only_popup_and_conversation_block_mutation_keys(live)
-    local popup = require("jpr.comments.popup")
+    local popup = require("ava-review.comments.popup")
     popup.open(live, create_sample_popup_threads())
     local popup_window = live.popup and live.popup.win
     assert(popup_window and vim.api.nvim_win_is_valid(popup_window), "popup opens in read-only mode")
@@ -312,7 +315,7 @@ local function assert_read_only_popup_and_conversation_block_mutation_keys(live)
     vim.api.nvim_feedkeys("q", "xt", false)
     assert(live.popup == nil, "q still closes popup in read-only mode")
 
-    local conversation = require("jpr.views.conversation")
+    local conversation = require("ava-review.views.conversation")
     conversation.show(live)
     local first_range = live.conversation.layout.message_ranges[1]
     first_range.message.viewerDidAuthor = true
@@ -321,13 +324,13 @@ local function assert_read_only_popup_and_conversation_block_mutation_keys(live)
 end
 
 local function assert_failed_restart_handshake_transitions_to_read_only()
-    local restart_log_path = vim.fn.stdpath("state") .. "/jpr/engine-pr-16.log"
+    local restart_log_path = vim.fn.stdpath("state") .. "/ava-review/engine-pr-16.log"
     vim.fn.delete(restart_log_path)
     local live = session.by_tab[start_pr(16)]
     assert(vim.wait(3000, function()
         return live.view.pr ~= nil and live.stream ~= nil and live.stream.layout ~= nil
     end), "PR 16 synced and drew initial stream")
-    require("jpr.views.conversation").show(live)
+    require("ava-review.views.conversation").show(live)
     assert(vim.wait(3000, function()
         return live.conversation ~= nil and live.conversation.layout ~= nil
     end), "PR 16 cached conversation before crash")
@@ -349,7 +352,7 @@ local function assert_failed_restart_handshake_transitions_to_read_only()
     vim.fn.delete(restart_log_path)
 end
 
-local crash_log_path = vim.fn.stdpath("state") .. "/jpr/engine-pr-12.log"
+local crash_log_path = vim.fn.stdpath("state") .. "/ava-review/engine-pr-12.log"
 vim.fn.delete(crash_log_path)
 local died_tab, died = assert_first_crash_auto_restarts_and_logs(crash_log_path)
 local preserved_compose_buffer = assert_second_crash_enters_read_only_mode(died_tab, died)
@@ -358,14 +361,14 @@ vim.env.FAKE_ENGINE_STDERR = nil
 vim.fn.delete(crash_log_path)
 assert_failed_restart_handshake_transitions_to_read_only()
 
--- :Jpr close on the only tab still frees the pull request for :Jpr open.
+-- :AvaReview close on the only tab still frees the pull request for :AvaReview open.
 local only = session.by_tab[start_pr(13)]
 assert(wait_for_sync(only), "the engine synced")
 vim.cmd("tabonly")
 session.close_current()
-assert(session.current() == nil and vim.fn.bufnr("jpr://panel/13") == -1, ":Jpr close forgets the session and its panel")
+assert(session.current() == nil and vim.fn.bufnr("ava-review://panel/13") == -1, ":AvaReview close forgets the session and its panel")
 local reopened = session.by_tab[start_pr(13)]
-assert(reopened and reopened.client and reopened.panel, ":Jpr open after :Jpr close on the only tab starts whole")
+assert(reopened and reopened.client and reopened.panel, ":AvaReview open after :AvaReview close on the only tab starts whole")
 assert(wait_for_sync(reopened), "the reopened session syncs")
 
 print("session_lifecycle_spec: ok")

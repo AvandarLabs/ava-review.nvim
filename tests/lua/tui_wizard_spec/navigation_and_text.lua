@@ -50,7 +50,7 @@ local function test_discriminant_stepper_returns_on_back_and_prunes_stale_branch
     helpers.press_key("l")
     local step2_window = helpers.current_floating_window()
     local step2_buffer = vim.api.nvim_win_get_buf(step2_window)
-    assert(vim.bo[step2_buffer].filetype == "jpr-tui-input" and vim.bo[step2_buffer].modifiable == true, "text step editable")
+    assert(vim.bo[step2_buffer].filetype == "ava-review-tui-input" and vim.bo[step2_buffer].modifiable == true, "text step editable")
     assert(vim.wo[step2_window].cursorline == false, "text step disables cursorline")
     assert(helpers.window_title(step2_window):find("Step 2 of 2", 1, true) ~= nil, "text step title shows Step 2 of 2")
     assert(context.window_footer(step2_window):find("[S-Tab] back", 1, true) ~= nil, "text step footer shows back hint")
@@ -77,8 +77,8 @@ local function test_text_step_blocks_invalid_submit_drops_to_normal_on_insert_es
     assert(wizard.is_open() == true and executed_answers == nil, "validation error keeps text modal open")
     local virtual_text, virtual_highlight_groups = context.read_virt_lines_above(input_buffer)
     assert(
-        virtual_text:find("PR number must contain digits only.", 1, true) ~= nil and virtual_highlight_groups.JprError == true,
-        "validation error rendered with JprError"
+        virtual_text:find("PR number must contain digits only.", 1, true) ~= nil and virtual_highlight_groups.AvaReviewError == true,
+        "validation error rendered with AvaReviewError"
     )
 
     helpers.press_key("A<Esc>")

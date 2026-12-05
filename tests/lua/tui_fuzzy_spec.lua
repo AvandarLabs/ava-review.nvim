@@ -1,7 +1,7 @@
 local root = vim.fs.dirname(vim.fs.dirname(vim.fs.dirname(vim.fn.fnamemodify(debug.getinfo(1, "S").source:sub(2), ":p"))))
 package.path = root .. "/lua/?.lua;" .. root .. "/lua/?/init.lua;" .. package.path
 
-local fuzzy = require("jpr.tui.fuzzy")
+local fuzzy = require("ava-review.tui.fuzzy")
 
 local sample_commands = {
     { id = "open", label = "Open Pull Request", help = "Pick an open PR." },

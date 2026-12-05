@@ -3,17 +3,17 @@
 local root = vim.fs.dirname(vim.fs.dirname(vim.fs.dirname(vim.fn.fnamemodify(debug.getinfo(1, "S").source:sub(2), ":p"))))
 package.path = root .. "/lua/?.lua;" .. root .. "/lua/?/init.lua;" .. package.path
 
-local jpr = require("jpr")
-local session = require("jpr.session")
-local panel_view = require("jpr.views.panel")
-local panel_input = require("jpr.views.panel_input")
-local stream_view = require("jpr.views.stream")
-local view_mode = require("jpr.view_mode")
+local ava_review = require("ava-review")
+local session = require("ava-review.session")
+local panel_view = require("ava-review.views.panel")
+local panel_input = require("ava-review.views.panel_input")
+local stream_view = require("ava-review.views.stream")
+local view_mode = require("ava-review.view_mode")
 
 view_mode.path = vim.fn.tempname()
 local engine_log = vim.fn.tempname()
 vim.env.FAKE_ENGINE_LOG = engine_log
-jpr.setup({ binary = root .. "/tests/lua/fixtures/fake_engine.sh", lsp_attach_timeout_ms = 0 })
+ava_review.setup({ binary = root .. "/tests/lua/fixtures/fake_engine.sh", lsp_attach_timeout_ms = 0 })
 
 local worktree = vim.fn.tempname()
 vim.fn.mkdir(worktree .. "/src", "p")
@@ -27,7 +27,7 @@ assert(vim.wait(3000, function()
 end), "review session starts with panel and stream")
 
 local panel_window = review.panel.win
-local panel_input_namespace = vim.api.nvim_create_namespace("jpr-panel-input")
+local panel_input_namespace = vim.api.nvim_create_namespace("ava-review-panel-input")
 
 local function build_tree_view(files, tree)
     return {
@@ -56,7 +56,7 @@ panel_view.render(review, initial_view)
 local function find_panel_input_window()
     for _, window in ipairs(vim.api.nvim_list_wins()) do
         local buffer = vim.api.nvim_win_get_buf(window)
-        if vim.bo[buffer].filetype == "jpr-panel-input" then
+        if vim.bo[buffer].filetype == "ava-review-panel-input" then
             return window, buffer
         end
     end
@@ -103,7 +103,7 @@ local function trigger_input_map(buffer, mode, lhs)
             return
         end
     end
-    error(("missing %s map for %s on jpr-panel-input"):format(mode, lhs))
+    error(("missing %s map for %s on ava-review-panel-input"):format(mode, lhs))
 end
 
 local function find_line_for_path(path)
@@ -121,12 +121,12 @@ assert(find_panel_input_window() == nil, "r on Diff summary must not open float"
 press_panel_key("r", review.panel.conversation_line)
 assert(find_panel_input_window() == nil, "r on Conversation must not open float")
 
--- 2. Pressing r on a file row opens jpr-panel-input anchored directly below the row, prefilled with basename.
+-- 2. Pressing r on a file row opens ava-review-panel-input anchored directly below the row, prefilled with basename.
 local alpha_line = find_line_for_path("src/alpha.ts")
 assert(alpha_line ~= nil, "src/alpha.ts row present in panel")
 press_panel_key("r", alpha_line)
 local input_window, input_buffer = find_panel_input_window()
-assert(input_window ~= nil and input_buffer ~= nil, "r on file opens jpr-panel-input float")
+assert(input_window ~= nil and input_buffer ~= nil, "r on file opens ava-review-panel-input float")
 local window_config = vim.api.nvim_win_get_config(input_window)
 assert(window_config.relative == "win", "float is relative to win: " .. tostring(window_config.relative))
 assert(window_config.win == panel_window, "float anchors to panel.win")
@@ -152,15 +152,15 @@ assert(
     "current directory hint rendered: " .. vim.inspect(directory_hints)
 )
 
--- 5. Submitting invalid escaping path ("../../escape.ts") keeps float open and renders JprError virtual line.
+-- 5. Submitting invalid escaping path ("../../escape.ts") keeps float open and renders AvaReviewError virtual line.
 set_input_text(input_buffer, "../../escape.ts")
 trigger_input_map(input_buffer, "n", "<CR>")
 assert(panel_input.is_open() == true, "invalid path keeps float open")
 assert(find_panel_input_window() == input_window, "float window remains open on invalid submit")
 local error_hints = read_virtual_lines(input_buffer)
 assert(
-    #error_hints >= 1 and error_hints[1].groups[1] == "JprError",
-    "invalid path renders JprError virtual line: " .. vim.inspect(error_hints)
+    #error_hints >= 1 and error_hints[1].groups[1] == "AvaReviewError",
+    "invalid path renders AvaReviewError virtual line: " .. vim.inspect(error_hints)
 )
 
 -- 6. Pressing q or <Esc> cancels and closes float cleanly without touching disk.
@@ -227,7 +227,7 @@ assert(#logged_rename_rpc >= 1, "engine received JSON-RPC refreshWorktree with n
 -- 8. Pressing a and submitting "src/nested/fresh.ts" creates file with intermediate dirs, sends refreshWorktree ({}), and opens in main_window.
 press_panel_key("a", review.panel.conversation_line)
 local _, create_buffer = find_panel_input_window()
-assert(create_buffer ~= nil, "a opens jpr-panel-input float")
+assert(create_buffer ~= nil, "a opens ava-review-panel-input float")
 set_input_text(create_buffer, "src/nested/fresh.ts")
 trigger_input_map(create_buffer, "n", "<CR>")
 assert(vim.wait(3000, function()
@@ -242,8 +242,8 @@ assert(vim.api.nvim_get_current_win() ~= panel_window, "main_window is focused a
 
 -- 9. Pressing a with "src/empty_dir/" creates directory and notifies cleanly.
 local infos = {}
-local original_info = jpr.info
-jpr.info = function(message)
+local original_info = ava_review.info
+ava_review.info = function(message)
     infos[#infos + 1] = message
 end
 press_panel_key("a", review.panel.conversation_line)
@@ -253,7 +253,7 @@ trigger_input_map(directory_buffer, "n", "<CR>")
 assert(vim.wait(3000, function()
     return #refresh_calls >= 3
 end), "refreshWorktree called after directory creation")
-jpr.info = original_info
+ava_review.info = original_info
 local directory_stat = vim.uv.fs_stat(worktree .. "/src/empty_dir")
 assert(directory_stat ~= nil and directory_stat.type == "directory", "created directory src/empty_dir")
 assert(

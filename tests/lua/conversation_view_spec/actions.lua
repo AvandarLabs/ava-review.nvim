@@ -96,7 +96,7 @@ end
 
 local function assert_conversation_renders_threads_and_badges(context, conversation_buffer)
     local helpers, review = context.helpers, context.review
-    local render_threads, conversation = require("jpr.render.threads"), require("jpr.views.conversation")
+    local render_threads, conversation = require("ava-review.render.threads"), require("ava-review.views.conversation")
     conversation.refresh(review)
     assert(vim.wait(3000, function()
         return table.concat(vim.api.nvim_buf_get_lines(conversation_buffer, 0, -1, false), "\n"):find("Offline follow-up", 1, true) ~= nil
@@ -118,7 +118,7 @@ end
 
 local function assert_non_own_github_message_actions(context, conversation_window, other_message_line, sent_agent_threads)
     local helpers, log, errors, infos = context.helpers, context.log, context.errors, context.infos
-    local render_threads = require("jpr.render.threads")
+    local render_threads = require("ava-review.render.threads")
 
     vim.api.nvim_win_set_cursor(conversation_window, { other_message_line, 0 })
     clear_list(errors)
@@ -264,18 +264,18 @@ end
 
 local function assert_local_badge_and_promoted_guard(context, conversation_buffer, conversation_window, rendered_lines, pr_threads_fixture)
     local helpers, review, infos = context.helpers, context.review, context.infos
-    local conversation = require("jpr.views.conversation")
+    local conversation = require("ava-review.views.conversation")
 
     local badge_line = helpers.find_line_number(rendered_lines, "· local · unsent")
     assert(badge_line ~= nil, "local badge line present")
     local extmarks = vim.api.nvim_buf_get_extmarks(conversation_buffer, -1, { badge_line - 1, 0 }, { badge_line - 1, -1 }, { details = true })
     local has_local_highlight = false
     for _, mark in ipairs(extmarks) do
-        if mark[4] and mark[4].hl_group == "JprThreadLocal" then
+        if mark[4] and mark[4].hl_group == "AvaReviewThreadLocal" then
             has_local_highlight = true
         end
     end
-    assert(has_local_highlight, "local badge uses JprThreadLocal highlight")
+    assert(has_local_highlight, "local badge uses AvaReviewThreadLocal highlight")
 
     pr_threads_fixture[4].promotedTo = "PRRT_77"
     conversation.refresh(review)
@@ -291,7 +291,7 @@ local function assert_local_badge_and_promoted_guard(context, conversation_buffe
 end
 
 local function assert_stale_threads_guard(review, conversation_buffer, pr_threads_fixture, stub)
-    local conversation = require("jpr.views.conversation")
+    local conversation = require("ava-review.views.conversation")
     stub.set_holding(true)
     conversation.refresh(review)
     conversation.refresh(review)
@@ -310,7 +310,7 @@ end
 
 local function assert_submodules_and_teardown(context, conversation_buffer, conversation_window, pr_threads_fixture, stub)
     local root, helpers, review = context.root, context.helpers, context.review
-    local session, main_window, conversation = require("jpr.session"), require("jpr.views.main_window"), require("jpr.views.conversation")
+    local session, main_window, conversation = require("ava-review.session"), require("ava-review.views.main_window"), require("ava-review.views.conversation")
 
     dofile(root .. "/tests/lua/conversation_view_spec/cursor_and_rules.lua")({
         helpers = helpers,
@@ -349,7 +349,7 @@ return function(context)
     local stub = stub_threads_request(review, pr_threads_fixture)
     local rendered_lines = assert_conversation_renders_threads_and_badges(context, conversation_buffer)
 
-    local conversation_window = require("jpr.views.main_window").find(review)
+    local conversation_window = require("ava-review.views.main_window").find(review)
     vim.api.nvim_set_current_win(conversation_window)
     local other_message_line = helpers.find_line_number(rendered_lines, "Thanks for the fix")
     local own_message_line = helpers.find_line_number(rendered_lines, "Offline follow-up")
@@ -357,8 +357,8 @@ return function(context)
     assert(other_message_line ~= nil and own_message_line ~= nil and local_message_line ~= nil)
 
     local sent_agent_threads = {}
-    local original_agent_module = package.loaded["jpr.agent"]
-    package.loaded["jpr.agent"] = {
+    local original_agent_module = package.loaded["ava-review.agent"]
+    package.loaded["ava-review.agent"] = {
         send = function(target_session, thread_id)
             sent_agent_threads[#sent_agent_threads + 1] = { session = target_session, thread_id = thread_id }
         end,
@@ -367,7 +367,7 @@ return function(context)
     assert_own_failed_github_message_actions(context, conversation_window, own_message_line)
     assert_local_reply_and_promote_actions(context, conversation_window, local_message_line)
     assert_local_send_react_and_delete_actions(context, conversation_window, local_message_line, sent_agent_threads)
-    package.loaded["jpr.agent"] = original_agent_module
+    package.loaded["ava-review.agent"] = original_agent_module
 
     assert_local_badge_and_promoted_guard(context, conversation_buffer, conversation_window, rendered_lines, pr_threads_fixture)
     assert_stale_threads_guard(review, conversation_buffer, pr_threads_fixture, stub)

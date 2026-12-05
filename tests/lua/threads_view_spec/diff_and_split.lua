@@ -9,7 +9,7 @@ local function test_unified_mode_places_compact_thread_sign_and_maps_keys(contex
     assert(#marks == 1, "expected 1 compact thread mark, got " .. #marks)
     assert(marks[1][2] == 1, "thread mark is on 0-based row 1 (displayLine 2): " .. marks[1][2])
     assert(marks[1][4].sign_text == "💬", "expected published sign: " .. vim.inspect(marks[1][4]))
-    assert(marks[1][4].sign_hl_group == "JprThreadPublished", vim.inspect(marks[1][4]))
+    assert(marks[1][4].sign_hl_group == "AvaReviewThreadPublished", vim.inspect(marks[1][4]))
     assert(marks[1][4].virt_text_pos == "eol", vim.inspect(marks[1][4]))
     assert(marks[1][4].virt_lines == nil, "threads start collapsed without virt_lines")
     assert(marks[1][4].virt_text[1][1]:find("@alice: nit: rename this", 1, true), vim.inspect(marks[1][4]))
@@ -79,7 +79,7 @@ local function open_split_base_window(context)
     local base_window = context.find_base_window(context.review.tab)
     local base_buffer = vim.api.nvim_win_get_buf(base_window)
     local initial_base_signcolumn = vim.api.nvim_get_option_value("signcolumn", { win = base_window, scope = "local" })
-    assert(vim.b[base_buffer].jpr_base_path == "README.md", "base buffer records jpr_base_path")
+    assert(vim.b[base_buffer].ava_review_base_path == "README.md", "base buffer records ava_review_base_path")
     for _, lhs in ipairs({ "]t", "[t", "gc", "gC", "gf", "gt" }) do
         assert(context.helpers.has_buffer_map(base_buffer, "n", lhs), "expected buffer key " .. lhs .. " on base buffer")
     end

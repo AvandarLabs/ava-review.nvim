@@ -2,22 +2,22 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** Upgrade `jpr-nvim` to `0.6.0` (`PROTOCOL_VERSION = 7`) with a vertical-only collapsible sidebar menu, anchored inline `r` rename/move and `a` create with native LSP import rewrites, immediate worktree diff merging via `refreshWorktree`, and `<leader>gj` wired in personal Neovim config post-release.
+**Goal:** Upgrade `ava-review.nvim` to `0.6.0` (`PROTOCOL_VERSION = 7`) with a vertical-only collapsible sidebar menu, anchored inline `r` rename/move and `a` create with native LSP import rewrites, and immediate worktree diff merging via `refreshWorktree`.
 
-**Architecture:** `crates/review-core` merges uncommitted and untracked worktree changes against `merge_base` alongside GitHub PR files into an effective file list, isolates local-only viewed marks and comments from GitHub until pushed, and exposes `refreshWorktree` (with optional rename path-migration pairs) over protocol v7 in `crates/review-rpc`. On the Neovim side, `lua/jpr/render/panel.lua` and `lua/jpr/views/panel.lua` implement vertical-only menu navigation and collapsible directories, while pure `lua/jpr/views/panel_paths.lua`, anchored floating `lua/jpr/views/panel_input.lua`, and zero-dependency `lua/jpr/lsp_files.lua` handle path resolution, live hints, LSP `willRenameFiles`/`didRenameFiles`/`willCreateFiles`/`didCreateFiles`, and immediate `refreshWorktree` redraws.
+**Architecture:** `crates/review-core` merges uncommitted and untracked worktree changes against `merge_base` alongside GitHub PR files into an effective file list, isolates local-only viewed marks and comments from GitHub until pushed, and exposes `refreshWorktree` (with optional rename path-migration pairs) over protocol v7 in `crates/review-rpc`. On the Neovim side, `lua/ava-review/render/panel.lua` and `lua/ava-review/views/panel.lua` implement vertical-only menu navigation and collapsible directories, while pure `lua/ava-review/views/panel_paths.lua`, anchored floating `lua/ava-review/views/panel_input.lua`, and zero-dependency `lua/ava-review/lsp_files.lua` handle path resolution, live hints, LSP `willRenameFiles`/`didRenameFiles`/`willCreateFiles`/`didCreateFiles`, and immediate `refreshWorktree` redraws.
 
-**Tech Stack:** Rust (edition 2024, `review-model`, `review-diff`, `review-core`, `review-store-fs`, `review-rpc`, `jpr-review`), Neovim Lua (0.11+, built-in `vim.lsp` and `vim.uv`), headless Lua specs (`./scripts/test-lua.sh`), `just check`.
+**Tech Stack:** Rust (edition 2024, `review-model`, `review-diff`, `review-core`, `review-store-fs`, `review-rpc`, `ava-review`), Neovim Lua (0.11+, built-in `vim.lsp` and `vim.uv`), headless Lua specs (`./scripts/test-lua.sh`), `just check`.
 
 **Spec:** `docs/superpowers/specs/2026-11-24-sidebar-menu-and-lsp-file-ops-design.md`
 
 ## Global Constraints
 
-- Dependency rule: `crates/review-*` crates never depend on Neovim, Lua, TUI, or frontend crates (`crates/jpr-review/tests/dependency_rule.rs`).
-- Lockstep version and protocol: `Cargo.toml` and `lua/jpr/init.lua` bumped to `"0.6.0"`; `PROTOCOL_VERSION` in `crates/review-rpc/src/protocol.rs` and `lua/jpr/rpc.lua` bumped to `7`.
+- Dependency rule: `crates/review-*` crates never depend on Neovim, Lua, TUI, or frontend crates (`crates/ava-review/tests/dependency_rule.rs`).
+- Lockstep version and protocol: `Cargo.toml` and `lua/ava-review/init.lua` bumped to `"0.6.0"`; `PROTOCOL_VERSION` in `crates/review-rpc/src/protocol.rs` and `lua/ava-review/rpc.lua` bumped to `7`.
 - Zero em dashes across all code, comments, tests, docs, and commit messages.
 - Every function `<= 45` lines and every source/test file `<= 400` lines; split cleanly into focused modules where needed.
 - Strict Red/Green TDD for every task; `just check` passes before completion, followed by `/avandar-code-review` and full Initial-mode `/diff-review` with archived walkthrough.
-- Self-contained public plugin: `lua/jpr/lsp_files.lua` uses only Neovim built-ins (`vim.lsp`, `vim.uv`, `vim.fs`), never depending on `nvim-file-operations` or `oil.nvim`.
+- Self-contained public plugin: `lua/ava-review/lsp_files.lua` uses only Neovim built-ins (`vim.lsp`, `vim.uv`, `vim.fs`), never depending on `nvim-file-operations` or `oil.nvim`.
 
 ## Review Focus
 
@@ -32,10 +32,10 @@
 | Task | Files | Responsibility |
 | --- | --- | --- |
 | Task 1 (Rust engine + RPC v7) | `Cargo.toml`, `crates/review-model/src/view.rs`, `crates/review-core/src/ports/store.rs`, `crates/review-core/src/presenter.rs`, `crates/review-core/src/session/{mod,local_files,diffs,viewed,sync,worktree_watch,local,comments/helpers}.rs`, `crates/review-rpc/src/{protocol,params,server}.rs`, `crates/review-rpc/tests/serve.rs` | Effective worktree file merging, `FileRow.is_local_only`, `LocalStoreState.local_viewed` persistence/dismissal/promotion, origin-split comment validation, rename migration, `refreshWorktree` RPC, `0.6.0` / protocol v7 |
-| Task 2 (Sidebar menu + compose lock) | `lua/jpr/init.lua`, `lua/jpr/rpc.lua`, `lua/jpr/render/panel.lua`, `lua/jpr/views/panel.lua`, `lua/jpr/comments/compose.lua`, `tests/lua/fixtures/fake_engine.sh`, `tests/lua/{panel_render,panel_view,compose,rpc,build_and_binary,session_lifecycle}_spec.lua` | Collapsible directory tree, vertical-only menu cursor locking, `h`/`l`/`o`/`<CR>`/`j`/`k`/`gg`/`G`, `[local]` badge, compose local-only lock, Lua `0.6.0` / protocol v7 |
-| Task 3 (Path resolver + native LSP ops) | `lua/jpr/views/panel_paths.lua`, `lua/jpr/lsp_files.lua`, `tests/lua/panel_paths_spec.lua`, `tests/lua/lsp_files_spec.lua` | Pure path resolution & live mode hints (`same_dir`, `project_root`, `current_dir`); native LSP `willRenameFiles`/`didRenameFiles`/`willCreateFiles`/`didCreateFiles`, cold-start attach, atomic error/timeout prompt, buffer rename |
-| Task 4 (Inline input UI + wiring + cheatsheet) | `lua/jpr/views/panel_input.lua`, `lua/jpr/views/panel.lua`, `lua/jpr/session/commands.lua`, `lua/jpr/views/cheatsheet.lua`, `tests/lua/panel_input_spec.lua`, `tests/lua/cheatsheet_spec.lua` | Anchored floating input under hovered row, live hints & validation errors, `r`/`a` keymaps wired to `lsp_files` + `refreshWorktree` RPC, updated `:Jpr keys` cheatsheet |
-| Task 5 (Docs, reviews, walkthrough & post-merge config) | `docs/{protocol,architecture,decisions}.md`, `README.md`, `docs/code-walkthroughs/2026-11-24_sidebar-menu-lsp-ops.md`; post-merge: `jpsyx-configs` `commands.yaml`, `lua/plugins/jpr.lua`, `docs/{CHANGELOG,plugins}.md`, `lazy-lock.json` | Docs sync, `just check`, `/avandar-code-review`, full `/diff-review` + walkthrough, and post-approval `<leader>gj` + `0.6.0` install |
+| Task 2 (Sidebar menu + compose lock) | `lua/ava-review/init.lua`, `lua/ava-review/rpc.lua`, `lua/ava-review/render/panel.lua`, `lua/ava-review/views/panel.lua`, `lua/ava-review/comments/compose.lua`, `tests/lua/fixtures/fake_engine.sh`, `tests/lua/{panel_render,panel_view,compose,rpc,build_and_binary,session_lifecycle}_spec.lua` | Collapsible directory tree, vertical-only menu cursor locking, `h`/`l`/`o`/`<CR>`/`j`/`k`/`gg`/`G`, `[local]` badge, compose local-only lock, Lua `0.6.0` / protocol v7 |
+| Task 3 (Path resolver + native LSP ops) | `lua/ava-review/views/panel_paths.lua`, `lua/ava-review/lsp_files.lua`, `tests/lua/panel_paths_spec.lua`, `tests/lua/lsp_files_spec.lua` | Pure path resolution & live mode hints (`same_dir`, `project_root`, `current_dir`); native LSP `willRenameFiles`/`didRenameFiles`/`willCreateFiles`/`didCreateFiles`, cold-start attach, atomic error/timeout prompt, buffer rename |
+| Task 4 (Inline input UI + wiring + cheatsheet) | `lua/ava-review/views/panel_input.lua`, `lua/ava-review/views/panel.lua`, `lua/ava-review/session/commands.lua`, `lua/ava-review/views/cheatsheet.lua`, `tests/lua/panel_input_spec.lua`, `tests/lua/cheatsheet_spec.lua` | Anchored floating input under hovered row, live hints & validation errors, `r`/`a` keymaps wired to `lsp_files` + `refreshWorktree` RPC, updated `:AvaReview keys` cheatsheet |
+| Task 5 (Docs, reviews & walkthrough) | `docs/{protocol,architecture,decisions}.md`, `README.md`, `docs/code-walkthroughs/2026-11-24_sidebar-menu-lsp-ops.md` | Docs sync, `just check`, `/avandar-code-review`, and full `/diff-review` + walkthrough |
 
 ---
 
@@ -118,11 +118,11 @@ git commit -m "feat(engine): merge local worktree files, add refreshWorktree RPC
 ### Task 2: Menu-Style Collapsible Left Sidebar, Compose Local-Only Lock, and Lua `0.6.0` / Protocol v7
 
 **Files:**
-- Modify: `lua/jpr/init.lua`
-- Modify: `lua/jpr/rpc.lua`
-- Modify: `lua/jpr/render/panel.lua`
-- Modify: `lua/jpr/views/panel.lua`
-- Modify: `lua/jpr/comments/compose.lua`
+- Modify: `lua/ava-review/init.lua`
+- Modify: `lua/ava-review/rpc.lua`
+- Modify: `lua/ava-review/render/panel.lua`
+- Modify: `lua/ava-review/views/panel.lua`
+- Modify: `lua/ava-review/comments/compose.lua`
 - Modify: `tests/lua/fixtures/fake_engine.sh`
 - Modify: `tests/lua/panel_render_spec.lua`
 - Modify: `tests/lua/panel_view_spec.lua`
@@ -145,7 +145,7 @@ Add tests in:
    - Expanded dir renders `▾ src/` and `rows[line] = { kind = "dir", path = "src", is_collapsed = false }`.
    - Collapsed dir (`opts = { collapsed_dirs = { ["src"] = true } }`) renders `▸ src/ (2)` and omits descendant rows from `lines`, `paths`, `rows`, and `selectable_lines`.
    - Lone-child joined dirs (`docs/x/`) carry canonical `path = "docs/x"` and `parent_dir`.
-   - `isLocalOnly = true` renders `[local]` highlighted with `JprThreadLocal`.
+   - `isLocalOnly = true` renders `[local]` highlighted with `AvaReviewThreadLocal`.
 2. `tests/lua/panel_view_spec.lua`:
    - Cursor clamps to column `0` and snaps off header lines onto `Conversation`.
    - `j`/`k`/`gg`/`G` move strictly across `selectable_lines`; horizontal keys (`w`, `$`, `0`) are no-ops.
@@ -165,14 +165,14 @@ Expected: FAIL on new panel render/view, compose, and version assertions.
 
 - [ ] **Step 3: Implement collapsible panel rendering, vertical-only menu panel view, compose lock, and version bump**
 
-1. Bump `lua/jpr/init.lua` (`M.VERSION = "0.6.0"`) and `lua/jpr/rpc.lua` (`M.PROTOCOL_VERSION = 7`).
-2. Update `lua/jpr/render/panel.lua` (keeping all functions `<= 45` lines and file `<= 400` lines):
+1. Bump `lua/ava-review/init.lua` (`M.VERSION = "0.6.0"`) and `lua/ava-review/rpc.lua` (`M.PROTOCOL_VERSION = 7`).
+2. Update `lua/ava-review/render/panel.lua` (keeping all functions `<= 45` lines and file `<= 400` lines):
    - Build canonical directory paths and descendant file counts while walking `view.tree`.
-   - Render `▾`/`▸` indicators, `(N)` collapsed counts, `[local]` badge in `JprThreadLocal`, `rows`, and `selectable_lines`.
-3. Update `lua/jpr/views/panel.lua`:
+   - Render `▾`/`▸` indicators, `(N)` collapsed counts, `[local]` badge in `AvaReviewThreadLocal`, `rows`, and `selectable_lines`.
+3. Update `lua/ava-review/views/panel.lua`:
    - Initialize `session.panel.collapsed_dirs = {}`, set `sidescrolloff = 0` window-local, register `CursorMoved` column-0 and selectable-row clamp, disable horizontal motions, and map `j`/`<Down>`, `k`/`<Up>`, `gg`/`<Home>`, `G`/`<End>`, `h`/`<Left>`, `l`/`<Right>`, `o`, `<CR>`, `v`, `?`.
    - Export `M.get_row_under_cursor(session)` and preserve cursor target path across `M.render`.
-4. Update `lua/jpr/comments/compose.lua`:
+4. Update `lua/ava-review/comments/compose.lua`:
    - Helper `is_local_only_anchor(session, anchor)` checks `session.view.files` for `isLocalOnly == true`.
    - When true, force `origin = "local"`, `allow_destination_toggle = false`, and include `"local only (unpushed file)"` in the footer.
 
@@ -184,7 +184,7 @@ Expected: PASS (all Lua specs ok).
 - [ ] **Step 5: Commit**
 
 ```bash
-git add lua/jpr/init.lua lua/jpr/rpc.lua lua/jpr/render/panel.lua lua/jpr/views/panel.lua lua/jpr/comments/compose.lua tests/lua/
+git add lua/ava-review/init.lua lua/ava-review/rpc.lua lua/ava-review/render/panel.lua lua/ava-review/views/panel.lua lua/ava-review/comments/compose.lua tests/lua/
 git commit -m "feat(panel): add collapsible menu sidebar, compose local-only lock, and bump Lua 0.6.0"
 ```
 
@@ -193,14 +193,14 @@ git commit -m "feat(panel): add collapsible menu sidebar, compose local-only loc
 ### Task 3: Pure Path Resolution (`panel_paths.lua`) and Native LSP File Operations (`lsp_files.lua`)
 
 **Files:**
-- Create: `lua/jpr/views/panel_paths.lua`
-- Create: `lua/jpr/lsp_files.lua`
-- Modify: `lua/jpr/init.lua` (add `lsp_file_ops_timeout_ms = 30000` and `lsp_attach_timeout_ms = 3000` defaults in `DEFAULT_CONFIG`)
+- Create: `lua/ava-review/views/panel_paths.lua`
+- Create: `lua/ava-review/lsp_files.lua`
+- Modify: `lua/ava-review/init.lua` (add `lsp_file_ops_timeout_ms = 30000` and `lsp_attach_timeout_ms = 3000` defaults in `DEFAULT_CONFIG`)
 - Test: `tests/lua/panel_paths_spec.lua`
 - Test: `tests/lua/lsp_files_spec.lua`
 
 **Interfaces:**
-- Consumes: `jpr.views.diff.name_to_relative_path` for worktree boundary safety, `jpr.config.lsp_file_ops_timeout_ms` / `lsp_attach_timeout_ms`.
+- Consumes: `ava-review.views.diff.name_to_relative_path` for worktree boundary safety, `ava-review.config.lsp_file_ops_timeout_ms` / `lsp_attach_timeout_ms`.
 - Produces:
   - `panel_paths.resolve_input_from_context(raw_input, context)` returning `{ ok = true, relative_path = string, absolute_path = string, is_directory = boolean, mode = "same_dir" | "project_root" | "current_dir", hint = string }` or `{ ok = false, error = string, mode = string }`.
   - `panel_paths.create_rename_context_from_row(worktree, row)` returning `{ mode = "rename", worktree, current_dir, target_path, initial_text, is_directory }`.
@@ -230,9 +230,9 @@ git commit -m "feat(panel): add collapsible menu sidebar, compose local-only loc
 Run: `nvim --headless -u NONE -l tests/lua/panel_paths_spec.lua && nvim --headless -u NONE -l tests/lua/lsp_files_spec.lua`
 Expected: FAIL (modules not found).
 
-- [ ] **Step 3: Implement `lua/jpr/views/panel_paths.lua`, `lua/jpr/lsp_files.lua`, and timeout config defaults in `lua/jpr/init.lua`**
+- [ ] **Step 3: Implement `lua/ava-review/views/panel_paths.lua`, `lua/ava-review/lsp_files.lua`, and timeout config defaults in `lua/ava-review/init.lua`**
 
-- Keep every function `<= 45` lines and every file `<= 400` lines (split `lua/jpr/lsp_files/` into `init.lua` + `buffers.lua` or `clients.lua` if approaching 300 lines).
+- Keep every function `<= 45` lines and every file `<= 400` lines (split `lua/ava-review/lsp_files/` into `init.lua` + `buffers.lua` or `clients.lua` if approaching 300 lines).
 - In `lsp_files.rename`:
   - Check `(dev, ino)` equality for case-only APFS renames; reject real collisions and moving a directory inside itself (`new_abs:sub(1, #old_abs + 1) == old_abs .. "/"`).
   - Match LSP clients by `workspace.fileOperations.willRename` capability (and glob `filters` when declared).
@@ -249,7 +249,7 @@ Expected: PASS (all Lua specs including `panel_paths_spec` and `lsp_files_spec`)
 - [ ] **Step 5: Commit**
 
 ```bash
-git add lua/jpr/init.lua lua/jpr/views/panel_paths.lua lua/jpr/lsp_files.lua tests/lua/panel_paths_spec.lua tests/lua/lsp_files_spec.lua
+git add lua/ava-review/init.lua lua/ava-review/views/panel_paths.lua lua/ava-review/lsp_files.lua tests/lua/panel_paths_spec.lua tests/lua/lsp_files_spec.lua
 git commit -m "feat(fs): add sidebar path resolver and native LSP rename/create operations"
 ```
 
@@ -258,10 +258,10 @@ git commit -m "feat(fs): add sidebar path resolver and native LSP rename/create 
 ### Task 4: Inline Anchored Rename (`r`) & Create (`a`) Input UI, `refreshWorktree` Wiring, and Cheatsheet Updates
 
 **Files:**
-- Create: `lua/jpr/views/panel_input.lua`
-- Modify: `lua/jpr/views/panel.lua`
-- Modify: `lua/jpr/session/commands.lua`
-- Modify: `lua/jpr/views/cheatsheet.lua`
+- Create: `lua/ava-review/views/panel_input.lua`
+- Modify: `lua/ava-review/views/panel.lua`
+- Modify: `lua/ava-review/session/commands.lua`
+- Modify: `lua/ava-review/views/cheatsheet.lua`
 - Test: `tests/lua/panel_input_spec.lua`
 - Modify: `tests/lua/cheatsheet_spec.lua`
 
@@ -270,16 +270,16 @@ git commit -m "feat(fs): add sidebar path resolver and native LSP rename/create 
 - Produces:
   - `panel_input.open(session, context, on_confirm)` rendering a rounded floating input anchored below the hovered row in `panel.win` (flipping above when at bottom), updating live path-resolution hints and inline errors on `TextChangedI` / `TextChanged`.
   - `session_mod.refresh_worktree(session, renames, on_done)` sending `refreshWorktree` RPC and redrawing panel/diffs/stream cleanly.
-  - Normal-mode `r` and `a` bindings in `lua/jpr/views/panel.lua` + updated shortcuts in `lua/jpr/views/cheatsheet.lua`.
+  - Normal-mode `r` and `a` bindings in `lua/ava-review/views/panel.lua` + updated shortcuts in `lua/ava-review/views/cheatsheet.lua`.
 
 - [ ] **Step 1: Write failing tests in `tests/lua/panel_input_spec.lua` and `tests/lua/cheatsheet_spec.lua`**
 
 1. `tests/lua/panel_input_spec.lua`:
-   - Pressing `r` on a file row opens `jpr-panel-input` float anchored directly below the row (`relative == "win"`, `win == panel.win`), prefilled with basename.
+   - Pressing `r` on a file row opens `ava-review-panel-input` float anchored directly below the row (`relative == "win"`, `win == panel.win`), prefilled with basename.
    - Pressing `r` on `Conversation` is a no-op (does not open float).
    - Typing `"some/new/module.ts"` updates virtual hint line immediately to include `"Path is relative to project root"`.
    - Typing `"../sibling.ts"` updates virtual hint line immediately to include `"Path is relative to current directory"`.
-   - Submitting invalid escaping path (`"../../escape.ts"`) keeps the float open and renders an inline `JprError` virtual line.
+   - Submitting invalid escaping path (`"../../escape.ts"`) keeps the float open and renders an inline `AvaReviewError` virtual line.
    - Submitting valid rename runs `lsp_files.rename` and sends `refreshWorktree` RPC with `{ renames = { { oldPath = ..., newPath = ... } } }`, updating the sidebar with the new path.
    - Pressing `a` and submitting `"src/nested/fresh.ts"` creates the file with intermediate dirs, sends `refreshWorktree` RPC (`{}`), and opens the new file in `main_window`.
    - Pressing `a` with `"src/empty_dir/"` creates the directory and notifies cleanly.
@@ -292,15 +292,15 @@ git commit -m "feat(fs): add sidebar path resolver and native LSP rename/create 
 Run: `./scripts/test-lua.sh`
 Expected: FAIL (`panel_input` missing, `cheatsheet_spec` missing new sidebar keys).
 
-- [ ] **Step 3: Implement `lua/jpr/views/panel_input.lua`, wire `r`/`a` and `refresh_worktree`, and update `cheatsheet.lua`**
+- [ ] **Step 3: Implement `lua/ava-review/views/panel_input.lua`, wire `r`/`a` and `refresh_worktree`, and update `cheatsheet.lua`**
 
-1. Create `lua/jpr/views/panel_input.lua` (reusing the same rounded border + virtual-lines pattern as `lua/jpr/tui/wizard/step_text.lua`):
+1. Create `lua/ava-review/views/panel_input.lua` (reusing the same rounded border + virtual-lines pattern as `lua/ava-review/tui/wizard/step_text.lua`):
    - Compute anchor row relative to `panel.win` (`cursor_line - topline + 1`, flipping above to `cursor_line - topline - 1` if at bottom of window).
-   - Paint live virtual lines via `jpr-panel-input` extmark namespace on `TextChangedI` and `TextChanged` using `panel_paths.resolve_input_from_context`.
+   - Paint live virtual lines via `ava-review-panel-input` extmark namespace on `TextChangedI` and `TextChanged` using `panel_paths.resolve_input_from_context`.
    - Bind `<CR>` (Insert & Normal) to validate and invoke `on_confirm(resolved)`, `q` / `<Esc>` (Normal) to close cleanly, and register `BufLeave`/`WinClosed` cleanup guards.
-2. Add `session_mod.refresh_worktree(session, renames, on_done)` in `lua/jpr/session/commands.lua`.
-3. In `lua/jpr/views/panel.lua`: bind `r` and `a` (guarding against `session.is_read_only` via `report_read_only`) to open `panel_input`, run `lsp_files.rename` / `lsp_files.create`, call `refresh_worktree`, and open newly created files in `main_window`.
-4. Update `lua/jpr/views/cheatsheet.lua` PR Sidebar Panel entries (`j`/`k`, `h`/`<Left>`, `l`/`<Right>`, `<CR>`/`o`, `r`, `a`, `v`, `?`).
+2. Add `session_mod.refresh_worktree(session, renames, on_done)` in `lua/ava-review/session/commands.lua`.
+3. In `lua/ava-review/views/panel.lua`: bind `r` and `a` (guarding against `session.is_read_only` via `report_read_only`) to open `panel_input`, run `lsp_files.rename` / `lsp_files.create`, call `refresh_worktree`, and open newly created files in `main_window`.
+4. Update `lua/ava-review/views/cheatsheet.lua` PR Sidebar Panel entries (`j`/`k`, `h`/`<Left>`, `l`/`<Right>`, `<CR>`/`o`, `r`, `a`, `v`, `?`).
 
 - [ ] **Step 4: Run full workspace verification (`just check`)**
 
@@ -310,13 +310,13 @@ Expected: PASS (fmt, clippy, all Rust tests, all Lua specs green).
 - [ ] **Step 5: Commit**
 
 ```bash
-git add lua/jpr/views/panel_input.lua lua/jpr/views/panel.lua lua/jpr/session/commands.lua lua/jpr/views/cheatsheet.lua tests/lua/panel_input_spec.lua tests/lua/cheatsheet_spec.lua
+git add lua/ava-review/views/panel_input.lua lua/ava-review/views/panel.lua lua/ava-review/session/commands.lua lua/ava-review/views/cheatsheet.lua tests/lua/panel_input_spec.lua tests/lua/cheatsheet_spec.lua
 git commit -m "feat(panel): wire inline rename/create input box, refreshWorktree, and cheatsheet keys"
 ```
 
 ---
 
-### Task 5: Documentation, `/avandar-code-review`, Full `/diff-review` + Walkthrough, and Post-Approval `jpsyx-configs` `<leader>gj` Wiring
+### Task 5: Documentation, `/avandar-code-review`, and Full `/diff-review` + Walkthrough
 
 **Files:**
 - Modify: `docs/protocol.md`
@@ -324,12 +324,10 @@ git commit -m "feat(panel): wire inline rename/create input box, refreshWorktree
 - Modify: `docs/decisions.md`
 - Modify: `README.md`
 - Create: `docs/code-walkthroughs/2026-11-24_sidebar-menu-lsp-ops.md`
-- Post-merge/push (after Pablo approves merging & pushing `jpr-nvim` `0.6.0`):
-  - Modify in `jpsyx-configs`: `home/.config/nvim/commands.yaml`, `home/.config/nvim/lua/plugins/jpr.lua`, `home/.config/nvim/docs/CHANGELOG.md`, `home/.config/nvim/docs/plugins.md`, `home/.config/nvim/lazy-lock.json` (captured via `:Lazy! update jpr-nvim` + `jpsyx sync`).
 
-- [ ] **Step 1: Update `jpr-nvim` documentation for `0.6.0` / protocol v7**
+- [ ] **Step 1: Update `ava-review.nvim` documentation for `0.6.0` / protocol v7**
   - `docs/protocol.md`: bump to Version 7 (`0.6.0`), document `refreshWorktree` request/response and `FileRow.isLocalOnly`, add Version 7 bullet.
-  - `docs/architecture.md`: update `PROTOCOL_VERSION = 7`, document `session/local_files.rs`, `local_viewed` in `local.json`, `lua/jpr/views/panel_paths.lua`, `lua/jpr/views/panel_input.lua`, `lua/jpr/lsp_files.lua`, and menu-style collapsible sidebar behavior.
+  - `docs/architecture.md`: update `PROTOCOL_VERSION = 7`, document `session/local_files.rs`, `local_viewed` in `local.json`, `lua/ava-review/views/panel_paths.lua`, `lua/ava-review/views/panel_input.lua`, `lua/ava-review/lsp_files.lua`, and menu-style collapsible sidebar behavior.
   - `docs/decisions.md`: add concise ADR covering self-contained native LSP `willRenameFiles` + atomic error/timeout prompt, effective worktree file merging with origin-split comment guards, and `local_viewed` promotion on sync.
   - `README.md`: document sidebar menu navigation (`h`/`l`/`o`), inline `r` rename/move and `a` create with path rules and LSP import updates.
   - Run `just check` and commit: `git commit -m "docs: update protocol v7, architecture, ADR, and README for 0.6.0"`.
@@ -340,8 +338,4 @@ git commit -m "feat(panel): wire inline rename/create input box, refreshWorktree
 - [ ] **Step 3: Run full Initial-mode `/diff-review` and archive walkthrough**
   - Produce full `.difit/` review artifacts + walkthrough, copy to `docs/code-walkthroughs/2026-11-24_sidebar-menu-lsp-ops.md`, verify zero em dashes and `just check` green, and commit the walkthrough.
 
-- [ ] **Step 4: Present `AGENTS.md` readiness gate and await Pablo's approval to merge & push `0.6.0`**
-
-- [ ] **Step 5 (Post-approval): Wire `<leader>gj` and install `0.6.0` in `jpsyx-configs`**
-  - Update `commands.yaml` (`<leader>gj` on `jpr-nvim-jpr`, updated `jpr-panel` and `jpr-panel-input` entries), `lua/plugins/jpr.lua` (`keys` triggering `:Jpr` via `catalog`), `docs/CHANGELOG.md`, `docs/plugins.md`.
-  - Run `nvim --headless "+Lazy! update jpr-nvim" +qa`, `jpsyx sync`, verify `:checkhealth jpr` (`0.6.0`), `:CommandPaletteAudit`, `jpsyx status`, `jpsyx doctor`, commit & push `jpsyx-configs`, and run `jpsyx update`.
+- [ ] **Step 4: Present `AGENTS.md` readiness gate and await approval to merge & push `0.6.0`**

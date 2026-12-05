@@ -2,12 +2,12 @@ local root = vim.fs.dirname(vim.fs.dirname(vim.fs.dirname(vim.fn.fnamemodify(deb
 package.path = root .. "/lua/?.lua;" .. root .. "/lua/?/init.lua;" .. package.path
 
 local helpers = dofile(root .. "/tests/lua/support/helpers.lua")
-local auth = require("jpr.auth")
-local wizard = require("jpr.tui.wizard")
+local auth = require("ava-review.auth")
+local wizard = require("ava-review.tui.wizard")
 
 local notifications = {}
-require("jpr.notify").set_listener(function(_, message, level)
-    notifications[#notifications + 1] = { text = "jpr: " .. message, level = level }
+require("ava-review.notify").set_listener(function(_, message, level)
+    notifications[#notifications + 1] = { text = "ava-review: " .. message, level = level }
 end)
 
 local function clear_notifications()

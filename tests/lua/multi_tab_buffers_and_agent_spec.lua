@@ -3,17 +3,17 @@
 local root = vim.fs.dirname(vim.fs.dirname(vim.fs.dirname(vim.fn.fnamemodify(debug.getinfo(1, "S").source:sub(2), ":p"))))
 package.path = root .. "/lua/?.lua;" .. root .. "/lua/?/init.lua;" .. package.path
 
-dofile(root .. "/plugin/jpr.lua")
+dofile(root .. "/plugin/ava-review.lua")
 local helpers = dofile(root .. "/tests/lua/support/helpers.lua")
 
-local agent = require("jpr.agent")
-local diff_view = require("jpr.views.diff")
-local jpr = require("jpr")
-local main_window = require("jpr.views.main_window")
-local panel_view = require("jpr.views.panel")
-local session = require("jpr.session")
-local threads_view = require("jpr.views.threads")
-local view_mode = require("jpr.view_mode")
+local agent = require("ava-review.agent")
+local diff_view = require("ava-review.views.diff")
+local ava_review = require("ava-review")
+local main_window = require("ava-review.views.main_window")
+local panel_view = require("ava-review.views.panel")
+local session = require("ava-review.session")
+local threads_view = require("ava-review.views.threads")
+local view_mode = require("ava-review.view_mode")
 
 local fake_engine = root .. "/tests/lua/fixtures/fake_engine.sh"
 
@@ -31,7 +31,7 @@ local function create_two_tab_review(mode)
     vim.fn.writefile({ "hello", "new" }, worktree .. "/README.md")
     vim.fn.writefile({ "local x = 1" }, worktree .. "/src/main.lua")
 
-    jpr.setup({
+    ava_review.setup({
         binary = fake_engine,
         claude_cmd = agent_script,
         agent_load_toggleterm = false,
@@ -43,7 +43,7 @@ local function create_two_tab_review(mode)
         return tab1.ready == true and tab1.view.pr ~= nil and tab1.panel ~= nil and tab1.stream ~= nil and tab1.stream.layout ~= nil
     end), "tab1 initialized")
 
-    require("jpr.session.clone").with_internal_tabnew(function()
+    require("ava-review.session.clone").with_internal_tabnew(function()
         vim.cmd("tabnew")
     end)
     local tab2_handle = vim.api.nvim_get_current_tabpage()
@@ -82,8 +82,8 @@ end
 
 local function test_unified_extmarks_survive_sibling_switch_and_close()
     local tab1, tab2 = create_two_tab_review("unified")
-    local diff_namespace = vim.api.nvim_get_namespaces()["jpr-diff"]
-    local thread_namespace = vim.api.nvim_get_namespaces()["jpr-threads"]
+    local diff_namespace = vim.api.nvim_get_namespaces()["ava-review-diff"]
+    local thread_namespace = vim.api.nvim_get_namespaces()["ava-review-threads"]
 
     vim.api.nvim_set_current_tabpage(tab1.tab)
     main_window.edit(tab1, main_window.find(tab1), "README.md")
@@ -115,7 +115,7 @@ end
 
 local function test_split_mode_uses_distinct_bases_and_single_buf_write_post()
     local tab1, tab2, engine_log = create_two_tab_review("split")
-    local thread_namespace = vim.api.nvim_get_namespaces()["jpr-threads"]
+    local thread_namespace = vim.api.nvim_get_namespaces()["ava-review-threads"]
 
     vim.api.nvim_set_current_tabpage(tab1.tab)
     main_window.edit(tab1, main_window.find(tab1), "README.md")

@@ -29,7 +29,7 @@ fn sample_branching_command() -> CommandSpec {
                 "Choose whether to query a running socket or a pull request.",
                 StepKind::Select(vec![
                     SelectOption::new("socket", "Live Daemon Socket")
-                        .with_help("Connect to an already running jpr-review daemon."),
+                        .with_help("Connect to an already running ava-review daemon."),
                     SelectOption::new("pr", "Pull Request Number")
                         .with_help("Read stored state for a specific PR number."),
                 ]),
@@ -38,7 +38,7 @@ fn sample_branching_command() -> CommandSpec {
                 "socket",
                 "Socket Path",
                 "Enter the Unix socket path for the running daemon.",
-                Some("/tmp/jpr.sock"),
+                Some("/tmp/ava-review.sock"),
             )
             .with_when(when_equals("target_mode", "socket")),
             text_step(

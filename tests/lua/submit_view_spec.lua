@@ -1,17 +1,17 @@
 local root = vim.fs.dirname(vim.fs.dirname(vim.fs.dirname(vim.fn.fnamemodify(debug.getinfo(1, "S").source:sub(2), ":p"))))
 package.path = root .. "/lua/?.lua;" .. root .. "/lua/?/init.lua;" .. package.path
 
-dofile(root .. "/plugin/jpr.lua")
+dofile(root .. "/plugin/ava-review.lua")
 local helpers = dofile(root .. "/tests/lua/support/helpers.lua")
 
-local jpr = require("jpr")
-local session = require("jpr.session")
-local view_mode = require("jpr.view_mode")
+local ava_review = require("ava-review")
+local session = require("ava-review.session")
+local view_mode = require("ava-review.view_mode")
 
 view_mode.path = vim.fn.tempname()
 local log = vim.fn.tempname()
 vim.env.FAKE_ENGINE_LOG = log
-jpr.setup({ binary = root .. "/tests/lua/fixtures/fake_engine.sh" })
+ava_review.setup({ binary = root .. "/tests/lua/fixtures/fake_engine.sh" })
 
 local worktree = vim.fn.tempname()
 vim.fn.mkdir(worktree, "p")
@@ -33,9 +33,9 @@ local function get_window_lines(window)
     return vim.api.nvim_buf_get_lines(vim.api.nvim_win_get_buf(window), 0, -1, false)
 end
 
--- 1. session.submit_current() without open session errors via jpr.error.
+-- 1. session.submit_current() without open session errors via ava_review.error.
 local errors, infos = {}, {}
-require("jpr.notify").set_listener(function(kind, message)
+require("ava-review.notify").set_listener(function(kind, message)
     if kind == "error" then
         errors[#errors + 1] = message
     elseif kind == "info" or kind == "success" then
@@ -58,7 +58,7 @@ local context = {
 dofile(root .. "/tests/lua/submit_view_spec/modal_and_editor.lua")(context)
 dofile(root .. "/tests/lua/submit_view_spec/scenarios_and_mouse.lua")(context)
 
-require("jpr.notify").set_listener(nil)
+require("ava-review.notify").set_listener(nil)
 session.close_current()
 
 print("submit_view_spec: ok")

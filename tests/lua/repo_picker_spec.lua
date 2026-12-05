@@ -2,14 +2,14 @@ local root = vim.fs.dirname(vim.fs.dirname(vim.fs.dirname(vim.fn.fnamemodify(deb
 package.path = root .. "/lua/?.lua;" .. root .. "/lua/?/init.lua;" .. package.path
 
 local helpers = dofile(root .. "/tests/lua/support/helpers.lua")
-local auth = require("jpr.auth")
-local jpr = require("jpr")
-local session = require("jpr.session")
-local wizard = require("jpr.tui.wizard")
+local auth = require("ava-review.auth")
+local ava_review = require("ava-review")
+local session = require("ava-review.session")
+local wizard = require("ava-review.tui.wizard")
 
 local notifications = {}
-require("jpr.notify").set_listener(function(_, message, level)
-    notifications[#notifications + 1] = { text = "jpr: " .. message, level = level }
+require("ava-review.notify").set_listener(function(_, message, level)
+    notifications[#notifications + 1] = { text = "ava-review: " .. message, level = level }
 end)
 
 local function has_notification(needle, level)
@@ -55,7 +55,7 @@ local function with_non_git_environment(system_handler, callback)
 end
 
 local function assert_multi_org_picker_and_empty_org_back()
-    jpr.command({})
+    ava_review.command({})
     assert(
         vim.wait(2000, function()
             return wizard.is_open() and helpers.current_text():find("pablo  [you]", 1, true) ~= nil
@@ -95,7 +95,7 @@ local function assert_repo_scoped_palette_and_local_guard()
     assert(scoped_palette_text:find("Sync with GitHub", 1, true) == nil, "hides session commands")
     wizard.close()
 
-    local local_spec = require("jpr.commands.schema").find_command_spec("local")
+    local local_spec = require("ava-review.commands.schema").find_command_spec("local")
     local_spec.execute({ base_mode = "auto" }, { is_git_repo = false })
     assert(has_notification("local git checkout", vim.log.levels.ERROR), "local command errors clearly outside git repo")
 end
@@ -106,7 +106,7 @@ local function assert_repo_palette_back_and_manual_pr_open()
         opened_call = { number = number, repo = repo }
     end
 
-    jpr.command({})
+    ava_review.command({})
     assert(vim.wait(2000, function() return wizard.is_open() and helpers.current_text():find("pablo  [you]", 1, true) ~= nil end))
     helpers.press_key("jj<CR>")
     assert(vim.wait(2000, function() return helpers.current_text():find("acme/widgets", 1, true) ~= nil end))
@@ -127,7 +127,7 @@ local function assert_repo_palette_back_and_manual_pr_open()
     assert(opened_call ~= nil and opened_call.number == 42 and opened_call.repo == "acme/widgets", "manual PR inherits repo")
 
     opened_call = nil
-    jpr.command({})
+    ava_review.command({})
     assert(vim.wait(2000, function() return wizard.is_open() and helpers.current_text():find("pablo  [you]", 1, true) ~= nil end))
     helpers.press_key("jj<CR>")
     assert(vim.wait(2000, function() return helpers.current_text():find("acme/widgets", 1, true) ~= nil end))
@@ -179,7 +179,7 @@ end, function()
         opened_call = { number = number, repo = repo }
     end
 
-    jpr.command({})
+    ava_review.command({})
     assert(
         vim.wait(2000, function()
             return wizard.is_open() and helpers.current_text():find("pablo/notes", 1, true) ~= nil
@@ -209,7 +209,7 @@ end, function()
     assert(opened_call ~= nil and opened_call.number == 12 and opened_call.repo == "pablo/notes", "opened PR #12 in pablo/notes")
 end)
 
--- 2. Multi-org picker lists [you] before [org], steps back on h from empty repos and repo-scoped palette, blocks :Jpr local outside git, and resolves manual PR numbers and URL overrides.
+-- 2. Multi-org picker lists [you] before [org], steps back on h from empty repos and repo-scoped palette, blocks :AvaReview local outside git, and resolves manual PR numbers and URL overrides.
 with_non_git_environment(function(command, _options, on_exit)
     vim.schedule(function()
         if command[2] == "owners" then
@@ -249,7 +249,7 @@ end, function()
     assert_repo_palette_back_and_manual_pr_open()
 end)
 
--- 3. Auth error (exit code 3) during jpr-review owners prompts auth and resumes into repo picker and repo-scoped palette.
+-- 3. Auth error (exit code 3) during ava-review owners prompts auth and resumes into repo picker and repo-scoped palette.
 do
     local owner_attempts = 0
     with_non_git_environment(function(command, _options, on_exit)
@@ -281,7 +281,7 @@ do
             auth_prompt_count = auth_prompt_count + 1
             options.on_authenticated()
         end
-        jpr.command({})
+        ava_review.command({})
         assert(
             vim.wait(2000, function()
                 return wizard.is_open() and helpers.current_text():find("pablo/app", 1, true) ~= nil
@@ -297,7 +297,7 @@ do
     end)
 end
 
--- 4. Bare :Jpr open outside a git repo runs repo picker first, then opens PR picker for chosen repo.
+-- 4. Bare :AvaReview open outside a git repo runs repo picker first, then opens PR picker for chosen repo.
 with_non_git_environment(function(command, _options, on_exit)
     vim.schedule(function()
         if command[2] == "owners" then
@@ -322,8 +322,8 @@ with_non_git_environment(function(command, _options, on_exit)
         end
     end)
 end, function()
-    jpr.command({ "open" })
-    assert(vim.wait(2000, function() return wizard.is_open() and helpers.current_text():find("pablo/tool", 1, true) ~= nil end), "bare :Jpr open runs repo picker")
+    ava_review.command({ "open" })
+    assert(vim.wait(2000, function() return wizard.is_open() and helpers.current_text():find("pablo/tool", 1, true) ~= nil end), "bare :AvaReview / :AvaRev open runs repo picker")
     helpers.press_key("<CR>")
     assert(vim.wait(2000, function() return wizard.is_open() and helpers.current_text():find("#5  Tool PR", 1, true) ~= nil end), "after repo pick opens PR picker directly")
 end)

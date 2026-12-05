@@ -1,13 +1,13 @@
 # Engine protocol (version 14)
 
-`jpr-review serve` speaks JSON-RPC 2.0, one JSON message per line, UTF-8.
+`ava-review serve` speaks JSON-RPC 2.0, one JSON message per line, UTF-8.
 Requests from the primary frontend arrive on stdin. Responses and notifications
 leave on stdout and may interleave, so clients match responses by `id`. Logs go
 to stderr.
 
 ```
-jpr-review serve --pr <number> --repo <owner/name> [--poll <seconds>]
-jpr-review serve --local [--base <ref>] [--repo <owner/name>] [--poll <seconds>]
+ava-review serve --pr <number> --repo <owner/name> [--poll <seconds>]
+ava-review serve --local [--base <ref>] [--repo <owner/name>] [--poll <seconds>]
 ```
 
 Run it in the pull request's or local branch's worktree. `--poll` defaults to
@@ -26,9 +26,9 @@ mode, `snapshot` immediately returns the worktree's changed files against
 
 ## Unix socket transport
 
-Alongside stdio, `jpr-review serve` binds a Unix domain socket (`0600`
+Alongside stdio, `ava-review serve` binds a Unix domain socket (`0600`
 permissions) and records its path in `session.json` (`socket`). When Neovim
-spawns the interactive agent terminal, it exports that path as `JPR_SOCKET`.
+spawns the interactive agent terminal, it exports that path as `AVA_REVIEW_SOCKET`.
 
 - Only an allowlisted set of methods is accepted over the socket: `snapshot`,
   `threads`, `agentReply`, and `prepassWrite`.
@@ -45,16 +45,16 @@ spawns the interactive agent terminal, it exports that path as `JPR_SOCKET`.
 The client sends `initialize` first and compares both `protocolVersion` and
 `version` with its own (`"test"` is accepted as `version` in test fixtures). On
 a mismatch it stops the server and tells the user to rebuild the bundled engine
-with `:Lazy build jpr-nvim`.
+with `:Lazy build ava-review.nvim`.
 
 ## Requests
 
 | Method | Params | Result |
 | --- | --- | --- |
-| `initialize` | `{ "protocolVersion": 14, "client": "..." }` (the server reads neither) | `{ "protocolVersion": 14, "version": "0.8.0" }` |
+| `initialize` | `{ "protocolVersion": 14, "client": "..." }` (the server reads neither) | `{ "protocolVersion": 14, "version": "0.9.0" }` |
 | `snapshot` | none | `SessionView` (carries `localContext` when unlinked, `pr` when linked) |
 | `sync` | none | `SessionView`; in PR mode, error `-32001` (`AUTH_REQUIRED`) when `gh` is unauthenticated or `-32000` when GitHub fails otherwise, after a `syncFailed` event (announces `headMoved` before `synced` when `pr.headSha` changes); in local mode, probes `gh pr view` and upgrades the live session in-place if an open PR exists (promoting locally `VIEWED` files to GitHub), returns `-32001` when `gh` is unauthenticated, or returns an informational `-32000` error without `syncFailed` when no open PR exists yet |
-| `push` | none | `PushResult`; pushes `HEAD` to `refs/heads/<headRef>` (stdio-only; refused over `JPR_SOCKET` with `-32600`); error `-32000` before the first sync, when local `HEAD` is behind or already at the remote head, when a cross-repository (`pr.isCrossRepository`) pull request lacks explicit fork tracking or targets the base repository, or when `git push` fails |
+| `push` | none | `PushResult`; pushes `HEAD` to `refs/heads/<headRef>` (stdio-only; refused over `AVA_REVIEW_SOCKET` with `-32600`); error `-32000` before the first sync, when local `HEAD` is behind or already at the remote head, when a cross-repository (`pr.isCrossRepository`) pull request lacks explicit fork tracking or targets the base repository, or when `git push` fails |
 | `fileDiff` | `{ "path": "src/a.rs" }` | `FileDiffView`; error `-32000` for a file the pull request does not change, a side over 4 MiB, or before the first sync |
 | `stream` | `{ "mode": "unified" \| "split" }` | `StreamView` (emits `streamProgress` notifications per file while running); error `-32000` before the first sync |
 | `setViewed` | `{ "path": "src/a.rs", "viewed": true }` or `{ "paths": ["src/a.rs", "src/b.rs"], "viewed": true }` (provide exactly one of `path` or non-empty `paths`) | `SessionView`, after one `viewedChanged` event |
@@ -78,17 +78,17 @@ with `:Lazy build jpr-nvim`.
 | `prepareSend` | `{ "threadId"?: "..." \| null, "agent"?: "claude" \| "codex" \| null }` (both optional) | `AgentDispatch`; error `-32000` if no unsent local thread matches or before the first sync |
 | `confirmSend` | `{ "round": 1, "kind": "send" \| "prepass" \| "conflict", "threadIds": string[], "prompt": "..." }` | `{ "round": AgentRound, "view": SessionView }`, after `threadsChanged` (when `"send"` updates threads) and `agentRound` events (stdio-only; `"send"` requires non-empty `threadIds`, while `"prepass"` and `"conflict"` require `threadIds: []`) |
 | `preparePrepass` | `{ "agent"?: "claude" \| "codex" \| null }` (`agent` optional, defaults to `"claude"`) | `AgentDispatch`; error `-32000` before the first sync |
-| `prepareConflictResolution` | `{ "paths": string[], "agent"?: "claude" \| "codex" \| null }` (`agent` optional, defaults to `"claude"`) | `AgentDispatch` (`kind: "conflict"`, `threadIds: []`; stdio-only, refused over `JPR_SOCKET` with `-32600`); error `-32000` for empty or unsafe `paths` or before the first sync |
+| `prepareConflictResolution` | `{ "paths": string[], "agent"?: "claude" \| "codex" \| null }` (`agent` optional, defaults to `"claude"`) | `AgentDispatch` (`kind: "conflict"`, `threadIds: []`; stdio-only, refused over `AVA_REVIEW_SOCKET` with `-32600`); error `-32000` for empty or unsafe `paths` or before the first sync |
 | `prepassWrite` | `{ "findings": PrepassFinding[] }` | `{ "threads": Thread[], "view": SessionView }`, after a `threadsChanged` event when threads are created |
 | `updateLocalAnchors` | `{ "path": "src/a.rs", "updates": LocalAnchorUpdate[] }` | `SessionView`, after a `threadsChanged` event when any local anchor moves |
-| `refreshWorktree` | `{ "renames"?: [{ "oldPath": string, "newPath": string }] }` (optional) | `SessionView`, after migrating local thread anchors and `localViewed` entries for `renames`, refreshing local worktree files/digests/status, and emitting `threadsChanged`, `filesChanged`, or `worktreeStatusChanged` when applicable (stdio-only; refused over `JPR_SOCKET` with `-32600`) |
+| `refreshWorktree` | `{ "renames"?: [{ "oldPath": string, "newPath": string }] }` (optional) | `SessionView`, after migrating local thread anchors and `localViewed` entries for `renames`, refreshing local worktree files/digests/status, and emitting `threadsChanged`, `filesChanged`, or `worktreeStatusChanged` when applicable (stdio-only; refused over `AVA_REVIEW_SOCKET` with `-32600`) |
 | `shutdown` | none | `null`; the server stops reading and exits (refused over Unix socket) |
 
 The server also exits when stdin closes. Methods without params ignore them,
 so `null`, `{}` or a missing `params` all work. `push`,
 `prepareConflictResolution`, `confirmSend`, `refreshWorktree`, and
 `setCollapsed` are stdio-only and rejected over the Unix domain socket
-(`JPR_SOCKET`) with `-32600`. `setViewed` succeeds even when GitHub refuses the mark: the mark
+(`AVA_REVIEW_SOCKET`) with `-32600`. `setViewed` succeeds even when GitHub refuses the mark: the mark
 stands, is counted in `queuedCount`, and is sent again by later retries and
 syncs. For local-only worktree files (`isLocalOnly: true`), `setViewed` updates
 `local.json` (`localViewed`) without calling GitHub.
@@ -366,7 +366,7 @@ event is written before the `shutdown` response.
 
 `AgentThreadState`:
 
-- `{ "state": "unsent" }`: open local thread waiting for `:Jpr send`.
+- `{ "state": "unsent" }`: open local thread waiting for `:AvaReview send`.
 - `{ "state": "sent", "round": 1 }`: dispatched in 1-based round `round`,
   awaiting `agentReply`.
 - `{ "state": "answered" }`: latest message is the agent's reply.
@@ -540,7 +540,7 @@ checked-out head; the current side is the file on disk:
 ## Versioning
 
 Change `PROTOCOL_VERSION` in `crates/review-rpc/src/protocol.rs` and
-`M.PROTOCOL_VERSION` in `lua/jpr/rpc.lua` together whenever a request, a
+`M.PROTOCOL_VERSION` in `lua/ava-review/rpc.lua` together whenever a request, a
 result or an event changes shape, and update this document in the same commit.
 
 - **Version 2** added `fileDiff`, `stream`, `setViewed`, the `viewedChanged`

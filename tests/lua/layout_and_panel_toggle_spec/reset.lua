@@ -1,12 +1,12 @@
 -- Topology-aware `layout.reset(session)`, horizontal agent height clamping,
--- global tab-aware `<C-w>=`, and `:Jpr reset-layout` specs.
+-- global tab-aware `<C-w>=`, and `:AvaReview reset-layout` specs.
 local function press_ctrl_w_equals()
     local keys = vim.api.nvim_replace_termcodes("<C-w>=", true, false, true)
     vim.api.nvim_feedkeys(keys, "mx", false)
 end
 
 local function test_get_horizontal_height_scales_and_clamps_on_short_terminals()
-    local agent_window = require("jpr.agent.window")
+    local agent_window = require("ava-review.agent.window")
     assert(agent_window.get_horizontal_height(50) == 15, "50 lines -> minimum 15")
     assert(agent_window.get_horizontal_height(80) == 24, "80 lines -> 30% = 24")
     assert(agent_window.get_horizontal_height(18) == 12, "18 lines -> clamped to lines - 6 = 12")
@@ -15,7 +15,7 @@ end
 
 local function assert_reset_with_all_three_and_header_refit(context, review, agent_window)
     local layout, panel_view = context.layout, context.panel_view
-    local first_editor_window = require("jpr.views.main_window").find(review)
+    local first_editor_window = require("ava-review.views.main_window").find(review)
     vim.api.nvim_set_current_win(first_editor_window)
     vim.cmd("vsplit")
     local second_editor_window = vim.api.nvim_get_current_win()
@@ -42,11 +42,11 @@ end
 
 local function assert_reset_with_split_diff_and_float_focus(context, review, agent_window)
     local layout = context.layout
-    local editor_window = require("jpr.views.main_window").find(review)
+    local editor_window = require("ava-review.views.main_window").find(review)
     local base_buffer = vim.api.nvim_create_buf(false, true)
     vim.bo[base_buffer].bufhidden = "wipe"
     local base_window = vim.api.nvim_open_win(base_buffer, false, { split = "left", win = editor_window })
-    vim.w[base_window].jpr_side = true
+    vim.w[base_window].ava_review_side = true
 
     vim.api.nvim_win_set_width(review.panel.win, 65)
     vim.api.nvim_win_set_width(base_window, 15)
@@ -68,7 +68,7 @@ end
 
 local function assert_reset_with_panel_agent_and_editor_agent(context, review, agent_window)
     local layout, panel_view, session = context.layout, context.panel_view, context.session
-    local main_window = require("jpr.views.main_window")
+    local main_window = require("ava-review.views.main_window")
     vim.api.nvim_win_close(main_window.find(review), true)
     vim.api.nvim_win_set_width(review.panel.win, 100)
     assert(layout.reset(review) == true, "panel+agent reset succeeds")
@@ -109,7 +109,7 @@ end
 
 local function assert_reset_with_horizontal_agent(context, review)
     local layout = context.layout
-    local main_window = require("jpr.views.main_window")
+    local main_window = require("ava-review.views.main_window")
     vim.o.lines = 50
     local first_editor_window = main_window.find(review)
     vim.api.nvim_set_current_win(first_editor_window)
@@ -156,13 +156,13 @@ local function test_layout_reset_restores_side_widths_and_equalizes_middle_split
     assert_reset_with_horizontal_agent(context, review)
 
     context.session.close_current()
-    context.jpr.setup({})
+    context.ava_review.setup({})
 end
 
 local function test_ctrl_w_equals_resets_review_tab_from_scratch_and_floating_windows(context)
     local review = context.setup_session()
     local agent_window, agent_buffer = context.attach_fake_agent(review, "vertical")
-    local first_editor_window = require("jpr.views.main_window").find(review)
+    local first_editor_window = require("ava-review.views.main_window").find(review)
     local scratch_buffer = vim.api.nvim_create_buf(false, true)
     vim.api.nvim_win_set_buf(first_editor_window, scratch_buffer)
     vim.api.nvim_set_current_win(first_editor_window)
@@ -190,7 +190,7 @@ local function test_ctrl_w_equals_resets_review_tab_from_scratch_and_floating_wi
     pcall(vim.api.nvim_win_close, second_editor_window, true)
     pcall(vim.api.nvim_buf_delete, scratch_buffer, { force = true })
     context.session.close_current()
-    context.jpr.setup({})
+    context.ava_review.setup({})
 end
 
 local function test_reset_layout_command_and_ctrl_w_equals_restore_panel_width_in_readonly_session(context)
@@ -198,8 +198,8 @@ local function test_reset_layout_command_and_ctrl_w_equals_restore_panel_width_i
     review.is_read_only = true
 
     vim.api.nvim_win_set_width(review.panel.win, 70)
-    context.jpr.command({ "reset-layout" })
-    assert(vim.api.nvim_win_get_width(review.panel.win) == 40, ":Jpr reset-layout works in read-only session")
+    context.ava_review.command({ "reset-layout" })
+    assert(vim.api.nvim_win_get_width(review.panel.win) == 40, ":AvaReview reset-layout works in read-only session")
 
     vim.api.nvim_win_set_width(review.panel.win, 68)
     press_ctrl_w_equals()
@@ -207,11 +207,11 @@ local function test_reset_layout_command_and_ctrl_w_equals_restore_panel_width_i
 
     review.is_read_only = false
     context.session.close_current()
-    context.jpr.setup({})
+    context.ava_review.setup({})
 end
 
 local function test_ctrl_w_equals_runs_native_equalization_outside_review_tab()
-    require("jpr.session.clone").with_internal_tabnew(function()
+    require("ava-review.session.clone").with_internal_tabnew(function()
         vim.cmd("tabnew")
     end)
     vim.cmd("vsplit")

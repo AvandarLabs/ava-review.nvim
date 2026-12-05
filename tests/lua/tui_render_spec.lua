@@ -1,7 +1,7 @@
 local root = vim.fs.dirname(vim.fs.dirname(vim.fs.dirname(vim.fn.fnamemodify(debug.getinfo(1, "S").source:sub(2), ":p"))))
 package.path = root .. "/lua/?.lua;" .. root .. "/lua/?/init.lua;" .. package.path
 
-local render = require("jpr.tui.render")
+local render = require("ava-review.tui.render")
 
 local function collect_highlighted_texts(layout, group)
     local texts = {}
@@ -99,12 +99,12 @@ for help_row = 2, local_row_index - 1 do
 end
 assert(palette_no_session.item_for_line[local_row_index] == 2, "item_for_line maps command 2 primary line")
 
--- Verify highlights: "▸ Open Pull Request" in JprTitle, only [open]/[local] tags, hover help, and footer in JprMuted (never visible labels).
+-- Verify highlights: "▸ Open Pull Request" in AvaReviewTitle, only [open]/[local] tags, hover help, and footer in AvaReviewMuted (never visible labels).
 assert(
-    vim.deep_equal(collect_highlighted_texts(palette_no_session, "JprTitle"), { "▸ Open Pull Request" }),
-    "selected pointer and label highlighted in JprTitle: " .. vim.inspect(collect_highlighted_texts(palette_no_session, "JprTitle"))
+    vim.deep_equal(collect_highlighted_texts(palette_no_session, "AvaReviewTitle"), { "▸ Open Pull Request" }),
+    "selected pointer and label highlighted in AvaReviewTitle: " .. vim.inspect(collect_highlighted_texts(palette_no_session, "AvaReviewTitle"))
 )
-local muted_no_session = collect_highlighted_texts(palette_no_session, "JprMuted")
+local muted_no_session = collect_highlighted_texts(palette_no_session, "AvaReviewMuted")
 assert(vim.tbl_contains(muted_no_session, "[open]"), "[open] muted")
 assert(vim.tbl_contains(muted_no_session, "[local]"), "[local] muted")
 assert(not vim.tbl_contains(muted_no_session, "Review Current Worktree"), "visible unselected command label is never muted")
@@ -139,7 +139,7 @@ local joined_second = table.concat(palette_second.lines, "\n")
 assert(joined_second:find("Pick an open pull request", 1, true) == nil, "command 1 help removed on hover move")
 assert(joined_second:find("Fetch the latest pull request", 1, true) ~= nil, "command 3 help shown on hover move")
 assert(joined_second:find("Submit Review", 1, true) == nil, "command with when() == false omitted")
-local muted_second = collect_highlighted_texts(palette_second, "JprMuted")
+local muted_second = collect_highlighted_texts(palette_second, "AvaReviewMuted")
 assert(
     not vim.tbl_contains(muted_second, "Open Pull Request") and not vim.tbl_contains(muted_second, "Review Current Worktree"),
     "no visible command label is muted"
@@ -160,8 +160,8 @@ assert(
     "filtered empty palette renders no matching commands message"
 )
 assert(
-    vim.tbl_contains(collect_highlighted_texts(palette_no_matches, "JprMuted"), "  (no matching commands)"),
-    "no matching commands message highlighted in JprMuted"
+    vim.tbl_contains(collect_highlighted_texts(palette_no_matches, "AvaReviewMuted"), "  (no matching commands)"),
+    "no matching commands message highlighted in AvaReviewMuted"
 )
 
 -- 3. create_step_layout_from_state renders header with dots, 1-sentence help, hover-only option help, and footers.
@@ -218,13 +218,13 @@ assert(
     step_one.lines[#step_one.lines] == "[j/k] move  [h] palette  [Enter/l] next  [q/Esc] close",
     "step 1 palette footer: " .. tostring(step_one.lines[#step_one.lines])
 )
-local step_one_titles = collect_highlighted_texts(step_one, "JprTitle")
-assert(vim.tbl_contains(step_one_titles, "Step 1 of 2 · Pull Request Source"), "header title in JprTitle")
-assert(vim.tbl_contains(step_one_titles, "●"), "active dot in JprTitle")
-assert(vim.tbl_contains(step_one_titles, "▸ Pick from Open PRs"), "selected option pointer and label in JprTitle")
-local step_one_muted = collect_highlighted_texts(step_one, "JprMuted")
-assert(vim.tbl_contains(step_one_muted, "○"), "inactive dot in JprMuted")
-assert(vim.tbl_contains(step_one_muted, "[list]"), "option badge in JprMuted")
+local step_one_titles = collect_highlighted_texts(step_one, "AvaReviewTitle")
+assert(vim.tbl_contains(step_one_titles, "Step 1 of 2 · Pull Request Source"), "header title in AvaReviewTitle")
+assert(vim.tbl_contains(step_one_titles, "●"), "active dot in AvaReviewTitle")
+assert(vim.tbl_contains(step_one_titles, "▸ Pick from Open PRs"), "selected option pointer and label in AvaReviewTitle")
+local step_one_muted = collect_highlighted_texts(step_one, "AvaReviewMuted")
+assert(vim.tbl_contains(step_one_muted, "○"), "inactive dot in AvaReviewMuted")
+assert(vim.tbl_contains(step_one_muted, "[list]"), "option badge in AvaReviewMuted")
 
 -- Loading state & validation error & step 2 final footer.
 local step_two_loading = render.create_step_layout_from_state(commands[1], active_steps, 2, {
@@ -236,8 +236,8 @@ assert(
     step_two_loading.lines[1] == "Step 2 of 2 · Open Pull Requests  ● ●",
     "step 2 header dots: " .. tostring(step_two_loading.lines[1])
 )
-local step_two_errors = collect_highlighted_texts(step_two_loading, "JprError")
-assert(vim.tbl_contains(step_two_errors, "Could not load pull requests."), "error_message highlighted in JprError")
+local step_two_errors = collect_highlighted_texts(step_two_loading, "AvaReviewError")
+assert(vim.tbl_contains(step_two_errors, "Could not load pull requests."), "error_message highlighted in AvaReviewError")
 local step_two_joined = table.concat(step_two_loading.lines, "\n")
 assert(step_two_joined:find("  Loading...", 1, true) ~= nil, "loading indicator rendered")
 assert(
@@ -265,8 +265,8 @@ local text_step = {
 local virt_lines_without_error = render.create_virt_lines_from_text_step(text_step, nil, 60)
 assert(
     vim.deep_equal(virt_lines_without_error, {
-        { { "Enter a PR number, #number, or GitHub URL.", "JprMuted" } },
-        { { "", "JprMuted" } },
+        { { "Enter a PR number, #number, or GitHub URL.", "AvaReviewMuted" } },
+        { { "", "AvaReviewMuted" } },
     }),
     "virt_lines without error: " .. vim.inspect(virt_lines_without_error)
 )
@@ -274,10 +274,10 @@ assert(
 local virt_lines_with_error = render.create_virt_lines_from_text_step(text_step, "Invalid PR number.", 60)
 assert(
     vim.deep_equal(virt_lines_with_error, {
-        { { "Enter a PR number, #number, or GitHub URL.", "JprMuted" } },
-        { { "", "JprMuted" } },
-        { { "Invalid PR number.", "JprError" } },
-        { { "", "JprMuted" } },
+        { { "Enter a PR number, #number, or GitHub URL.", "AvaReviewMuted" } },
+        { { "", "AvaReviewMuted" } },
+        { { "Invalid PR number.", "AvaReviewError" } },
+        { { "", "AvaReviewMuted" } },
     }),
     "virt_lines with error: " .. vim.inspect(virt_lines_with_error)
 )
@@ -300,11 +300,11 @@ assert(
 local clamped_high = render.create_palette_layout_from_commands(commands, 99, 80, { has_session = false, is_git_repo = true })
 assert(clamped_high.cursor_line == 2, "out-of-range selected_index clamps to last visible command")
 assert(
-    vim.tbl_contains(collect_highlighted_texts(clamped_high, "JprTitle"), "▸ Review Current Worktree"),
-    "clamped selection highlights last visible command in JprTitle"
+    vim.tbl_contains(collect_highlighted_texts(clamped_high, "AvaReviewTitle"), "▸ Review Current Worktree"),
+    "clamped selection highlights last visible command in AvaReviewTitle"
 )
 assert(
-    not vim.tbl_contains(collect_highlighted_texts(clamped_high, "JprMuted"), "Review Current Worktree"),
+    not vim.tbl_contains(collect_highlighted_texts(clamped_high, "AvaReviewMuted"), "Review Current Worktree"),
     "selected command label is never muted"
 )
 
@@ -317,8 +317,8 @@ assert(step_one_option_two.lines[5] == "  Pick from Open PRs  [list]", "option 1
 assert(step_one_option_two.lines[6] == "▸ Enter PR Number or URL  [manual]", "option 2 selected")
 assert(step_one_option_two.cursor_line == 6, "cursor_line moves to option 2")
 assert(
-    vim.tbl_contains(collect_highlighted_texts(step_one_option_two, "JprTitle"), "▸ Enter PR Number or URL"),
-    "option 2 pointer and label highlighted in JprTitle"
+    vim.tbl_contains(collect_highlighted_texts(step_one_option_two, "AvaReviewTitle"), "▸ Enter PR Number or URL"),
+    "option 2 pointer and label highlighted in AvaReviewTitle"
 )
 assert(step_one_option_two.lines[7]:sub(1, 4) == "    ", "option 2 help indented")
 assert(vim.fn.strdisplaywidth(step_one_option_two.lines[7]) <= 40, "option 2 help wraps within max_width")

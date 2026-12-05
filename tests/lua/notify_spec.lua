@@ -1,10 +1,10 @@
--- Spec for the jpr-owned top-right color-coded floating toast stack and live progress spinners.
+-- Spec for the ava_review-owned top-right color-coded floating toast stack and live progress spinners.
 local root = vim.fs.dirname(vim.fs.dirname(vim.fs.dirname(vim.fn.fnamemodify(debug.getinfo(1, "S").source:sub(2), ":p"))))
 package.path = root .. "/lua/?.lua;" .. root .. "/lua/?/init.lua;" .. package.path
 
-local jpr = require("jpr")
-local highlights = require("jpr.highlights")
-local notify = require("jpr.notify")
+local ava_review = require("ava-review")
+local highlights = require("ava-review.highlights")
+local notify = require("ava-review.notify")
 
 local function assert_eq(actual, expected, label)
     if actual ~= expected then
@@ -21,16 +21,16 @@ end
 -- 1. Semantic highlight links for error (red), success (green), info (blue), warn (amber), progress (blue)
 reset()
 local expected_links = {
-    JprNotifyErrorBorder = "DiagnosticError",
-    JprNotifyErrorTitle = "DiagnosticError",
-    JprNotifySuccessBorder = "DiagnosticOk",
-    JprNotifySuccessTitle = "DiagnosticOk",
-    JprNotifyInfoBorder = "DiagnosticInfo",
-    JprNotifyInfoTitle = "DiagnosticInfo",
-    JprNotifyWarnBorder = "DiagnosticWarn",
-    JprNotifyWarnTitle = "DiagnosticWarn",
-    JprNotifyProgressBorder = "DiagnosticInfo",
-    JprNotifyProgressTitle = "DiagnosticInfo",
+    AvaReviewNotifyErrorBorder = "DiagnosticError",
+    AvaReviewNotifyErrorTitle = "DiagnosticError",
+    AvaReviewNotifySuccessBorder = "DiagnosticOk",
+    AvaReviewNotifySuccessTitle = "DiagnosticOk",
+    AvaReviewNotifyInfoBorder = "DiagnosticInfo",
+    AvaReviewNotifyInfoTitle = "DiagnosticInfo",
+    AvaReviewNotifyWarnBorder = "DiagnosticWarn",
+    AvaReviewNotifyWarnTitle = "DiagnosticWarn",
+    AvaReviewNotifyProgressBorder = "DiagnosticInfo",
+    AvaReviewNotifyProgressTitle = "DiagnosticInfo",
 }
 for group_name, expected_link in pairs(expected_links) do
     local highlight = vim.api.nvim_get_hl(0, { name = group_name, link = true })
@@ -45,10 +45,10 @@ vim.notify = function()
     was_vim_notify_called = true
 end
 local is_test_ok, test_error = pcall(function()
-    jpr.error("something broke")
+    ava_review.error("something broke")
     local toasts = notify.get_toasts()
     assert_eq(#toasts, 1, "one error toast visible")
-    assert_eq(was_vim_notify_called, false, "jpr.notify must not call vim.notify")
+    assert_eq(was_vim_notify_called, false, "ava_review.notify must not call vim.notify")
     local toast = toasts[1]
     assert_eq(toast.kind, "error", "toast kind")
     assert(vim.api.nvim_win_is_valid(toast.win), "toast window must be valid")
@@ -56,22 +56,22 @@ local is_test_ok, test_error = pcall(function()
     assert_eq(window_config.anchor, "NE", "top-right anchor")
     assert_eq(window_config.focusable, false, "non-focusable")
     local window_highlight = vim.api.nvim_get_option_value("winhighlight", { win = toast.win })
-    assert(window_highlight:find("FloatBorder:JprNotifyErrorBorder", 1, true) ~= nil, "red error border: " .. window_highlight)
-    assert(window_highlight:find("FloatTitle:JprNotifyErrorTitle", 1, true) ~= nil, "red error title: " .. window_highlight)
+    assert(window_highlight:find("FloatBorder:AvaReviewNotifyErrorBorder", 1, true) ~= nil, "red error border: " .. window_highlight)
+    assert(window_highlight:find("FloatTitle:AvaReviewNotifyErrorTitle", 1, true) ~= nil, "red error title: " .. window_highlight)
 end)
 vim.notify = original_vim_notify
 assert(is_test_ok, test_error)
 
 -- 3. Color coding for success (green), info (blue), warn (amber)
 reset()
-jpr.success("review submitted")
-jpr.info("3 files changed")
-jpr.warn("ahead of target")
+ava_review.success("review submitted")
+ava_review.info("3 files changed")
+ava_review.warn("ahead of target")
 local color_toasts = notify.get_toasts()
 assert_eq(#color_toasts, 3, "three stacked toasts")
-assert(vim.api.nvim_get_option_value("winhighlight", { win = color_toasts[1].win }):find("JprNotifySuccessBorder", 1, true) ~= nil, "green success border")
-assert(vim.api.nvim_get_option_value("winhighlight", { win = color_toasts[2].win }):find("JprNotifyInfoBorder", 1, true) ~= nil, "blue info border")
-assert(vim.api.nvim_get_option_value("winhighlight", { win = color_toasts[3].win }):find("JprNotifyWarnBorder", 1, true) ~= nil, "amber warn border")
+assert(vim.api.nvim_get_option_value("winhighlight", { win = color_toasts[1].win }):find("AvaReviewNotifySuccessBorder", 1, true) ~= nil, "green success border")
+assert(vim.api.nvim_get_option_value("winhighlight", { win = color_toasts[2].win }):find("AvaReviewNotifyInfoBorder", 1, true) ~= nil, "blue info border")
+assert(vim.api.nvim_get_option_value("winhighlight", { win = color_toasts[3].win }):find("AvaReviewNotifyWarnBorder", 1, true) ~= nil, "amber warn border")
 
 -- 4. Stacking downward without overlap + reflow + max cap eviction
 reset()
@@ -112,13 +112,13 @@ assert(table.concat(lines, "\n"):find("Still submitting...", 1, true) ~= nil, "u
 
 handle:succeed("Review submitted")
 assert_eq(notify.get_toasts()[1].kind, "success", "transitioned to success")
-assert(vim.api.nvim_get_option_value("winhighlight", { win = notify.get_toasts()[1].win }):find("JprNotifySuccessBorder", 1, true) ~= nil, "green border after succeed")
+assert(vim.api.nvim_get_option_value("winhighlight", { win = notify.get_toasts()[1].win }):find("AvaReviewNotifySuccessBorder", 1, true) ~= nil, "green border after succeed")
 
 local fail_handle = notify.progress("Pushing...")
 fail_handle:fail("push failed: rejected")
 local latest = notify.get_toasts()[#notify.get_toasts()]
 assert_eq(latest.kind, "error", "transitioned to error")
-assert(vim.api.nvim_get_option_value("winhighlight", { win = latest.win }):find("JprNotifyErrorBorder", 1, true) ~= nil, "red border after fail")
+assert(vim.api.nvim_get_option_value("winhighlight", { win = latest.win }):find("AvaReviewNotifyErrorBorder", 1, true) ~= nil, "red border after fail")
 
 -- 6. Delayed progress (delay_ms = 150) cancelled before threshold never flickers
 reset()

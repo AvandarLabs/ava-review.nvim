@@ -17,9 +17,9 @@ pub const DEFAULT_SUBMIT_DELAY_MS: u64 = 200;
     rename_all_fields = "camelCase"
 )]
 pub enum AgentThreadState {
-    /// Waiting to be sent to the agent (`:Jpr send` or popup `s`).
+    /// Waiting to be sent to the agent (`:AvaReview send` or popup `s`).
     Unsent,
-    /// Pasted into the agent panel in `round`, awaiting `jpr-review reply`.
+    /// Pasted into the agent panel in `round`, awaiting `ava-review reply`.
     Sent {
         /// 1-based dispatch round number recorded in `rounds.jsonl`.
         round: u64,
@@ -121,7 +121,7 @@ pub struct AgentLaunchPlan {
     /// Whether this PR already launched an agent session earlier (`true` when
     /// `session.json` already held `session_id` for `kind`).
     pub is_resume: bool,
-    /// Unix socket path exposed to the agent as `JPR_SOCKET`, when serving.
+    /// Unix socket path exposed to the agent as `AVA_REVIEW_SOCKET`, when serving.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub socket: Option<String>,
     /// Delivery profile for pasting prompts into the terminal.
@@ -135,7 +135,7 @@ pub struct AgentLaunchPlan {
 pub enum AgentRoundKind {
     /// Batch or single-thread dispatch of reviewer local comments.
     Send,
-    /// Pre-pass review request (`:Jpr prepass`).
+    /// Pre-pass review request (`:AvaReview prepass`).
     Prepass,
     /// Restore-conflict resolution request after a dirty-worktree fast-forward.
     Conflict,
@@ -174,7 +174,7 @@ pub struct AgentDispatch {
     pub profile: AgentProfile,
 }
 
-/// One agent-authored finding supplied to `jpr-review prepass-write`.
+/// One agent-authored finding supplied to `ava-review prepass-write`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct PrepassFinding {
@@ -257,7 +257,7 @@ mod tests {
             round: 1,
             kind: AgentRoundKind::Send,
             thread_ids: vec!["loc-1".into()],
-            prompt: "Run jpr-review guide".into(),
+            prompt: "Run ava-review guide".into(),
             sent_at: 42,
         };
         let encoded = serde_json::to_value(&round).unwrap();

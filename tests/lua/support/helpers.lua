@@ -111,14 +111,14 @@ function M.current_text()
     return table.concat(M.current_lines(), "\n")
 end
 
---- Finds the open floating `jpr-tui` results window (falling back to the current float).
+--- Finds the open floating `ava-review-tui` results window (falling back to the current float).
 function M.palette_results_window()
     for _, window in ipairs(vim.api.nvim_list_wins()) do
         if vim.api.nvim_win_is_valid(window) then
             local config = vim.api.nvim_win_get_config(window)
             if config.relative and config.relative ~= "" then
                 local buffer = vim.api.nvim_win_get_buf(window)
-                if vim.bo[buffer].filetype == "jpr-tui" then
+                if vim.bo[buffer].filetype == "ava-review-tui" then
                     return window
                 end
             end

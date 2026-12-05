@@ -1,6 +1,6 @@
 -- Compose specs: open_new, empty/valid submit, cancel/confirm/wipe, and suggestion fences.
 local function test_compose_title_builders_emit_short_mode_badges(line_anchor)
-    local editor = require("jpr.comments.compose.editor")
+    local editor = require("ava-review.comments.compose.editor")
     local file_anchor = { file = "README.md", kind = "file", side = "RIGHT" }
     local range_anchor = { file = "README.md", kind = "range", side = "RIGHT", start = 1, ["end"] = 3 }
     local pr_anchor = { kind = "pr", side = "RIGHT" }
@@ -44,7 +44,7 @@ local function test_open_new_and_submit_behavior(context)
     assert(helpers.window_title(compose_window) == " [github] README.md:2 ", helpers.window_title(compose_window))
     assert(vim.bo[compose_buffer].buftype == "nofile", "compose buftype is nofile")
     assert(vim.bo[compose_buffer].filetype == "markdown", "compose filetype is markdown")
-    assert(vim.bo[compose_buffer].omnifunc == "v:lua.require'jpr.comments.mentions'.omnifunc", "compose sets omnifunc")
+    assert(vim.bo[compose_buffer].omnifunc == "v:lua.require'ava-review.comments.mentions'.omnifunc", "compose sets omnifunc")
 
     context.captured.errors = {}
     local comments_before = #helpers.read_requests(log, "comment")

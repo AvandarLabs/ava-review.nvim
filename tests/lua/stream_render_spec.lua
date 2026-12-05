@@ -1,7 +1,7 @@
 local root = vim.fs.dirname(vim.fs.dirname(vim.fs.dirname(vim.fn.fnamemodify(debug.getinfo(1, "S").source:sub(2), ":p"))))
 package.path = root .. "/lua/?.lua;" .. root .. "/lua/?/init.lua;" .. package.path
 
-local stream = require("jpr.render.stream")
+local stream = require("ava-review.render.stream")
 
 local function create_cell(line, text, change, words)
     return { line = line, text = text, change = change, words = words or {} }
@@ -35,13 +35,13 @@ assert(vim.deep_equal(column.lines, {
     "▾ ● c.png  +0 -0",
     "  binary file",
 }), vim.inspect(column.lines))
-assert(column.line_groups[1] == "JprFileHeader" and column.line_groups[2] == "JprHunk", "headers")
+assert(column.line_groups[1] == "AvaReviewFileHeader" and column.line_groups[2] == "AvaReviewHunk", "headers")
 assert(column.line_groups[3] == nil, "context is not colored")
-assert(column.line_groups[4] == "JprDiffDelete" and column.line_groups[5] == "JprDiffAdd", "changes")
-assert(column.line_groups[10] == "JprMuted", "notes are muted")
+assert(column.line_groups[4] == "AvaReviewDiffDelete" and column.line_groups[5] == "AvaReviewDiffAdd", "changes")
+assert(column.line_groups[10] == "AvaReviewMuted", "notes are muted")
 assert(vim.deep_equal(column.highlights, {
-    { line = 3, col_start = 18, col_end = 19, group = "JprDiffDeleteText" },
-    { line = 4, col_start = 18, col_end = 19, group = "JprDiffAddText" },
+    { line = 3, col_start = 18, col_end = 19, group = "AvaReviewDiffDeleteText" },
+    { line = 4, col_start = 18, col_end = 19, group = "AvaReviewDiffAddText" },
 }), vim.inspect(column.highlights))
 assert(vim.deep_equal(unified.targets[4], { path = "a.rs", line = 2 }), "a removed line leads to its place")
 assert(vim.deep_equal(unified.targets[6], { path = "b.rs", line = 1 }), "a header leads to the top")
@@ -83,7 +83,7 @@ local split = stream.create_layout_from_stream({
 assert(#split.columns == 2, "two columns")
 assert(vim.deep_equal(split.columns[1].lines, { "▾   a.rs  +1 -1", "@@ -1,2 +1,2 @@", "    1   keep", "    2 - x = 1", "" }), vim.inspect(split.columns[1].lines))
 assert(vim.deep_equal(split.columns[2].lines, { "▾   a.rs  +1 -1", "@@ -1,2 +1,2 @@", "    1   keep", "    2 + x = 2", "    3 + y" }), vim.inspect(split.columns[2].lines))
-assert(split.columns[1].line_groups[5] == "JprDiffFiller", "filler keeps the columns aligned")
+assert(split.columns[1].line_groups[5] == "AvaReviewDiffFiller", "filler keeps the columns aligned")
 assert(split.columns[2].highlights[1].col_start == 12, "the split gutter is 8 bytes")
 assert(vim.deep_equal(column.code_rows, {
     { line = 2, path = "a.rs", gutter_length = 14, text = "keep", change = "context", left_line = 1, right_line = 1, hunk_index = 1 },
@@ -214,7 +214,7 @@ local threaded_unified_rows = {
 local compact_unified = stream.create_layout_from_stream({ mode = "unified", rows = threaded_unified_rows }, { expanded = false })
 local compact_column = compact_unified.columns[1]
 assert(compact_column.lines[2] == "  ✎ @bob: file note", vim.inspect(compact_column.lines))
-assert(compact_column.line_groups[2] == "JprThreadDraft", vim.inspect(compact_column.line_groups))
+assert(compact_column.line_groups[2] == "AvaReviewThreadDraft", vim.inspect(compact_column.line_groups))
 assert(vim.deep_equal(compact_unified.thread_lines, { 2, 5, 6 }), vim.inspect(compact_unified.thread_lines))
 assert(compact_unified.threads_by_line[2][1].threadId == "T_FILE", vim.inspect(compact_unified.threads_by_line))
 assert(compact_unified.threads_by_line[5][1].threadId == "T_LEFT", vim.inspect(compact_unified.threads_by_line))
@@ -275,9 +275,9 @@ assert(#right_only_compact_split.columns[2].eol_marks == 1, "right column gets e
 local expanded_split = stream.create_layout_from_stream({ mode = "split", rows = threaded_split_rows }, { expanded = true })
 local left_split, right_split = expanded_split.columns[1], expanded_split.columns[2]
 assert(#left_split.lines == #right_split.lines, "expanded split keeps identical line counts for scrollbind")
--- File thread expands in right column (lines 3..6), so left column has JprDiffFiller lines there.
+-- File thread expands in right column (lines 3..6), so left column has AvaReviewDiffFiller lines there.
 assert(right_split.lines[3]:find("  │ @bob [draft]", 1, true), vim.inspect(right_split.lines))
-assert(left_split.lines[3] == "" and left_split.line_groups[3] == "JprDiffFiller", vim.inspect(left_split.line_groups))
+assert(left_split.lines[3] == "" and left_split.line_groups[3] == "AvaReviewDiffFiller", vim.inspect(left_split.line_groups))
 -- Line 2 has both a LEFT thread and a RIGHT thread; left has carol, right has alice.
 local left_joined = table.concat(left_split.lines, "\n")
 local right_joined = table.concat(right_split.lines, "\n")
@@ -286,7 +286,7 @@ assert(not left_joined:find("@alice", 1, true), left_joined)
 assert(right_joined:find("  │ @alice", 1, true), right_joined)
 assert(not right_joined:find("@carol", 1, true), right_joined)
 
--- Single-sided thread on a split line pads the opposite column with JprDiffFiller.
+-- Single-sided thread on a split line pads the opposite column with AvaReviewDiffFiller.
 local right_only_split = stream.create_layout_from_stream({
     mode = "split",
     rows = {
@@ -296,7 +296,7 @@ local right_only_split = stream.create_layout_from_stream({
     },
 }, { expanded = true })
 assert(#right_only_split.columns[1].lines == #right_only_split.columns[2].lines, "single-sided split padded")
-assert(right_only_split.columns[1].lines[4] == "" and right_only_split.columns[1].line_groups[4] == "JprDiffFiller", vim.inspect(right_only_split.columns[1]))
+assert(right_only_split.columns[1].lines[4] == "" and right_only_split.columns[1].line_groups[4] == "AvaReviewDiffFiller", vim.inspect(right_only_split.columns[1]))
 assert(right_only_split.columns[2].lines[4]:find("  │ @alice", 1, true), vim.inspect(right_only_split.columns[2]))
 
 local local_file_thread = {
@@ -321,7 +321,7 @@ local local_stream = stream.create_layout_from_stream({
     },
 }, { expanded = false })
 assert(local_stream.columns[1].lines[2] == "  ◆ @pablo: add doc comment [local · unsent]", vim.inspect(local_stream.columns[1].lines))
-assert(local_stream.columns[1].line_groups[2] == "JprThreadLocal", vim.inspect(local_stream.columns[1].line_groups))
+assert(local_stream.columns[1].line_groups[2] == "AvaReviewThreadLocal", vim.inspect(local_stream.columns[1].line_groups))
 
 assert(
     stream.build_file_header({ path = "src/gone.rs", additions = 0, deletions = 25, viewed = "UNVIEWED", folded = false, status = "deleted" })

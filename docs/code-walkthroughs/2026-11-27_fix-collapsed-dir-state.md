@@ -33,7 +33,7 @@ crates/
 ├── review-rpc/src/
 │   └── server.rs
 └── review-store-fs/
-lua/jpr/
+lua/ava-review/
 ├── render/
 │   └── panel.lua        (changed)
 ├── session/
@@ -51,10 +51,10 @@ lua/jpr/
 | `collapsed.rs` | Pure Rust rules deciding which sidebar directory paths stay collapsed after a GitHub pull, a local worktree file edit, or a user expand. Called by `review-core/session` before it saves `local.json` (the per-PR local state file). |
 | `tree.rs` | Pure Rust builder that turns changed file paths into ordered sidebar `TreeRow`s, combining any directory whose only child is another directory into one joined directory row<sup>G4</sup> (for example `docs/x`). Used by `review-core/session` when expanding directories and by `review-core`'s `SessionView` presenter (`presenter.rs`). |
 | `review-core/session` | The `ReviewSession` facade holding one review's in-memory state and saving updates through the `ReviewStore` port (`review-store-fs`). Its submodules (`session/collapsed.rs`, `sync.rs`, `local_files.rs`, `link.rs`) handle directory toggles, GitHub pulls, local worktree file edits, and linking an unlinked local worktree review<sup>G5</sup> into an existing pull request. |
-| `server.rs` | The `jpr-review serve` JSON-RPC stdio server that reads requests from Neovim sequentially in one loop and locks a single `Mutex<ReviewSession>` shared across the running review (including the background watcher and Unix socket server). Because each stdio request runs to completion while holding that mutex, a long `stream` request blocks later `setCollapsed` requests. |
+| `server.rs` | The `ava-review serve` JSON-RPC stdio server that reads requests from Neovim sequentially in one loop and locks a single `Mutex<ReviewSession>` shared across the running review (including the background watcher and Unix socket server). Because each stdio request runs to completion while holding that mutex, a long `stream` request blocks later `setCollapsed` requests. |
 | `review-store-fs` | File-backed store that reads and atomically writes each review's per-PR JSON files on disk: `session.json` (daemon metadata and last-synced pull request), `local.json` (collapsed directories, local threads, and viewed states<sup>G11</sup> for local-only files<sup>G6</sup>), `viewed.json` (PR changed files and their viewed states), and `github.json` (queued viewed marks<sup>G7</sup> and GitHub thread sync state). Implements the `ReviewStore` port that `review-core/session` saves through. |
 | `render/panel.lua` | Pure Lua formatter that turns a `SessionView`'s file tree and collapsed-directory list into sidebar text lines, icons, and counts. Called by `views/panel.lua` on every sidebar redraw. |
-| `session/init.lua` | Neovim tab session coordinator that owns one review tab's latest `SessionView` and sends JSON-RPC requests to `jpr-review serve`. Routes view updates to `views/panel.lua`, `views/stream`, and per-file diff views. |
+| `session/init.lua` | Neovim tab session coordinator that owns one review tab's latest `SessionView` and sends JSON-RPC requests to `ava-review serve`. Routes view updates to `views/panel.lua`, `views/stream`, and per-file diff views. |
 | `views/panel.lua` | Neovim window controller for the left PR sidebar panel and its directory keys (`h`, `l`, `<CR>`). Sends `setCollapsed` requests through `session/init.lua` and redraws the sidebar buffer via `render/panel.lua`. |
 | `views/stream` | Controller for the full-PR diff stream<sup>G1</sup> buffer in Neovim's main window beside the sidebar, showing all changed files in unified or split layout. Refreshed by `session/init.lua` via a `stream` JSON-RPC request to the engine. |
 
@@ -241,7 +241,7 @@ impl ReviewSession {
 
 #### The Problem
 
-A reviewer can start a local worktree review<sup>G5</sup> with `:Jpr local` before opening a pull request, then run `:Jpr sync` to link that local review into an existing pull request that already has a store snapshot<sup>G9</sup> on disk (`viewed.json`, `github.json`, and `local.json`). Previously, `merge_preexisting_pr_snapshot` unioned `prior.local.collapsed_dirs` into `self.saved.local.collapsed_dirs` but left `self.saved.files` empty. When `apply_pull` ran immediately afterward, it built `previous` from the empty `self.saved.files`, so every file already Dismissed<sup>G2</sup> on GitHub looked newly dismissed and expanded its collapsed directory.
+A reviewer can start a local worktree review<sup>G5</sup> with `:AvaReview local` before opening a pull request, then run `:AvaReview sync` to link that local review into an existing pull request that already has a store snapshot<sup>G9</sup> on disk (`viewed.json`, `github.json`, and `local.json`). Previously, `merge_preexisting_pr_snapshot` unioned `prior.local.collapsed_dirs` into `self.saved.local.collapsed_dirs` but left `self.saved.files` empty. When `apply_pull` ran immediately afterward, it built `previous` from the empty `self.saved.files`, so every file already Dismissed<sup>G2</sup> on GitHub looked newly dismissed and expanded its collapsed directory.
 
 #### The Solution
 
@@ -279,9 +279,9 @@ Separate from the automatic sync and edit rules in §4, this strand explains how
 
 #### The Solution
 
-`is_directory_collapsed` in `lua/jpr/render/panel.lua` checks exact membership for the row's full `dir_path` first. When the row's display `segment` contains `"/"` (for example, under `parent_dir = "apps"`, a joined directory row<sup>G4</sup> with `segment = "docs/x"` and `dir_path = "apps/docs/x"`), it walks each intermediate path built from `parent_dir` plus each slash-delimited part of `segment` (`"apps/docs"`, then `"apps/docs/x"`). If any prefix is `true` in `collapsed_dirs`, the joined directory row renders collapsed (`▸ docs/x/ (0/1)`) and hides its descendants.
+`is_directory_collapsed` in `lua/ava-review/render/panel.lua` checks exact membership for the row's full `dir_path` first. When the row's display `segment` contains `"/"` (for example, under `parent_dir = "apps"`, a joined directory row<sup>G4</sup> with `segment = "docs/x"` and `dir_path = "apps/docs/x"`), it walks each intermediate path built from `parent_dir` plus each slash-delimited part of `segment` (`"apps/docs"`, then `"apps/docs/x"`). If any prefix is `true` in `collapsed_dirs`, the joined directory row renders collapsed (`▸ docs/x/ (0/1)`) and hides its descendants.
 
-**File: `lua/jpr/render/panel.lua`**
+**File: `lua/ava-review/render/panel.lua`**
 
 ```lua {8-14}
 local function is_directory_collapsed(collapsed_dirs, parent_dir, segment, dir_path)
@@ -347,13 +347,13 @@ Independent of the collapse-set rules in §4 and §5, this strand explains why r
 
 ### The Problem
 
-After a `setCollapsed` JSON-RPC request returned an updated `SessionView`, `request_set_collapsed` in `lua/jpr/views/panel.lua` called `require("jpr.session").show(session, updated_view)`. Before the main-window diff stream<sup>G1</sup> had opened (`session.stream_opened == false`), `session.show` set `session.stream_opened = true` and unconditionally called `stream.show`, firing a `stream` JSON-RPC request; on later calls, it ran `stream.refresh` (which fires a `stream` request whenever the stream buffer is visible and its view or mode key differs from the last drawn stream) plus `diff.reconcile` or `diff.redraw_all`. Inside `crates/review-rpc`, `answer_requests` handles stdio JSON-RPC lines sequentially in one loop while `handle_stream_with_progress` holds the single `Mutex<ReviewSession>`. Building a diff stream for a pull request with hundreds of files held that loop and mutex until every file diff finished computing, queueing subsequent `setCollapsed` requests behind it so they were aborted (`vim.fn.jobstop` on `VimLeavePre`) before reaching disk when the reviewer quit Neovim while the stream was still building.
+After a `setCollapsed` JSON-RPC request returned an updated `SessionView`, `request_set_collapsed` in `lua/ava-review/views/panel.lua` called `require("ava-review.session").show(session, updated_view)`. Before the main-window diff stream<sup>G1</sup> had opened (`session.stream_opened == false`), `session.show` set `session.stream_opened = true` and unconditionally called `stream.show`, firing a `stream` JSON-RPC request; on later calls, it ran `stream.refresh` (which fires a `stream` request whenever the stream buffer is visible and its view or mode key differs from the last drawn stream) plus `diff.reconcile` or `diff.redraw_all`. Inside `crates/review-rpc`, `answer_requests` handles stdio JSON-RPC lines sequentially in one loop while `handle_stream_with_progress` holds the single `Mutex<ReviewSession>`. Building a diff stream for a pull request with hundreds of files held that loop and mutex until every file diff finished computing, queueing subsequent `setCollapsed` requests behind it so they were aborted (`vim.fn.jobstop` on `VimLeavePre`) before reaching disk when the reviewer quit Neovim while the stream was still building.
 
 ### The Solution
 
-`lua/jpr/session/init.lua` extracts `normalize_session_view` and adds `M.show_panel_only(session, view)`, which stores the normalized view on `session.view` and redraws only `panel.render`. `normalize_session_view` copies the incoming view when modifying it instead of mutating it in place, keeping two client-side fields intact: `isReadOnly` (so a tab that fell back to read-only mode after engine crashes keeps its `[read-only]` badge) and any pre-sync placeholder `pr` metadata (the pull request number and title shown in the sidebar before the first sync populates commit SHAs). `request_set_collapsed` now calls `session.show_panel_only` instead of `session.show`, leaving the main-window diff stream<sup>G1</sup> (`views/stream`) and per-file diff views (`views/diff`) untouched. Calling `session.show_panel_only` eliminates `stream` requests caused by directory toggles; a `setCollapsed` sent while an unrelated `stream` request (such as initial startup loading or `:Jpr stream`) is already in flight still waits behind that request on the engine's stdio loop.
+`lua/ava-review/session/init.lua` extracts `normalize_session_view` and adds `M.show_panel_only(session, view)`, which stores the normalized view on `session.view` and redraws only `panel.render`. `normalize_session_view` copies the incoming view when modifying it instead of mutating it in place, keeping two client-side fields intact: `isReadOnly` (so a tab that fell back to read-only mode after engine crashes keeps its `[read-only]` badge) and any pre-sync placeholder `pr` metadata (the pull request number and title shown in the sidebar before the first sync populates commit SHAs). `request_set_collapsed` now calls `session.show_panel_only` instead of `session.show`, leaving the main-window diff stream<sup>G1</sup> (`views/stream`) and per-file diff views (`views/diff`) untouched. Calling `session.show_panel_only` eliminates `stream` requests caused by directory toggles; a `setCollapsed` sent while an unrelated `stream` request (such as initial startup loading or `:AvaReview stream`) is already in flight still waits behind that request on the engine's stdio loop.
 
-**File: `lua/jpr/session/init.lua`**
+**File: `lua/ava-review/session/init.lua`**
 
 ```lua {2-4}
 function M.show_panel_only(session, view)
@@ -390,12 +390,12 @@ sequenceDiagram
 > | **setCollapsed** | JSON-RPC request persisting one directory's collapsed state in `local.json`. |
 > | **collapsedDirs** | Sorted set of collapsed directory paths saved in `local.json`. |
 > | **SessionView** | Updated review view returned to Neovim over stdio JSON-RPC. |
-> | **show_panel_only** | `lua/jpr/session/init.lua` entry point that updates `session.view` and redraws only the sidebar panel. |
+> | **show_panel_only** | `lua/ava-review/session/init.lua` entry point that updates `session.view` and redraws only the sidebar panel. |
 > | **stream RPC** | JSON-RPC `stream` request that builds the full-PR diff stream<sup>G1</sup> buffer. |
 
 ## 7. Interface changes
 
-`jpr-nvim` runs exclusively inside a terminal Neovim session with no browser or GUI screenshot harness, so automated screenshots are blocked by the absence of a browser rendering surface; the ASCII wireframes below show the Neovim split layout and the exact rendered sidebar rows verified by `tests/lua/panel_render_spec.lua`.
+`ava-review.nvim` runs exclusively inside a terminal Neovim session with no browser or GUI screenshot harness, so automated screenshots are blocked by the absence of a browser rendering surface; the ASCII wireframes below show the Neovim split layout and the exact rendered sidebar rows verified by `tests/lua/panel_render_spec.lua`.
 
 ```text
 Neovim review tab layout:
@@ -443,7 +443,7 @@ Key:
 
 - Newly added Unviewed<sup>G10</sup> files pushed to a pull request do not auto-expand a directory that the reviewer already collapsed.
 - Collapsing a directory in the sidebar does not collapse or filter file folds inside the main-window diff stream<sup>G1</sup> buffer.
-- Plugin installations managed by Lazy.nvim must be updated (`:Lazy update jpr-nvim`) or rebuilt (`:Lazy build jpr-nvim` or `cargo build --release -p jpr-review`) after merging so Neovim runs the rebuilt `jpr-review` binary.
+- Plugin installations managed by Lazy.nvim must be updated (`:Lazy update ava-review.nvim`) or rebuilt (`:Lazy build ava-review.nvim` or `cargo build --release -p ava-review`) after merging so Neovim runs the rebuilt `ava-review` binary.
 
 <div style="page-break-before: always"></div>
 
@@ -457,23 +457,23 @@ Key:
    just check
    ```
 
-2. Build the release `jpr-review` binary so Neovim launches the updated engine:
+2. Build the release `ava-review` binary so Neovim launches the updated engine:
 
    ```sh
-   cargo build --release -p jpr-review
+   cargo build --release -p ava-review
    ```
 
-3. Open a multi-directory pull request in Neovim with `:Jpr open <number>` (or its alias `:Jpr review <number>`). In the left sidebar panel, move to a nested subdirectory such as `apps/other/`, press `h` to collapse it, move to its parent `apps/`, press `h` to collapse it, and collapse a second top-level directory such as `lib/`.
+3. Open a multi-directory pull request in Neovim with `:AvaReview open <number>` (or its alias `:AvaReview review <number>`). In the left sidebar panel, move to a nested subdirectory such as `apps/other/`, press `h` to collapse it, move to its parent `apps/`, press `h` to collapse it, and collapse a second top-level directory such as `lib/`.
    - **Before this change:** On large pull requests before the diff stream<sup>G1</sup> had opened (or while the visible stream needed a refresh), the first `h` triggered a `stream` RPC request that stalled subsequent `setCollapsed` calls behind the engine's stdio loop and session mutex so collapses were lost on quit.
    - **Now:** Each `h` updates the sidebar immediately without issuing a `stream` request and writes `collapsedDirs` to `local.json`.
 4. Quit Neovim with `:qa` and reopen the same pull request.
    - **Before this change:** Collapsed directories reopened on restart when stalls prevented saves, when local-only directories were pruned before worktree scanning, or when Unviewed<sup>G10</sup> files triggered auto-expansion.
    - **Now:** Both `apps/` and `lib/` remain collapsed (`▸`).
 5. Press `l` or `<CR>` on `apps/`. Confirm previously expanded child directories (such as `apps/cli/`) render expanded (`▾`) while `apps/other/` remains collapsed (`▸`).
-6. With `apps/` still expanded from step 5, mark a file inside `apps/cli/` as viewed, then collapse `apps/`. Next, either edit a local-only worktree file<sup>G6</sup> under `apps/cli/` on disk or push a commit so GitHub marks a PR file under `apps/cli/` as Dismissed<sup>G2</sup>, and run `:Jpr sync`.
+6. With `apps/` still expanded from step 5, mark a file inside `apps/cli/` as viewed, then collapse `apps/`. Next, either edit a local-only worktree file<sup>G6</sup> under `apps/cli/` on disk or push a commit so GitHub marks a PR file under `apps/cli/` as Dismissed<sup>G2</sup>, and run `:AvaReview sync`.
    - **Before this change:** Local disk edits left collapsed parent directories closed, and GitHub syncs also reopened collapsed directories for Unviewed<sup>G10</sup> files.
    - **Now:** Only the direct parent directories leading to the newly dismissed<sup>G2</sup> file (`apps/` and `apps/cli/`) open; `apps/other/` and `lib/` stay collapsed.
-7. Re-collapse `apps/` while that file is still Dismissed<sup>G2</sup>, quit Neovim, reopen the pull request, and run `:Jpr sync`. Confirm `apps/` stays collapsed because no new transition to Dismissed occurred.
+7. Re-collapse `apps/` while that file is still Dismissed<sup>G2</sup>, quit Neovim, reopen the pull request, and run `:AvaReview sync`. Confirm `apps/` stays collapsed because no new transition to Dismissed occurred.
 8. To verify the joined directory row<sup>G4</sup> and local-to-PR link edge cases without manual git fixture setup, run each targeted unit spec and confirm every test passes:
 
    ```sh
@@ -502,7 +502,7 @@ Key:
 | **G2** Dismissed | The viewed state<sup>G11</sup> assigned when a file the reviewer previously marked viewed changes afterward, either from new commits on GitHub or a local disk edit to a local-only file<sup>G6</sup>. Signals that the file needs re-review (`ViewedState::Dismissed` in Rust, `DISMISSED` in JSON). |
 | **G3** Empty-directory pruning | Removing a directory path from the saved collapsed list (`collapsedDirs`) during a GitHub sync once no pull-request or local-only changed files remain under that directory. Prevents stale paths from accumulating after files are deleted or reverted. |
 | **G4** Joined directory row | A single sidebar tree row that combines a chain of directories where each outer directory contains only one child directory and no direct files, such as `docs` and `x` rendered together as `docs/x/`. Built by `create_file_tree_from_paths` so single-child directory chains occupy one line. |
-| **G5** Local review (local worktree review) | A review session opened directly on a local git branch (`:Jpr local`) before it is attached to a GitHub pull request. Running `:Jpr sync` links it in place to an open pull request on that branch once one exists. |
+| **G5** Local review (local worktree review) | A review session opened directly on a local git branch (`:AvaReview local`) before it is attached to a GitHub pull request. Running `:AvaReview sync` links it in place to an open pull request on that branch once one exists. |
 | **G6** Local-only file (local-only worktree file) | A file changed in the local git worktree relative to the merge base that is not yet in the pull request's file list on GitHub. Its viewed state<sup>G11</sup> is stored in `local.json` (`localViewed`) rather than synced to GitHub. |
 | **G7** Queued viewed mark | A viewed or unviewed<sup>G10</sup> toggle made by the reviewer that has not yet been accepted by GitHub (for example while offline or after a transient error), saved in `github.json` (`queuedViewed`) for automatic retry. Until GitHub accepts it, the queued mark overrides what a pull returns. |
 | **G8** Reconciled state | A pull-request file's effective viewed state<sup>G11</sup> (`file.viewed`) after a GitHub sync overlays any locally queued viewed marks<sup>G7</sup> from `github.json` on top of the states returned by GitHub. |

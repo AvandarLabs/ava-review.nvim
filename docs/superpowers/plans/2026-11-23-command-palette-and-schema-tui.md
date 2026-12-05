@@ -1,10 +1,10 @@
-# Interactive Command Palette, Schema-to-TUI Engine & Cmdline Abbreviation Fix Implementation Plan
+# Interactive Command Palette & Schema-to-TUI Engine Implementation Plan
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** Build a reusable declarative command-schema-to-TUI engine across both `jpr-nvim` (Lua) and `jpr-review` (Rust), add `jpr-review prs`, wire bare `:Jpr` as a Command Palette and `:Jpr open` as an open-PR stepper picker, codify the interactive command invariant in `AGENTS.md`, and fix command-position cmdline abbreviations in `jpsyx-configs`.
+**Goal:** Build a reusable declarative command-schema-to-TUI engine across both `ava-review.nvim` (Lua) and `ava-review` (Rust), add `ava-review prs`, wire bare `:AvaReview` as a Command Palette and `:AvaReview open` as an open-PR stepper picker, and codify the interactive command invariant in `AGENTS.md`.
 
-**Architecture:** Both the Rust crate `crates/cli-tui` (non-`review-*`, keeping `review-*` crates UI-free per `dependency_rule.rs`) and the Lua package `lua/jpr/tui/` implement the same declarative schema model (`CommandSpec`, `StepSpec`, `when` discriminant predicates, smart defaults, pure state/layout builders). Menu steps run in Normal mode (`j`/`k`/`<Down>`/`<Up>`, `h`/`<Left>`/`<S-Tab>` Back, `l`/`<Right>`/`<Tab>`/`<CR>` Confirm/Forward, `q`/`<Esc>` Cancel) with hover-only dim 1-sentence helper text on a second indented line; text input steps start in Insert mode prefilled with smart defaults (`<S-Tab>` Back, `<Tab>`/`<CR>` Confirm/Forward, `<Esc>` Normal/Cancel).
+**Architecture:** Both the Rust crate `crates/cli-tui` (non-`review-*`, keeping `review-*` crates UI-free per `dependency_rule.rs`) and the Lua package `lua/ava-review/tui/` implement the same declarative schema model (`CommandSpec`, `StepSpec`, `when` discriminant predicates, smart defaults, pure state/layout builders). Menu steps run in Normal mode (`j`/`k`/`<Down>`/`<Up>`, `h`/`<Left>`/`<S-Tab>` Back, `l`/`<Right>`/`<Tab>`/`<CR>` Confirm/Forward, `q`/`<Esc>` Cancel) with hover-only dim 1-sentence helper text on a second indented line; text input steps start in Insert mode prefilled with smart defaults (`<S-Tab>` Back, `<Tab>`/`<CR>` Confirm/Forward, `<Esc>` Normal/Cancel).
 
 **Tech Stack:** Rust (edition 2024, `clap`, `serde_json`, `anyhow`, `crossterm`), Lua (Neovim 0.11+ floating windows + extmarks + `vim.system`), headless Neovim test runner (`./scripts/test-lua.sh`), `just check`.
 
@@ -18,19 +18,18 @@
 | `crates/review-model/src/pr.rs`, `lib.rs` | `PullRequestSummary` domain model |
 | `crates/review-forge-github/src/pr.rs`, `lib.rs` | `PR_LIST_FIELDS`, `parse_pr_list`, `GhForge::list_args`, `GhForge::open_pull_requests` |
 | `crates/cli-tui/Cargo.toml`, `src/{lib,schema,state,render,runner}.rs` | Reusable Rust schema-to-TUI crate (pure state machine, pure ANSI renderer, `crossterm` stderr TTY runner) |
-| `crates/jpr-review/Cargo.toml`, `src/{lib,main,cli,tui_schema}.rs`, `src/commands/{mod,prs}.rs` | `Command::Prs`, declarative `tui_schema` for all 8 CLI commands, bare-invocation TTY palette / non-TTY help, TTY missing-option steppers |
-| `lua/jpr/tui/schema.lua` | Pure Lua schema validation, discriminant-first step resolution, smart defaults, stale-answer pruning |
-| `lua/jpr/tui/render.lua` | Pure Lua palette & stepper layout + extmarks (hover-only dim 1-sentence helper line, step counter, word wrapping) |
-| `lua/jpr/tui/wizard.lua` | Floating rounded modal controller (Normal menu steps, Insert text steps via `virt_lines_above`, async loading, Back/Forward, `CursorMoved`) |
-| `lua/jpr/commands/schema.lua` | Single source of truth for all 14 `:Jpr` subcommands (labels, `[id]`, 1-sentence helper text, discriminants, smart defaults) |
-| `plugin/jpr.lua`, `lua/jpr/init.lua`, `lua/jpr/session/{init,commands}.lua`, `lua/jpr/agent.lua` | `nargs = "*"`, `M.VERSION = "0.5.1"`, bare `:Jpr` palette, `:Jpr open` PR picker, direct optional args (`toggle`, `comment`, `agent`) |
+| `crates/ava-review/Cargo.toml`, `src/{lib,main,cli,tui_schema}.rs`, `src/commands/{mod,prs}.rs` | `Command::Prs`, declarative `tui_schema` for all 8 CLI commands, bare-invocation TTY palette / non-TTY help, TTY missing-option steppers |
+| `lua/ava-review/tui/schema.lua` | Pure Lua schema validation, discriminant-first step resolution, smart defaults, stale-answer pruning |
+| `lua/ava-review/tui/render.lua` | Pure Lua palette & stepper layout + extmarks (hover-only dim 1-sentence helper line, step counter, word wrapping) |
+| `lua/ava-review/tui/wizard.lua` | Floating rounded modal controller (Normal menu steps, Insert text steps via `virt_lines_above`, async loading, Back/Forward, `CursorMoved`) |
+| `lua/ava-review/commands/schema.lua` | Single source of truth for all 14 `:AvaReview` subcommands (labels, `[id]`, 1-sentence helper text, discriminants, smart defaults) |
+| `plugin/ava-review.lua`, `lua/ava-review/init.lua`, `lua/ava-review/session/{init,commands}.lua`, `lua/ava-review/agent.lua` | `nargs = "*"`, `M.VERSION = "0.5.1"`, bare `:AvaReview` palette, `:AvaReview open` PR picker, direct optional args (`toggle`, `comment`, `agent`) |
 | `tests/lua/tui_{schema,render,wizard}_spec.lua`, `tests/lua/{command,session_lifecycle,build_and_binary}_spec.lua` | Headless Neovim unit & integration tests |
 | `AGENTS.md`, `docs/rules/cli-{ux,rust}.md`, `docs/{architecture,protocol,decisions}.md`, `README.md` | Permanent interactive schema-to-TUI invariant + updated architecture/version/usage docs |
-| `jpsyx-configs/home/.config/nvim/{init.lua,tests/file_actions_spec.lua,commands.yaml,docs/CHANGELOG.md,lazy-lock.json}` | Command-position `<expr>` abbreviation fix + `:Lazy! update jpr-nvim` (post-merge Task 9) |
 
 ---
 
-### Task 1: Add `PullRequestSummary`, `GhForge::open_pull_requests`, and `jpr-review prs`
+### Task 1: Add `PullRequestSummary`, `GhForge::open_pull_requests`, and `ava-review prs`
 
 **Files:**
 - Modify: `Cargo.toml`
@@ -38,9 +37,9 @@
 - Modify: `crates/review-model/src/lib.rs`
 - Modify: `crates/review-forge-github/src/pr.rs`
 - Modify: `crates/review-forge-github/src/lib.rs`
-- Create: `crates/jpr-review/src/commands/prs.rs`
-- Modify: `crates/jpr-review/src/cli.rs`
-- Modify: `crates/jpr-review/src/commands/mod.rs`
+- Create: `crates/ava-review/src/commands/prs.rs`
+- Modify: `crates/ava-review/src/cli.rs`
+- Modify: `crates/ava-review/src/commands/mod.rs`
 
 - [ ] **Step 1: Write failing Rust tests for `PullRequestSummary` and `parse_pr_list` / `GhForge::list_args`**
 
@@ -135,11 +134,11 @@ In `crates/review-forge-github/src/lib.rs`, add to `mod tests` (or create `#[cfg
     }
 ```
 
-In `crates/jpr-review/src/cli.rs`, add to `mod tests`:
+In `crates/ava-review/src/cli.rs`, add to `mod tests`:
 ```rust
     #[test]
     fn prs_uses_default_limit_and_optional_repo() {
-        let bare = Cli::try_parse_from(["jpr-review", "prs"]).unwrap();
+        let bare = Cli::try_parse_from(["ava-review", "prs"]).unwrap();
         assert_eq!(
             bare.command,
             Command::Prs {
@@ -148,7 +147,7 @@ In `crates/jpr-review/src/cli.rs`, add to `mod tests`:
             }
         );
         let filtered =
-            Cli::try_parse_from(["jpr-review", "prs", "--repo", "octo/widgets", "--limit", "15"])
+            Cli::try_parse_from(["ava-review", "prs", "--repo", "octo/widgets", "--limit", "15"])
                 .unwrap();
         assert_eq!(
             filtered.command,
@@ -162,7 +161,7 @@ In `crates/jpr-review/src/cli.rs`, add to `mod tests`:
 
 - [ ] **Step 2: Run tests to verify they fail**
 
-Run: `cargo test -p review-model -p review-forge-github -p jpr-review`
+Run: `cargo test -p review-model -p review-forge-github -p ava-review`
 Expected: FAIL with missing `PullRequestSummary`, `PR_LIST_FIELDS`, `parse_pr_list`, `list_args`, `Command::Prs`.
 
 - [ ] **Step 3: Implement `PullRequestSummary`, `parse_pr_list`, `GhForge::open_pull_requests`, and `Command::Prs`**
@@ -268,7 +267,7 @@ fn parse_pr_summary(value: &Value) -> Result<PullRequestSummary> {
         pr::parse_pr_list(&self.gh.run(&arg_refs, None)?)
     }
 ```
-5. Create `crates/jpr-review/src/commands/prs.rs`:
+5. Create `crates/ava-review/src/commands/prs.rs`:
 ```rust
 use std::env;
 
@@ -277,7 +276,7 @@ use review_forge_github::GhForge;
 
 use crate::theme::Theme;
 
-/// Runs `jpr-review prs`: lists open pull requests as a JSON array on stdout.
+/// Runs `ava-review prs`: lists open pull requests as a JSON array on stdout.
 pub fn run(repo: Option<&str>, limit: u32, theme: Theme) -> Result<()> {
     let cwd = env::current_dir().context("reading the current directory")?;
     if let Some(expected_repo) = repo {
@@ -292,18 +291,18 @@ pub fn run(repo: Option<&str>, limit: u32, theme: Theme) -> Result<()> {
     Ok(())
 }
 ```
-6. Wire `Command::Prs` in `crates/jpr-review/src/cli.rs` and `pub mod prs;` + dispatch arm in `crates/jpr-review/src/commands/mod.rs`.
+6. Wire `Command::Prs` in `crates/ava-review/src/cli.rs` and `pub mod prs;` + dispatch arm in `crates/ava-review/src/commands/mod.rs`.
 
 - [ ] **Step 4: Run Rust tests and clippy**
 
-Run: `cargo test -p review-model -p review-forge-github -p jpr-review && cargo clippy --workspace --all-targets --all-features -- -D warnings`
+Run: `cargo test -p review-model -p review-forge-github -p ava-review && cargo clippy --workspace --all-targets --all-features -- -D warnings`
 Expected: PASS, 0 warnings.
 
 - [ ] **Step 5: Commit**
 
 ```bash
-git add Cargo.toml Cargo.lock crates/review-model crates/review-forge-github crates/jpr-review
-git commit -m "feat(engine): add jpr-review prs subcommand and bump workspace to 0.5.1"
+git add Cargo.toml Cargo.lock crates/review-model crates/review-forge-github crates/ava-review
+git commit -m "feat(engine): add ava-review prs subcommand and bump workspace to 0.5.1"
 ```
 
 ---
@@ -405,7 +404,7 @@ Key implementation rules for `crates/cli-tui/src/runner.rs`:
 
 - [ ] **Step 4: Run tests, clippy, and `dependency_rule` test**
 
-Run: `cargo test -p cli-tui && cargo test -p jpr-review --test dependency_rule && cargo clippy --workspace --all-targets --all-features -- -D warnings`
+Run: `cargo test -p cli-tui && cargo test -p ava-review --test dependency_rule && cargo clippy --workspace --all-targets --all-features -- -D warnings`
 Expected: PASS, 0 warnings, and `generic_crates_stay_frontend_neutral` passes (proving `review-*` crates have zero dependency on `cli-tui` or `crossterm`).
 
 - [ ] **Step 5: Commit**
@@ -417,44 +416,44 @@ git commit -m "feat(cli-tui): add reusable declarative schema-to-TUI crate"
 
 ---
 
-### Task 3: Wire `crates/jpr-review` CLI Commands to `cli-tui` Schema & TTY Palette
+### Task 3: Wire `crates/ava-review` CLI Commands to `cli-tui` Schema & TTY Palette
 
 **Files:**
-- Modify: `crates/jpr-review/Cargo.toml`
-- Create: `crates/jpr-review/src/tui_schema.rs`
-- Modify: `crates/jpr-review/src/lib.rs`
-- Modify: `crates/jpr-review/src/cli.rs`
-- Modify: `crates/jpr-review/src/commands/mod.rs`
-- Modify: `crates/jpr-review/src/main.rs`
+- Modify: `crates/ava-review/Cargo.toml`
+- Create: `crates/ava-review/src/tui_schema.rs`
+- Modify: `crates/ava-review/src/lib.rs`
+- Modify: `crates/ava-review/src/cli.rs`
+- Modify: `crates/ava-review/src/commands/mod.rs`
+- Modify: `crates/ava-review/src/main.rs`
 
-- [ ] **Step 1: Write failing tests in `crates/jpr-review/src/tui_schema.rs` and `crates/jpr-review/src/cli.rs`**
+- [ ] **Step 1: Write failing tests in `crates/ava-review/src/tui_schema.rs` and `crates/ava-review/src/cli.rs`**
 
-In `crates/jpr-review/src/cli.rs`:
-- Update `a_bare_invocation_shows_the_help` to verify `Cli::try_parse_from(["jpr-review"]).unwrap().command == None` (bare invocation now routes through `main.rs` / `commands::resolve_or_run` which launches the TUI palette on a TTY or prints clap help on non-TTY!).
+In `crates/ava-review/src/cli.rs`:
+- Update `a_bare_invocation_shows_the_help` to verify `Cli::try_parse_from(["ava-review"]).unwrap().command == None` (bare invocation now routes through `main.rs` / `commands::resolve_or_run` which launches the TUI palette on a TTY or prints clap help on non-TTY!).
 
-In `crates/jpr-review/src/tui_schema.rs`, add unit tests:
+In `crates/ava-review/src/tui_schema.rs`, add unit tests:
 1. `every_cli_subcommand_is_registered_in_tui_schema`: iterates `Cli::command().get_subcommands()` and asserts every clap subcommand name exists in `build_command_specs()` with valid non-empty `label`, `help`, and passes `cli_tui::validate_command_specs`.
 2. `checkout_discriminants_branch_between_default_and_custom_worktree`: verifies `custom_worktree == "no"` skips `worktree_cmd`, and `custom_worktree == "yes"` activates `worktree_cmd`; `custom_repo == "no"` skips `repo`, `custom_repo == "yes"` activates `repo`.
 3. `threads_discriminant_branches_between_socket_and_pr_repo`: verifies `target_mode == "socket"` activates `socket` (skipping `pr` and `repo`) and `target_mode == "pr"` activates `pr` and `repo` (skipping `socket`).
 4. `answers_to_command_builds_typed_commands_for_every_subcommand`: verifies converting `Answers` for `prs`, `checkout`, `threads`, `reply`, `prepass-write`, `state-path`, `serve`, and `guide` yields exact `Command` values.
-5. Non-TTY test in `crates/jpr-review/tests/agent_cli.rs` (or `tui_schema.rs`): spawning the compiled `jpr-review` binary with no args and piped stdin/stderr prints `Usage:` help to stderr, prints nothing to stdout, and exits with code `2`.
+5. Non-TTY test in `crates/ava-review/tests/agent_cli.rs` (or `tui_schema.rs`): spawning the compiled `ava-review` binary with no args and piped stdin/stderr prints `Usage:` help to stderr, prints nothing to stdout, and exits with code `2`.
 
 - [ ] **Step 2: Run tests to verify failure**
 
-Run: `cargo test -p jpr-review`
+Run: `cargo test -p ava-review`
 Expected: FAIL with missing `tui_schema` module and `Option<Command>` mismatch.
 
-- [ ] **Step 3: Implement `crates/jpr-review/src/tui_schema.rs` and wire `cli.rs` + `main.rs` + `commands/mod.rs`**
+- [ ] **Step 3: Implement `crates/ava-review/src/tui_schema.rs` and wire `cli.rs` + `main.rs` + `commands/mod.rs`**
 
-1. Add `cli-tui.workspace = true` to `crates/jpr-review/Cargo.toml` and `pub mod tui_schema;` to `crates/jpr-review/src/lib.rs`.
-2. In `crates/jpr-review/src/cli.rs`:
+1. Add `cli-tui.workspace = true` to `crates/ava-review/Cargo.toml` and `pub mod tui_schema;` to `crates/ava-review/src/lib.rs`.
+2. In `crates/ava-review/src/cli.rs`:
    - Remove `arg_required_else_help = true` from `#[command(...)]`.
    - Change `pub command: Command` to `pub command: Option<Command>`.
-3. Implement `crates/jpr-review/src/tui_schema.rs`:
+3. Implement `crates/ava-review/src/tui_schema.rs`:
    - `build_command_specs() -> Vec<CommandSpec>` registering all 8 commands (`prs`, `checkout`, `threads`, `reply`, `prepass-write`, `state-path`, `serve`, `guide`) with:
      - Human-readable display labels (`"List Open Pull Requests"`, `"Check Out Pull Request"`, `"List Review Threads"`, `"Reply to Local Thread"`, `"Write Pre-Pass Findings"`, `"Show Review State Path"`, `"Run Review Engine Daemon"`, `"Print Agent Review Guide"`).
      - Concise 1-sentence helper text on every command and every step.
-     - Smart defaults (`limit = "50"`, `poll = "60"`, `$JPR_SOCKET` / `$JPR_PR` / `$JPR_WORKTREE_CMD` env defaults, `target_mode` defaulting to `"socket"` when `JPR_SOCKET` is set else `"pr"`).
+     - Smart defaults (`limit = "50"`, `poll = "60"`, `$AVA_REVIEW_SOCKET` / `$AVA_REVIEW_PR` / `$AVA_REVIEW_WORKTREE_CMD` env defaults, `target_mode` defaulting to `"socket"` when `AVA_REVIEW_SOCKET` is set else `"pr"`).
      - Discriminants first:
        - `prs`: `custom_repo` (`no` default vs `yes`) -> `repo` when `yes`; `limit` text.
        - `checkout`: `source` (`list` default vs `manual`) -> `pr` via `DynamicSelect` (`GhForge::open_pull_requests(50)`) when `list`, or `pr_manual` text when `manual`; `custom_repo` -> `repo` when `yes`; `custom_worktree` -> `worktree_cmd` when `yes`.
@@ -465,10 +464,10 @@ Expected: FAIL with missing `tui_schema` module and `Option<Command>` mismatch.
        - `serve`: `pr` text; `repo` text; `poll` text (default `"60"`).
        - `guide`: 0 steps.
    - `answers_to_command(command_id: &str, answers: &Answers) -> Result<Command>`.
-   - `initial_answers_from_command(command: &Command) -> Option<(&'static str, Answers)>`: when invoked on a TTY with missing required values (e.g. `jpr-review checkout` without `--pr`, `jpr-review reply` without `thread_id`/`--body`, `jpr-review state-path` without `--pr`/`--repo`), pre-populates any supplied flags into `Answers` so `cli_tui::run_command` opens the stepper right on the first missing step!
-4. In `crates/jpr-review/src/main.rs`:
+   - `initial_answers_from_command(command: &Command) -> Option<(&'static str, Answers)>`: when invoked on a TTY with missing required values (e.g. `ava-review checkout` without `--pr`, `ava-review reply` without `thread_id`/`--body`, `ava-review state-path` without `--pr`/`--repo`), pre-populates any supplied flags into `Answers` so `cli_tui::run_command` opens the stepper right on the first missing step!
+4. In `crates/ava-review/src/main.rs`:
    - If `cli.command` is `None`:
-     - If `cli_tui::is_interactive_terminal()`, run `cli_tui::run_palette("jpr-review Commands", &tui_schema::build_command_specs())`; on `PaletteOutcome::Completed { command_id, answers }`, convert via `answers_to_command` and execute `commands::run_command(&command, theme)`; on `Cancelled`, exit `ExitCode::SUCCESS`.
+     - If `cli_tui::is_interactive_terminal()`, run `cli_tui::run_palette("ava-review Commands", &tui_schema::build_command_specs())`; on `PaletteOutcome::Completed { command_id, answers }`, convert via `answers_to_command` and execute `commands::run_command(&command, theme)`; on `Cancelled`, exit `ExitCode::SUCCESS`.
      - If not a terminal, print `Cli::command().render_help()` to stderr and return `ExitCode::from(2)`.
    - If `cli.command` is `Some(command)`:
      - If `cli_tui::is_interactive_terminal()` and `tui_schema::needs_interactive_input(&command)`, run the command's stepper via `cli_tui::run_command` to fill omitted options before executing `commands::run_command`.
@@ -482,17 +481,17 @@ Expected: PASS across all crates (including `agent_cli` and `dependency_rule`), 
 - [ ] **Step 5: Commit**
 
 ```bash
-git add crates/jpr-review
-git commit -m "feat(cli): wire jpr-review commands to reusable cli-tui palette and steppers"
+git add crates/ava-review
+git commit -m "feat(cli): wire ava-review commands to reusable cli-tui palette and steppers"
 ```
 
 ---
 
-### Task 4: Build Lua Schema Engine (`lua/jpr/tui/schema.lua`) & Pure Renderer (`lua/jpr/tui/render.lua`)
+### Task 4: Build Lua Schema Engine (`lua/ava-review/tui/schema.lua`) & Pure Renderer (`lua/ava-review/tui/render.lua`)
 
 **Files:**
-- Create: `lua/jpr/tui/schema.lua`
-- Create: `lua/jpr/tui/render.lua`
+- Create: `lua/ava-review/tui/schema.lua`
+- Create: `lua/ava-review/tui/render.lua`
 - Create: `tests/lua/tui_schema_spec.lua`
 - Create: `tests/lua/tui_render_spec.lua`
 
@@ -507,18 +506,18 @@ git commit -m "feat(cli): wire jpr-review commands to reusable cli-tui palette a
 `tests/lua/tui_render_spec.lua`:
 - Tests `render.build_palette_layout(commands, selected_index, max_width, context)`:
   - Every command line renders `<Display Label>  [<id>]`.
-  - Selected row starts with `"▸ "` (`JprTitle`), unselected rows start with `"  "`.
-  - `[<id>]` has `JprMuted` highlight.
-  - **Only** `selected_index`'s 1-sentence `help` appears on the indented line immediately beneath it with `JprMuted` highlight; unselected commands' `help` text does NOT appear anywhere in `lines`.
+  - Selected row starts with `"▸ "` (`AvaReviewTitle`), unselected rows start with `"  "`.
+  - `[<id>]` has `AvaReviewMuted` highlight.
+  - **Only** `selected_index`'s 1-sentence `help` appears on the indented line immediately beneath it with `AvaReviewMuted` highlight; unselected commands' `help` text does NOT appear anywhere in `lines`.
   - Changing `selected_index` from `1` to `2` moves `cursor_line` to command 2's primary line and swaps the hover helper text to command 2.
-  - Commands with `requires_session = true` get `JprMuted` on their label when `context.has_session == false`.
+  - Commands with `requires_session = true` get `AvaReviewMuted` on their label when `context.has_session == false`.
   - Long helper text wraps cleanly onto indented continuation lines within `max_width`.
 - Tests `render.build_step_layout(command, active_steps, step_index, step_state, max_width)`:
   - Renders `Step 1 of 2 · Pull Request Source` header with progress dots (`● ○`).
-  - Renders the step's 1-sentence `help` text in `JprMuted`.
+  - Renders the step's 1-sentence `help` text in `AvaReviewMuted`.
   - Renders option rows with hover-only dim helper text under the hovered option only.
   - Renders `"  Loading..."` state when `step_state.is_loading == true`.
-  - Renders validation error line in `JprError` when `step_state.error_message` is set.
+  - Renders validation error line in `AvaReviewError` when `step_state.error_message` is set.
   - Footer reflects step position (`[h] palette` on step 1 with `can_return_to_palette`, `[h] back` on step > 1, `[Enter/l] run` on final step vs `[Enter/l] next` on non-final step).
 
 - [ ] **Step 2: Run Lua specs to verify failure**
@@ -526,11 +525,11 @@ git commit -m "feat(cli): wire jpr-review commands to reusable cli-tui palette a
 Run: `nvim --headless -u NONE -i NONE -l tests/lua/tui_schema_spec.lua`
 Expected: FAIL (`module 'jpr.tui.schema' not found`).
 
-- [ ] **Step 3: Implement `lua/jpr/tui/schema.lua` and `lua/jpr/tui/render.lua`**
+- [ ] **Step 3: Implement `lua/ava-review/tui/schema.lua` and `lua/ava-review/tui/render.lua`**
 
 - Keep every function <= 45 lines, descriptive names with auxiliary verbs (`is_loading`, `has_session`, `create_*` / `build_*` naming conventions from `AGENTS.md`), zero em dashes.
-- `lua/jpr/tui/schema.lua`: exports `VALID_STEP_KINDS`, `validate_command_specs`, `resolve_active_steps`, `get_default_value_from_step`, `prune_inactive_answers`.
-- `lua/jpr/tui/render.lua`: exports `wrap_text`, `build_palette_layout`, `build_step_layout`, `build_text_step_virt_lines`.
+- `lua/ava-review/tui/schema.lua`: exports `VALID_STEP_KINDS`, `validate_command_specs`, `resolve_active_steps`, `get_default_value_from_step`, `prune_inactive_answers`.
+- `lua/ava-review/tui/render.lua`: exports `wrap_text`, `build_palette_layout`, `build_step_layout`, `build_text_step_virt_lines`.
 
 - [ ] **Step 4: Run both Lua specs to verify they pass**
 
@@ -540,23 +539,23 @@ Expected: PASS (exit code 0).
 - [ ] **Step 5: Commit**
 
 ```bash
-git add lua/jpr/tui/schema.lua lua/jpr/tui/render.lua tests/lua/tui_schema_spec.lua tests/lua/tui_render_spec.lua
+git add lua/ava-review/tui/schema.lua lua/ava-review/tui/render.lua tests/lua/tui_schema_spec.lua tests/lua/tui_render_spec.lua
 git commit -m "feat(tui): add Lua command-schema resolver and hover-helper renderer"
 ```
 
 ---
 
-### Task 5: Build Neovim Floating Modal Controller (`lua/jpr/tui/wizard.lua`)
+### Task 5: Build Neovim Floating Modal Controller (`lua/ava-review/tui/wizard.lua`)
 
 **Files:**
-- Create: `lua/jpr/tui/wizard.lua`
+- Create: `lua/ava-review/tui/wizard.lua`
 - Create: `tests/lua/tui_wizard_spec.lua`
 
 - [ ] **Step 1: Write failing interactive headless Neovim tests in `tests/lua/tui_wizard_spec.lua`**
 
 Cover every interaction contract in a real headless Neovim floating window:
 1. **Palette hover & navigation:**
-   - `wizard.open_palette(commands, context)` opens a centered rounded float in Normal mode with `filetype = "jpr-tui"`.
+   - `wizard.open_palette(commands, context)` opens a centered rounded float in Normal mode with `filetype = "ava-review-tui"`.
    - Initially row 1 is hovered and only command 1's helper text is in the buffer.
    - Sending `j` (and `<Down>`) moves selection to command 2, moves cursor to command 2's primary line, replaces hover helper text with command 2's helper text.
    - Sending `k` (and `<Up>`) wraps back to command 1.
@@ -581,20 +580,20 @@ Cover every interaction contract in a real headless Neovim floating window:
 Run: `nvim --headless -u NONE -i NONE -l tests/lua/tui_wizard_spec.lua`
 Expected: FAIL (`module 'jpr.tui.wizard' not found`).
 
-- [ ] **Step 3: Implement `lua/jpr/tui/wizard.lua`**
+- [ ] **Step 3: Implement `lua/ava-review/tui/wizard.lua`**
 
 Architecture details (keeping every function <= 45 lines):
 - Singleton `active_wizard` handle so opening a new wizard closes any prior one cleanly (`M.close()`).
 - Floating window geometry helper `create_window_config(title, footer, width, height)` centered on `vim.o.columns` / `vim.o.lines`, `border = "rounded"`, `style = "minimal"`.
 - **Menu / Toggle / AsyncSelect step buffer:**
-  - `modifiable = false`, `cursorline = true`, `filetype = "jpr-tui"`.
+  - `modifiable = false`, `cursorline = true`, `filetype = "ava-review-tui"`.
   - Paints lines + extmarks from `render.build_palette_layout` or `render.build_step_layout`.
   - Maps `j`, `<Down>`, `k`, `<Up>`, `gg`, `<Home>`, `G`, `<End>`, `h`, `<Left>`, `<S-Tab>`, `l`, `<Right>`, `<Tab>`, `<CR>`, `q`, `<Esc>` (`nowait = true`, `silent = true`, `buffer = buf`).
   - `CursorMoved` autocmd guarded by `is_painting` flag syncs mouse clicks to `item_for_line[row]` and re-paints hover helper text.
 - **Text input step buffer:**
-  - Single-line editable scratch buffer (`modifiable = true`, `buftype = "nofile"`, `filetype = "jpr-tui-input"`).
+  - Single-line editable scratch buffer (`modifiable = true`, `buftype = "nofile"`, `filetype = "ava-review-tui-input"`).
   - Prefills line 1 with existing answer or `schema.get_default_value_from_step(...)`.
-  - Attaches `virt_lines_above = true` extmark on line 0 with the wrapped 1-sentence `step.help` (`JprMuted`) and any `error_message` (`JprError`), while window `title` shows `Step X of Y · <step.label>` and `footer` shows `[Enter/Tab] next  [S-Tab] back  [Esc] normal/cancel`.
+  - Attaches `virt_lines_above = true` extmark on line 0 with the wrapped 1-sentence `step.help` (`AvaReviewMuted`) and any `error_message` (`AvaReviewError`), while window `title` shows `Step X of Y · <step.label>` and `footer` shows `[Enter/Tab] next  [S-Tab] back  [Esc] normal/cancel`.
   - Enters Insert mode (`vim.cmd("startinsert!")`) so typing works immediately with `<Left>`/`<Right>` moving the text cursor.
   - Buffer-local mappings:
     - Insert mode (`i`): `<CR>` and `<Tab>` validate & advance (after `stopinsert`); `<S-Tab>` saves draft & steps back (after `stopinsert`); `<Esc>` drops to Normal mode (standard Vim behavior).
@@ -608,64 +607,64 @@ Expected: PASS.
 - [ ] **Step 5: Commit**
 
 ```bash
-git add lua/jpr/tui/wizard.lua tests/lua/tui_wizard_spec.lua
+git add lua/ava-review/tui/wizard.lua tests/lua/tui_wizard_spec.lua
 git commit -m "feat(tui): add Neovim floating palette and stepper wizard controller"
 ```
 
 ---
 
-### Task 6: Define All 14 `:Jpr` Commands in `lua/jpr/commands/schema.lua` & Wire `:Jpr` / `:Jpr open`
+### Task 6: Define All 14 `:AvaReview` Commands in `lua/ava-review/commands/schema.lua` & Wire `:AvaReview` / `:AvaReview open`
 
 **Files:**
-- Create: `lua/jpr/commands/schema.lua`
-- Modify: `plugin/jpr.lua`
-- Modify: `lua/jpr/init.lua`
-- Modify: `lua/jpr/session/init.lua`
-- Modify: `lua/jpr/session/commands.lua`
-- Modify: `lua/jpr/agent.lua`
+- Create: `lua/ava-review/commands/schema.lua`
+- Modify: `plugin/ava-review.lua`
+- Modify: `lua/ava-review/init.lua`
+- Modify: `lua/ava-review/session/init.lua`
+- Modify: `lua/ava-review/session/commands.lua`
+- Modify: `lua/ava-review/agent.lua`
 - Modify: `tests/lua/command_spec.lua`
 - Modify: `tests/lua/session_lifecycle_spec.lua`
 - Modify: `tests/lua/build_and_binary_spec.lua`
 - Create: `tests/lua/palette_and_open_picker_spec.lua`
 
-- [ ] **Step 1: Write failing tests for schema completeness, bare `:Jpr`, `:Jpr open` PR picker, and direct option flags**
+- [ ] **Step 1: Write failing tests for schema completeness, bare `:AvaReview`, `:AvaReview open` PR picker, and direct option flags**
 
 1. Update version assertions from `"0.5.0"` to `"0.5.1"` in:
    - `tests/lua/command_spec.lua`
    - `tests/lua/session_lifecycle_spec.lua`
    - `tests/lua/build_and_binary_spec.lua`
 2. In `tests/lua/command_spec.lua`:
-   - Assert `:Jpr` user command has `nargs == "*"`.
-   - Assert `jpr.complete("", "Jpr toggle ")` offers `{ "unified", "split" }`, `jpr.complete("", "Jpr comment ")` offers `{ "line", "file", "suggest" }`, `jpr.complete("", "Jpr agent ")` offers `{ "claude", "codex" }`.
-   - Assert `:Jpr open abc` emits an `ERROR` notification mentioning `"invalid pull request"` (or usage).
+   - Assert `:AvaReview` user command has `nargs == "*"`.
+   - Assert `ava-review.complete("", "Jpr toggle ")` offers `{ "unified", "split" }`, `ava-review.complete("", "Jpr comment ")` offers `{ "line", "file", "suggest" }`, `ava-review.complete("", "Jpr agent ")` offers `{ "claude", "codex" }`.
+   - Assert `:AvaReview open abc` emits an `ERROR` notification mentioning `"invalid pull request"` (or usage).
 3. Create `tests/lua/palette_and_open_picker_spec.lua`:
-   - Verifies `require("jpr.commands.schema").create_command_specs()` passes `require("jpr.tui.schema").validate_command_specs` and covers all 14 subcommands with human-readable labels (distinct from bare lowercase `id`) and 1-sentence helper text.
-   - Verifies running bare `:Jpr` (via `jpr.command({})`) opens the floating Command Palette showing `▸ Open Pull Request  [open]` with hover-only helper text underneath; pressing `j` moves to `Sync with GitHub  [sync]` and swaps the hover helper text.
+   - Verifies `require("ava-review.commands.schema").create_command_specs()` passes `require("ava-review.tui.schema").validate_command_specs` and covers all 14 subcommands with human-readable labels (distinct from bare lowercase `id`) and 1-sentence helper text.
+   - Verifies running bare `:AvaReview` (via `ava-review.command({})`) opens the floating Command Palette showing `▸ Open Pull Request  [open]` with hover-only helper text underneath; pressing `j` moves to `Sync with GitHub  [sync]` and swaps the hover helper text.
    - Uses a temporary fake binary script handling `prs` (returns JSON array of 2 PRs, one normal and one draft) and verifies:
-     - Running `:Jpr open` (no arg) invokes `prs`, opens the PR picker modal with `#42  Add OAuth` and `#43  WIP refactor  [draft]`, shows `@alice · feat/oauth · updated 2026-11-23` only on hover, moving down with `j` switches hover metadata to `#43`, and pressing `<CR>` calls `session.open(43)`.
-     - Running `:Jpr open` and pressing `h` steps back to Step 1 (`Pull Request Source`), selecting `Enter PR Number or URL` opens the text input step, typing `#99` and pressing `<CR>` calls `session.open(99)`.
-     - Running `:Jpr open` when `prs` returns `[]` notifies `"no open pull requests in this repository"`.
-   - Verifies selecting `Switch Diff View  [toggle]`, `Add Review Comment  [comment]`, and `Coding Agent Panel  [agent]` from the palette opens their respective steppers with smart defaults, and direct `:Jpr toggle split`, `:Jpr comment file`, `:Jpr agent codex` dispatch immediately without a modal.
+     - Running `:AvaReview open` (no arg) invokes `prs`, opens the PR picker modal with `#42  Add OAuth` and `#43  WIP refactor  [draft]`, shows `@alice · feat/oauth · updated 2026-11-23` only on hover, moving down with `j` switches hover metadata to `#43`, and pressing `<CR>` calls `session.open(43)`.
+     - Running `:AvaReview open` and pressing `h` steps back to Step 1 (`Pull Request Source`), selecting `Enter PR Number or URL` opens the text input step, typing `#99` and pressing `<CR>` calls `session.open(99)`.
+     - Running `:AvaReview open` when `prs` returns `[]` notifies `"no open pull requests in this repository"`.
+   - Verifies selecting `Switch Diff View  [toggle]`, `Add Review Comment  [comment]`, and `Coding Agent Panel  [agent]` from the palette opens their respective steppers with smart defaults, and direct `:AvaReview toggle split`, `:AvaReview comment file`, `:AvaReview agent codex` dispatch immediately without a modal.
 
 - [ ] **Step 2: Run new and updated specs to verify failure**
 
 Run: `nvim --headless -u NONE -i NONE -l tests/lua/palette_and_open_picker_spec.lua`
 Expected: FAIL (`module 'jpr.commands.schema' not found`).
 
-- [ ] **Step 3: Implement `lua/jpr/commands/schema.lua` and wire `plugin/jpr.lua`, `init.lua`, `session/`, and `agent.lua`**
+- [ ] **Step 3: Implement `lua/ava-review/commands/schema.lua` and wire `plugin/ava-review.lua`, `init.lua`, `session/`, and `agent.lua`**
 
-1. **`plugin/jpr.lua`**: change `nargs = "+"` to `nargs = "*"`.
-2. **`lua/jpr/agent.lua`**: allow optional `agent_kind` (`"claude"` or `"codex"`) on `M.ensure_open(session, on_ready, agent_kind)` and `M.toggle(session, agent_kind)` so `prepareAgentLaunch` sends `{ agent = agent_kind or jpr().config.agent }` when opening a fresh agent panel.
-3. **`lua/jpr/session/commands.lua`**:
+1. **`plugin/ava-review.lua`**: change `nargs = "+"` to `nargs = "*"`.
+2. **`lua/ava-review/agent.lua`**: allow optional `agent_kind` (`"claude"` or `"codex"`) on `M.ensure_open(session, on_ready, agent_kind)` and `M.toggle(session, agent_kind)` so `prepareAgentLaunch` sends `{ agent = agent_kind or jpr().config.agent }` when opening a fresh agent panel.
+3. **`lua/ava-review/session/commands.lua`**:
    - Add `session_mod.set_view_mode(mode)` setting `view_mode.set(mode)` and redrawing active sessions.
    - Allow optional `agent_kind` argument on `session_mod.agent_current(agent_kind)`.
-4. **`lua/jpr/session/init.lua`**:
-   - Add `M.list_open_prs(on_result, on_error)`: checks `vim.fn.executable(binary_path) == 1` (with `:Lazy build jpr-nvim` hint if missing), runs `vim.system({ binary_path, "prs" }, { cwd = vim.fn.getcwd(), text = true }, vim.schedule_wrap(...))`, decodes JSON array, and calls `on_result(prs)` or `on_error(message)`.
+4. **`lua/ava-review/session/init.lua`**:
+   - Add `M.list_open_prs(on_result, on_error)`: checks `vim.fn.executable(binary_path) == 1` (with `:Lazy build ava-review.nvim` hint if missing), runs `vim.system({ binary_path, "prs" }, { cwd = vim.fn.getcwd(), text = true }, vim.schedule_wrap(...))`, decodes JSON array, and calls `on_result(prs)` or `on_error(message)`.
    - Add `M.open_tab_numbers()` returning a map `{ [number] = true }` of currently open PR tabs so the PR picker adds `[open]` badges cleanly.
-5. **`lua/jpr/commands/schema.lua`**:
-   - Defines all 14 `:Jpr` commands with human-readable labels, `[id]`, concise 1-sentence helper text, `requires_session`, smart defaults, and discriminants (`open`, `toggle`, `comment`, `agent`) exactly per the design spec.
+5. **`lua/ava-review/commands/schema.lua`**:
+   - Defines all 14 `:AvaReview` commands with human-readable labels, `[id]`, concise 1-sentence helper text, `requires_session`, smart defaults, and discriminants (`open`, `toggle`, `comment`, `agent`) exactly per the design spec.
    - Exports `M.create_command_specs()`, `M.find_command_spec(id)`, `M.list_command_ids()`, `M.subcommand_arg_completions(subcommand)`, and `M.format_pr_updated_date(iso_timestamp)`.
-6. **`lua/jpr/init.lua`**:
+6. **`lua/ava-review/init.lua`**:
    - Bump `M.VERSION = "0.5.1"`.
    - Derive `M.subcommands` from `commands/schema.lua`.
    - Update `M.complete(arglead, cmdline)` to complete subcommands on word 2 and optional schema argument values (`toggle` -> `unified`/`split`, `comment` -> `line`/`file`/`suggest`, `agent` -> `claude`/`codex`) on word 3.
@@ -683,8 +682,8 @@ Expected: ALL Lua specs pass (exit code 0).
 - [ ] **Step 5: Commit**
 
 ```bash
-git add plugin/jpr.lua lua/jpr/ tests/lua/
-git commit -m "feat(nvim): wire bare :Jpr command palette and :Jpr open PR stepper picker"
+git add plugin/ava-review.lua lua/ava-review/ tests/lua/
+git commit -m "feat(nvim): wire bare :AvaReview command palette and :AvaReview open PR stepper picker"
 ```
 
 ---
@@ -703,7 +702,7 @@ git commit -m "feat(nvim): wire bare :Jpr command palette and :Jpr open PR stepp
 - [ ] **Step 1: Add the Interactive Command Palette & Schema-to-TUI Invariant to `AGENTS.md` and `docs/rules/cli-ux.md`**
 
 In `AGENTS.md` (under `## Stack` or a dedicated `## Interactive Command Palette & Schema-to-TUI Invariant` section), codify as a binding rule:
-- Every command and option in both `:Jpr` (`lua/jpr/commands/schema.lua`) and `jpr-review` (`crates/jpr-review/src/tui_schema.rs`) MUST be registered in its declarative command schema so it is interactively launchable from the Command Palette (`:Jpr` in Neovim, bare `jpr-review` on a TTY).
+- Every command and option in both `:AvaReview` (`lua/ava-review/commands/schema.lua`) and `ava-review` (`crates/ava-review/src/tui_schema.rs`) MUST be registered in its declarative command schema so it is interactively launchable from the Command Palette (`:AvaReview` in Neovim, bare `ava-review` on a TTY).
 - Every schema entry MUST define:
   1. A human-readable display label (never just the raw command literal) paired with `[<id>]`.
   2. Concise helper text (at most 1 sentence unless the option is genuinely confusing), shown on hover in menus and on every stepper screen.
@@ -715,10 +714,10 @@ In `AGENTS.md` (under `## Stack` or a dedicated `## Interactive Command Palette 
 - [ ] **Step 2: Update `docs/rules/cli-rust.md`, `docs/architecture.md`, `docs/protocol.md`, `docs/decisions.md`, and `README.md`**
 
 - `docs/rules/cli-rust.md`: document `crates/cli-tui` alongside `prompt.rs` and `theme.rs`.
-- `docs/architecture.md`: add `crates/cli-tui` (frontend-layer reusable TUI crate outside `review-*`), `jpr-review prs`, `lua/jpr/tui/{schema,render,wizard}.lua`, and `lua/jpr/commands/schema.lua`.
+- `docs/architecture.md`: add `crates/cli-tui` (frontend-layer reusable TUI crate outside `review-*`), `ava-review prs`, `lua/ava-review/tui/{schema,render,wizard}.lua`, and `lua/ava-review/commands/schema.lua`.
 - `docs/protocol.md`: update `initialize` example version `"0.5.0"` -> `"0.5.1"`.
 - `docs/decisions.md`: append concise ADR documenting the declarative command-schema-to-TUI architecture, discriminant-first steppers, hover-only helper text, and Neovim Normal-vs-Insert keyboard conventions.
-- `README.md`: update Commands section to highlight bare `:Jpr` (Command Palette), `:Jpr open` (open-PR picker), and optional arguments (`:Jpr toggle unified|split`, `:Jpr comment file|suggest`, `:Jpr agent claude|codex`).
+- `README.md`: update Commands section to highlight bare `:AvaReview` (Command Palette), `:AvaReview open` (open-PR picker), and optional arguments (`:AvaReview toggle unified|split`, `:AvaReview comment file|suggest`, `:AvaReview agent claude|codex`).
 
 - [ ] **Step 3: Verify zero em dashes in modified docs and run full `just check`**
 
@@ -734,80 +733,9 @@ git commit -m "docs: codify interactive schema-to-TUI invariant and document pal
 
 ---
 
-### Task 8: Final Review, `/avandar-code-review`, Full `/diff-review`, and Merge/Publish `jpr-nvim`
+### Task 8: Final Review, `/avandar-code-review`, Full `/diff-review`, and Merge/Publish `ava-review.nvim`
 
-- [ ] **Step 1: Run `just check` across the entire `jpr-nvim` workspace**
+- [ ] **Step 1: Run `just check` across the entire `ava-review.nvim` workspace**
 - [ ] **Step 2: Run `/avandar-code-review`, fix any findings, re-verify `just check`, and commit**
 - [ ] **Step 3: Run full Initial-mode `/diff-review`, copy `.difit/<stem>-walkthrough.md` to `docs/code-walkthroughs/2026-11-23_command-palette-and-schema-tui.md`, and commit**
-- [ ] **Step 4: Present readiness checklist (`👍 Ready for full-branch review, awaiting approval`), and after approval merge to `main`, delete finished plan file if desired, and push `origin/main`**
-
----
-
-### Task 9: Fix `jpsyx-configs` Command-Line Abbreviations & Update `jpr-nvim` via `lazy.nvim` (Post-Publish)
-
-**Files (in `/Users/pablo/src/jpsyx/jpsyx-configs`):**
-- Modify: `home/.config/nvim/init.lua`
-- Modify: `home/.config/nvim/tests/file_actions_spec.lua`
-- Modify: `home/.config/nvim/commands.yaml`
-- Modify: `home/.config/nvim/docs/CHANGELOG.md`
-- Update via `lazy.nvim` + `jpsyx sync`: `home/.config/nvim/lazy-lock.json`
-
-- [ ] **Step 1: Write failing regression test in `home/.config/nvim/tests/file_actions_spec.lua`**
-
-Verify in a headless Neovim child process:
-1. Feeding `:open ` expands to `OpenCurrentFile ` (command position).
-2. Feeding `:Jpr open ` does **not** expand `open` to `OpenCurrentFile` (remains `Jpr open `).
-3. Feeding `/open ` does **not** expand `open` to `OpenCurrentFile`.
-
-- [ ] **Step 2: Run `file_actions_spec.lua` to verify the new `:Jpr open ` assertion fails**
-
-Run: `nvim --headless -u NONE -l /Users/pablo/src/jpsyx/jpsyx-configs/home/.config/nvim/tests/file_actions_spec.lua` (using the repo's exact test invocation).
-Expected: FAIL on `:Jpr open ` expanding to `Jpr OpenCurrentFile `.
-
-- [ ] **Step 3: Replace bare `cnoreabbrev` calls in `home/.config/nvim/init.lua` with `cabbrev_cmd`**
-
-```lua
-local function cabbrev_cmd(lhs, rhs)
-	vim.keymap.set("ca", lhs, function()
-		if vim.fn.getcmdtype() == ":" and vim.fn.getcmdline() == lhs then
-			return rhs
-		end
-		return lhs
-	end, { expr = true })
-end
-
-cabbrev_cmd("W", "w")
-cabbrev_cmd("Q", "q")
-cabbrev_cmd("Wq", "wq")
-cabbrev_cmd("WQ", "wq")
-cabbrev_cmd("wQ", "wq")
-cabbrev_cmd("tb", "tabnew")
-cabbrev_cmd("open", "OpenCurrentFile")
-cabbrev_cmd("dir", "OpenCurrentDirectory")
-```
-
-Update `home/.config/nvim/commands.yaml` to catalog bare `:Jpr` (Command Palette) and `jpr-tui` modal shortcuts, plus `home/.config/nvim/docs/CHANGELOG.md`.
-
-- [ ] **Step 4: Run `file_actions_spec.lua`, `jpsyx build && jpsyx sync`, `:Lazy! update jpr-nvim`, `:checkhealth jpr`, and `:CommandPaletteAudit`**
-
-Run:
-```sh
-jpsyx --repo /Users/pablo/src/jpsyx/jpsyx-configs build && jpsyx --repo /Users/pablo/src/jpsyx/jpsyx-configs sync
-nvim --headless "+Lazy! update jpr-nvim" +qa
-~/.local/share/nvim/lazy/jpr-nvim/target/release/jpr-review --version
-jpsyx --repo /Users/pablo/src/jpsyx/jpsyx-configs sync && jpsyx --repo /Users/pablo/src/jpsyx/jpsyx-configs status
-```
-Expected:
-- `jpr-review 0.5.1`
-- `:checkhealth jpr` all OK
-- `:CommandPaletteAudit` clean
-- `file_actions_spec.lua` passes
-- `lazy-lock.json` captures the new `jpr-nvim` commit
-
-- [ ] **Step 5: Commit and push `jpsyx-configs`**
-
-```bash
-git -C /Users/pablo/src/jpsyx/jpsyx-configs add -A
-git -C /Users/pablo/src/jpsyx/jpsyx-configs commit -m "fix(nvim): scope cmdline abbreviations to command position and update jpr-nvim 0.5.1"
-git -C /Users/pablo/src/jpsyx/jpsyx-configs push origin main
-```
+- [ ] **Step 4: Present readiness checklist (`👍 Ready for full-branch review, awaiting approval`), and after approval merge to `main` and push `origin/main`**

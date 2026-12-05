@@ -1,4 +1,4 @@
-# Task entry points for jpr-nvim.
+# Task entry points for ava-review.nvim (Ava Review).
 #
 # `just` is a convenience, never a dependency: every recipe below is a single
 # command you can also type by hand. Install it with `cargo install just`.
@@ -16,7 +16,7 @@ build:
 
 # Run the engine binary, for example: just run state-path --pr 7 --repo octo/widgets
 run *args:
-    cargo run -p jpr-review -- "$@"
+    cargo run -p ava-review -- "$@"
 
 # Run every Rust test, including the shared fakes and port contracts.
 test:

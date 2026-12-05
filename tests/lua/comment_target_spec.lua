@@ -2,7 +2,7 @@
 local root = vim.fs.dirname(vim.fs.dirname(vim.fs.dirname(vim.fn.fnamemodify(debug.getinfo(1, "S").source:sub(2), ":p"))))
 package.path = root .. "/lua/?.lua;" .. root .. "/lua/?/init.lua;" .. package.path
 
-local target = require("jpr.comments.target")
+local target = require("ava-review.comments.target")
 
 local function assert_kind(location, request, expected)
     local kind, error_message = target.classify_comment_kind(location, request)

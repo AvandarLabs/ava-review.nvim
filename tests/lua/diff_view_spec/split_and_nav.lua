@@ -1,6 +1,6 @@
 local function find_base_window(tab)
     for _, candidate_window in ipairs(vim.api.nvim_tabpage_list_wins(tab)) do
-        if vim.api.nvim_buf_get_name(vim.api.nvim_win_get_buf(candidate_window)):find("jpr://base/7/README.md", 1, true) then
+        if vim.api.nvim_buf_get_name(vim.api.nvim_win_get_buf(candidate_window)):find("ava-review://base/7/README.md", 1, true) then
             return candidate_window
         end
     end
@@ -8,7 +8,7 @@ local function find_base_window(tab)
 end
 
 local function assert_split_diff_and_winhighlight_restore(context)
-    local session, main_window, view_mode = require("jpr.session"), require("jpr.views.main_window"), require("jpr.view_mode")
+    local session, main_window, view_mode = require("ava-review.session"), require("ava-review.views.main_window"), require("ava-review.view_mode")
     local review, editor_window, readme_buffer = context.review, context.editor_window, context.readme_buffer
 
     main_window.edit(review, editor_window, "README.md", 1)
@@ -25,7 +25,7 @@ local function assert_split_diff_and_winhighlight_restore(context)
     local base_window = find_base_window(review.tab)
     assert(vim.deep_equal(vim.api.nvim_buf_get_lines(vim.api.nvim_win_get_buf(base_window), 0, -1, false), { "hello", "old" }))
     assert(vim.wo[base_window].diff and vim.wo[editor_window].diff, "both windows are in diff mode")
-    local expected_diff_winhighlight = "DiffAdd:JprDiffAdd,DiffChange:JprDiffAdd,DiffDelete:JprDiffDelete,DiffText:JprDiffAddText"
+    local expected_diff_winhighlight = "DiffAdd:AvaReviewDiffAdd,DiffChange:AvaReviewDiffAdd,DiffDelete:AvaReviewDiffDelete,DiffText:AvaReviewDiffAddText"
     assert(vim.wo[base_window].winhighlight:find(expected_diff_winhighlight, 1, true) ~= nil, vim.wo[base_window].winhighlight)
     assert(vim.wo[editor_window].winhighlight:find("Normal:NormalFloat", 1, true) ~= nil, vim.wo[editor_window].winhighlight)
     assert(vim.wo[editor_window].winhighlight:find(expected_diff_winhighlight, 1, true) ~= nil, vim.wo[editor_window].winhighlight)
@@ -40,7 +40,7 @@ local function assert_split_diff_and_winhighlight_restore(context)
 end
 
 local function assert_engine_restart_readonly_and_tabclose(context)
-    local jpr, session, main_window, view_mode = require("jpr"), require("jpr.session"), require("jpr.views.main_window"), require("jpr.view_mode")
+    local ava_review, session, main_window, view_mode = require("ava-review"), require("ava-review.session"), require("ava-review.views.main_window"), require("ava-review.view_mode")
     local review, editor_window = context.review, context.editor_window
 
     main_window.edit(review, editor_window, "README.md", 1)
@@ -48,10 +48,10 @@ local function assert_engine_restart_readonly_and_tabclose(context)
         return find_base_window(review.tab) ~= nil
     end), "the base window opens again")
     local base_window = find_base_window(review.tab)
-    local group_name = ("jpr-diff-%d"):format(review.tab)
-    local report_warn = jpr.warn
-    jpr.error = function() end
-    jpr.warn = function() end
+    local group_name = ("ava-review-diff-%d"):format(review.tab)
+    local report_warn = ava_review.warn
+    ava_review.error = function() end
+    ava_review.warn = function() end
     local first_client = review.client
     first_client:stop()
     assert(vim.wait(3000, function()
@@ -61,8 +61,8 @@ local function assert_engine_restart_readonly_and_tabclose(context)
     assert(vim.wait(3000, function()
         return review.is_read_only == true and review.client == nil
     end), "second stop switches the session to read-only")
-    jpr.error = context.report_error
-    jpr.warn = report_warn
+    ava_review.error = context.report_error
+    ava_review.warn = report_warn
     assert(vim.api.nvim_tabpage_is_valid(review.tab) and vim.api.nvim_win_is_valid(base_window), "read-only keeps the tab and base window")
     vim.cmd.tabclose()
     assert(review.diff == nil and not vim.api.nvim_win_is_valid(base_window))
@@ -73,7 +73,7 @@ local function assert_engine_restart_readonly_and_tabclose(context)
 end
 
 local function assert_close_overlay_and_hostile_removed_lines(context)
-    local session, main_window, diff_view = require("jpr.session"), require("jpr.views.main_window"), require("jpr.views.diff")
+    local session, main_window, diff_view = require("ava-review.session"), require("ava-review.views.main_window"), require("ava-review.views.diff")
     local helpers = context.helpers
 
     session.start({ worktree = context.worktree, repo = "octo/widgets", number = 8 })
@@ -108,7 +108,7 @@ local function assert_close_overlay_and_hostile_removed_lines(context)
 
     local added_lines = {}
     for _, mark in ipairs(vim.api.nvim_buf_get_extmarks(scratch_buffer, context.namespace, 0, -1, { details = true })) do
-        if mark[4].line_hl_group == "JprDiffAdd" then
+        if mark[4].line_hl_group == "AvaReviewDiffAdd" then
             added_lines[#added_lines + 1] = mark[2]
         end
     end
@@ -116,9 +116,9 @@ local function assert_close_overlay_and_hostile_removed_lines(context)
 end
 
 local function create_two_file_navigation_review(context)
-    local session = require("jpr.session")
+    local session = require("ava-review.session")
     local worktree = context.worktree
-    dofile(context.root .. "/plugin/jpr.lua")
+    dofile(context.root .. "/plugin/ava-review.lua")
     local navigation_set_viewed_file = vim.fn.tempname()
     vim.env.FAKE_ENGINE_SET_VIEWED_FILE = navigation_set_viewed_file
     vim.fn.writefile({ "second file" }, worktree .. "/OTHER.md")
@@ -146,7 +146,7 @@ local function create_two_file_navigation_review(context)
 end
 
 local function assert_single_file_gv_and_gf_navigation(context)
-    local jpr, session, main_window, diff_view = require("jpr"), require("jpr.session"), require("jpr.views.main_window"), require("jpr.views.diff")
+    local ava_review, session, main_window, diff_view = require("ava-review"), require("ava-review.session"), require("ava-review.views.main_window"), require("ava-review.views.diff")
     local worktree, helpers = context.worktree, context.helpers
     local navigation_review, two_file_view, navigation_set_viewed_file = create_two_file_navigation_review(context)
 
@@ -160,14 +160,14 @@ local function assert_single_file_gv_and_gf_navigation(context)
     other_viewed.files[2].viewed, other_viewed.viewedCount = "VIEWED", 1
     vim.fn.writefile({ vim.json.encode(other_viewed) }, navigation_set_viewed_file)
     vim.api.nvim_set_current_win(navigation_main_window)
-    jpr.action("toggle_viewed")
+    ava_review.action("toggle_viewed")
     assert(vim.wait(3000, function()
         return vim.fn.resolve(vim.api.nvim_buf_get_name(vim.api.nvim_win_get_buf(navigation_main_window))) == vim.fn.resolve(worktree .. "/README.md")
     end), "gv on OTHER.md advances to next unviewed file README.md")
 
     main_window.edit(navigation_review, navigation_main_window, "OTHER.md", 1)
     vim.fn.writefile({ vim.json.encode(two_file_view) }, navigation_set_viewed_file)
-    jpr.action("toggle_viewed")
+    ava_review.action("toggle_viewed")
     assert(vim.wait(3000, function()
         return navigation_review.view.viewedCount == 0
     end), "gv on viewed OTHER.md unmarks it")
@@ -178,9 +178,9 @@ local function assert_single_file_gv_and_gf_navigation(context)
     local has_helper_gf = helpers.has_buffer_map(vim.api.nvim_win_get_buf(navigation_main_window), "n", "gF")
     assert(has_helper_gf, "unchanged worktree file in review tab gets tab-aware gF")
 
-    jpr.action("full_diff")
+    ava_review.action("full_diff")
     assert(vim.wait(3000, function()
-        return require("jpr.views.stream").is_visible(navigation_review) and vim.api.nvim_get_current_buf() == navigation_review.stream.buffers.main
+        return require("ava-review.views.stream").is_visible(navigation_review) and vim.api.nvim_get_current_buf() == navigation_review.stream.buffers.main
     end), "gF returns to and focuses the full branch diff stream")
 
     os.remove(navigation_set_viewed_file)

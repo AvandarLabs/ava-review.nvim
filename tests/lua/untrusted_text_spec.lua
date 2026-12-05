@@ -3,11 +3,11 @@
 local root = vim.fs.dirname(vim.fs.dirname(vim.fs.dirname(vim.fn.fnamemodify(debug.getinfo(1, "S").source:sub(2), ":p"))))
 package.path = root .. "/lua/?.lua;" .. root .. "/lua/?/init.lua;" .. package.path
 
-local jpr = require("jpr")
-local session = require("jpr.session")
-local panel_view = require("jpr.views.panel")
+local ava_review = require("ava-review")
+local session = require("ava-review.session")
+local panel_view = require("ava-review.views.panel")
 
-jpr.setup({ binary = root .. "/tests/lua/fixtures/fake_engine.sh" })
+ava_review.setup({ binary = root .. "/tests/lua/fixtures/fake_engine.sh" })
 
 -- A worktree whose own path needs escaping for :tcd.
 local worktree = vim.fn.tempname() .. " 100%#"
@@ -68,7 +68,7 @@ assert(lines[1] == "#21 Two lines" and lines[10] == "  new line.md  +1 -0", vim.
 vim.api.nvim_set_current_win(review.panel.win)
 vim.api.nvim_win_set_cursor(review.panel.win, { 10, 0 })
 panel_view.open_file_under_cursor(review)
-assert(vim.b[0].jpr_deleted_path == "new\nline.md", "opening row 10 preserves the real newline path: " .. tostring(vim.b[0].jpr_deleted_path))
+assert(vim.b[0].ava_review_deleted_path == "new\nline.md", "opening row 10 preserves the real newline path: " .. tostring(vim.b[0].ava_review_deleted_path))
 
 session.close_current()
 print("untrusted_text_spec: ok")

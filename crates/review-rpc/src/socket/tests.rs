@@ -22,7 +22,7 @@ impl Drop for TempDirectoryGuard {
 fn create_unit_temp_directory(label: &str) -> TempDirectoryGuard {
     let sequence = NEXT_UNIT_SOCKET_SEQUENCE.fetch_add(1, Ordering::Relaxed);
     TempDirectoryGuard(PathBuf::from(format!(
-        "/tmp/jpr-sock-{label}-{}-{sequence}",
+        "/tmp/ava-review-sock-{label}-{}-{sequence}",
         std::process::id()
     )))
 }
@@ -101,7 +101,7 @@ fn prepare_socket_path_refuses_regular_file_symlink_and_active_socket() {
 #[test]
 fn socket_server_sets_0700_dir_and_0600_socket_permissions() {
     let temp_directory = create_unit_temp_directory("perms");
-    let socket_path = temp_directory.0.join("sub").join("jpr.sock");
+    let socket_path = temp_directory.0.join("sub").join("ava-review.sock");
     let server = SocketServer::start(&socket_path, create_test_shared(), "1.0.0".into()).unwrap();
     let directory_mode = fs::metadata(socket_path.parent().unwrap())
         .unwrap()
@@ -122,7 +122,7 @@ fn socket_server_tightens_existing_parent_dir_without_touching_symlinks() {
     fs::create_dir_all(&existing_subdirectory).unwrap();
     fs::set_permissions(&existing_subdirectory, Permissions::from_mode(0o755)).unwrap();
 
-    let socket_path = existing_subdirectory.join("jpr.sock");
+    let socket_path = existing_subdirectory.join("ava-review.sock");
     let server = SocketServer::start(&socket_path, create_test_shared(), "1.0.0".into()).unwrap();
     let mode = fs::metadata(&existing_subdirectory)
         .unwrap()
@@ -137,7 +137,7 @@ fn socket_server_tightens_existing_parent_dir_without_touching_symlinks() {
     fs::set_permissions(&link_target, Permissions::from_mode(0o755)).unwrap();
     let link_parent = temp_directory.0.join("link_parent");
     symlink(&link_target, &link_parent).unwrap();
-    let linked_socket_path = link_parent.join("jpr.sock");
+    let linked_socket_path = link_parent.join("ava-review.sock");
     prepare_socket_path(&linked_socket_path).unwrap();
     let target_mode = fs::metadata(&link_target).unwrap().permissions().mode() & 0o777;
     assert_eq!(target_mode, 0o755);

@@ -2,15 +2,15 @@ local root = vim.fs.dirname(vim.fs.dirname(vim.fs.dirname(vim.fn.fnamemodify(deb
 local repo_lua_prefix = root .. "/lua/?.lua;" .. root .. "/lua/?/init.lua;"
 package.path = repo_lua_prefix .. package.path
 
-dofile(root .. "/plugin/jpr.lua")
+dofile(root .. "/plugin/ava-review.lua")
 
-local jpr = require("jpr")
-local binary = require("jpr.binary")
-local build = require("jpr.build")
-local health = require("jpr.health")
-local session = require("jpr.session")
-local agent = require("jpr.agent")
-local view_mode = require("jpr.view_mode")
+local ava_review = require("ava-review")
+local binary = require("ava-review.binary")
+local build = require("ava-review.build")
+local health = require("ava-review.health")
+local session = require("ava-review.session")
+local agent = require("ava-review.agent")
+local view_mode = require("ava-review.view_mode")
 
 local function write_executable_script(script_path, lines)
     vim.fn.mkdir(vim.fs.dirname(script_path), "p")
@@ -47,13 +47,13 @@ end
 
 local function with_saved_package_state(callback)
     local saved_package_path = package.path
-    local saved_build = package.loaded["jpr.build"]
-    local saved_binary = package.loaded["jpr.binary"]
+    local saved_build = package.loaded["ava-review.build"]
+    local saved_binary = package.loaded["ava-review.binary"]
     local saved_lazy_async = package.loaded["lazy.async"]
     local is_ok, result = pcall(callback)
     package.path = saved_package_path
-    package.loaded["jpr.build"] = saved_build
-    package.loaded["jpr.binary"] = saved_binary
+    package.loaded["ava-review.build"] = saved_build
+    package.loaded["ava-review.binary"] = saved_binary
     package.loaded["lazy.async"] = saved_lazy_async
     if not is_ok then
         error(result, 0)
@@ -63,62 +63,62 @@ end
 
 local function assert_binary_paths_default_to_bundled_release_and_respect_config_override()
     assert(binary.plugin_root() == root, "plugin_root matches checkout root: " .. tostring(binary.plugin_root()))
-    assert(binary.default_binary_path(root, false) == root .. "/target/release/jpr-review", "posix bundled binary path")
-    assert(binary.default_binary_path(root, true) == root .. "/target/release/jpr-review.exe", "windows bundled binary path")
-    assert(binary.default_binary_path(root) == root .. "/target/release/jpr-review", "default bundled binary path")
-    assert(binary.get_binary_path_from_config({}, root) == root .. "/target/release/jpr-review", "empty config uses default path")
-    assert(binary.get_binary_path_from_config({ binary = "" }, root) == root .. "/target/release/jpr-review", "blank binary uses default path")
-    assert(binary.get_binary_path_from_config({ binary = "/custom/jpr-review" }, root) == "/custom/jpr-review", "custom binary override")
+    assert(binary.default_binary_path(root, false) == root .. "/target/release/ava-review", "posix bundled binary path")
+    assert(binary.default_binary_path(root, true) == root .. "/target/release/ava-review.exe", "windows bundled binary path")
+    assert(binary.default_binary_path(root) == root .. "/target/release/ava-review", "default bundled binary path")
+    assert(binary.get_binary_path_from_config({}, root) == root .. "/target/release/ava-review", "empty config uses default path")
+    assert(binary.get_binary_path_from_config({ binary = "" }, root) == root .. "/target/release/ava-review", "blank binary uses default path")
+    assert(binary.get_binary_path_from_config({ binary = "/custom/ava-review" }, root) == "/custom/ava-review", "custom binary override")
 end
 
 local function assert_agent_env_prepends_binary_directory_without_duplicates_or_trailing_separator()
     local temp_directory = vim.fn.tempname()
-    local fake_executable = temp_directory .. "/target/release/jpr-review"
+    local fake_executable = temp_directory .. "/target/release/ava-review"
     write_executable_script(fake_executable, { "#!/bin/sh", "exit 0" })
     local expected_directory = vim.fn.fnamemodify(fake_executable, ":p:h")
 
-    local prepended_env = binary.create_agent_env_from_session(fake_executable, "/tmp/jpr.sock", 42, "/usr/bin:/bin")
-    assert(prepended_env.JPR_SOCKET == "/tmp/jpr.sock", "preserves JPR_SOCKET")
-    assert(prepended_env.JPR_PR == "42", "stringifies JPR_PR")
+    local prepended_env = binary.create_agent_env_from_session(fake_executable, "/tmp/ava_review.sock", 42, "/usr/bin:/bin")
+    assert(prepended_env.AVA_REVIEW_SOCKET == "/tmp/ava_review.sock", "preserves AVA_REVIEW_SOCKET")
+    assert(prepended_env.AVA_REVIEW_PR == "42", "stringifies AVA_REVIEW_PR")
     assert(prepended_env.PATH == expected_directory .. ":/usr/bin:/bin", "prepends bundled binary directory: " .. tostring(prepended_env.PATH))
 
-    local deduplicated_env = binary.create_agent_env_from_session(fake_executable, "/tmp/jpr.sock", 42, expected_directory .. ":/usr/bin:/bin")
+    local deduplicated_env = binary.create_agent_env_from_session(fake_executable, "/tmp/ava_review.sock", 42, expected_directory .. ":/usr/bin:/bin")
     assert(deduplicated_env.PATH == expected_directory .. ":/usr/bin:/bin", "does not duplicate leading PATH directory")
 
-    local prefix_env = binary.create_agent_env_from_session(fake_executable, "/tmp/jpr.sock", 42, expected_directory .. "-other:/usr/bin")
+    local prefix_env = binary.create_agent_env_from_session(fake_executable, "/tmp/ava_review.sock", 42, expected_directory .. "-other:/usr/bin")
     assert(prefix_env.PATH == expected_directory .. ":" .. expected_directory .. "-other:/usr/bin", "distinguishes directory boundary on PATH")
 
-    local empty_path_env = binary.create_agent_env_from_session(fake_executable, "/tmp/jpr.sock", 42, "")
+    local empty_path_env = binary.create_agent_env_from_session(fake_executable, "/tmp/ava_review.sock", 42, "")
     assert(empty_path_env.PATH == expected_directory and not vim.endswith(empty_path_env.PATH, ":"), "empty current_path omits trailing separator")
 
     with_temporary_env({ PATH = false }, function()
-        local nil_path_env = binary.create_agent_env_from_session(fake_executable, "/tmp/jpr.sock", 42, nil)
+        local nil_path_env = binary.create_agent_env_from_session(fake_executable, "/tmp/ava_review.sock", 42, nil)
         assert(nil_path_env.PATH == expected_directory and not vim.endswith(nil_path_env.PATH, ":"), "nil current_path with unset env PATH omits trailing separator")
     end)
 
-    local bare_env = binary.create_agent_env_from_session("jpr-review", "/tmp/jpr.sock", 42, "/usr/bin:/bin")
+    local bare_env = binary.create_agent_env_from_session("ava-review", "/tmp/ava_review.sock", 42, "/usr/bin:/bin")
     assert(bare_env.PATH == "/usr/bin:/bin", "leaves PATH unchanged for bare command name")
 
-    local missing_env = binary.create_agent_env_from_session(temp_directory .. "/missing/jpr-review", "/tmp/jpr.sock", 42, "/usr/bin:/bin")
+    local missing_env = binary.create_agent_env_from_session(temp_directory .. "/missing/ava-review", "/tmp/ava_review.sock", 42, "/usr/bin:/bin")
     assert(missing_env.PATH == "/usr/bin:/bin", "leaves PATH unchanged for non-executable path")
 end
 
 local function assert_agent_terminal_discovers_bundled_binary_first_on_path()
     view_mode.path = vim.fn.tempname()
     local temp_directory = vim.fn.tempname()
-    local bundled_binary = temp_directory .. "/bundled/jpr-review"
+    local bundled_binary = temp_directory .. "/bundled/ava-review"
     local worktree = temp_directory .. "/worktree"
-    local probe_output_file = temp_directory .. "/found-jpr-review.txt"
+    local probe_output_file = temp_directory .. "/found-ava-review.txt"
     local probe_agent = temp_directory .. "/probe-agent.sh"
     vim.fn.mkdir(worktree, "p")
     vim.fn.writefile({ "hello" }, worktree .. "/README.md")
     write_executable_script(bundled_binary, vim.fn.readfile(root .. "/tests/lua/fixtures/fake_engine.sh"))
     write_executable_script(probe_agent, {
         "#!/bin/sh",
-        "command -v jpr-review > " .. vim.fn.shellescape(probe_output_file),
+        "command -v ava-review > " .. vim.fn.shellescape(probe_output_file),
     })
 
-    jpr.setup({
+    ava_review.setup({
         binary = bundled_binary,
         claude_cmd = probe_agent,
         agent = "claude",
@@ -132,14 +132,14 @@ local function assert_agent_terminal_discovers_bundled_binary_first_on_path()
     agent.ensure_open(review)
     assert(vim.wait(3000, function()
         return vim.fn.filereadable(probe_output_file) == 1 and #vim.fn.readfile(probe_output_file) >= 1
-    end), "agent terminal wrote command -v jpr-review output")
+    end), "agent terminal wrote command -v ava-review output")
     local found_binary = vim.trim(vim.fn.readfile(probe_output_file)[1])
     assert(
         vim.uv.fs_realpath(found_binary) == vim.uv.fs_realpath(bundled_binary),
         ("agent terminal found %s instead of %s"):format(found_binary, bundled_binary)
     )
     session.close_current()
-    jpr.setup({})
+    ava_review.setup({})
 end
 
 local function assert_cargo_lookup_falls_back_from_path_to_cargo_home_and_home_cargo_bin()
@@ -168,11 +168,11 @@ end
 
 local function create_temp_plugin_checkout()
     local temp_directory = vim.fn.tempname()
-    local plugin_directory = temp_directory .. "/jpr-nvim"
-    vim.fn.mkdir(plugin_directory .. "/lua/jpr", "p")
+    local plugin_directory = temp_directory .. "/ava-review.nvim"
+    vim.fn.mkdir(plugin_directory .. "/lua/ava-review", "p")
     vim.fn.writefile(vim.fn.readfile(root .. "/build.lua"), plugin_directory .. "/build.lua")
-    vim.fn.writefile(vim.fn.readfile(root .. "/lua/jpr/build.lua"), plugin_directory .. "/lua/jpr/build.lua")
-    vim.fn.writefile(vim.fn.readfile(root .. "/lua/jpr/binary.lua"), plugin_directory .. "/lua/jpr/binary.lua")
+    vim.fn.writefile(vim.fn.readfile(root .. "/lua/ava-review/build.lua"), plugin_directory .. "/lua/ava-review/build.lua")
+    vim.fn.writefile(vim.fn.readfile(root .. "/lua/ava-review/binary.lua"), plugin_directory .. "/lua/ava-review/binary.lua")
     return temp_directory, plugin_directory
 end
 
@@ -188,8 +188,8 @@ local function create_fake_cargo(cargo_bin_directory, cargo_log)
         "  exit 0",
         "fi",
         "/bin/mkdir -p \"$PWD/target/release\"",
-        "printf '#!/bin/sh\\necho jpr-review 0.8.0\\n' > \"$PWD/target/release/jpr-review\"",
-        "/bin/chmod +x \"$PWD/target/release/jpr-review\"",
+        "printf '#!/bin/sh\\necho ava-review 0.9.0\\n' > \"$PWD/target/release/ava-review\"",
+        "/bin/chmod +x \"$PWD/target/release/ava-review\"",
     })
 end
 
@@ -222,10 +222,10 @@ local function assert_build_lua_yields_progress_under_lazy_async_and_preserves_c
     vim.cmd.cd(vim.fn.fnameescape(original_cwd))
     assert(package.path == package_path_before and cwd_after_build == cwd_before_build, "restores package.path and preserves cwd")
     assert(tostring(first_yield):find("Building", 1, true) ~= nil, "yields Building progress message: " .. tostring(first_yield))
-    assert(vim.fn.executable(plugin_directory .. "/target/release/jpr-review") == 1, "compiled binary exists and is executable")
+    assert(vim.fn.executable(plugin_directory .. "/target/release/ava-review") == 1, "compiled binary exists and is executable")
     local log_line = vim.fn.readfile(cargo_log)[1]
     local expected_plugin_real = vim.uv.fs_realpath(plugin_directory) or plugin_directory
-    assert(log_line:find(expected_plugin_real .. "|build --release -p jpr-review|", 1, true) == 1, "cargo invocation: " .. log_line)
+    assert(log_line:find(expected_plugin_real .. "|build --release -p ava-review|", 1, true) == 1, "cargo invocation: " .. log_line)
     assert(log_line:find(".cargo/bin", 1, true) ~= nil, "prepends cargo bin directory to PATH for rustc: " .. log_line)
 end
 
@@ -238,12 +238,12 @@ local function assert_build_lua_runs_without_yielding_outside_lazy_async_and_rel
 
     with_saved_package_state(function()
         package.loaded["lazy.async"] = nil
-        package.loaded["jpr.build"] = {
+        package.loaded["ava-review.build"] = {
             build_release_binary = function()
-                error("stale cached jpr.build was not reloaded")
+                error("stale cached ava-review.build was not reloaded")
             end,
         }
-        package.loaded["jpr.binary"] = { stale = true }
+        package.loaded["ava-review.binary"] = { stale = true }
         with_temporary_env({
             PATH = cargo_bin_directory .. ":/usr/bin:/bin",
             CARGO_HOME = false,
@@ -256,7 +256,7 @@ local function assert_build_lua_runs_without_yielding_outside_lazy_async_and_rel
     end)
 
     assert(package.path == package_path_before, "package.path restored after non-lazy coroutine build")
-    assert(vim.fn.executable(plugin_directory .. "/target/release/jpr-review") == 1, "single coroutine.wrap call completed full build")
+    assert(vim.fn.executable(plugin_directory .. "/target/release/ava-review") == 1, "single coroutine.wrap call completed full build")
 end
 
 local function run_plugin_build_with_env(plugin_directory, env_overrides)
@@ -280,15 +280,15 @@ local function assert_build_lua_reports_remediation_when_cargo_is_missing_or_une
         HOME = empty_home,
     })
     assert(not is_missing_ok and tostring(missing_error):find("https://rustup.rs", 1, true) ~= nil, "missing cargo mentions rustup.rs")
-    assert(tostring(missing_error):find(":Lazy build jpr-nvim", 1, true) ~= nil, "missing cargo mentions :Lazy build jpr-nvim")
+    assert(tostring(missing_error):find(":Lazy build ava-review.nvim", 1, true) ~= nil, "missing cargo mentions :Lazy build ava-review.nvim")
 
     local is_corrupt_ok, corrupt_error = pcall(run_plugin_build_with_env, plugin_directory, {
         PATH = corrupt_cargo_directory .. ":/usr/bin:/bin",
         CARGO_HOME = false,
         HOME = empty_home,
     })
-    assert(not is_corrupt_ok and tostring(corrupt_error):find("jpr-nvim:", 1, true) ~= nil, "corrupt cargo reports jpr-nvim error: " .. tostring(corrupt_error))
-    assert(tostring(corrupt_error):find(":Lazy build jpr-nvim", 1, true) ~= nil, "corrupt cargo mentions :Lazy build jpr-nvim")
+    assert(not is_corrupt_ok and tostring(corrupt_error):find("ava-review.nvim:", 1, true) ~= nil, "corrupt cargo reports ava-review.nvim error: " .. tostring(corrupt_error))
+    assert(tostring(corrupt_error):find(":Lazy build ava-review.nvim", 1, true) ~= nil, "corrupt cargo mentions :Lazy build ava-review.nvim")
 end
 
 local function assert_build_lua_reports_remediation_when_cargo_build_fails_or_omits_binary()
@@ -306,7 +306,7 @@ local function assert_build_lua_reports_remediation_when_cargo_build_fails_or_om
         FAKE_CARGO_MODE = "fail",
     })
     assert(not is_fail_ok and tostring(fail_error):find("error[E0001]: broken rust build", 1, true) ~= nil, "includes cargo stderr")
-    assert(tostring(fail_error):find(":Lazy build jpr-nvim", 1, true) ~= nil, "failed cargo mentions :Lazy build jpr-nvim")
+    assert(tostring(fail_error):find(":Lazy build ava-review.nvim", 1, true) ~= nil, "failed cargo mentions :Lazy build ava-review.nvim")
 
     local is_missing_binary_ok, nobin_error = pcall(run_plugin_build_with_env, plugin_directory, {
         PATH = cargo_bin_directory .. ":/usr/bin:/bin",
@@ -314,7 +314,7 @@ local function assert_build_lua_reports_remediation_when_cargo_build_fails_or_om
         HOME = empty_home,
         FAKE_CARGO_MODE = "nobin",
     })
-    assert(not is_missing_binary_ok and tostring(nobin_error):find(":Lazy build jpr-nvim", 1, true) ~= nil, "missing output mentions :Lazy build jpr-nvim")
+    assert(not is_missing_binary_ok and tostring(nobin_error):find(":Lazy build ava-review.nvim", 1, true) ~= nil, "missing output mentions :Lazy build ava-review.nvim")
 end
 
 local function run_health_check_with_stubs(binary_path)
@@ -334,10 +334,10 @@ local function run_health_check_with_stubs(binary_path)
             report.errors[#report.errors + 1] = message
         end,
     }
-    jpr.setup({ binary = binary_path })
+    ava_review.setup({ binary = binary_path })
     local is_ok, check_error = pcall(health.check)
     vim.health = original_health
-    jpr.setup({})
+    ava_review.setup({})
     assert(is_ok, "health.check failed unexpectedly: " .. tostring(check_error))
     return report
 end
@@ -345,34 +345,34 @@ end
 local function assert_health_check_reports_ok_for_matching_binary_and_error_for_bad_binary()
     local temp_directory = vim.fn.tempname()
     local tools_bin = temp_directory .. "/tools-bin"
-    local matching_binary = temp_directory .. "/jpr-review-ok"
-    local mismatched_binary = temp_directory .. "/jpr-review-old"
-    local corrupt_binary = temp_directory .. "/jpr-review-corrupt"
+    local matching_binary = temp_directory .. "/ava-review-ok"
+    local mismatched_binary = temp_directory .. "/ava-review-old"
+    local corrupt_binary = temp_directory .. "/ava-review-corrupt"
     write_executable_script(tools_bin .. "/git", { "#!/bin/sh", "exit 0" })
     write_executable_script(tools_bin .. "/gh", { "#!/bin/sh", "exit 0" })
     write_executable_script(tools_bin .. "/cargo", { "#!/bin/sh", "exit 0" })
-    write_executable_script(matching_binary, { "#!/bin/sh", "echo 'jpr-review " .. jpr.VERSION .. "'" })
-    write_executable_script(mismatched_binary, { "#!/bin/sh", "echo 'jpr-review 0.1.0'" })
+    write_executable_script(matching_binary, { "#!/bin/sh", "echo 'ava-review " .. ava_review.VERSION .. "'" })
+    write_executable_script(mismatched_binary, { "#!/bin/sh", "echo 'ava-review 0.1.0'" })
     write_corrupt_executable(corrupt_binary)
 
     with_temporary_env({ PATH = tools_bin .. ":/usr/bin:/bin" }, function()
         local healthy = run_health_check_with_stubs(matching_binary)
-        assert(healthy.starts[1] == "jpr", "health check starts jpr section")
+        assert(healthy.starts[1] == "ava-review", "health check starts ava_review section")
         assert(#healthy.errors == 0, "healthy report has zero errors: " .. vim.inspect(healthy.errors))
-        assert(table.concat(healthy.oks, "\n"):find("jpr-review " .. jpr.VERSION, 1, true) ~= nil, "reports matching jpr-review version")
+        assert(table.concat(healthy.oks, "\n"):find("ava-review " .. ava_review.VERSION, 1, true) ~= nil, "reports matching ava-review version")
 
         local missing = run_health_check_with_stubs(temp_directory .. "/does-not-exist")
         assert(#missing.errors >= 1, "missing binary records health error")
-        assert(table.concat(missing.errors, "\n"):find(":Lazy build jpr-nvim", 1, true) ~= nil, "missing binary health error mentions :Lazy build jpr-nvim")
+        assert(table.concat(missing.errors, "\n"):find(":Lazy build ava-review.nvim", 1, true) ~= nil, "missing binary health error mentions :Lazy build ava-review.nvim")
 
         local mismatched = run_health_check_with_stubs(mismatched_binary)
         assert(#mismatched.errors >= 1, "mismatched binary records health error")
         local mismatch_text = table.concat(mismatched.errors, "\n")
-        assert(mismatch_text:find("0.1.0", 1, true) ~= nil and mismatch_text:find(":Lazy build jpr-nvim", 1, true) ~= nil, "mismatch error text: " .. mismatch_text)
+        assert(mismatch_text:find("0.1.0", 1, true) ~= nil and mismatch_text:find(":Lazy build ava-review.nvim", 1, true) ~= nil, "mismatch error text: " .. mismatch_text)
 
         local corrupt = run_health_check_with_stubs(corrupt_binary)
         assert(#corrupt.errors >= 1, "corrupt binary records health error instead of raising")
-        assert(table.concat(corrupt.errors, "\n"):find(":Lazy build jpr-nvim", 1, true) ~= nil, "corrupt binary health error mentions :Lazy build jpr-nvim")
+        assert(table.concat(corrupt.errors, "\n"):find(":Lazy build ava-review.nvim", 1, true) ~= nil, "corrupt binary health error mentions :Lazy build ava-review.nvim")
     end)
 end
 

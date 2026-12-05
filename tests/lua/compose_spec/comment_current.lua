@@ -56,7 +56,7 @@ local function test_diff_and_split_anchor_comments(context, editor_window)
     local base_window
     assert(vim.wait(3000, function()
         for _, candidate_window in ipairs(vim.api.nvim_tabpage_list_wins(review.tab)) do
-            if vim.api.nvim_buf_get_name(vim.api.nvim_win_get_buf(candidate_window)):find("jpr://base/7/README.md", 1, true) then
+            if vim.api.nvim_buf_get_name(vim.api.nvim_win_get_buf(candidate_window)):find("ava-review://base/7/README.md", 1, true) then
                 base_window = candidate_window
                 return true
             end

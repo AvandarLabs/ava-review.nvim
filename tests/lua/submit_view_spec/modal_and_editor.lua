@@ -1,6 +1,6 @@
-local session = require("jpr.session")
-local main_window = require("jpr.views.main_window")
-local submit_view = require("jpr.views.submit")
+local session = require("ava-review.session")
+local main_window = require("ava-review.views.main_window")
+local submit_view = require("ava-review.views.submit")
 
 local function test_no_session_and_modal_open_with_radio_selection(context)
     local helpers = context.helpers

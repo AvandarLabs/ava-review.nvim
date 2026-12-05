@@ -1,6 +1,6 @@
-local session = require("jpr.session")
-local panel_view = require("jpr.views.panel")
-local stream_view = require("jpr.views.stream")
+local session = require("ava-review.session")
+local panel_view = require("ava-review.views.panel")
+local stream_view = require("ava-review.views.stream")
 
 local function run_panel_key(panel_window, lhs)
     vim.api.nvim_set_current_win(panel_window)
@@ -293,7 +293,7 @@ local function assert_mouse_file_and_summary_clicks(context, left_mouse_map)
     assert(vim.wait(3000, function()
         local current_window = vim.api.nvim_get_current_win()
         return current_window ~= panel_window
-            and vim.api.nvim_buf_get_name(vim.api.nvim_win_get_buf(current_window)) == "jpr://conversation/7"
+            and vim.api.nvim_buf_get_name(vim.api.nvim_win_get_buf(current_window)) == "ava-review://conversation/7"
             and vim.api.nvim_win_get_cursor(current_window)[1] == 1
     end), "single-click on Diff summary opens unified view at line 1")
 end
@@ -306,7 +306,7 @@ local function assert_mouse_conversation_header_and_passthrough(
 )
     local review = context.review
     local panel_window = context.panel_window
-    require("jpr.views.conversation").close(review)
+    require("ava-review.views.conversation").close(review)
     vim.api.nvim_set_current_win(panel_window)
     local conversation_line = review.panel.conversation_line
     assert(conversation_line ~= nil, "conversation_line is set")
@@ -315,7 +315,7 @@ local function assert_mouse_conversation_header_and_passthrough(
     assert(vim.wait(3000, function()
         local current_window = vim.api.nvim_get_current_win()
         local current_buffer = vim.api.nvim_win_get_buf(current_window)
-        if current_window == panel_window or vim.api.nvim_buf_get_name(current_buffer) ~= "jpr://conversation/7" then
+        if current_window == panel_window or vim.api.nvim_buf_get_name(current_buffer) ~= "ava-review://conversation/7" then
             return false
         end
         local lines = vim.api.nvim_buf_get_lines(current_buffer, 0, -1, false)
@@ -324,7 +324,7 @@ local function assert_mouse_conversation_header_and_passthrough(
             and heading_line ~= nil
             and heading_line > 1
             and vim.api.nvim_win_get_cursor(current_window)[1] == heading_line
-    end), "single-click on Conversation focuses jpr://conversation/7 at the Conversation heading")
+    end), "single-click on Conversation focuses ava-review://conversation/7 at the Conversation heading")
 
     vim.api.nvim_set_current_win(panel_window)
     vim.api.nvim_win_set_cursor(panel_window, { 12, 0 })
@@ -338,7 +338,7 @@ local function assert_mouse_conversation_header_and_passthrough(
 end
 
 local function assert_mouse_interactions(context, live_stream_window)
-    local mouse_module = require("jpr.mouse")
+    local mouse_module = require("ava-review.mouse")
     local original_getmousepos = vim.fn.getmousepos
     local original_passthrough = mouse_module.passthrough
     local passthrough_calls = {}

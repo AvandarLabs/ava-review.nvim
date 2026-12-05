@@ -1,7 +1,7 @@
 -- Launch argv, cold-start send, warm send, prepass, and queue toggle integration specs.
-local jpr = require("jpr")
-local session = require("jpr.session")
-local agent = require("jpr.agent")
+local ava_review = require("ava-review")
+local session = require("ava-review.session")
+local agent = require("ava-review.agent")
 
 local EXPECTED_CODEX_QUEUE_ARGS = {
     "-c",
@@ -122,7 +122,7 @@ local function test_cold_start_send_confirm_passes_prompt_via_cli_argv_and_prese
     end), "fake agent recorded cold-start launch metadata")
     local metadata_line = vim.fn.readfile(context.metadata_log)[1]
     local expected_cwd = vim.uv.fs_realpath(context.worktree) or context.worktree
-    assert(metadata_line:find(expected_cwd .. "|/tmp/jpr-fake.sock|7|", 1, true) == 1, "agent env and cwd: " .. metadata_line)
+    assert(metadata_line:find(expected_cwd .. "|/tmp/ava-review-fake.sock|7|", 1, true) == 1, "agent env and cwd: " .. metadata_line)
     assert(metadata_line:find("--session-id 00000000-0000-4000-8000-000000000001 -- Review local thread loc-1", 1, true) ~= nil, "cold-start passed -- prompt: " .. metadata_line)
 
     local first_confirm = helpers.read_requests(context.engine_log, "confirmSend")[1]
@@ -132,12 +132,12 @@ end
 
 local function test_agent_window_close_and_toggle_reuse_live_buffer_and_job(context)
     local review = context.review
-    local main_window_module = require("jpr.views.main_window")
+    local main_window_module = require("ava-review.views.main_window")
     local agent_window = review.agent.win
     local agent_buffer = review.agent.buf
     local agent_job = review.agent.job
 
-    assert(vim.w[agent_window].jpr_side == true, "agent window marked as jpr_side")
+    assert(vim.w[agent_window].ava_review_side == true, "agent window marked as ava_review_side")
     assert(vim.wo[agent_window].winfixwidth == true, "agent window sets winfixwidth")
     assert(main_window_module.find(review) ~= agent_window, "main_window.find skips agent side window")
     assert(vim.api.nvim_win_get_position(agent_window)[2] > vim.api.nvim_win_get_position(review.panel.win)[2], "agent split is on the right")
@@ -177,7 +177,7 @@ end
 local function test_prepass_delivers_over_pty_without_confirmation_modal(context)
     local helpers = context.helpers
     session.prepass_current()
-    assert(vim.wait(3000, function() return #helpers.read_requests(context.engine_log, "confirmSend") == 3 end), ":Jpr prepass confirms")
+    assert(vim.wait(3000, function() return #helpers.read_requests(context.engine_log, "confirmSend") == 3 end), ":AvaReview prepass confirms")
     assert(vim.wait(3000, function()
         return context.read_bytes(context.capture_file):find("\27[200~Run pre-pass review\27[201~\24\r", 1, true) ~= nil
     end), "prepass prompt pasted with queued Ctrl+X Enter")
@@ -189,7 +189,7 @@ end
 local function test_disabling_agent_queue_messages_submits_warm_claude_prompt_with_plain_cr(context)
     local helpers = context.helpers
     local confirm_before_opt_out = #helpers.read_requests(context.engine_log, "confirmSend")
-    jpr.config.agent_queue_messages = false
+    ava_review.config.agent_queue_messages = false
     agent.deliver_dispatch(context.review, {
         round = 4,
         kind = "send",
@@ -201,7 +201,7 @@ local function test_disabling_agent_queue_messages_submits_warm_claude_prompt_wi
     assert(vim.wait(3000, function()
         return context.read_bytes(context.capture_file):find("\27[200~Immediate steer prompt\27[201~\r", 1, true) ~= nil
     end), "agent_queue_messages = false delivers plain CR")
-    jpr.config.agent_queue_messages = true
+    ava_review.config.agent_queue_messages = true
 end
 
 return function(context)

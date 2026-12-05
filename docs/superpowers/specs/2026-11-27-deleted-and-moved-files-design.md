@@ -17,7 +17,7 @@ When a pull request or local branch deletes a file, showing `+0 -N` in the sideb
 
 - Changing how added or modified files display `+add -del` line counts.
 - Introducing Nerd Font dependencies; all sidebar/stream symbols remain plain Unicode matching existing marks (`✓`, `●`, `✎`).
-- Adding new `:Jpr` commands or palette options.
+- Adding new `:AvaReview` commands or palette options.
 
 ## Approaches Considered
 
@@ -29,6 +29,6 @@ When a pull request or local branch deletes a file, showing `+0 -N` in the sideb
 - **Persistence compatibility:** `StoredChangedFile` in `review-store-fs` adds `status` (defaulting to `Modified`) and `previous_path` (omitted when `None`) with `#[serde(default)]`, keeping `viewed.json` version 1 backward-compatible.
 - **Deduplicating local renames:** When `git diff-index -M` pairs `old_path -> new_path` in `BaseCache.renamed_from`, `refresh_local_files` omits `old_path` from `local_files` when `new_path` is already tracked and `old_path` does not exist on disk, preventing duplicate deleted + renamed rows.
 - **Read-only guard in Lua:**
-  - `main_window.edit` detects deleted files (via `FileRow.status == "deleted"` or missing file on disk for a changed path) and opens a read-only buffer (`modifiable = false`, `readonly = true`, `buftype = "nofile"`, `jpr_deleted_path = path`) with the right filetype so syntax highlighting and the all-red unified overlay / split diff work without creating an editable `[New File]`.
-  - `jpr.views.diff.paths.buffer_to_changed_path` recognizes `vim.b[buf].jpr_deleted_path` so overlays, split diffs, threads, and navigation work identically on deleted-file buffers.
-  - `jpr.views.diff.apply` also enforces `modifiable = false` / `readonly = true` whenever `diff.isDeleted == true` (e.g., if a user opened a deleted path manually via `:e`), and restores modifiability if a previously locked buffer exists on disk again.
+  - `main_window.edit` detects deleted files (via `FileRow.status == "deleted"` or missing file on disk for a changed path) and opens a read-only buffer (`modifiable = false`, `readonly = true`, `buftype = "nofile"`, `ava_review_deleted_path = path`) with the right filetype so syntax highlighting and the all-red unified overlay / split diff work without creating an editable `[New File]`.
+  - `ava-review.views.diff.paths.buffer_to_changed_path` recognizes `vim.b[buf].ava_review_deleted_path` so overlays, split diffs, threads, and navigation work identically on deleted-file buffers.
+  - `ava-review.views.diff.apply` also enforces `modifiable = false` / `readonly = true` whenever `diff.isDeleted == true` (e.g., if a user opened a deleted path manually via `:e`), and restores modifiability if a previously locked buffer exists on disk again.

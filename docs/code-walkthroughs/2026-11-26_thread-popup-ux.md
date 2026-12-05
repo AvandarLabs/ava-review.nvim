@@ -23,7 +23,7 @@ This change:
 ## 2. Background technical context
 
 ```text
-lua/jpr/
+lua/ava-review/
 ├── comments/
 │   ├── compose/           (changed)
 │   ├── popup.lua          (changed)
@@ -39,27 +39,27 @@ lua/jpr/
 
 | Unit | What it is |
 | --- | --- |
-| `compose/` | The floating<sup>G3</sup> markdown editor where a reviewer writes a new comment, reply, edit, or GitHub promotion<sup>G4</sup> of a local thread<sup>G5</sup> (`require("jpr.comments.compose")`). This branch splits `compose.lua` into comment-opening functions (`init.lua`) and floating-editor management (`editor.lua`), called by `popup.lua`, `session/`, and `conversation.lua`. |
+| `compose/` | The floating<sup>G3</sup> markdown editor where a reviewer writes a new comment, reply, edit, or GitHub promotion<sup>G4</sup> of a local thread<sup>G5</sup> (`require("ava-review.comments.compose")`). This branch splits `compose.lua` into comment-opening functions (`init.lua`) and floating-editor management (`editor.lua`), called by `popup.lua`, `session/`, and `conversation.lua`. |
 | `popup.lua` | The floating<sup>G3</sup> review-thread inspector opened at the cursor when a reviewer presses `gt` on a file diff or review-stream<sup>G7</sup> line. It formats messages through `render/threads.lua`, sends resolve mutations through `session/`, and opens `compose/` when the reviewer presses `r`. |
 | `reply_history.lua` | The read-only floating<sup>G3</sup> pane docked directly above the reply editor so the reviewer can read and scroll earlier thread messages while typing a reply. Opened by `compose/` (`editor.lua`), it computes the two-pane stacked geometry and reuses `render/threads.lua` and `popup.lua` to paint and pre-scroll the thread. |
 | `render/threads.lua` | A pure Lua layout module (no Neovim windows or buffers) that formats review threads from the Rust engine into buffer lines, highlight spans, and 1-based line ranges for each message. Both `popup.lua` and `reply_history.lua` call `create_popup_layout_from_threads` to build their buffer contents. |
-| `session/` | Owns one active pull-request review per Neovim tab (`require("jpr.session")`), storing active float<sup>G3</sup> handles (`session.popup`, `session.compose`) and routing JSON-RPC requests such as `setResolved` and `reply` to the Rust `jpr-review serve` process. Its `comments.lua` submodule handles `gt` and `gc` keymaps to open `popup.lua` and `compose/`, and `init.lua` closes both floats on teardown. |
-| `conversation.lua` | The main-window buffer (`:Jpr conversation`) that lists top-level pull-request conversation comments beside the left file-tree panel. Like `popup.lua`, it calls `compose/` (`open_reply`, `open_edit`, `open_promote`, `open_new`) directly for top-level PR comments and top-level local threads<sup>G5</sup> (labelled as local notes in an unlinked local review<sup>G10</sup>). |
+| `session/` | Owns one active pull-request review per Neovim tab (`require("ava-review.session")`), storing active float<sup>G3</sup> handles (`session.popup`, `session.compose`) and routing JSON-RPC requests such as `setResolved` and `reply` to the Rust `ava-review serve` process. Its `comments.lua` submodule handles `gt` and `gc` keymaps to open `popup.lua` and `compose/`, and `init.lua` closes both floats on teardown. |
+| `conversation.lua` | The main-window buffer (`:AvaReview conversation`) that lists top-level pull-request conversation comments beside the left file-tree panel. Like `popup.lua`, it calls `compose/` (`open_reply`, `open_edit`, `open_promote`, `open_new`) directly for top-level PR comments and top-level local threads<sup>G5</sup> (labelled as local notes in an unlinked local review<sup>G10</sup>). |
 
 </small>
 
 ## 3. Shape of the solution
 
-This branch introduces two cooperating changes to the Neovim comment UI, with no Rust engine or JSON-RPC protocol modifications. First, `lua/jpr/comments/popup.lua` closes the review thread popup<sup>G6</sup> when resolving a thread (while keeping it open on unresolve) and exposes a shared viewport-positioning helper (`scroll_to_last_message`). Second, `lua/jpr/comments/compose/` separates the four public comment-opening functions (`init.lua`) from floating<sup>G3</sup> window creation, keymaps, and close cleanup (`editor.lua`), and pairs with a new `lua/jpr/comments/reply_history.lua` module that reuses both `jpr.render.threads` and `popup.scroll_to_last_message` to render a read-only thread history<sup>G9</sup> float directly above the reply buffer.
+This branch introduces two cooperating changes to the Neovim comment UI, with no Rust engine or JSON-RPC protocol modifications. First, `lua/ava-review/comments/popup.lua` closes the review thread popup<sup>G6</sup> when resolving a thread (while keeping it open on unresolve) and exposes a shared viewport-positioning helper (`scroll_to_last_message`). Second, `lua/ava-review/comments/compose/` separates the four public comment-opening functions (`init.lua`) from floating<sup>G3</sup> window creation, keymaps, and close cleanup (`editor.lua`), and pairs with a new `lua/ava-review/comments/reply_history.lua` module that reuses both `ava-review.render.threads` and `popup.scroll_to_last_message` to render a read-only thread history<sup>G9</sup> float directly above the reply buffer.
 
 ```mermaid
 %%{init: {'flowchart': {'wrappingWidth': 340}}}%%
 flowchart TD
-    Popup["lua/jpr/comments/popup.lua<br/>gt inspector: resolve close +<br/>scroll_to_last_message"]
-    ComposeInit["lua/jpr/comments/compose/init.lua<br/>Public comment-opening functions:<br/>open_new, open_reply,<br/>open_edit, open_promote"]
-    ComposeEditor["lua/jpr/comments/compose/editor.lua<br/>Floating editor window, keymaps,<br/>close cleanup for both panes"]
-    ReplyHistory["lua/jpr/comments/reply_history.lua<br/>Stacked geometry + read-only<br/>Thread History float"]
-    RenderThreads["lua/jpr/render/threads.lua<br/>create_popup_layout_from_threads<br/>(optional footer)"]
+    Popup["lua/ava-review/comments/popup.lua<br/>gt inspector: resolve close +<br/>scroll_to_last_message"]
+    ComposeInit["lua/ava-review/comments/compose/init.lua<br/>Public comment-opening functions:<br/>open_new, open_reply,<br/>open_edit, open_promote"]
+    ComposeEditor["lua/ava-review/comments/compose/editor.lua<br/>Floating editor window, keymaps,<br/>close cleanup for both panes"]
+    ReplyHistory["lua/ava-review/comments/reply_history.lua<br/>Stacked geometry + read-only<br/>Thread History float"]
+    RenderThreads["lua/ava-review/render/threads.lua<br/>create_popup_layout_from_threads<br/>(optional footer)"]
 
     Popup -->|"r calls<br/>open_reply(session, thread)"| ComposeInit
     ComposeInit -->|"open_reply passes<br/>history_thread"| ComposeEditor
@@ -82,13 +82,13 @@ flowchart TD
 
 ## 4. Closing and positioning the review thread popup
 
-This section covers the two behavior changes inside the `gt` floating<sup>G3</sup> thread inspector (`lua/jpr/comments/popup.lua`): dismissing the popup when a reviewer resolves a thread and landing the viewport at the start of the latest comment when the popup opens.
+This section covers the two behavior changes inside the `gt` floating<sup>G3</sup> thread inspector (`lua/ava-review/comments/popup.lua`): dismissing the popup when a reviewer resolves a thread and landing the viewport at the start of the latest comment when the popup opens.
 
 ### 4.1 Pressing R in the review thread popup closes it on resolve and refreshes in place on unresolve
 
 When a reviewer resolves a thread from the `gt` popup, the review work on that thread is finished, whereas unresolving a thread usually precedes reading or replying to it. `toggle_resolved` now branches on `next_resolved` inside the `setResolved` RPC success callback rather than refreshing unconditionally.
 
-**File: `lua/jpr/comments/popup.lua`**
+**File: `lua/ava-review/comments/popup.lua`**
 
 ```lua {15-17}
 local function toggle_resolved(session)
@@ -98,7 +98,7 @@ local function toggle_resolved(session)
         return
     end
     local next_resolved = entry.thread.state ~= "resolved"
-    require("jpr.session").request(session, "setResolved", {
+    require("ava-review.session").request(session, "setResolved", {
         threadId = entry.thread_id,
         resolved = next_resolved,
     }, function(result)
@@ -115,13 +115,13 @@ local function toggle_resolved(session)
 end
 ```
 
-Because a single `gt` popup can display multiple threads stacked on the same line, `current_entry(session)` identifies the thread under the popup cursor (`entry`) and captures the current `popup` handle before the async RPC runs. The close runs inside the `setResolved` success callback rather than optimistically before the RPC completes: if the RPC fails (for example due to a network or authentication error), `jpr.session.request` reports the error or opens the auth prompt without invoking the callback, leaving the popup open. If the reviewer already closed this popup and opened another before the response arrives, the `session.popup ~= popup` guard returns early so the newer popup is left untouched. Resolving any thread closes the entire popup (including when multiple threads share a line), whereas when `next_resolved` is `false`, `M.refresh_from_thread` keeps the popup open and updates that thread's header from `Thread (Resolved)` back to `Thread (Open)` in place.
+Because a single `gt` popup can display multiple threads stacked on the same line, `current_entry(session)` identifies the thread under the popup cursor (`entry`) and captures the current `popup` handle before the async RPC runs. The close runs inside the `setResolved` success callback rather than optimistically before the RPC completes: if the RPC fails (for example due to a network or authentication error), `ava-review.session.request` reports the error or opens the auth prompt without invoking the callback, leaving the popup open. If the reviewer already closed this popup and opened another before the response arrives, the `session.popup ~= popup` guard returns early so the newer popup is left untouched. Resolving any thread closes the entire popup (including when multiple threads share a line), whereas when `next_resolved` is `false`, `M.refresh_from_thread` keeps the popup open and updates that thread's header from `Thread (Resolved)` back to `Thread (Open)` in place.
 
 ### 4.2 Pressing gt opens the review thread popup at the start of the last comment without hiding tall or wrapped replies
 
-Independently of resolve handling, reviewers opening a multi-comment thread with `gt` want to read the most recent response from its beginning rather than starting at message 1 or landing at the bottom of a long reply. `M.scroll_to_last_message(win, layout)` runs inside `M.open` right after `wrap = true` is enabled on the floating<sup>G3</sup> window, reading `layout.lines` and `layout.message_ranges` (each entry records the 1-based `first` and `last` buffer lines of one formatted message, beginning at its `@author` header) produced by `jpr.render.threads`, and is reused by `lua/jpr/comments/reply_history.lua` for the docked reply history pane.
+Independently of resolve handling, reviewers opening a multi-comment thread with `gt` want to read the most recent response from its beginning rather than starting at message 1 or landing at the bottom of a long reply. `M.scroll_to_last_message(win, layout)` runs inside `M.open` right after `wrap = true` is enabled on the floating<sup>G3</sup> window, reading `layout.lines` and `layout.message_ranges` (each entry records the 1-based `first` and `last` buffer lines of one formatted message, beginning at its `@author` header) produced by `ava-review.render.threads`, and is reused by `lua/ava-review/comments/reply_history.lua` for the docked reply history pane.
 
-**File: `lua/jpr/comments/popup.lua`**
+**File: `lua/ava-review/comments/popup.lua`**
 
 ```lua {9-17}
 function M.scroll_to_last_message(win, layout)
@@ -190,13 +190,13 @@ Four concrete cases from `tests/lua/popup_spec/scroll.lua` illustrate how the in
 
 This section explains how pressing `r` from the review thread popup<sup>G6</sup> keeps the thread visible while composing a reply without mixing earlier thread messages into the editable compose buffer<sup>G1</sup>. It covers the `compose/` directory split, layout reuse and stacked two-pane geometry, and paired window lifecycle management.
 
-### 5.1 lua/jpr/comments/compose.lua splits into comment-opening functions and floating-editor management without changing callers
+### 5.1 lua/ava-review/comments/compose.lua splits into comment-opening functions and floating-editor management without changing callers
 
-To add the docked history pane without growing `lua/jpr/comments/compose.lua` past 400 lines, the single file is split into a directory module (keeping `require("jpr.comments.compose")` unchanged for callers) alongside the new history module:
+To add the docked history pane without growing `lua/ava-review/comments/compose.lua` past 400 lines, the single file is split into a directory module (keeping `require("ava-review.comments.compose")` unchanged for callers) alongside the new history module:
 
-- `lua/jpr/comments/compose/init.lua` owns the four public comment-opening functions (`open_new`, `open_reply`, `open_edit`, `open_promote`), `M.close`, checks that lock comments to local mode for unlinked sessions<sup>G10</sup> or unpushed files, suggestion prefill<sup>G8</sup> (fetching anchored diff lines for a GitHub `suggestion` block), and reopening a draft if an RPC fails with an authentication error.
-- `lua/jpr/comments/compose/editor.lua` owns floating<sup>G3</sup> window creation, buffer keybindings, toggling a new comment's destination between GitHub and local agent mode (`<C-g>`), suggestion fence<sup>G8</sup> insertion (`<C-g>s`), attaching the docked history pane, and closing both panes together if either buffer is wiped (§5.3).
-- `lua/jpr/comments/reply_history.lua` owns the stacked window-geometry calculation (§5.2) and the read-only **Thread History<sup>G9</sup>** float<sup>G3</sup>.
+- `lua/ava-review/comments/compose/init.lua` owns the four public comment-opening functions (`open_new`, `open_reply`, `open_edit`, `open_promote`), `M.close`, checks that lock comments to local mode for unlinked sessions<sup>G10</sup> or unpushed files, suggestion prefill<sup>G8</sup> (fetching anchored diff lines for a GitHub `suggestion` block), and reopening a draft if an RPC fails with an authentication error.
+- `lua/ava-review/comments/compose/editor.lua` owns floating<sup>G3</sup> window creation, buffer keybindings, toggling a new comment's destination between GitHub and local agent mode (`<C-g>`), suggestion fence<sup>G8</sup> insertion (`<C-g>s`), attaching the docked history pane, and closing both panes together if either buffer is wiped (§5.3).
+- `lua/ava-review/comments/reply_history.lua` owns the stacked window-geometry calculation (§5.2) and the read-only **Thread History<sup>G9</sup>** float<sup>G3</sup>.
 
 ### 5.2 The reply editor formats the thread once without popup key hints and sizes both stacked panes to fit the terminal
 
@@ -204,7 +204,7 @@ To avoid showing the `gt` popup's `[r]eply [e]dit ...` footer inside the reply h
 
 When `history_thread` (the thread table passed by `compose.open_reply`) has messages, `create_editor_geometry_from_thread` passes `vim.o.lines`, `vim.o.columns`, and `#history_layout.lines` to `reply_history.compute_stacked_geometry(total_lines, total_columns, history_line_count)` so both floating<sup>G3</sup> panes plus four rounded-border rows fit between the top edge and Neovim's command line, centered as one stacked modal.
 
-**File: `lua/jpr/comments/reply_history.lua`**
+**File: `lua/ava-review/comments/reply_history.lua`**
 
 ```lua {2-10}
 function M.compute_stacked_geometry(total_lines, total_columns, history_line_count)
@@ -264,7 +264,7 @@ stateDiagram-v2
 
 Closing a window whose buffer has `bufhidden = "wipe"` fires `BufWipeout` while Neovim is still tearing down that buffer. Calling `nvim_buf_delete` on the same buffer inside its own `BufWipeout` handler raises `E937: Attempt to delete a buffer that is in use`. `compose/editor.lua` registers `register_wipeout_guard` on both buffers: once on `compose.buf` inside `M.open` and once on `history.buf` inside `attach_docked_history`. Each guard avoids `E937` by clearing `session.compose = nil` first (preventing recursive entry) and closing only the companion window and buffer whose buffer handle differs from `wiped_buf`.
 
-**File: `lua/jpr/comments/compose/editor.lua`**
+**File: `lua/ava-review/comments/compose/editor.lua`**
 
 ```lua {9-15}
 local function register_wipeout_guard(session, compose, wiped_buf)
@@ -289,7 +289,7 @@ end
 
 ## 6. Interface changes
 
-Screenshot capture is blocked because `jpr-nvim` is a terminal-only Neovim plugin with no web UI or browser to drive; the ASCII wireframes below depict the changed floating<sup>G3</sup> layouts.
+Screenshot capture is blocked because `ava-review.nvim` is a terminal-only Neovim plugin with no web UI or browser to drive; the ASCII wireframes below depict the changed floating<sup>G3</sup> layouts.
 
 Opening `gt` on a thread whose final comment is taller than the 22-row popup lands at the start of that final comment (row 1 of the viewport is `@bob`, not the bottom of bob's reply):
 
@@ -333,11 +333,11 @@ Key:
 - **Replying renders earlier thread messages in a docked read-only floating<sup>G3</sup> pane above the reply editor rather than prepending thread text above a separator line inside one editable buffer.** Separating the buffers preserves thread extmark<sup>G2</sup> highlights, prevents the reviewer from accidentally editing or submitting quoted history, and avoids delimiter stripping on `<C-s>`, at the trade-off of pressing `<Tab>` or `<C-w>k` in Normal mode before scrolling up. Reverse this if real-world review shows switching panes feels slower than scrolling a single buffer with `k`/`<C-u>`.
 - **Pressing `R` auto-closes the review thread popup<sup>G6</sup> only when marking a thread resolved, keeping it open and refreshed in place when unresolving.** Resolving finishes work on the thread, while unresolving typically means the reviewer intends to inspect or reply to the thread right away. Reverse this if reviewers want symmetric close behavior for both transitions.
 - **Opening the review thread popup<sup>G6</sup> or docked thread history<sup>G9</sup> pane positions the viewport using Neovim's built-in bottom- and top-scroll commands (`normal! zb` then conditional `normal! zt`) rather than computing wrapped-line heights in Lua.** Soft-wrapped lines (`wrap = true`) can make a single-line comment exceed the popup height; querying `winsaveview().topline` after `zb` handles both multi-line and soft-wrapped comments accurately without reimplementing display-width calculation. Reverse this if a future popup disables line wrapping or requires off-screen geometry calculation before window creation.
-- **Splitting `lua/jpr/comments/compose.lua` into `compose/init.lua` and `compose/editor.lua` keeps every compose and reply-history module under 300 lines while keeping `require("jpr.comments.compose")` unchanged.** Folding docked history window management into the single file pushed it past 450 lines and mixed comment-opening functions (which validate session state and dispatch submit RPCs) with floating<sup>G3</sup> window management; the directory module matches existing `lua/jpr/views/diff/` and `lua/jpr/session/` structure.
+- **Splitting `lua/ava-review/comments/compose.lua` into `compose/init.lua` and `compose/editor.lua` keeps every compose and reply-history module under 300 lines while keeping `require("ava-review.comments.compose")` unchanged.** Folding docked history window management into the single file pushed it past 450 lines and mixed comment-opening functions (which validate session state and dispatch submit RPCs) with floating<sup>G3</sup> window management; the directory module matches existing `lua/ava-review/views/diff/` and `lua/ava-review/session/` structure.
 
 ## 8. Deliberately not handled
 
-- **Dynamic re-layout when the terminal resizes (`VimResized`):** None of `jpr-nvim`'s floating<sup>G3</sup> modals (`popup`, `compose`, `submit`, `cheatsheet`, `confirm`) reposition on terminal resize, so the docked reply modal does not add a resize listener.
+- **Dynamic re-layout when the terminal resizes (`VimResized`):** None of `ava-review.nvim`'s floating<sup>G3</sup> modals (`popup`, `compose`, `submit`, `cheatsheet`, `confirm`) reposition on terminal resize, so the docked reply modal does not add a resize listener.
 - **Overriding the user's Neovim `scrolloff` setting when positioning thread panes:** If a user configures global `scrolloff > 0`, `normal! zt` inside `scroll_to_last_message` respects it and shows up to `scrolloff` context lines above the start of the last comment (`last_range.first`), matching standard Neovim behavior.
 - **Single-pane comment editors (`open_new`, `open_edit`, `open_promote`):** Only `open_reply` attaches a thread history<sup>G9</sup> pane; other compose entrypoints retain their centered single-pane layout.
 - **Rust engine and JSON-RPC protocol:** All three improvements live entirely in the Neovim Lua UI layer.
@@ -354,7 +354,7 @@ Key:
    just check
    ```
 
-2. Open Neovim in a repository with an open pull request (or start a local review<sup>G10</sup> with `:Jpr local`), navigate to a diff line with a multi-comment review thread, and press `gt`.
+2. Open Neovim in a repository with an open pull request (or start a local review<sup>G10</sup> with `:AvaReview local`), navigate to a diff line with a multi-comment review thread, and press `gt`.
    - **Before this change:** The **Review Thread** popup opened at line 1 (the top of the first comment).
    - **Now:** The cursor lands on the author header of the last comment. For a short trailing comment, the popup fills from the bottom; for a tall or line-wrapped final comment exceeding the popup's height (clamped to 6-22 rows), the author header of that comment sits at the top of the popup.
 
@@ -398,15 +398,15 @@ Key:
 
 | Term | Meaning |
 | --- | --- |
-| **G1** Compose modal (compose buffer, compose window) | The floating<sup>G3</sup> markdown editor (`jpr.comments.compose`) where a reviewer types a new comment, reply, edit, or promoted local thread<sup>G5</sup>. Pressing `<C-s>` submits its text and `q` or `<Esc>` in Normal mode cancels. |
+| **G1** Compose modal (compose buffer, compose window) | The floating<sup>G3</sup> markdown editor (`ava-review.comments.compose`) where a reviewer types a new comment, reply, edit, or promoted local thread<sup>G5</sup>. Pressing `<C-s>` submits its text and `q` or `<Esc>` in Normal mode cancels. |
 | **G2** Extmark | A Neovim marker attached to a range in a buffer that applies UI highlights or virtual text without changing the buffer's lines. Both the review thread popup<sup>G6</sup> and **Thread History<sup>G9</sup>** paint author, status, and reaction colors with extmarks. |
 | **G3** Float (floating pane) | A Neovim floating window drawn on top of regular editor splits with its own border, title, and optional footer. Both the `gt` inspector and the stacked reply modal are built from floats. |
 | **G4** GitHub promotion | Copying a local thread's<sup>G5</sup> root comment to GitHub as a PR comment or pending review draft (`open_promote` / `promoteThread`) and recording the created GitHub thread ID in `promotedTo`. |
 | **G5** Local thread | A review comment thread stored only on disk in `local.json` (`origin = "local"`) for the local coding-agent workflow or an unlinked local review<sup>G10</sup>, never sent to GitHub unless explicitly promoted. |
-| **G6** Review thread popup | The floating<sup>G3</sup> inspector (`jpr.comments.popup`) opened at the cursor with `gt` on a diff or review-stream<sup>G7</sup> line to read messages and run actions such as `r` (reply) and `R` (resolve or unresolve). |
-| **G7** Review-stream | The full-branch diff view opened by `:Jpr stream` (one scrolling buffer in unified mode, or two scroll-bound buffers in split mode) that renders every changed file's hunks and attached review threads continuously. |
+| **G6** Review thread popup | The floating<sup>G3</sup> inspector (`ava-review.comments.popup`) opened at the cursor with `gt` on a diff or review-stream<sup>G7</sup> line to read messages and run actions such as `r` (reply) and `R` (resolve or unresolve). |
+| **G7** Review-stream | The full-branch diff view opened by `:AvaReview stream` (one scrolling buffer in unified mode, or two scroll-bound buffers in split mode) that renders every changed file's hunks and attached review threads continuously. |
 | **G8** Suggestion fence (suggestion prefill) | A markdown `suggestion` code block pre-filled with the anchored diff lines fetched from the Rust engine, either automatically when starting a suggested comment or on demand with `<C-g>s` in Insert mode. |
-| **G9** Thread History | The read-only, scrollable floating<sup>G3</sup> pane (`jpr.comments.reply_history`) docked directly above the reply editor when replying to a thread with existing messages, pre-scrolled to the last comment and rendered without the popup's key-hint footer. |
-| **G10** Unlinked session (local review) | A `:Jpr local` review session running on a local git branch that has no linked GitHub pull request yet, which locks new comments to local mode until a PR is linked. |
+| **G9** Thread History | The read-only, scrollable floating<sup>G3</sup> pane (`ava-review.comments.reply_history`) docked directly above the reply editor when replying to a thread with existing messages, pre-scrolled to the last comment and rendered without the popup's key-hint footer. |
+| **G10** Unlinked session (local review) | A `:AvaReview local` review session running on a local git branch that has no linked GitHub pull request yet, which locks new comments to local mode until a PR is linked. |
 
 </small>

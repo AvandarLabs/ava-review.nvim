@@ -1,8 +1,8 @@
--- Pure unit tests and cursor/passthrough tests for `jpr.mouse`.
+-- Pure unit tests and cursor/passthrough tests for `ava-review.mouse`.
 local root = vim.fs.dirname(vim.fs.dirname(vim.fs.dirname(vim.fn.fnamemodify(debug.getinfo(1, "S").source:sub(2), ":p"))))
 package.path = root .. "/lua/?.lua;" .. root .. "/lua/?/init.lua;" .. package.path
 
-local mouse = require("jpr.mouse")
+local mouse = require("ava-review.mouse")
 
 -- 1. is_click_in_window validates table shape, matching winid, and positive line.
 assert(mouse.is_click_in_window({ winid = 42, line = 1, column = 3 }, 42) == true, "matching winid and line >= 1")

@@ -1,7 +1,7 @@
 local root = vim.fs.dirname(vim.fs.dirname(vim.fs.dirname(vim.fn.fnamemodify(debug.getinfo(1, "S").source:sub(2), ":p"))))
 package.path = root .. "/lua/?.lua;" .. root .. "/lua/?/init.lua;" .. package.path
 
-local rpc = require("jpr.rpc")
+local rpc = require("ava-review.rpc")
 
 local lines, pending = rpc.split_chunks("", { '{"a":1}', '{"b"' })
 assert(vim.deep_equal(lines, { '{"a":1}' }) and pending == '{"b"', "a partial line waits")

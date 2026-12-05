@@ -1,16 +1,16 @@
 -- Specs for automatic review-tab layout width reconciliation, topology-aware
--- layout resets (`<C-w>=` and `:Jpr reset-layout`), and `:Jpr panel` / `gP`.
+-- layout resets (`<C-w>=` and `:AvaReview reset-layout`), and `:AvaReview panel` / `gP`.
 local root = vim.fs.dirname(vim.fs.dirname(vim.fs.dirname(vim.fn.fnamemodify(debug.getinfo(1, "S").source:sub(2), ":p"))))
 package.path = root .. "/lua/?.lua;" .. root .. "/lua/?/init.lua;" .. package.path
 
-dofile(root .. "/plugin/jpr.lua")
+dofile(root .. "/plugin/ava-review.lua")
 local helpers = dofile(root .. "/tests/lua/support/helpers.lua")
 
-local jpr = require("jpr")
-local layout = require("jpr.views.layout")
-local panel_view = require("jpr.views.panel")
-local session = require("jpr.session")
-local view_mode = require("jpr.view_mode")
+local ava_review = require("ava-review")
+local layout = require("ava-review.views.layout")
+local panel_view = require("ava-review.views.panel")
+local session = require("ava-review.session")
+local view_mode = require("ava-review.view_mode")
 
 local function setup_session()
     vim.o.columns = 180
@@ -21,7 +21,7 @@ local function setup_session()
     vim.fn.writefile({ "hello", "world" }, worktree .. "/README.md")
     vim.fn.writefile({ "local x = 1" }, worktree .. "/src/main.lua")
 
-    jpr.setup({
+    ava_review.setup({
         binary = root .. "/tests/lua/fixtures/fake_engine.sh",
         panel_width = 40,
         agent_width = 50,
@@ -40,8 +40,8 @@ end
 local function attach_fake_agent(review, direction)
     local agent_buffer = vim.api.nvim_create_buf(false, true)
     vim.bo[agent_buffer].bufhidden = "hide"
-    local agent_window_module = require("jpr.agent.window")
-    local agent_window = agent_window_module.open_for_direction(review, agent_buffer, direction, "claude", jpr.config)
+    local agent_window_module = require("ava-review.agent.window")
+    local agent_window = agent_window_module.open_for_direction(review, agent_buffer, direction, "claude", ava_review.config)
     review.agent = { buf = agent_buffer, win = agent_window, job = 999, exited = false, kind = "claude" }
     layout.reconcile(review, { force = true })
     return agent_window, agent_buffer
@@ -59,7 +59,7 @@ end
 
 local context = {
     helpers = helpers,
-    jpr = jpr,
+    ava_review = ava_review,
     layout = layout,
     panel_view = panel_view,
     session = session,
