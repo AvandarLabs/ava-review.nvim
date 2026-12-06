@@ -182,74 +182,57 @@ it. You may skip TDD only when writing a test adds no real value, for example:
 
 When in doubt, write the test.
 
-## Plan completion & phase status checklist
+## Finishing a plan
 
-### Mandatory code review and diff-review after implementing a plan
+When a plan is implemented, run these steps in order without waiting for the
+user to request either review.
 
-1. **Run `/avandar-code-review`:** Whenever you finish implementing a plan and
-   resolving all loose ends, automatically run `/avandar-code-review`
-   (`avandar-code-review` skill) across the branch. Fix every violation
-   surfaced by the review, run `just check` to verify the workspace is
-   completely green, and **commit the review changes** on the working branch.
-2. **Run full `/diff-review` and archive the walkthrough:** Immediately after
-   `/avandar-code-review` is committed and green, automatically run the **full**
-   `/diff-review` skill (`diff-review` skill in Initial mode - **never**
-   walkthrough-only mode `/diff-review walkthrough`) so it produces both the
-   full difit review with explainer comments/guides in `.difit/` **and** the
-   walkthrough markdown file (`.difit/<stem>-walkthrough.md`).
-3. **Copy and commit the walkthrough under `docs/code-walkthroughs/`:** Copy the
-   generated `.difit/<stem>-walkthrough.md` to `docs/code-walkthroughs/` named
-   with a date prefix, the milestone number (when the plan belongs to one), and
-   a short plan slug:
-   - With a milestone: `docs/code-walkthroughs/{YYYY-MM-DD}_m{N}-{short-plan-title}.md`
-     (for example `docs/code-walkthroughs/2026-11-21_m0-server-foundations.md`).
-   - Without a milestone: `docs/code-walkthroughs/{YYYY-MM-DD}_{short-plan-title}.md`.
-   Commit the copied walkthrough file on the working branch before reporting
-   ready for full-branch human review.
+1. **Resolve loose ends.** Finish remaining tasks and resolve open questions.
+2. **Run `/avandar-code-review` across the branch.** Fix every violation it
+   finds, re-run `just check` (the checks in "Build, test, lint"), and commit
+   the fixes when authorized.
+3. **Run the full `/diff-review` in Initial mode** (never walkthrough-only
+   mode) after the checks pass. When a walkthrough is required as a
+   deliverable, copy the generated walkthrough Markdown to
+   `docs/code-walkthroughs/{YYYY-MM-DD}_<milestone>-<plan-slug>.md` (for
+   example `2026-11-20_m0-test-rig.md`). Omit the milestone and its hyphen
+   when there is none. Commit the Markdown when authorized. Keep walkthrough
+   PDFs out of Git.
 
-### Phase status checklist
+When commits are deferred, review the uncommitted changes and save any
+required walkthrough in the working tree. Ask for full-branch review only
+after any required walkthrough Markdown is committed. Merge only with
+explicit approval.
 
-At the end of **every phase of work** (writing a spec, writing a plan,
-finishing implementation, resolving loose ends, completing
-`/avandar-code-review`, or completing `/diff-review` and saving the
-walkthrough), include this status checklist at the bottom of your response so
-the user can immediately see where the work stands when returning to a session:
+### Status checklist
 
-- Use `- [ ]` for phases that are not done yet.
-- Use a green check (`- ✅`) for completed phases.
-- Keep the final `"Ready for full-branch review, awaiting approval"` item
-  marked with a red X (`- ❌`) until **every** previous item is checked off
-  with `✅`.
-- Once all six preceding items are `✅`, switch that final item from `❌` to
-  `👍`.
-- **Readiness gate:** Do not ask for a full-branch human review until both
-  `/avandar-code-review` and the full `/diff-review` (including copying and
-  committing the walkthrough in `docs/code-walkthroughs/`) are finished and
-  checked off (`✅`), and `just check` passes.
+End every phase of work (spec, plan, implementation, loose ends, code review,
+walkthrough) with this checklist so the user can see where things stand on
+returning. Use `✅` for completed phases and `[ ]` for pending phases.
 
-In-progress example (after writing the plan):
+It is your choice, based on the scope of work, when a spec, plan, or code
+walkthrough is unnecessary to produce as a deliverable. Sometimes a plan
+may be necessary but a spec or walkthrough are not. There is no hard and
+fast rule. Use your judgement.
+
+Start each skipped item with `⏭️`, strike through the phase label
+with `~~`, and append `(skipped)` outside the strikethrough.
+
+Keep the last item at `❌` until each of the six phases is `✅` or `⏭️` and
+any required walkthrough Markdown is committed. Then switch it to `👍` to
+show the branch is ready for full-branch review.
+
+Place the checklist before `Next Actions`. The review items refer to
+`/avandar-code-review` and the walkthrough produced by the full `/diff-review`.
 
 ```markdown
-- ✅ Spec written
-- ✅ Plan written
-- [ ] Full plan implemented
+- ⏭️ ~~Spec written~~ (skipped)
+- ⏭️ ~~Plan written~~ (skipped)
+- ✅ Implementation complete
 - [ ] Resolved loose ends
 - [ ] Finished avandar code review
-- [ ] Finished diff-review and code walkthrough
+- ⏭️ ~~Produced code walkthrough~~ (skipped)
 - ❌ Ready for full-branch review, awaiting approval
-```
-
-Ready-for-review example (after `/avandar-code-review`, full `/diff-review`, and
-saving the walkthrough to `docs/code-walkthroughs/` are committed and verified):
-
-```markdown
-- ✅ Spec written
-- ✅ Plan written
-- ✅ Full plan implemented
-- ✅ Resolved loose ends
-- ✅ Finished avandar code review
-- ✅ Finished diff-review and code walkthrough
-- 👍 Ready for full-branch review, awaiting approval
 ```
 
 ## Build, test, lint
