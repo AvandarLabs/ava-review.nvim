@@ -23,6 +23,11 @@ similar = { version = "3", default-features = false, features = ["std"] }
 # Raw-mode terminal input and ANSI control for the interactive CLI palette (`cli-tui`).
 crossterm = "0.28"
 cli-tui = { path = "crates/cli-tui" }
+review-protocol = { path = "crates/review-protocol" }
+# SHA-256 for M1 content hashes and canonical-file byte fingerprints.
+sha2 = "0.10.9"
+# Dev-only Draft 2020-12 validation without network or file resolution.
+jsonschema = { version = "=0.64.1", default-features = false }
 review-model = { path = "crates/review-model" }
 review-core = { path = "crates/review-core" }
 review-diff = { path = "crates/review-diff" }

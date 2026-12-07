@@ -1,0 +1,5 @@
+//! The review protocol (Milestone 1) as pure Rust: deterministic review
+//! directory addressing, the v1 `threads.json` / `viewed.json` / `guide.json`
+//! documents and their validators, and the typed deltas every writer applies
+//! under the protocol locks. No filesystem, Git, process, or clock access.
+//! See docs/architecture.md and docs/decisions.md.
