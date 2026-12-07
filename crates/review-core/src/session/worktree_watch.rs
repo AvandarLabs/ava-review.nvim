@@ -25,8 +25,9 @@ impl ReviewSession {
         path: &str,
         updates: &[LocalAnchorUpdate],
     ) -> Result<SessionView> {
+        self.ensure_protocol_writable()?;
         validate_safe_relative_path(path)?;
-        if updates.is_empty() {
+        if self.is_staged_scope() || updates.is_empty() {
             return Ok(self.view());
         }
         let disk_state = self.read_anchor_disk_state(path)?;
@@ -44,6 +45,7 @@ impl ReviewSession {
             }
         }
         if did_change {
+            self.persist_protocol_reanchors()?;
             return self.save_and_announce_threads();
         }
         Ok(self.view())
@@ -57,6 +59,16 @@ impl ReviewSession {
     /// disk edits. Returns `Ok(Some(paths))` with the changed (or newly
     /// discovered local) file paths, or `Ok(None)` when no file contents changed.
     pub fn poll_worktree_files(&mut self) -> Result<Option<Vec<String>>> {
+        self.check_branch_drift()?;
+        if self.ensure_protocol_writable().is_err() {
+            self.poll_worktree_status_change();
+            return Ok(None);
+        }
+        if self.ports.protocol.is_some() && self.refresh_viewed_hashes()? {
+            self.publish(&Event::ViewedChanged {
+                view: Box::new(self.view()),
+            });
+        }
         let current_digests = self.collect_worktree_digests();
         let Some(previous_digests) = self.disk_digests.as_ref() else {
             if self.saved.session.pr.is_some() || !current_digests.is_empty() {
@@ -68,13 +80,16 @@ impl ReviewSession {
             self.poll_worktree_status_change();
             return Ok(None);
         };
-        let changed_paths = collect_changed_digest_paths(previous_digests, &current_digests);
+        let mut changed_paths = collect_changed_digest_paths(previous_digests, &current_digests);
+        self.include_index_scope_file_changes(&mut changed_paths);
         if changed_paths.is_empty() {
             self.poll_worktree_status_change();
             return Ok(None);
         }
         self.invalidate_base_renames();
-        let _ = self.dismiss_edited_local_viewed(&changed_paths)?;
+        if self.ports.protocol.is_none() {
+            self.dismiss_edited_local_viewed(&changed_paths)?;
+        }
         self.refresh_local_files();
         let did_reanchor = self.reanchor_and_save_local_threads(&changed_paths)?;
         self.disk_digests = Some(current_digests);
@@ -91,17 +106,42 @@ impl ReviewSession {
         Ok(Some(changed_paths))
     }
 
+    fn include_index_scope_file_changes(&mut self, changed_paths: &mut Vec<String>) {
+        if self.is_staged_scope()
+            || self.scope_kind() == review_protocol::addressing::ScopeKind::Working
+        {
+            let previous_files = self.local_files.clone();
+            if self.refresh_local_files() {
+                changed_paths.extend(
+                    previous_files
+                        .into_iter()
+                        .chain(self.local_files.iter().cloned())
+                        .map(|file| file.path),
+                );
+                changed_paths.sort_unstable();
+                changed_paths.dedup();
+            }
+        }
+    }
+
     /// Re-anchors local threads touching `changed_paths`, saves updated thread
     /// state, and rolls memory back if persistence fails.
     pub(super) fn reanchor_and_save_local_threads(
         &mut self,
         changed_paths: &[String],
     ) -> Result<bool> {
+        if self.is_staged_scope() || self.ensure_protocol_writable().is_err() {
+            return Ok(false);
+        }
         let previous_threads = self.threads.clone();
         let previous_github_threads = self.saved.registry.threads.clone();
         let previous_local_threads = self.saved.local.threads.clone();
         let did_reanchor = self.reanchor_changed_local_threads(changed_paths);
-        if did_reanchor && let Err(error) = self.split_and_save_threads() {
+        if did_reanchor
+            && let Err(error) = self
+                .persist_protocol_reanchors()
+                .and_then(|()| self.split_and_save_threads())
+        {
             self.threads = previous_threads;
             self.saved.registry.threads = previous_github_threads;
             self.saved.local.threads = previous_local_threads;
@@ -180,12 +220,18 @@ impl ReviewSession {
                 .filter(|thread| thread.origin == Origin::Local)
                 .filter_map(|thread| thread.anchor.file.clone()),
         );
+        candidates.extend(
+            self.protocol
+                .viewed
+                .files
+                .iter()
+                .map(|(path, _)| path.to_owned()),
+        );
         if let Some(previous_digests) = self.disk_digests.as_ref() {
             candidates.extend(previous_digests.keys().cloned());
         }
         if self.has_active_base() && self.prepare_base().is_ok() {
-            let merge_base = self.base_cache.merge_base.clone();
-            if let Ok(changed_paths) = self.ports.workspace.list_changed_files_since(&merge_base) {
+            if let Ok(changed_paths) = self.comparison_file_paths() {
                 candidates.extend(changed_paths);
             }
         }
@@ -198,32 +244,41 @@ impl ReviewSession {
         let candidates = self.collect_candidate_paths();
         let mut digests = BTreeMap::new();
         for path in candidates {
-            match self.ports.workspace.file_on_disk(&path) {
-                Ok(Some(bytes)) => {
-                    digests.insert(
-                        path,
-                        hash_bounded_file_bytes(&bytes, super::diffs::MAX_DIFF_BYTES),
-                    );
-                }
-                Ok(None) => {}
-                Err(_) => {
-                    if let Some(previous_digest) = self
-                        .disk_digests
-                        .as_ref()
-                        .and_then(|map| map.get(&path))
-                        .copied()
-                    {
-                        digests.insert(path, previous_digest);
-                    }
-                }
+            if let Some(digest) = self.worktree_digest_for_path(&path) {
+                digests.insert(path, digest);
             }
         }
         digests
     }
 
-    /// Re-anchors `Origin::Local` threads whose file paths appear in
-    /// `changed_paths` against current disk text, returning whether any thread
-    /// changed.
+    fn worktree_digest_for_path(&self, path: &str) -> Option<u64> {
+        let previous = || self.disk_digests.as_ref()?.get(path).copied();
+        let Ok(disk) = self.ports.workspace.file_on_disk(path) else {
+            return previous();
+        };
+        let includes_index = matches!(
+            self.scope_kind(),
+            review_protocol::addressing::ScopeKind::Staged
+                | review_protocol::addressing::ScopeKind::Working,
+        );
+        let index = if includes_index {
+            let Ok(index) = self.ports.workspace.file_in_index(path) else {
+                return previous();
+            };
+            index
+        } else {
+            None
+        };
+        let digest = |bytes: &[u8]| hash_bounded_file_bytes(bytes, super::diffs::MAX_DIFF_BYTES);
+        match (disk.as_deref(), index.as_deref()) {
+            (None, None) => None,
+            (disk, index) => {
+                Some(disk.map_or(0, digest) ^ index.map_or(0, |bytes| digest(bytes).rotate_left(1)))
+            }
+        }
+    }
+
+    /// Re-anchors local threads for files with changed disk content.
     pub(super) fn reanchor_changed_local_threads(&mut self, changed_paths: &[String]) -> bool {
         let changed_set: BTreeSet<&str> = changed_paths.iter().map(String::as_str).collect();
         let mut loaded_texts: BTreeMap<String, LoadedDiskText> = BTreeMap::new();

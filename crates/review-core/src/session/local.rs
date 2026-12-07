@@ -2,13 +2,14 @@
 
 use anyhow::{Context, Result, bail};
 use review_model::{
-    AgentThreadState, Anchor, AnchorKind, Message, Origin, ReactionContent, SessionView, Side,
-    Thread, ThreadState,
+    AgentThreadState, Anchor, AnchorKind, Message, Origin, SessionView, Side, Thread, ThreadState,
 };
+use review_protocol::delta::threads::ThreadsDelta;
+
+mod editing;
 
 use super::ReviewSession;
 use crate::agent::is_forbidden_github_thread_target;
-use crate::comments::toggle_reaction_in_list;
 use crate::reanchor::capture_workspace_snapshot;
 
 impl ReviewSession {
@@ -48,6 +49,7 @@ impl ReviewSession {
         body: &str,
         author: Option<&str>,
     ) -> Result<(Thread, SessionView)> {
+        self.ensure_protocol_writable()?;
         if body.trim().is_empty() {
             bail!("reply body cannot be empty");
         }
@@ -60,12 +62,17 @@ impl ReviewSession {
         if self.find_thread(thread_id).is_none() {
             bail!("unknown local thread {thread_id}");
         }
-        let sequence = self.allocate_local_id();
-        let message_id = format!("loc-m-{sequence}");
         let reply_author = author
             .map(str::trim)
             .filter(|name| !name.is_empty())
             .unwrap_or("agent");
+        if self.ports.protocol.is_some() {
+            let result = self.append_protocol_reply(thread_id, body, Some(reply_author))?;
+            self.publish_agent_replied_event(&result.0, reply_author, &result.1);
+            return Ok(result);
+        }
+        let sequence = self.allocate_local_id();
+        let message_id = format!("loc-m-{sequence}");
         let message = self.create_local_message(&message_id, Some(reply_author), body, false);
         let thread = self
             .find_thread_mut(thread_id)
@@ -78,7 +85,12 @@ impl ReviewSession {
         Ok((updated, view))
     }
 
-    fn publish_agent_replied_event(&mut self, updated: &Thread, author: &str, view: &SessionView) {
+    pub(super) fn publish_agent_replied_event(
+        &mut self,
+        updated: &Thread,
+        author: &str,
+        view: &SessionView,
+    ) {
         let line = updated
             .anchor
             .start
@@ -97,6 +109,7 @@ impl ReviewSession {
     /// or published PR comment) with `body`, records `promoted_to` on the local
     /// thread, saves, and announces the updated threads.
     pub fn promote_thread(&mut self, thread_id: &str, body: &str) -> Result<(Thread, SessionView)> {
+        self.ensure_protocol_writable()?;
         if body.trim().is_empty() {
             bail!("comment body cannot be empty");
         }
@@ -145,136 +158,12 @@ impl ReviewSession {
         self.saved.local.next_local_id
     }
 
-    /// Appends a reviewer reply to local `thread_id` and marks it `Unsent`.
-    pub(super) fn reply_local_thread(
-        &mut self,
-        thread_id: &str,
-        body: &str,
-    ) -> Result<(Thread, SessionView)> {
-        if body.trim().is_empty() {
-            bail!("reply body cannot be empty");
-        }
-        if !self.is_local_thread(thread_id) {
-            bail!("unknown local thread {thread_id}");
-        }
-        let sequence = self.allocate_local_id();
-        let message_id = format!("loc-m-{sequence}");
-        let message = self.create_local_message(&message_id, None, body, true);
-        let thread = self
-            .find_thread_mut(thread_id)
-            .with_context(|| format!("unknown local thread {thread_id}"))?;
-        thread.messages.push(message);
-        thread.agent = Some(AgentThreadState::Unsent);
-        let updated = thread.clone();
-        let view = self.save_and_announce_threads()?;
-        Ok((updated, view))
-    }
-
-    /// Replaces the body of local `message_id` and persists the thread.
-    pub(super) fn edit_local_message(
-        &mut self,
-        message_id: &str,
-        body: &str,
-    ) -> Result<(Thread, SessionView)> {
-        if body.trim().is_empty() {
-            bail!("message body cannot be empty");
-        }
-        let timestamp = self.ports.clock.now().to_string();
-        self.mutate_local_message(message_id, |message| {
-            body.clone_into(&mut message.body);
-            message.updated = timestamp;
-        })
-    }
-
-    /// Deletes local `message_id` and reconciles the thread's agent state.
-    pub(super) fn delete_local_message(&mut self, message_id: &str) -> Result<SessionView> {
-        let thread_id = self
-            .threads
-            .iter()
-            .find_map(|item| {
-                (item.origin == Origin::Local
-                    && item.messages.iter().any(|message| message.id == message_id))
-                .then(|| item.id.clone())
-            })
-            .with_context(|| format!("unknown local message {message_id}"))?;
-        self.remove_message_from_threads(&thread_id, message_id);
-        if let Some(thread) = self.find_thread_mut(&thread_id)
-            && let Some(last) = thread.messages.last()
-        {
-            if !last.viewer_did_author {
-                thread.agent = Some(AgentThreadState::Answered);
-            } else if thread.agent == Some(AgentThreadState::Answered) {
-                thread.agent = Some(AgentThreadState::Unsent);
-            }
-        }
-        self.save_and_announce_threads()
-    }
-
-    /// Sets the resolved state of local code `thread_id`.
-    pub(super) fn set_local_resolved(
-        &mut self,
-        thread_id: &str,
-        is_resolved: bool,
-    ) -> Result<(Thread, SessionView)> {
-        let thread = self
-            .find_thread_mut(thread_id)
-            .with_context(|| format!("unknown local thread {thread_id}"))?;
-        if thread.origin != Origin::Local {
-            bail!("thread {thread_id} is not a local thread");
-        }
-        if thread.anchor.kind == AnchorKind::Pr {
-            bail!("pull-request conversation comments cannot be resolved");
-        }
-        thread.state = if is_resolved {
-            ThreadState::Resolved
-        } else {
-            ThreadState::Open
-        };
-        let updated = thread.clone();
-        let view = self.save_and_announce_threads()?;
-        Ok((updated, view))
-    }
-
-    /// Toggles `content` on local `message_id`.
-    pub(super) fn toggle_local_reaction(
-        &mut self,
-        message_id: &str,
-        content: ReactionContent,
-    ) -> Result<(Thread, SessionView)> {
-        self.mutate_local_message(message_id, |message| {
-            toggle_reaction_in_list(&mut message.reactions, content);
-        })
-    }
-
-    fn mutate_local_message(
-        &mut self,
-        message_id: &str,
-        update: impl FnOnce(&mut Message),
-    ) -> Result<(Thread, SessionView)> {
-        let thread = self
-            .threads
-            .iter_mut()
-            .find(|item| {
-                item.origin == Origin::Local
-                    && item.messages.iter().any(|message| message.id == message_id)
-            })
-            .with_context(|| format!("unknown local message {message_id}"))?;
-        let message = thread
-            .messages
-            .iter_mut()
-            .find(|item| item.id == message_id)
-            .context("message disappeared")?;
-        update(message);
-        let updated = thread.clone();
-        let view = self.save_and_announce_threads()?;
-        Ok((updated, view))
-    }
-
     fn create_local_thread(
         &mut self,
         mut anchor: Anchor,
         body: &str,
     ) -> Result<(Thread, SessionView)> {
+        self.ensure_protocol_writable()?;
         if anchor.kind == AnchorKind::Pr {
             anchor = Anchor::pr();
         } else {
@@ -287,11 +176,19 @@ impl ReviewSession {
         {
             anchor.snapshot = self.capture_disk_snapshot(path, &anchor);
         }
+        if self.ports.protocol.is_some() {
+            let message = self.protocol_message_draft(body, None);
+            let draft = self.protocol_thread_draft(anchor, message);
+            return self
+                .apply_protocol_thread_update(&ThreadsDelta::CreateThreads(vec![draft]), "");
+        }
         let sequence = self.allocate_local_id();
         let thread_id = format!("loc-{sequence}");
         let message_id = format!("loc-m-{sequence}");
         let message = self.create_local_message(&message_id, None, body, true);
         let thread = Thread {
+            category: None,
+            severity: None,
             id: thread_id,
             origin: Origin::Local,
             anchor,
@@ -308,6 +205,11 @@ impl ReviewSession {
 
     /// Reads the UTF-8 line snapshot for `anchor` from worktree `path` when within the diff cap.
     pub(super) fn capture_disk_snapshot(&self, path: &str, anchor: &Anchor) -> Option<String> {
+        if self.is_staged_scope() {
+            let bytes = self.ports.workspace.file_in_index(path).ok().flatten()?;
+            let text = std::str::from_utf8(&bytes).ok()?;
+            return crate::reanchor::extract_snapshot_from_text(text, anchor);
+        }
         capture_workspace_snapshot(self.ports.workspace.as_ref(), path, anchor)
     }
 

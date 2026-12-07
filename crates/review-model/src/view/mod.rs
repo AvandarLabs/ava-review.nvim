@@ -3,9 +3,10 @@
 
 use std::collections::BTreeSet;
 
+use review_protocol::addressing::ScopeKind;
 use serde::{Deserialize, Serialize};
 
-use crate::{FileChangeKind, PullRequest, ViewedState};
+use crate::{FileChangeKind, ProtocolView, PullRequest, ViewedState};
 
 /// When the session last talked to the forge, and how it went, so a frontend
 /// can show how fresh its view is.
@@ -110,6 +111,12 @@ pub struct TreeRow {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct LocalReviewContext {
+    /// The resolved comparison passed to external skills.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub comparison: String,
+    /// The active comparison mode when known.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub scope_kind: Option<ScopeKind>,
     /// Checked-out branch name, or `detached-<short-sha>` when HEAD is detached.
     pub branch: String,
     /// Base branch or git ref being diffed against (for example `develop` or `main`).
@@ -127,6 +134,9 @@ pub struct LocalReviewContext {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SessionView {
+    /// Canonical local review address and state warnings.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub protocol: Option<ProtocolView>,
     /// The pull request, or `None` until a sync has ever succeeded for it.
     pub pr: Option<PullRequest>,
     /// Local worktree review context when unlinked (`pr == None`); omitted once
@@ -219,6 +229,11 @@ impl SyncDelta {
     rename_all_fields = "camelCase"
 )]
 pub enum Event {
+    /// A shared protocol identity or warning changed.
+    ProtocolStateChanged {
+        /// The updated state.
+        view: Box<SessionView>,
+    },
     /// A sync finished.
     Synced {
         /// The new state.

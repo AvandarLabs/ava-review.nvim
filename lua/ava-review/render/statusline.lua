@@ -37,6 +37,9 @@ function M.build_statusline_from_session(session)
     local branch = (local_context and local_context.branch) or session.branch or "local"
     local prefix = is_local and ("LOCAL " .. tostring(branch)) or ("PR #" .. tostring(session.number))
     local segments = { prefix }
+    if type(view.protocol) == "table" and view.protocol.isPaused == true then
+        segments[#segments + 1] = "paused"
+    end
     if session.is_read_only == true or view.isReadOnly == true then
         segments[#segments + 1] = "[read-only]"
     end

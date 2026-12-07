@@ -2,9 +2,12 @@
 
 use std::fs;
 use std::io::{ErrorKind, Write};
+use std::os::unix::fs::{DirBuilderExt, PermissionsExt};
 use std::path::Path;
 
 use anyhow::{Context, Result};
+
+use crate::random::read_random_hex12;
 
 /// The bytes of `path`, or `None` when it does not exist.
 pub fn read_bytes(path: &Path) -> Result<Option<Vec<u8>>> {
@@ -23,21 +26,84 @@ pub fn read_bytes(path: &Path) -> Result<Option<Vec<u8>>> {
 /// for example versioned state files written by [`crate::FsStore`].
 pub fn write_atomic(directory: &Path, name: &str, bytes: &[u8]) -> Result<()> {
     let target = directory.join(name);
-    let mut temporary = tempfile::Builder::new()
+    let temporary = tempfile::Builder::new()
         .prefix(&format!(".{name}."))
         .suffix(".tmp")
         .tempfile_in(directory)
         .with_context(|| format!("creating a temporary file for {}", target.display()))?;
+    persist_bytes(temporary, &target, bytes)?;
+    sync_directory(directory)
+}
+
+/// Create missing state directories as 0700 and protect named state leaves.
+pub fn ensure_private_dir_chain(directory: &Path, chmod_targets: &[&Path]) -> Result<()> {
+    fs::DirBuilder::new()
+        .recursive(true)
+        .mode(0o700)
+        .create(directory)
+        .with_context(|| format!("creating private state directory {}", directory.display()))?;
+    for target in chmod_targets {
+        let metadata = fs::symlink_metadata(target)
+            .with_context(|| format!("checking {}", target.display()))?;
+        anyhow::ensure!(
+            metadata.is_dir(),
+            "{} is not a state directory",
+            target.display()
+        );
+        if metadata.permissions().mode() & 0o777 != 0o700 {
+            fs::set_permissions(target, fs::Permissions::from_mode(0o700))
+                .with_context(|| format!("protecting {}", target.display()))?;
+        }
+    }
+    Ok(())
+}
+
+/// Replace a protocol file via an owner-only temporary file and durable rename.
+pub fn write_private_atomic(target: &Path, bytes: &[u8]) -> Result<()> {
+    write_private_file(target, bytes).map(drop)
+}
+
+/// Return the committed file descriptor so watchers can mark its exact inode.
+pub fn write_private_file(target: &Path, bytes: &[u8]) -> Result<fs::File> {
+    let directory = target
+        .parent()
+        .context("state file needs a parent directory")?;
+    let name = target
+        .file_name()
+        .context("state file needs a name")?
+        .to_string_lossy();
+    let suffix = read_random_hex12()?;
+    let prefix = format!(".{name}.{}.{suffix}", std::process::id());
+    let temporary = tempfile::Builder::new()
+        .prefix(&prefix)
+        .suffix(".tmp")
+        .rand_bytes(0)
+        .permissions(fs::Permissions::from_mode(0o600))
+        .tempfile_in(directory)
+        .with_context(|| format!("creating a temporary file for {}", target.display()))?;
+    temporary
+        .as_file()
+        .set_permissions(fs::Permissions::from_mode(0o600))
+        .with_context(|| format!("protecting {}", temporary.path().display()))?;
+    let file = persist_bytes(temporary, target, bytes)?;
+    let _ = sync_directory(directory);
+    Ok(file)
+}
+
+fn persist_bytes(
+    mut temporary: tempfile::NamedTempFile,
+    target: &Path,
+    bytes: &[u8],
+) -> Result<fs::File> {
     temporary
         .write_all(bytes)
         .and_then(|()| temporary.as_file().sync_all())
         .with_context(|| format!("writing {}", temporary.path().display()))?;
     // On failure the error owns the temporary file, and dropping it deletes it.
     temporary
-        .persist(&target)
+        .persist(target)
         .map_err(|error| error.error)
-        .with_context(|| format!("replacing {}", target.display()))?;
-    sync_directory(directory)
+        .with_context(|| format!("replacing {}", target.display()))
 }
 
 /// Flushes `directory`'s entries (the names in it) to disk.

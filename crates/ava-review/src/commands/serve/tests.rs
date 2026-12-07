@@ -85,6 +85,7 @@ fn clear_owned_socket_record_clears_only_matching_pid_and_socket() {
 
     let root = tempfile::tempdir().expect("tempdir");
     let ports = Ports {
+        protocol: None,
         forge: Box::new(FakeForge::new(sample_pr(), ForgeSnapshot::default())),
         store: Box::new(FsStore::new(root.path().to_path_buf())),
         workspace: Box::new(FakeWorkspace::default()),
@@ -128,6 +129,7 @@ fn create_retargetable_local_session(root: &Path) -> (ReviewSession, FsStore) {
     let store = FsStore::new_with_root(local_directory, state_root);
     let store_handle = store.clone();
     let ports = Ports {
+        protocol: None,
         forge: Box::new(FakeForge::new(sample_pr(), ForgeSnapshot::default())),
         store: Box::new(store),
         workspace: Box::new(FakeWorkspace::default()),
@@ -135,6 +137,8 @@ fn create_retargetable_local_session(root: &Path) -> (ReviewSession, FsStore) {
     };
     let session = ReviewSession::open_local(
         LocalReviewContext {
+            comparison: String::new(),
+            scope_kind: None,
             branch: "fix/widget".into(),
             base_ref: "main".into(),
             base_sha: "base000".into(),

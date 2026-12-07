@@ -26,6 +26,8 @@ fn run_expired_ticker_tick(session: &Mutex<ReviewSession>, config: TickerConfig)
 
 fn create_local_context() -> LocalReviewContext {
     LocalReviewContext {
+        comparison: String::new(),
+        scope_kind: None,
         branch: "feat/local".into(),
         base_ref: "develop".into(),
         base_sha: "base000".into(),
@@ -102,6 +104,7 @@ fn watch_ticks_do_not_trigger_retry_when_retry_interval_not_elapsed_or_none() {
         poll_every: Some(Duration::from_secs(10)),
         retry_every: None,
         watch_every: Some(Duration::from_millis(25)),
+        protocol_every: None,
         wake_interval: Duration::from_millis(25),
     };
     let watch_tick = Duration::from_millis(30);
@@ -156,6 +159,7 @@ fn ticker_skips_sync_while_unlinked_but_still_watches_worktree() {
         poll_every: Some(Duration::from_millis(1)),
         retry_every: Some(Duration::from_millis(1)),
         watch_every: Some(Duration::from_millis(1)),
+        protocol_every: None,
         wake_interval: Duration::from_millis(1),
     };
     run_expired_ticker_tick(&session, config);
@@ -188,6 +192,7 @@ fn ticker_skips_retry_while_unlinked_even_when_queued_ops_exist() {
         poll_every: Some(Duration::from_secs(60)),
         retry_every: Some(Duration::from_millis(1)),
         watch_every: None,
+        protocol_every: None,
         wake_interval: Duration::from_millis(1),
     };
     let mut last_sync = Instant::now();
@@ -228,6 +233,7 @@ fn ticker_background_sync_auth_failure_emits_background_auth_sync_failed() {
         poll_every: Some(Duration::from_millis(1)),
         retry_every: None,
         watch_every: None,
+        protocol_every: None,
         wake_interval: Duration::from_millis(1),
     };
     run_expired_ticker_tick(&session_mutex, config);

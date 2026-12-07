@@ -105,6 +105,8 @@ pub fn parse_conversation_page(data: &Value) -> Result<(Vec<Thread>, Option<Stri
 pub(crate) fn parse_issue_comment_thread(node: &Value) -> Option<Thread> {
     let message = parse_comment(node)?;
     Some(Thread {
+        category: None,
+        severity: None,
         id: message.id.clone(),
         origin: Origin::Github,
         anchor: Anchor::pr(),
@@ -193,6 +195,8 @@ pub(crate) fn parse_thread(node: &Value) -> Option<Thread> {
     let path = node["path"].as_str()?.to_owned();
     let comments = node.pointer("/comments/nodes")?.as_array()?;
     Some(Thread {
+        category: None,
+        severity: None,
         id: node["id"].as_str()?.to_owned(),
         origin: Origin::Github,
         anchor: parse_anchor(node, path),
@@ -283,6 +287,7 @@ pub(crate) fn parse_comment(node: &Value) -> Option<Message> {
         .unwrap_or("ghost");
     let is_bot = node.pointer("/author/__typename").and_then(Value::as_str) == Some("Bot");
     Some(Message {
+        author_role: None,
         id: node["id"].as_str()?.to_owned(),
         author: build_author_display_login(login, is_bot),
         body: node["body"].as_str().unwrap_or_default().to_owned(),

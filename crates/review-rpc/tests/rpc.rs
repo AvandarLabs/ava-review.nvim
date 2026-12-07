@@ -175,6 +175,7 @@ fn worktree_watcher_pushes_files_changed_event_when_disk_changes() {
     session.lock().unwrap().sync().unwrap();
     let options = ServeOptions {
         watch_every: Some(Duration::from_millis(25)),
+        protocol_every: None,
         ..default_options()
     };
     let server = spawn_live_server(session, options);
@@ -206,6 +207,7 @@ fn assert_watch_tick_does_not_retry_queued_ops(retry_every: Option<Duration>) {
         poll_every: Some(Duration::from_secs(10)),
         retry_every,
         watch_every: Some(Duration::from_millis(25)),
+        protocol_every: None,
         ..default_options()
     };
     let server = spawn_live_server(session, options);
@@ -239,6 +241,7 @@ fn zero_intervals_disable_background_ticker_and_serve_cleanly() {
         poll_every: Some(Duration::ZERO),
         retry_every: Some(Duration::ZERO),
         watch_every: Some(Duration::ZERO),
+        protocol_every: None,
         ..default_options()
     };
     let server = spawn_live_server(session, options);

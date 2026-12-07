@@ -24,6 +24,8 @@ local ZERO_ARG_SESSION_METHODS = {
     push = "push_current",
     send = "send_current",
     prepass = "prepass_current",
+    prep = "prep_current",
+    retarget = "retarget_current",
     close = "close_current",
 }
 

@@ -19,12 +19,13 @@ impl ReviewSession {
     /// Returns every pull-request file (`is_local_only = false`) followed by
     /// local-only worktree files (`is_local_only = true`).
     pub(super) fn effective_files(&self) -> Vec<(ChangedFile, bool)> {
-        let pr_files = self.saved.files.iter().map(|file| {
+        let pr_files = self.active_pr_files().iter().map(|file| {
             let mut pr_file = file.clone();
             if let Some(old_path) = self.base_cache.renamed_from.get(&pr_file.path) {
                 pr_file.status = FileChangeKind::Renamed;
                 pr_file.previous_path = Some(old_path.clone());
             }
+            pr_file.viewed = self.viewed_state(&pr_file);
             (pr_file, false)
         });
         let local_files = self.local_files.iter().map(|file| {
@@ -36,6 +37,7 @@ impl ReviewSession {
                 .get(&file.path)
                 .copied()
                 .unwrap_or(ViewedState::Unviewed);
+            local_file.viewed = self.viewed_state(&local_file);
             (local_file, true)
         });
         pr_files.chain(local_files).collect()
@@ -43,14 +45,22 @@ impl ReviewSession {
 
     /// Returns whether `path` is present in either `saved.files` or `local_files`.
     pub(super) fn has_effective_file(&self, path: &str) -> bool {
-        self.saved.files.iter().any(|file| file.path == path)
+        self.active_pr_files().iter().any(|file| file.path == path)
             || self.local_files.iter().any(|file| file.path == path)
     }
 
     /// Returns whether `path` exists only in `local_files` and not `saved.files`.
     pub(super) fn is_local_only_file(&self, path: &str) -> bool {
-        !self.saved.files.iter().any(|file| file.path == path)
+        !self.active_pr_files().iter().any(|file| file.path == path)
             && self.local_files.iter().any(|file| file.path == path)
+    }
+
+    fn active_pr_files(&self) -> &[ChangedFile] {
+        if self.ports.protocol.is_some() && !self.is_linked() {
+            &[]
+        } else {
+            &self.saved.files
+        }
     }
 
     /// Recomputes `local_files` from the worktree delta since `merge_base` so
@@ -62,13 +72,11 @@ impl ReviewSession {
         if !self.has_active_base() || self.prepare_base().is_err() {
             return false;
         }
-        let merge_base = self.base_cache.merge_base.clone();
-        let Ok(changed_paths) = self.ports.workspace.list_changed_files_since(&merge_base) else {
+        let Ok(changed_paths) = self.comparison_file_paths() else {
             return false;
         };
         let saved_paths: BTreeSet<String> = self
-            .saved
-            .files
+            .active_pr_files()
             .iter()
             .map(|file| file.path.clone())
             .collect();
@@ -118,12 +126,17 @@ impl ReviewSession {
     /// worktree file list, git status, and local thread anchors, publishes any
     /// resulting session events, and returns the updated [`SessionView`].
     pub fn refresh_worktree(&mut self, renames: &[PathRename]) -> Result<SessionView> {
+        self.ensure_protocol_writable()?;
         for rename in renames {
             validate_safe_relative_path(&rename.old_path)?;
             validate_safe_relative_path(&rename.new_path)?;
         }
         let (did_migrate_threads, did_migrate_local, did_migrate_collapsed) =
-            self.migrate_renames(renames);
+            if self.ports.protocol.is_some() {
+                self.migrate_shared_renames(renames)?
+            } else {
+                self.migrate_renames(renames)
+            };
         if did_migrate_threads || did_migrate_local || did_migrate_collapsed {
             self.split_and_save_threads()?;
         }
@@ -157,6 +170,9 @@ impl ReviewSession {
     /// Transitions any local-only `Viewed` file in `changed_paths` to `Dismissed`
     /// and expands only the collapsed ancestor directories needed to reveal it.
     pub(super) fn dismiss_edited_local_viewed(&mut self, changed_paths: &[String]) -> Result<bool> {
+        if self.ports.protocol.is_some() {
+            return self.dismiss_protocol_viewed(changed_paths);
+        }
         let mut dismissed_paths = Vec::new();
         for path in changed_paths {
             if self.is_local_only_file(path)
@@ -212,7 +228,7 @@ impl ReviewSession {
     }
 
     fn build_local_changed_file(&mut self, path: &str) -> ChangedFile {
-        let disk_bytes = self.ports.workspace.file_on_disk(path).ok().flatten();
+        let disk_bytes = self.comparison_current_bytes(path).ok().flatten();
         let is_deleted = disk_bytes.is_none();
         let digest = disk_bytes
             .as_deref()
@@ -220,6 +236,7 @@ impl ReviewSession {
         let (additions, deletions) = if let Some(&(cached_digest, counts)) =
             self.local_file_counts.get(path)
             && cached_digest == digest
+            && self.scope_kind() != review_protocol::addressing::ScopeKind::Working
         {
             counts
         } else {

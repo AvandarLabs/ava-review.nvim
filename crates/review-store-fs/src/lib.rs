@@ -7,10 +7,18 @@
 //! concurrent writers never interleave inside one file.
 
 mod atomic;
+mod canonical;
 mod format;
+mod legacy;
 mod lock;
 mod paths;
+mod pr_index;
+mod private;
+mod private_claim;
+mod protocol_lock;
+mod random;
 mod retarget;
+mod review_dir;
 
 use std::fs::{self, OpenOptions};
 use std::io::Write;
@@ -21,13 +29,23 @@ use anyhow::{Context, Result};
 use review_core::ports::{LocalStoreState, ReviewStore, StoreSnapshot};
 use review_model::AgentRound;
 
+pub use atomic::{ensure_private_dir_chain, write_private_atomic};
+pub use canonical::FsCanonicalStore;
 pub use format::{
     GITHUB_VERSION, LOCAL_VERSION, OLDEST_GITHUB_VERSION, OLDEST_SESSION_VERSION, SESSION_VERSION,
     VIEWED_VERSION,
 };
+pub use legacy::{LegacyLocator, sweep as sweep_legacy_bucket};
 pub use lock::LOCAL_LOCK_FILE;
 pub use paths::{fnv1a_hash32, local_state_dir, state_dir};
+pub use pr_index::{PrIndexRecord, build_pr_index_path, read_pr_index, write_pr_index};
+pub use protocol_lock::{
+    LockStep, LockTiming, ProtocolLockGuard, acquire_protocol_lock, decide_after_conflict,
+    next_delay,
+};
+pub use random::UrandomIds;
 pub use retarget::StateRootConfig;
+pub use review_dir::FsReviewDirectory;
 
 /// The file, in a pull request's state directory, that holds the daemon and
 /// what it last saw.
@@ -50,16 +68,24 @@ pub const ROUNDS_FILE: &str = "rounds.jsonl";
 #[derive(Debug, Clone)]
 pub struct FsStore {
     directory: Arc<RwLock<PathBuf>>,
+    private: Arc<Mutex<private::PrivateState>>,
     state_root: Option<StateRootConfig>,
     pending_retired_directory: Arc<Mutex<Option<PathBuf>>>,
 }
 
 impl FsStore {
+    /// A viewer store waiting until the session can pin its shared address.
+    #[must_use]
+    pub fn new_unbound() -> Self {
+        Self::new(PathBuf::new())
+    }
+
     /// A store in `directory`, created on the first save.
     #[must_use]
     pub fn new(directory: impl Into<PathBuf>) -> Self {
         Self {
             directory: Arc::new(RwLock::new(directory.into())),
+            private: Arc::default(),
             state_root: None,
             pending_retired_directory: Arc::new(Mutex::new(None)),
         }
@@ -70,6 +96,7 @@ impl FsStore {
     pub fn new_with_root(directory: impl Into<PathBuf>, state_root: StateRootConfig) -> Self {
         Self {
             directory: Arc::new(RwLock::new(directory.into())),
+            private: Arc::default(),
             state_root: Some(state_root),
             pending_retired_directory: Arc::new(Mutex::new(None)),
         }
@@ -107,18 +134,59 @@ impl FsStore {
 }
 
 impl ReviewStore for FsStore {
+    fn bind_review_dir(&self, directory: &Path) -> Result<()> {
+        let private = directory.join(review_protocol::identity::PRIVATE_DIR_NAME);
+        ensure_private_dir_chain(&private, &[directory, &private])?;
+        *self
+            .directory
+            .write()
+            .map_err(|_| anyhow::anyhow!("store address lock is poisoned"))? = private;
+        *self.private.lock().expect("private state lock") = private::PrivateState::default();
+        Ok(())
+    }
+
+    fn refused_files(&self) -> Vec<String> {
+        self.private.lock().expect("private state lock").warnings()
+    }
+
     fn load(&self) -> Result<StoreSnapshot> {
         let directory = self.current_dir();
+        if directory.as_os_str().is_empty() {
+            return Ok(StoreSnapshot::default());
+        }
+        if is_viewer_private(&directory) {
+            return self
+                .private
+                .lock()
+                .expect("private state lock")
+                .load(&directory);
+        }
         load_snapshot_from_directory(&directory)
     }
 
     fn save(&self, snapshot: &StoreSnapshot) -> Result<()> {
         let directory = self.current_dir();
+        anyhow::ensure!(
+            !directory.as_os_str().is_empty(),
+            "the review directory is not pinned yet"
+        );
+        if is_viewer_private(&directory) {
+            ensure_private_dir_chain(&directory, &[&directory])?;
+            return self
+                .private
+                .lock()
+                .expect("private state lock")
+                .save(&directory, snapshot);
+        }
         save_snapshot_with_writer(&directory, snapshot, atomic::write_atomic)
     }
 
     fn append_round(&self, round: &AgentRound) -> Result<()> {
         let directory = self.current_dir();
+        anyhow::ensure!(
+            !directory.as_os_str().is_empty(),
+            "the review directory is not pinned yet"
+        );
         let path = directory.join(ROUNDS_FILE);
         let line = serde_json::to_string(round)
             .with_context(|| format!("encoding round for {}", path.display()))?;
@@ -127,6 +195,9 @@ impl ReviewStore for FsStore {
 
     fn rounds(&self) -> Result<Vec<AgentRound>> {
         let directory = self.current_dir();
+        if directory.as_os_str().is_empty() {
+            return Ok(Vec::new());
+        }
         let path = directory.join(ROUNDS_FILE);
         let Some(bytes) = atomic::read_bytes(&path)? else {
             return Ok(Vec::new());
@@ -147,6 +218,44 @@ impl ReviewStore for FsStore {
                 )
             })
             .collect()
+    }
+
+    fn settle_queue_transfer(&self, state_root: &Path) -> Result<()> {
+        let mut snapshot = self.load()?;
+        let Some(transfer) = &snapshot.registry.queue_transfer else {
+            return Ok(());
+        };
+        let target = transfer.target.clone();
+        anyhow::ensure!(
+            target.is_absolute() && target.starts_with(state_root),
+            "the pending GitHub queue target is outside the review state root"
+        );
+        let destination =
+            Self::new(target.join(review_protocol::identity::PRIVATE_DIR_NAME)).load()?;
+        private::finish_queue_transfer(&mut snapshot, &target, &destination);
+        if snapshot.registry.queue_transfer.is_none() {
+            self.save(&snapshot)?;
+        }
+        Ok(())
+    }
+
+    fn clear_review_daemon(&self, directory: &Path, finish_forge_transfer: bool) -> Result<()> {
+        let source = Self::new(directory.join(review_protocol::identity::PRIVATE_DIR_NAME));
+        let mut saved = source.load()?;
+        saved.session.pid = None;
+        saved.session.socket = None;
+        if finish_forge_transfer {
+            let target_dir = self.current_dir();
+            let shared_target = target_dir
+                .parent()
+                .context("destination review directory is not pinned")?;
+            private::finish_queue_transfer(&mut saved, shared_target, &self.load()?);
+        }
+        source.save(&saved)
+    }
+
+    fn carry_forward_into(&self, target: &Path, carry_forge: bool) -> Result<()> {
+        private::carry(self, target, carry_forge)
     }
 
     fn retarget_to_pr(
@@ -219,25 +328,40 @@ pub(crate) fn append_rounds_bytes(
     bytes: &[u8],
     error_action: &str,
 ) -> Result<()> {
+    if is_viewer_private(directory) {
+        ensure_private_dir_chain(directory, &[directory])?;
+        let _guard = acquire_protocol_lock(&directory.join("rounds.lock"), &LockTiming::default())?;
+        return append_round_line(directory, bytes, error_action);
+    }
     lock::with_local_lock(directory, || {
-        let path = directory.join(ROUNDS_FILE);
-        let mut file = open_rounds_append(&path)?;
-        let previous_len = file
-            .metadata()
-            .with_context(|| format!("reading {} metadata", path.display()))?
-            .len();
-        let write_result = file.write_all(bytes).and_then(|()| {
-            if bytes.last() != Some(&b'\n') {
-                file.write_all(b"\n")?;
-            }
-            file.sync_all()
-        });
-        if let Err(error) = write_result {
-            let _ = file.set_len(previous_len);
-            return Err(error).with_context(|| format!("{error_action} {}", path.display()));
-        }
-        atomic::sync_directory(directory)
+        append_round_line(directory, bytes, error_action)
     })
+}
+
+fn is_viewer_private(directory: &Path) -> bool {
+    directory
+        .file_name()
+        .is_some_and(|name| name == review_protocol::identity::PRIVATE_DIR_NAME)
+}
+
+fn append_round_line(directory: &Path, bytes: &[u8], error_action: &str) -> Result<()> {
+    let path = directory.join(ROUNDS_FILE);
+    let mut file = open_rounds_append(&path)?;
+    let previous_len = file
+        .metadata()
+        .with_context(|| format!("reading {} metadata", path.display()))?
+        .len();
+    let write_result = file.write_all(bytes).and_then(|()| {
+        if bytes.last() != Some(&b'\n') {
+            file.write_all(b"\n")?;
+        }
+        file.sync_all()
+    });
+    if let Err(error) = write_result {
+        let _ = file.set_len(previous_len);
+        return Err(error).with_context(|| format!("{error_action} {}", path.display()));
+    }
+    atomic::sync_directory(directory)
 }
 
 pub(crate) fn load_snapshot_from_directory(directory: &Path) -> Result<StoreSnapshot> {

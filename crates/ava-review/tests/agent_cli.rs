@@ -34,21 +34,24 @@ fn guide_prints_the_agent_contract_to_stdout() {
 #[test]
 fn offline_prepass_write_and_reply_persist_local_threads_returned_by_threads_local() {
     let environment = TestEnvironment::create();
+    let private_dir = environment.pr_state_directory("octo", "widgets", 7);
     let prepass = environment.run(
         &["prepass-write", "--pr", "7", "--repo", "octo/widgets"],
         Some(&sample_findings_json()),
         &[],
     );
     assert_success(&prepass, "prepass-write");
-    let store = FsStore::new(environment.pr_state_directory("octo", "widgets", 7));
-    let saved_local = store.load().expect("load").local;
-    assert_eq!(saved_local.threads.len(), 2);
-    assert_eq!(saved_local.threads[0].id, "loc-1");
-    assert_eq!(saved_local.threads[1].id, "loc-2");
+    let created: Value = serde_json::from_slice(&prepass.stdout).expect("prepass JSON");
+    let first_id = created["threads"][0]["id"]
+        .as_str()
+        .expect("first thread ID");
+    assert!(first_id.starts_with("thr-"));
+    assert_ne!(created["threads"][1]["id"], first_id);
+    assert!(private_dir.parent().unwrap().join("threads.json").is_file());
 
     let reply_args = [
         "reply",
-        "loc-1",
+        first_id,
         "--body",
         "Addressed in 1234567.",
         "--pr",
@@ -64,7 +67,7 @@ fn offline_prepass_write_and_reply_persist_local_threads_returned_by_threads_loc
     let parsed: Value = serde_json::from_slice(&listed.stdout).expect("threads JSON");
     let threads = parsed["threads"].as_array().expect("threads array");
     assert_eq!(threads.len(), 2);
-    assert_eq!(threads[0]["id"], "loc-1");
+    assert_eq!(threads[0]["id"], first_id);
     assert_eq!(
         threads[0]["messages"].as_array().expect("messages").len(),
         2
@@ -188,6 +191,7 @@ fn threads_with_explicit_pr_ignores_ambient_ava_review_socket_env() {
     let socket_text = socket_path.to_str().expect("utf8 path");
     let (stdin_sender, _stdout_receiver, handle) = spawn_socket_daemon(&socket_path);
 
+    environment.pr_state_directory("octo", "widgets", 8);
     let ignored_output = environment.run(
         &["threads", "--pr", "8", "--repo", "octo/widgets", "--local"],
         None,
@@ -287,5 +291,58 @@ fn checkout_reads_ava_review_worktree_cmd_environment_variable() {
     assert!(
         stdout.contains("AVA_REVIEW_WORKTREE_CMD=custom-wt pr {n}"),
         "{stdout}"
+    );
+}
+
+#[test]
+fn state_path_prints_each_canonical_scope_and_legacy_head_maps_to_dot() {
+    let environment = TestEnvironment::create();
+    let worktree = environment.root.path().join("repo");
+    init_git_worktree(&worktree);
+    let address = review_workspace_git::probe_review_address(&worktree).unwrap();
+    let state = review_protocol::identity::StateRootInputs {
+        xdg_state_home: Some(environment.state.clone()),
+        home: environment.home.clone(),
+    };
+    for label in [".", "working", "staged", "develop"] {
+        let output = environment.run_in_directory(
+            &worktree,
+            &["state-path", "--comparison", label],
+            None,
+            &[],
+        );
+        assert_success(&output, "state-path");
+        let expected =
+            review_protocol::identity::create_review_identity_from_inputs(&state, &address, label)
+                .unwrap();
+        assert_eq!(
+            String::from_utf8(output.stdout).unwrap().trim(),
+            expected.review_dir.to_str().unwrap()
+        );
+    }
+    let legacy =
+        environment.run_in_directory(&worktree, &["state-path", "--base", "HEAD"], None, &[]);
+    assert_success(&legacy, "legacy state-path");
+    assert!(
+        String::from_utf8(legacy.stdout)
+            .unwrap()
+            .trim()
+            .ends_with("/dot")
+    );
+}
+
+#[test]
+fn state_path_for_a_pr_requires_the_private_index() {
+    let environment = TestEnvironment::create();
+    let args = ["state-path", "--pr", "7", "--repo", "octo/widgets"];
+    let missing = environment.run(&args, None, &[]);
+    assert_eq!(missing.status.code(), Some(1));
+    assert!(String::from_utf8_lossy(&missing.stderr).contains("--comparison"));
+    let private = environment.pr_state_directory("octo", "widgets", 7);
+    let found = environment.run(&args, None, &[]);
+    assert_success(&found, "indexed state-path");
+    assert_eq!(
+        String::from_utf8(found.stdout).unwrap().trim(),
+        private.parent().unwrap().to_str().unwrap()
     );
 }

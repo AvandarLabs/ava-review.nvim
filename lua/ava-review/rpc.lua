@@ -3,7 +3,7 @@ local M = {}
 
 --- The protocol version this client speaks. `initialize` must report the same
 --- one, or the session refuses the engine.
-M.PROTOCOL_VERSION = 14
+M.PROTOCOL_VERSION = 15
 
 --- Splits job output into complete lines and returns `lines, next_pending`.
 --- `data` follows jobstart's `on_stdout` contract: the first item continues

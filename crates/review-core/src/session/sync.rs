@@ -33,9 +33,22 @@ impl ReviewSession {
         if !self.is_linked() {
             return self.sync_or_link_local(now);
         }
+        if self.saved.registry.queue_transfer.is_some() {
+            if let super::SessionTarget::Pr { number } = self.target {
+                let current = self.ports.forge.pull_request(number)?;
+                self.ensure_cached_pr_matches(&current)?;
+                self.check_pr_base_drift(&current.base_ref);
+                self.saved.session.pr = Some(current);
+            }
+            return Ok(self.view());
+        }
         // GitHub may lag behind a mark that lands now, so the pull that
         // follows can briefly undo it until a later pull.
-        let (has_landed, _) = self.send_queued();
+        let (has_landed, _) = if self.ports.protocol.is_none() {
+            self.send_queued()
+        } else {
+            (false, None)
+        };
         let result = self
             .pull()
             .and_then(|(pr, snapshot)| self.apply_pull(pr, snapshot, now, is_background));
@@ -72,11 +85,12 @@ impl ReviewSession {
         });
     }
 
-    fn pull(&self) -> Result<(PullRequest, ForgeSnapshot)> {
+    fn pull(&mut self) -> Result<(PullRequest, ForgeSnapshot)> {
         let super::SessionTarget::Pr { number } = self.target else {
             anyhow::bail!("cannot pull pull request while unlinked");
         };
         let pr = self.ports.forge.pull_request(number)?;
+        self.pin_pr_from_metadata(number, &pr)?;
         let snapshot = self.ports.forge.fetch(&pr)?;
         Ok((pr, snapshot))
     }
@@ -90,6 +104,7 @@ impl ReviewSession {
         now: u64,
         is_background: bool,
     ) -> Result<SessionView> {
+        self.check_pr_base_drift(&pr.base_ref);
         let before_snapshot = self.create_sync_comparison_snapshot();
         let pr_head_sha = pr.head_sha.clone();
         let was_own_push = self
@@ -112,11 +127,12 @@ impl ReviewSession {
             self.view()
         };
         self.publish(&Event::Synced {
-            view: Box::new(view.clone()),
+            view: Box::new(view),
             is_background,
             delta,
         });
-        Ok(view)
+        self.refresh_pr_base_ref();
+        Ok(self.view())
     }
 
     fn create_sync_comparison_snapshot(&self) -> SyncComparisonSnapshot {
@@ -164,6 +180,11 @@ impl ReviewSession {
         mut snapshot: ForgeSnapshot,
         now: u64,
     ) -> Result<()> {
+        self.ensure_cached_pr_matches(&pr)?;
+        anyhow::ensure!(
+            self.saved.registry.queue_transfer.is_none(),
+            "finish retargeting before syncing this GitHub queue"
+        );
         let pulled_head_sha = pr.head_sha.clone();
         self.saved.session.pr = Some(pr);
         self.saved.session.last_synced_at = Some(now);
@@ -189,6 +210,9 @@ impl ReviewSession {
         self.reconcile_viewed_and_local_files(&mut snapshot.files);
         self.sync = SyncState::Synced { at: now };
         self.split_and_save_threads()?;
+        if self.ports.protocol.is_some() && self.send_queued().0 {
+            self.ports.store.save(&self.saved)?;
+        }
         if self
             .pushed_head
             .as_ref()
@@ -202,10 +226,18 @@ impl ReviewSession {
     fn reconcile_viewed_and_local_files(&mut self, incoming_files: &mut Vec<ChangedFile>) {
         let previous = viewed_states_from_files(&self.saved.files);
         let forge = viewed_states_from_files(incoming_files);
-        let did_promote = self.promote_adopted_local_viewed(incoming_files);
+        let canonical = self.ports.protocol.is_some();
+        let did_promote = if canonical {
+            self.reconcile_protocol_viewed(incoming_files);
+            false
+        } else {
+            self.promote_adopted_local_viewed(incoming_files)
+        };
         let queue = &mut self.saved.registry.queued_viewed;
         drop_stale_marks(queue, incoming_files);
-        apply_queued(incoming_files, queue);
+        if !canonical {
+            apply_queued(incoming_files, queue);
+        }
         self.saved.files = std::mem::take(incoming_files);
         if did_promote {
             let _ = self.send_queued();

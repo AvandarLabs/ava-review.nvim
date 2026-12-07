@@ -15,6 +15,8 @@ fn create_line_thread(
     sync: Option<MessageSync>,
 ) -> Thread {
     Thread {
+        category: None,
+        severity: None,
         id: thread_id.into(),
         origin: Origin::Github,
         anchor: Anchor::line("src/a.rs", 4),

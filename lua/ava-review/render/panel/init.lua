@@ -35,6 +35,20 @@ local function create_panel_content()
     return content
 end
 
+local function render_protocol_state(content, view, width)
+    local protocol = type(view.protocol) == "table" and view.protocol or {}
+    local drift = type(protocol.drift) == "table" and protocol.drift or nil
+    if drift then
+        content.add_line(("paused: pinned %s, now %s (:AvaReview retarget)"):format(
+            header.one_line(tostring(drift.pinned or "")), header.one_line(tostring(drift.observed or ""))
+        ), "AvaReviewThreadFailed")
+    end
+    for _, warning in ipairs(type(protocol.warnings) == "table" and protocol.warnings or {}) do
+        local file = type(warning.file) == "string" and (warning.file .. ": ") or ""
+        header.add_fitted_line(content, "! " .. header.one_line(file .. tostring(warning.message or "")), "AvaReviewMuted", width)
+    end
+end
+
 local function render_panel_header(content, view, now, options)
     local pr = view.pr
     local local_context = type(view.localContext) == "table" and view.localContext or nil
@@ -44,20 +58,23 @@ local function render_panel_header(content, view, now, options)
     elseif local_context then
         header.add_fitted_line(
             content,
-            ("LOCAL %s vs %s"):format(local_context.branch or "", local_context.baseRef or ""),
+            ("LOCAL %s vs %s"):format(local_context.branch or "", local_context.comparison or local_context.baseRef or ""),
             "AvaReviewTitle",
             options.width
         )
     else
         header.add_fitted_line(content, "Loading pull request…", "AvaReviewTitle", options.width)
     end
+    render_protocol_state(content, view, options.width)
     for _, branch_line in ipairs(header.build_branch_detail_lines(pr, local_context, options.checkout_branch)) do
         header.add_fitted_line(content, branch_line, "AvaReviewMuted", options.width)
     end
     progress.add_progress_bar_line(content, view)
     content.add_line(header.build_counts_text(view), "AvaReviewMuted")
     if is_unlinked_local then
-        content.add_line("local only · :AvaReview sync to link PR", "AvaReviewMuted")
+        local hint = local_context.scopeKind and local_context.scopeKind ~= "baseRef" and "local only"
+            or "local only · :AvaReview sync to link PR"
+        content.add_line(hint, "AvaReviewMuted")
     else
         content.add_line(header.sync_text(view.sync, now))
     end

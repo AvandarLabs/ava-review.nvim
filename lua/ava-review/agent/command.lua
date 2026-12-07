@@ -107,6 +107,7 @@ function M.can_use_cli_initial_prompt(kind, prompt)
     return kind == "claude"
         and type(prompt) == "string"
         and prompt ~= ""
+        and prompt:sub(1, 1) ~= "/"
         and #prompt <= M.MAX_CLI_PROMPT_BYTES
 end
 

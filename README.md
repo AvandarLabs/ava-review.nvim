@@ -108,7 +108,9 @@ binary manually.
 | `:AvaReview submit` (default key: `gs`) | Open the review submission preview modal (`COMMENT`, `APPROVE`, or `REQUEST_CHANGES`) with a confirmation prompt showing the action and draft count before publishing to GitHub |
 | `:AvaReview agent [claude \| codex]` (default key: `<leader>A`) | Toggle the coding-agent terminal without quitting it (`bufhidden = "hide"`, so `:q`, `<C-q>`, `<M-q>`, and `<leader>A` hide only the window while Claude keeps running; lazy-loads `toggleterm.nvim` when installed for `TermOpen` maps and shading), optionally selecting `claude` or `codex` directly |
 | `:AvaReview send` (default key: `gS`) | Preview the exact count of unsent local threads in a confirmation dialog, then auto-submit them to the coding agent (preserving focus in your review buffer) |
-| `:AvaReview prepass` | Dispatch a pre-pass review prompt asking the agent to write local findings via `ava-review prepass-write` |
+| `:AvaReview prepass` | Ask the agent to critique the current comparison and write shared findings |
+| `:AvaReview prep` | Ask the agent to prepare a guide, summary, test plan, and explainers |
+| `:AvaReview retarget` | Resume a paused review at the current checkout and comparison |
 | `:AvaReview close` | Stop the engine and close the tab |
 
 The left sidebar panel acts as a vertical-only collapsible menu:
@@ -330,21 +332,38 @@ ava-review state-path --pr 42 --repo owner/name    # print PR state directory
 
 ## Agent CLI
 
-The coding agent running inside `:AvaReview agent` receives `AVA_REVIEW_SOCKET` and `AVA_REVIEW_PR`
-in its environment, with `<plugin_root>/target/release` prepended to `PATH`, and
-drives local review threads through `ava-review`:
+Ava Review shares `threads.json` and `viewed.json` with the review skills under
+`$XDG_STATE_HOME/ava-review/<repo-key>/<branch-key>/<scope-key>/` (default
+`$HOME/.local/state`). To locate a review, run
+`ava-review state-path --comparison <scope>` from its worktree. GitHub cache,
+queues, and session details live in the review's `.ava-review/` directory.
+Ava Review archives inactive legacy sessions in the repo bucket's
+`.ava-review/legacy/` directory and imports the matching session on open.
+
+| `:AvaReview local` argument | Comparison |
+| --- | --- |
+| Omitted | Default base, or an open PR for this worktree |
+| Base ref | Merge base against the checked-out worktree |
+| `.` | HEAD against the worktree, including untracked files |
+| `working` | Index against the worktree, including untracked files |
+| `staged` | HEAD against the index in read-only buffers. Use `gf` there to open the worktree file |
+
+Send, Prepass, and Prep invoke `review-respond`, `review-critique`, and
+`review-prep` for the exact comparison. The agent terminal provides
+`AVA_REVIEW_DIR` and `AVA_REVIEW_COMPARISON` plus the compatibility
+`AVA_REVIEW_SOCKET` and `AVA_REVIEW_PR` values. If the skills are unavailable,
+use the CLI commands:
 
 ```sh
-ava-review guide                                   # print agent workflow & rules
-ava-review threads --local                         # list local threads as JSON
-ava-review reply <thread-id> --body "..."          # answer a local thread
-ava-review prepass-write --input findings.json     # write answered pre-pass threads
+ava-review guide
+ava-review threads --local
+ava-review reply <thread-id> --body "..."
+ava-review prepass-write --input findings.json
 ```
 
-All three thread commands talk to the running `ava-review serve` Unix domain
-socket first so Neovim redraws immediately; when no daemon is running, `threads`
-falls back to reading the on-disk store while `reply` and `prepass-write`
-mutate `local.json` under `local.lock`.
+The CLI talks to a live daemon when available and otherwise edits the shared
+threads document under `threads.lock`. Use `--comparison <scope>` for an
+explicit offline target.
 
 ## Develop
 

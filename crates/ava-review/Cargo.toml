@@ -17,6 +17,7 @@ name = "ava-review"
 path = "src/main.rs"
 
 [dependencies]
+review-protocol.workspace = true
 anyhow.workspace = true
 clap.workspace = true
 cli-tui.workspace = true

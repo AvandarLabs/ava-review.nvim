@@ -48,6 +48,7 @@ pub fn options(poll_every: Option<Duration>) -> ServeOptions {
         retry_every: None,
         socket_path: None,
         watch_every: None,
+        protocol_every: None,
     }
 }
 

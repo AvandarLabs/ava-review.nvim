@@ -128,6 +128,7 @@ fn parse_rest_reply(stdout: &str) -> Result<Message> {
         .unwrap_or("ghost");
     let is_bot = node.pointer("/user/type").and_then(Value::as_str) == Some("Bot");
     Ok(Message {
+        author_role: None,
         id,
         author: build_author_display_login(login, is_bot),
         body: node["body"].as_str().unwrap_or_default().to_owned(),

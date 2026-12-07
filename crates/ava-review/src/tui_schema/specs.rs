@@ -5,8 +5,8 @@ mod discovery;
 use cli_tui::{CommandSpec, SelectOption, StepKind, StepSpec};
 
 use super::steps::{
-    create_required_pr_step, create_required_repo_step, create_target_steps, has_answer_value,
-    validate_non_empty, validate_optional_git_ref, validate_u64,
+    create_comparison_steps, create_required_pr_step, create_required_repo_step,
+    create_target_steps, has_answer_value, validate_non_empty, validate_u64,
 };
 use discovery::{
     create_checkout_spec, create_local_spec, create_owners_spec, create_prs_spec, create_repos_spec,
@@ -145,15 +145,19 @@ fn create_state_path_spec() -> CommandSpec {
         "state-path",
         "Show Review State Path",
         "Prints the local directory holding a pull request or local worktree's review state.",
-        vec![
-            create_session_mode_step(
-                "Choose whether to print the state path for a GitHub PR or the current local worktree.",
-            ),
-            create_required_pr_step()
-                .with_when(|answers| has_answer_value(answers, "session_mode", "pr")),
-            create_required_repo_step()
-                .with_when(|answers| has_answer_value(answers, "session_mode", "pr")),
-        ],
+        {
+            let mut steps = vec![
+                create_session_mode_step(
+                    "Choose whether to print the state path for a GitHub PR or the current local worktree.",
+                ),
+                create_required_pr_step()
+                    .with_when(|answers| has_answer_value(answers, "session_mode", "pr")),
+                create_required_repo_step()
+                    .with_when(|answers| has_answer_value(answers, "session_mode", "pr")),
+            ];
+            steps.extend(create_comparison_steps(is_local_review));
+            steps
+        },
     )
 }
 
@@ -162,36 +166,36 @@ fn create_serve_spec() -> CommandSpec {
         "serve",
         "Run Review Engine Daemon",
         "Serves a pull request or local worktree review session as JSON-RPC over stdin and stdout.",
-        vec![
-            create_session_mode_step(
-                "Choose whether to serve a GitHub pull request or an unlinked local worktree review.",
-            ),
-            create_required_pr_step()
-                .with_when(|answers| has_answer_value(answers, "session_mode", "pr")),
-            create_required_repo_step()
-                .with_when(|answers| has_answer_value(answers, "session_mode", "pr")),
-            StepSpec::new(
-                "base",
-                "Base Git Ref (Optional)",
-                "Enter a base git ref to diff against, or leave blank to auto-detect.",
-                StepKind::Text {
-                    placeholder: Some("develop (blank auto-detects)".to_owned()),
-                },
-            )
-            .with_when(|answers| has_answer_value(answers, "session_mode", "local"))
-            .with_validate(validate_optional_git_ref),
-            StepSpec::new(
-                "poll",
-                "Poll Interval (Seconds)",
-                "Enter seconds between background syncs, or 0 to sync only on request.",
-                StepKind::Text {
-                    placeholder: Some(DEFAULT_POLL_SECONDS.to_owned()),
-                },
-            )
-            .with_default(DEFAULT_POLL_SECONDS)
-            .with_validate(validate_u64),
-        ],
+        {
+            let mut steps = vec![
+                create_session_mode_step(
+                    "Choose whether to serve a GitHub pull request or an unlinked local worktree review.",
+                ),
+                create_required_pr_step()
+                    .with_when(|answers| has_answer_value(answers, "session_mode", "pr")),
+                create_required_repo_step()
+                    .with_when(|answers| has_answer_value(answers, "session_mode", "pr")),
+                StepSpec::new(
+                    "poll",
+                    "Poll Interval (Seconds)",
+                    "Enter seconds between background syncs, or 0 to sync only on request.",
+                    StepKind::Text {
+                        placeholder: Some(DEFAULT_POLL_SECONDS.to_owned()),
+                    },
+                )
+                .with_default(DEFAULT_POLL_SECONDS)
+                .with_validate(validate_u64),
+            ];
+            let poll = steps.pop().expect("poll step");
+            steps.extend(create_comparison_steps(is_local_review));
+            steps.push(poll);
+            steps
+        },
     )
+}
+
+fn is_local_review(answers: &cli_tui::Answers) -> bool {
+    has_answer_value(answers, "session_mode", "local")
 }
 
 fn create_guide_spec() -> CommandSpec {

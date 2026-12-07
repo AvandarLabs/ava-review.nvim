@@ -66,7 +66,7 @@ end
 
 --- Creates the environment table for `:AvaReview agent` terminals, prepending the bundled
 --- binary directory to `PATH` whenever `binary_path` is an executable file path.
-function M.create_agent_env_from_session(binary_path, socket, pr_number, current_path)
+function M.create_agent_env_from_session(binary_path, socket, pr_number, current_path, identity)
     local active_path = current_path ~= nil and tostring(current_path) or (vim.env.PATH or "")
     local updated_path = active_path
     if M.has_path_separator(binary_path) and vim.fn.executable(binary_path) == 1 then
@@ -79,6 +79,10 @@ function M.create_agent_env_from_session(binary_path, socket, pr_number, current
     }
     if pr_number ~= nil then
         env.AVA_REVIEW_PR = tostring(pr_number)
+    end
+    if type(identity) == "table" then
+        env.AVA_REVIEW_DIR = identity.reviewDir
+        env.AVA_REVIEW_COMPARISON = identity.comparison
     end
     return env
 end

@@ -146,14 +146,25 @@ end
 --- one) is refused, so a save can never write outside the worktree. Deleted
 --- files open in a non-modifiable read-only buffer so the red diff renders
 --- without allowing edits or recreating the file on disk.
-function M.edit(session, window, path, line)
+function M.edit(session, window, path, line, options)
     -- Anchored in the worktree, so a leading `+cmd`, `~` or `-` is not
     -- special, and escaped, so `%`, `#` and spaces are taken literally.
     local full_path, validation_error = M.validate_worktree_path(session, path)
     if not full_path then
         return require("ava-review").error(validation_error)
     end
-    if is_deleted_changed_file(session, path, full_path) then
+    local index_buffer = require("ava-review.views.diff.index_buffer")
+    local is_worktree = options and options.worktree
+    if index_buffer.is_staged(session) and not is_worktree and find_file_row(session, path) then
+        local buffer = index_buffer.open(session, window, path, line)
+        require("ava-review").bind_session_keys(buffer)
+        require("ava-review.views.diff").apply(session, window)
+        return
+    end
+    if is_worktree and vim.uv.fs_stat(full_path) == nil then
+        return require("ava-review").info(("No worktree file for %s"):format(path))
+    end
+    if not is_worktree and is_deleted_changed_file(session, path, full_path) then
         return open_deleted_readonly_buffer(session, window, path)
     end
     vim.api.nvim_set_current_win(window)

@@ -10,6 +10,8 @@ local overlay = require("ava-review.render.overlay")
 local view_mode = require("ava-review.view_mode")
 local write_hook = require("ava-review.views.diff.write_hook")
 
+local index_buffer = require("ava-review.views.diff.index_buffer")
+
 local M = {}
 
 local namespace = vim.api.nvim_create_namespace("ava-review-diff")
@@ -57,7 +59,10 @@ function M.apply(session, window)
             return require("ava-review").error(("the engine sent no diff for %s"):format(path))
         end
         require("ava-review").bind_buffer_keys(buffer)
-        if diff.isDeleted == true then
+        if diff.isIndexSide == true and vim.b[buffer].ava_review_index_path then
+            index_buffer.apply_text(buffer, window, diff)
+            index_buffer.bind_open_worktree(session, buffer)
+        elseif diff.isDeleted == true then
             vim.bo[buffer].modifiable = false
             vim.bo[buffer].readonly = true
             vim.b[buffer].ava_review_deleted_readonly = true

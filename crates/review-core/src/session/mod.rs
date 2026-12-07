@@ -8,6 +8,7 @@ mod comments;
 mod diffs;
 #[cfg(test)]
 mod diffs_tests;
+mod identity;
 mod link;
 #[cfg(test)]
 mod link_tests;
@@ -15,7 +16,12 @@ mod local;
 mod local_files;
 #[cfg(test)]
 mod local_mode_tests;
+mod protocol_threads;
+pub use protocol_threads::{anchor_to_protocol, protocol_thread_to_wire};
+mod protocol_viewed;
+mod protocol_watch;
 mod push;
+mod retarget;
 mod submit;
 mod sync;
 #[cfg(test)]
@@ -58,6 +64,7 @@ struct PushedHead {
 /// It owns the session state, reaches the outside world only through its
 /// [`Ports`], and announces changes as [`Event`]s to its subscribers.
 pub struct ReviewSession {
+    protocol: identity::ProtocolState,
     target: SessionTarget,
     ports: Ports,
     saved: StoreSnapshot,
@@ -86,8 +93,12 @@ impl ReviewSession {
     /// initial view reflects the worktree without waiting for a forge sync.
     pub fn open_local(context: LocalReviewContext, ports: Ports) -> Result<Self> {
         let mut session = Self::open_with_target(SessionTarget::Local(Box::new(context)), ports)?;
+        session.pin_local_identity()?;
         session.sync = SyncState::Never;
         session.refresh_local_files();
+        if session.ports.protocol.is_some() {
+            session.refresh_viewed_hashes()?;
+        }
         let initial_digests = session.collect_worktree_digests();
         session.disk_digests = Some(initial_digests);
         Ok(session)
@@ -105,6 +116,7 @@ impl ReviewSession {
         let mut threads = saved.registry.threads.clone();
         threads.extend(saved.local.threads.clone());
         Ok(Self {
+            protocol: identity::ProtocolState::default(),
             target,
             ports,
             saved,
@@ -196,6 +208,9 @@ impl ReviewSession {
         self.saved.session.pid = Some(pid);
         self.saved.session.worktree = Some(worktree.to_owned());
         self.saved.session.socket = socket.map(str::to_owned);
+        if self.ports.protocol.is_some() && self.protocol.identity.is_none() {
+            return Ok(());
+        }
         self.ports.store.save(&self.saved)
     }
 
@@ -216,8 +231,12 @@ impl ReviewSession {
     /// Builds the session status view using a pre-read worktree status.
     pub(super) fn view_with_status(&self, worktree_status: &WorktreeStatus) -> SessionView {
         let effective = self.effective_files();
-        session_view(&SessionViewInput {
-            pr: self.saved.session.pr.as_ref(),
+        let mut view = session_view(&SessionViewInput {
+            pr: if self.ports.protocol.is_some() && !self.is_linked() {
+                None
+            } else {
+                self.saved.session.pr.as_ref()
+            },
             local_context: self.local_context(),
             files: &effective,
             threads: &self.threads,
@@ -226,7 +245,9 @@ impl ReviewSession {
                 + self.saved.registry.queued_ops.len(),
             worktree_status,
             collapsed_directories: &self.saved.local.collapsed_dirs,
-        })
+        });
+        view.protocol = self.protocol_view();
+        view
     }
 
     /// Remote head SHA to compare `HEAD` against, preferring an in-flight
@@ -262,12 +283,14 @@ impl ReviewSession {
     /// Partitions GitHub and local threads into their separate store slices
     /// before saving so `github.json` and `local.json` stay isolated.
     pub(super) fn split_and_save_threads(&mut self) -> Result<()> {
-        self.saved.registry.threads = self
-            .threads
-            .iter()
-            .filter(|thread| thread.origin == Origin::Github)
-            .cloned()
-            .collect();
+        if self.ports.protocol.is_none() || self.is_linked() {
+            self.saved.registry.threads = self
+                .threads
+                .iter()
+                .filter(|thread| thread.origin == Origin::Github)
+                .cloned()
+                .collect();
+        }
         self.saved.local.threads = self
             .threads
             .iter()
@@ -293,6 +316,11 @@ impl ReviewSession {
                 "this review is not linked to a GitHub pull request yet; run :AvaReview sync once a PR is open"
             );
         }
+        if self.saved.registry.queue_transfer.is_some() {
+            bail!(
+                "GitHub mutations are paused while private state transfers. Retarget again to finish moving the queue."
+            );
+        }
         self.synced_pr()
     }
 
@@ -308,6 +336,7 @@ impl ReviewSession {
 const fn get_view_from_event(event: &Event) -> Option<&SessionView> {
     match event {
         Event::Synced { view, .. }
+        | Event::ProtocolStateChanged { view }
         | Event::ViewedChanged { view }
         | Event::ThreadsChanged { view }
         | Event::FilesChanged { view, .. }
@@ -392,3 +421,6 @@ mod tests {
         assert!(events.try_recv().is_ok());
     }
 }
+
+#[cfg(test)]
+mod identity_tests;

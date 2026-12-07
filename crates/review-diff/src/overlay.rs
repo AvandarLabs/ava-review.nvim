@@ -42,6 +42,8 @@ pub fn create_file_diff_view_with_threads(
     threads: &[Thread],
 ) -> FileDiffView {
     let mut view = FileDiffView {
+        current_text: None,
+        is_index_side: false,
         path: path.to_owned(),
         binary: base.is_binary() || current.is_binary(),
         base_text: None,
@@ -223,6 +225,8 @@ mod tests {
     fn threads_attach_to_file_header_right_lines_and_removed_block_above() {
         use review_model::{Anchor, Message, MessageSync, Origin, Side, Thread, ThreadState};
         let make_thread = |id: &str, anchor: Anchor| Thread {
+            category: None,
+            severity: None,
             id: id.into(),
             origin: Origin::Github,
             anchor,

@@ -7,16 +7,22 @@ use super::super::test_support::Fakes;
 fn sample_prepass_findings() -> Vec<PrepassFinding> {
     vec![
         PrepassFinding {
+            category: None,
+            severity: None,
             anchor: Anchor::line("src/a.rs", 2),
             body: "[high] Unused binding.".into(),
             author: None,
         },
         PrepassFinding {
+            category: None,
+            severity: None,
             anchor: Anchor::pr(),
             body: "[nit] Clarify PR title.".into(),
             author: Some(" claude ".into()),
         },
         PrepassFinding {
+            category: None,
+            severity: None,
             anchor: Anchor::pr(),
             body: "   ".into(),
             author: None,
@@ -78,6 +84,8 @@ fn prepass_write_rejects_path_traversal_without_saving_threads() {
     let fakes = Fakes::new(100);
     let mut session = fakes.open_synced();
     let traversal = session.prepass_write(vec![PrepassFinding {
+        category: None,
+        severity: None,
         anchor: Anchor::line("../../etc/passwd", 1),
         body: "[high] Bad path".into(),
         author: None,
@@ -96,6 +104,8 @@ fn prepass_write_rejects_dot_git_and_zero_bounds() {
         Anchor::line("src/a.rs", 0),
     ] {
         let write_result = session.prepass_write(vec![PrepassFinding {
+            category: None,
+            severity: None,
             anchor: bad_anchor,
             body: "[high] bad".into(),
             author: None,
@@ -123,11 +133,15 @@ fn prepass_write_strips_untrusted_snapshot_and_normalizes_file_anchors() {
     let (created, _) = session
         .prepass_write(vec![
             PrepassFinding {
+                category: None,
+                severity: None,
                 anchor: left_anchor,
                 body: "[med] left".into(),
                 author: None,
             },
             PrepassFinding {
+                category: None,
+                severity: None,
                 anchor: file_anchor,
                 body: "[low] file".into(),
                 author: None,
@@ -154,11 +168,15 @@ fn prepass_write_rejects_non_pr_files_and_accepts_pr_files_and_pr_anchor() {
     let error = session
         .prepass_write(vec![
             PrepassFinding {
+                category: None,
+                severity: None,
                 anchor: Anchor::line("src/a.rs", 1),
                 body: "[low] valid file".into(),
                 author: None,
             },
             PrepassFinding {
+                category: None,
+                severity: None,
                 anchor: Anchor::line("src/unchanged.rs", 1),
                 body: "[high] not changed by PR".into(),
                 author: None,
@@ -176,11 +194,15 @@ fn prepass_write_rejects_non_pr_files_and_accepts_pr_files_and_pr_anchor() {
     let (created, _) = session
         .prepass_write(vec![
             PrepassFinding {
+                category: None,
+                severity: None,
                 anchor: Anchor::line("src/b.rs", 1),
                 body: "[med] changed file".into(),
                 author: None,
             },
             PrepassFinding {
+                category: None,
+                severity: None,
                 anchor: Anchor::pr(),
                 body: "[nit] pr note".into(),
                 author: None,

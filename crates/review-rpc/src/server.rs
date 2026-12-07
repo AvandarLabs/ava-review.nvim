@@ -48,6 +48,8 @@ pub struct ServeOptions {
     pub socket_path: Option<PathBuf>,
     /// Optional interval for checking worktree file changes on disk.
     pub watch_every: Option<Duration>,
+    /// How often to check for shared protocol file changes.
+    pub protocol_every: Option<Duration>,
 }
 
 /// Answers one request. Routing only: every rule lives in the session.
@@ -62,6 +64,7 @@ pub fn handle(
             Ok(json!({ "protocolVersion": PROTOCOL_VERSION, "version": server_version }))
         }
         "snapshot" => to_value(&lock(session)?.view()),
+        "retargetReview" => to_value(&engine_result_to_rpc(lock(session)?.retarget_review())?),
         "sync" => to_value(&engine_result_to_rpc(lock(session)?.sync())?),
         "push" => to_value(&engine_result_to_rpc(lock(session)?.push())?),
         "fileDiff" => {

@@ -139,6 +139,8 @@ pub enum AgentRoundKind {
     Prepass,
     /// Restore-conflict resolution request after a dirty-worktree fast-forward.
     Conflict,
+    /// Preparation of shared guide, explainers, and companion files.
+    Prep,
 }
 
 /// One persisted agent send entry in `rounds.jsonl`.
@@ -178,6 +180,12 @@ pub struct AgentDispatch {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct PrepassFinding {
+    /// Explicit category, with finding used by default.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub category: Option<review_protocol::documents::threads::Category>,
+    /// Explicit finding severity.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub severity: Option<review_protocol::documents::threads::Severity>,
     /// Where the finding attaches (`line`, `range`, `file`, or `pr`).
     pub anchor: Anchor,
     /// Finding body (for example `[high] Unbounded allocation on untrusted length`).

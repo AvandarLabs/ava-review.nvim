@@ -27,7 +27,8 @@ local function create_diff_section_from_keys(keys)
         entries = {
             create_key_entry_from_binding(configured.comment, "New draft comment on a diff line, or the only comment this view allows"),
             create_key_entry_from_binding(configured.suggest_comment, "New code suggestion comment (Normal / Visual)"),
-            create_key_entry_from_binding(configured.file_comment, "New file-level comment"),
+            create_key_entry_from_binding(configured.file_comment, "New file-level comment (palette or Plug on index buffers)"),
+            { key = "gf", desc = "Open worktree file from a staged index buffer" },
             create_key_entry_from_binding(configured.full_diff, "Return to full branch diff view"),
             create_key_entry_from_binding(configured.toggle_viewed, "Toggle viewed for current file"),
             create_key_entry_from_binding(configured.thread_popup, "Open review thread popup"),
@@ -142,7 +143,7 @@ local function create_sections_from_config(config)
             entries = {
                 create_key_entry_from_binding(current_config.keys and current_config.keys.palette, "Open command palette (bare :AvaReview / :AvaRev)"),
                 { key = ":AvaReview / :AvaRev", desc = "Open command palette" },
-                { key = ":AvaReview local [base]", desc = "Review current worktree (alias: :AvaReview self)" },
+                { key = ":AvaReview local [comparison]", desc = "Review current worktree (alias: :AvaReview self)" },
                 { key = ":AvaReview keys", desc = "Show keyboard shortcuts" },
                 { key = "Type (palette)", desc = "Fuzzy-filter commands by label or [id]" },
                 { key = "<C-j> / <C-k>", desc = "Move palette selection down / up (Insert or Normal)" },

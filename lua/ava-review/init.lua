@@ -5,7 +5,7 @@ local keymaps = require("ava-review.keymaps")
 local M = {}
 
 --- Release version of the Neovim plugin, paired with the ava-review binary.
-M.VERSION = "0.9.0"
+M.VERSION = "0.10.0"
 
 --- The options `setup` starts from; a user's options override any of them.
 M.defaults = {

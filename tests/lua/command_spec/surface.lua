@@ -51,14 +51,14 @@ local function test_completions_filter_subcommands_arguments_and_ava_rev_alias(a
     local all_subcommands = {
         "open", "local", "sync", "toggle", "panel", "reset-layout", "stream",
         "comment", "comment-mode", "suggest", "expand", "summary", "conversation",
-        "pr-comment", "submit", "push", "agent", "send", "prepass", "close", "keys",
+        "pr-comment", "submit", "push", "agent", "send", "prepass", "prep", "retarget", "close", "keys",
     }
     assert(vim.deep_equal(ava_review.complete("", "AvaReview "), all_subcommands), "all subcommands for :AvaReview")
     assert(vim.deep_equal(ava_review.complete("", "AvaRev "), all_subcommands), "all subcommands for :AvaRev")
     local completion_cases = {
         { "k", "AvaReview k", { "keys" }, "filtered k subcommand" },
         { "s", "AvaReview s", { "sync", "stream", "suggest", "summary", "submit", "send" }, "filtered s subcommands" },
-        { "p", "AvaReview p", { "panel", "pr-comment", "push", "prepass" }, "filtered p subcommands" },
+        { "p", "AvaReview p", { "panel", "pr-comment", "push", "prepass", "prep" }, "filtered p subcommands" },
         { "c", "AvaReview c", { "comment", "comment-mode", "conversation", "close" }, "filtered c subcommands" },
         { "", "AvaReview open ", {}, "nothing after open subcommand" },
         { "", "AvaReview toggle ", { "unified", "split" }, "toggle argument completions" },
@@ -72,8 +72,8 @@ local function test_completions_filter_subcommands_arguments_and_ava_rev_alias(a
         { "s", "1,2 AvaReview toggle s", { "split" }, "spaced range filtered toggle completion" },
         { "c", "'<,'> AvaReview c", { "comment", "comment-mode", "conversation", "close" }, "spaced visual range subcommands" },
         { "f", "AvaReview f", {}, "full alias is not offered by completion" },
-        { "re", "AvaReview re", { "reset-layout" }, "re completes reset-layout and excludes review alias" },
-        { "r", "AvaReview r", { "reset-layout" }, "r completes reset-layout and excludes review alias" },
+        { "re", "AvaReview re", { "reset-layout", "retarget" }, "re completes reset-layout and retarget and excludes review alias" },
+        { "r", "AvaReview r", { "reset-layout", "retarget" }, "r completes reset-layout and retarget and excludes review alias" },
         { "k", "AvaRev k", { "keys" }, ":AvaRev alias completes filtered subcommand" },
         { "", "AvaRev toggle ", { "unified", "split" }, ":AvaRev alias completes toggle arguments" },
         { "", "1,2AvaRev toggle ", { "unified", "split" }, "unspaced ranged :AvaRev alias completes toggle arguments" },

@@ -41,6 +41,8 @@ struct VersionProbe {
 #[derive(Serialize, Deserialize, Default)]
 #[serde(rename_all = "camelCase", default)]
 struct SessionFile {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    identity: Option<review_protocol::identity::ReviewIdentity>,
     version: u32,
     pid: Option<u32>,
     worktree: Option<String>,
@@ -126,6 +128,7 @@ impl Default for StoredChangedFile {
 /// `session.json`'s bytes for `record`.
 pub fn encode_session(record: &SessionRecord) -> Result<Vec<u8>> {
     encode(&SessionFile {
+        identity: record.identity.clone(),
         version: SESSION_VERSION,
         pid: record.pid,
         worktree: record.worktree.clone(),
@@ -141,6 +144,7 @@ pub fn encode_session(record: &SessionRecord) -> Result<Vec<u8>> {
 pub fn decode_session(bytes: &[u8]) -> Result<SessionRecord> {
     let file: SessionFile = decode(bytes, OLDEST_SESSION_VERSION, SESSION_VERSION)?;
     Ok(SessionRecord {
+        identity: file.identity,
         pid: file.pid,
         worktree: file.worktree,
         pr: file.pr.map(PullRequest::from),

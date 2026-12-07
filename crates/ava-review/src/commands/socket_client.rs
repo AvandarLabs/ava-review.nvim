@@ -10,13 +10,14 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use anyhow::{Context, Result, bail};
-use review_core::ports::ReviewStore;
-use review_store_fs::FsStore;
+use review_core::ports::{CanonicalStore, ReviewStore};
+use review_store_fs::{FsCanonicalStore, FsStore};
 pub use review_workspace_git::parse_owner_repo_from_remote_url;
 use serde_json::Value;
 #[cfg(unix)]
 use serde_json::json;
 
+use super::target::{resolve_directory, select_target};
 use crate::theme::Theme;
 
 #[cfg(unix)]
@@ -42,7 +43,9 @@ pub struct TargetContext<'a> {
     pub pr: Option<u64>,
     /// Repository in `owner/name` format (`--repo`), if set.
     pub repo: Option<&'a str>,
-    /// Terminal theme used when prompting interactively.
+    /// Explicit comparison scope in the current checkout.
+    pub comparison: Option<&'a str>,
+    /// Style used for interactive reply prompts.
     pub theme: Theme,
 }
 
@@ -144,7 +147,7 @@ pub fn execute_via_socket_or_store<T>(
     method: &str,
     params: &Value,
     on_socket: impl FnOnce(Value) -> Result<T>,
-    on_store: impl FnOnce(&FsStore) -> Result<T>,
+    on_store: impl FnOnce(&FsStore, &FsCanonicalStore) -> Result<T>,
 ) -> Result<T> {
     match target.socket {
         Some(SocketOverride::Explicit(socket_path)) => {
@@ -160,7 +163,7 @@ pub fn execute_via_socket_or_store<T>(
         }
         None => {}
     }
-    let store = open_store_from_target(target.pr, target.repo, target.theme)?;
+    let (store, canonical) = open_store_from_target(target)?;
     if let Some(session_socket) = load_session_socket(&store) {
         let was_already_tried = matches!(
             target.socket,
@@ -170,40 +173,17 @@ pub fn execute_via_socket_or_store<T>(
             return on_socket(result);
         }
     }
-    on_store(&store)
+    on_store(&store, &canonical)
 }
 
-fn open_store_from_target(pr: Option<u64>, repo: Option<&str>, theme: Theme) -> Result<FsStore> {
-    if pr.is_none()
-        && let Some(local_store) = find_existing_local_store(repo)
-    {
-        return Ok(local_store);
-    }
-    let number = super::pr_number(pr, theme)?;
-    let repo_name = get_repo_name_from_flag_or_git(repo, theme)?;
-    let (owner, name) = super::parse_repo(&repo_name)?;
-    Ok(FsStore::new(super::state_directory(&owner, &name, number)?))
-}
-
-fn find_existing_local_store(repo: Option<&str>) -> Option<FsStore> {
-    let state_directory = super::current_worktree_local_state_directory(repo).ok()?;
-    if state_directory.join("local.json").exists() {
-        Some(FsStore::new(state_directory))
-    } else {
-        None
-    }
-}
-
-fn get_repo_name_from_flag_or_git(flag: Option<&str>, theme: Theme) -> Result<String> {
-    if let Some(repo) = flag {
-        return Ok(repo.to_owned());
-    }
-    if let Ok(cwd) = env::current_dir()
-        && let Some(inferred) = infer_repo_from_git_remote(&cwd)
-    {
-        return Ok(inferred);
-    }
-    super::repo_name(None, theme)
+fn open_store_from_target(context: TargetContext<'_>) -> Result<(FsStore, FsCanonicalStore)> {
+    let target = select_target(context.comparison, context.pr, context.repo)?;
+    let cwd = env::current_dir().context("reading the current directory")?;
+    let review_dir = resolve_directory(&target, &cwd)?;
+    let canonical = FsCanonicalStore::new_unbound();
+    canonical.bind_review_dir(&review_dir)?;
+    let store = FsStore::new(review_dir.join(review_protocol::identity::PRIVATE_DIR_NAME));
+    Ok((store, canonical))
 }
 
 fn load_session_socket(store: &FsStore) -> Option<PathBuf> {
@@ -221,48 +201,9 @@ pub fn infer_repo_from_git_remote(directory: &Path) -> Option<String> {
     review_workspace_git::infer_origin_repo(directory)
 }
 
-/// Formats Unix epoch seconds as an ISO-8601 UTC timestamp (`YYYY-MM-DDTHH:MM:SSZ`).
-#[must_use]
-pub fn format_unix_seconds_to_iso8601(seconds: u64) -> String {
-    let days = i64::try_from(seconds / 86_400).unwrap_or(i64::MAX);
-    let seconds_of_day = seconds % 86_400;
-    let hour = seconds_of_day / 3_600;
-    let minute = (seconds_of_day % 3_600) / 60;
-    let second = seconds_of_day % 60;
-    let shifted = days + 719_468;
-    let era = shifted.div_euclid(146_097);
-    let day_of_era = shifted.rem_euclid(146_097);
-    let year_of_era =
-        (day_of_era - day_of_era / 1_460 + day_of_era / 36_524 - day_of_era / 146_096) / 365;
-    let year_base = year_of_era + era * 400;
-    let day_of_year = day_of_era - (365 * year_of_era + year_of_era / 4 - year_of_era / 100);
-    let month_prime = (5 * day_of_year + 2) / 153;
-    let day = day_of_year - (153 * month_prime + 2) / 5 + 1;
-    let month = if month_prime < 10 {
-        month_prime + 3
-    } else {
-        month_prime - 9
-    };
-    let year = year_base + i64::from(month <= 2);
-    format!("{year:04}-{month:02}-{day:02}T{hour:02}:{minute:02}:{second:02}Z")
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn formats_known_unix_timestamps_as_iso8601_utc() {
-        assert_eq!(format_unix_seconds_to_iso8601(0), "1970-01-01T00:00:00Z");
-        assert_eq!(
-            format_unix_seconds_to_iso8601(1_709_164_800),
-            "2024-02-29T00:00:00Z"
-        );
-        assert_eq!(
-            format_unix_seconds_to_iso8601(1_763_510_400 + 3_723),
-            "2025-11-19T01:02:03Z"
-        );
-    }
 
     #[test]
     fn parse_owner_repo_from_remote_url_extracts_owner_and_repo_from_https_ssh_and_scp_urls() {

@@ -13,7 +13,9 @@ end
 local function build_serve_args_from_session(session)
     if session.mode == "local" then
         local args = { ava_review().binary_path(), "serve", "--local" }
-        if type(session.base_ref) == "string" and session.base_ref ~= "" then
+        if type(session.comparison) == "string" and session.comparison ~= "" then
+            vim.list_extend(args, { "--comparison", session.comparison })
+        elseif type(session.base_ref) == "string" and session.base_ref ~= "" then
             vim.list_extend(args, { "--base", session.base_ref })
         end
         return args

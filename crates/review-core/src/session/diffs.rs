@@ -7,6 +7,7 @@ use review_diff::{
     FileText, StreamInput, create_file_diff_view_with_threads, create_stream_view_from_inputs,
 };
 use review_model::{FileDiffView, StreamView, ViewMode};
+use review_protocol::addressing::ScopeKind;
 
 use super::ReviewSession;
 
@@ -36,12 +37,12 @@ impl ReviewSession {
     /// itself or beside its base.
     pub fn file_diff(&mut self, path: &str) -> Result<FileDiffView> {
         let (base, current) = self.file_texts(path)?;
-        Ok(create_file_diff_view_with_threads(
-            path,
-            &base,
-            &current,
-            &self.threads,
-        ))
+        let mut diff = create_file_diff_view_with_threads(path, &base, &current, &self.threads);
+        if self.is_staged_scope() {
+            diff.is_index_side = true;
+            diff.current_text = current.as_text().map(str::to_owned);
+        }
+        Ok(diff)
     }
 
     /// Every changed file's hunks, in the forge's order, laid out for
@@ -108,7 +109,9 @@ impl ReviewSession {
     /// Refreshes cached rename mappings and clears cached base texts when
     /// worktree files move on disk.
     pub(super) fn invalidate_base_renames(&mut self) {
-        if self.base_cache.merge_base.is_empty() {
+        if self.base_cache.merge_base.is_empty()
+            || matches!(self.scope_kind(), ScopeKind::Staged | ScopeKind::Working)
+        {
             return;
         }
         if let Ok(renames) = self.ports.workspace.renames(&self.base_cache.merge_base) {
@@ -121,15 +124,49 @@ impl ReviewSession {
 
     fn file_texts_after_prepare(&mut self, path: &str) -> Result<(FileText, FileText)> {
         let base = self.base_text_after_prepare(path)?;
-        let bytes = self.ports.workspace.file_on_disk(path)?;
+        let bytes = self.comparison_current_bytes(path)?;
         if is_too_large(bytes.as_deref()) {
             return Err(create_too_large_error(path));
         }
         Ok((base, FileText::from_bytes(bytes)))
     }
 
+    pub(super) fn scope_kind(&self) -> ScopeKind {
+        self.review_identity()
+            .map_or(ScopeKind::BaseRef, |identity| identity.scope_kind)
+    }
+
+    pub(super) fn is_staged_scope(&self) -> bool {
+        self.scope_kind() == ScopeKind::Staged
+    }
+
+    pub(super) fn comparison_current_bytes(&self, path: &str) -> Result<Option<Vec<u8>>> {
+        if self.is_staged_scope() {
+            self.ports.workspace.file_in_index(path)
+        } else {
+            self.ports.workspace.file_on_disk(path)
+        }
+    }
+
+    pub(super) fn comparison_file_paths(&self) -> Result<Vec<String>> {
+        match self.scope_kind() {
+            ScopeKind::BaseRef => self
+                .ports
+                .workspace
+                .list_changed_files_since(&self.base_cache.merge_base),
+            scope => self.ports.workspace.list_changed_files_in_scope(scope),
+        }
+    }
+
     /// `path` at the merge base, under its old name when it was renamed.
     pub(super) fn base_text_after_prepare(&mut self, path: &str) -> Result<FileText> {
+        if self.scope_kind() == ScopeKind::Working {
+            let bytes = self.ports.workspace.file_in_index(path)?;
+            if is_too_large(bytes.as_deref()) {
+                return Err(create_too_large_error(path));
+            }
+            return Ok(FileText::from_bytes(bytes));
+        }
         if let Some(text) = self.base_cache.texts.get(path) {
             return Ok(text.clone());
         }
@@ -158,22 +195,34 @@ impl ReviewSession {
     /// `HEAD`, unless both still match the cache, and starts a fresh cache
     /// when either commit moves.
     pub(super) fn prepare_base(&mut self) -> Result<()> {
-        let base_sha = self.active_base_sha()?;
         let head_sha = self.ports.workspace.head_commit()?;
+        let scoped_to_head = self.scope_kind() != ScopeKind::BaseRef;
+        let base_sha = if scoped_to_head {
+            head_sha.clone()
+        } else {
+            self.active_base_sha()?
+        };
         if !self.base_cache.merge_base.is_empty()
             && self.base_cache.base_sha == base_sha
             && self.base_cache.head_sha == head_sha
         {
             return Ok(());
         }
-        let merge_base = self.ports.workspace.merge_base(&base_sha)?;
-        let renamed_from = self
-            .ports
-            .workspace
-            .renames(&merge_base)?
-            .into_iter()
-            .map(|(old, new)| (new, old))
-            .collect();
+        let merge_base = if scoped_to_head {
+            head_sha.clone()
+        } else {
+            self.ports.workspace.merge_base(&base_sha)?
+        };
+        let renamed_from = if matches!(self.scope_kind(), ScopeKind::Staged | ScopeKind::Working) {
+            HashMap::new()
+        } else {
+            self.ports
+                .workspace
+                .renames(&merge_base)?
+                .into_iter()
+                .map(|(old, new)| (new, old))
+                .collect()
+        };
         self.base_cache = BaseCache {
             base_sha,
             head_sha,

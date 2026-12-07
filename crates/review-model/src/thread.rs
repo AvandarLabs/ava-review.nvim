@@ -48,6 +48,9 @@ pub enum MessageSync {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Message {
+    /// Human or agent authorship for local messages.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub author_role: Option<review_protocol::documents::threads::AuthorRole>,
     /// Identifies the message on the forge, or on this machine for a local one.
     pub id: String,
     /// The author's login; a bot's ends in `[bot]`.
@@ -91,6 +94,7 @@ impl Message {
         sync: Option<MessageSync>,
     ) -> Self {
         Self {
+            author_role: None,
             id: id.to_owned(),
             author: author.to_owned(),
             body: body.to_owned(),
@@ -114,6 +118,12 @@ impl Message {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Thread {
+    /// Purpose of a shared local thread.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub category: Option<review_protocol::documents::threads::Category>,
+    /// Severity of a local finding, if supplied.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub severity: Option<review_protocol::documents::threads::Severity>,
     /// Identifies the thread on the forge, or on this machine for a local one.
     pub id: String,
     /// Whether the thread lives on the forge or only on this machine.
@@ -153,6 +163,12 @@ pub enum MarkerKind {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ThreadPreview {
+    /// Purpose of a shared local thread.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub category: Option<review_protocol::documents::threads::Category>,
+    /// Severity of a local finding, if supplied.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub severity: Option<review_protocol::documents::threads::Severity>,
     /// Identifies the thread.
     pub thread_id: String,
     /// Whether the thread lives on the forge or only on this machine.
@@ -201,6 +217,8 @@ pub fn create_thread_preview_from_thread(thread: &Thread, display_line: u64) -> 
         build_snippet_from_body(&message.body)
     });
     ThreadPreview {
+        category: thread.category,
+        severity: thread.severity,
         thread_id: thread.id.clone(),
         origin: thread.origin,
         anchor: thread.anchor.clone(),

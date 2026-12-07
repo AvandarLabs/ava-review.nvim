@@ -6,6 +6,7 @@ use anyhow::Result;
 use review_model::{
     AgentKind, AgentRound, ChangedFile, MentionCandidate, PullRequest, Thread, ViewedState,
 };
+use review_protocol::identity::ReviewIdentity;
 use serde::{Deserialize, Serialize};
 
 use super::QueuedCommentOp;
@@ -17,6 +18,9 @@ use super::QueuedCommentOp;
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct SessionRecord {
+    /// Canonical address pinned from the current checkout and comparison.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub identity: Option<ReviewIdentity>,
     /// The process serving the session, once one has recorded itself.
     pub pid: Option<u32>,
     /// The worktree the serving process runs in.
@@ -57,6 +61,16 @@ pub struct LocalStoreState {
     pub collapsed_dirs: BTreeSet<String>,
 }
 
+/// Identifies one idempotent handoff of pending GitHub operations.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct QueueTransfer {
+    /// Stable token written to the source and acknowledged at the destination.
+    pub id: String,
+    /// Destination review directory for this handoff.
+    pub target: std::path::PathBuf,
+}
+
 /// What the engine still owes the forge: changes made while the forge could
 /// not be reached, sent again on the next try. Saved with everything else,
 /// so a restarted engine still delivers them.
@@ -66,6 +80,12 @@ pub struct SyncRegistry {
     /// Viewed marks the forge has not accepted yet, by path: `true` for
     /// viewed, `false` for unviewed.
     pub queued_viewed: BTreeMap<String, bool>,
+    /// Locally dismissed PR paths awaiting a remote state change or a new mark.
+    pub viewed_holds: BTreeSet<String>,
+    /// Pending handoff that prevents the source from replaying its queue.
+    pub queue_transfer: Option<QueueTransfer>,
+    /// Handoffs received here, including those whose operations already landed.
+    pub received_queue_transfers: BTreeSet<String>,
     /// Node id of the reviewer's active pending review on GitHub, if any.
     pub pending_review_id: Option<String>,
     /// Login of the authenticated reviewer.
@@ -108,6 +128,14 @@ pub struct StoreSnapshot {
 /// successful sync and when the daemon records itself; for example, a store can
 /// keep files on disk or keep everything in memory for a test.
 pub trait ReviewStore: Send {
+    /// Point the viewer-private store at the pinned shared review directory.
+    fn bind_review_dir(&self, _directory: &std::path::Path) -> Result<()> {
+        Ok(())
+    }
+    /// Private files that the store could read only as a default.
+    fn refused_files(&self) -> Vec<String> {
+        Vec::new()
+    }
     /// What was saved last, or an empty snapshot when nothing was.
     fn load(&self) -> Result<StoreSnapshot>;
     /// Replaces what is saved.
@@ -116,6 +144,22 @@ pub trait ReviewStore: Send {
     fn append_round(&self, round: &AgentRound) -> Result<()>;
     /// All persisted agent rounds, in append order.
     fn rounds(&self) -> Result<Vec<AgentRound>>;
+    /// Reconcile a queue handoff when the destination already has its receipt.
+    fn settle_queue_transfer(&self, _state_root: &std::path::Path) -> Result<()> {
+        Ok(())
+    }
+    /// Clear the daemon record from the previously bound review after transfer.
+    fn clear_review_daemon(
+        &self,
+        _directory: &std::path::Path,
+        _finish_forge_transfer: bool,
+    ) -> Result<()> {
+        Ok(())
+    }
+    /// Carries private state into a new shared review directory.
+    fn carry_forward_into(&self, target: &std::path::Path, _carry_forge: bool) -> Result<()> {
+        self.bind_review_dir(target)
+    }
     /// Retargets persistence from a local review directory to the pull request's
     /// canonical state directory, returning any preexisting PR snapshot to merge.
     fn retarget_to_pr(

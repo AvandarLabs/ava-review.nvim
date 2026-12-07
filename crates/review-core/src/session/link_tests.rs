@@ -13,6 +13,8 @@ use crate::ports::{ForgeSnapshot, StoreSnapshot};
 
 fn sample_local_context() -> LocalReviewContext {
     LocalReviewContext {
+        comparison: String::new(),
+        scope_kind: None,
         branch: "fix/widget".into(),
         base_ref: "main".into(),
         base_sha: "base000".into(),
@@ -36,6 +38,8 @@ fn create_prior_pr_store_snapshot() -> StoreSnapshot {
     prior.registry.queued_viewed = BTreeMap::from([("src/a.rs".into(), false)]);
     prior.local.next_local_id = 1;
     prior.local.threads.push(Thread {
+        category: None,
+        severity: None,
         id: "loc-1".into(),
         origin: Origin::Local,
         anchor: Anchor::line("src/b.rs", 1),

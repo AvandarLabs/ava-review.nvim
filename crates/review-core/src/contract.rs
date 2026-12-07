@@ -15,6 +15,8 @@ use crate::ports::{
 
 fn create_sample_local_thread() -> Thread {
     Thread {
+        category: None,
+        severity: None,
         id: "loc-1".into(),
         origin: Origin::Local,
         anchor: Anchor::line("src/a.rs", 5),
@@ -34,6 +36,9 @@ fn create_sample_local_thread() -> Thread {
 
 fn create_sample_registry() -> SyncRegistry {
     SyncRegistry {
+        viewed_holds: std::collections::BTreeSet::new(),
+        queue_transfer: None,
+        received_queue_transfers: std::collections::BTreeSet::new(),
         queued_viewed: BTreeMap::from([("src/b.rs".to_owned(), true)]),
         pending_review_id: Some("PRR_1".into()),
         viewer_login: Some("alice".into()),
@@ -41,6 +46,8 @@ fn create_sample_registry() -> SyncRegistry {
         id_map: BTreeMap::from([("tmp-t-1".to_owned(), "PRRT_real".to_owned())]),
         agreed_bodies: BTreeMap::from([("IC_1".to_owned(), "original".to_owned())]),
         threads: vec![Thread {
+            category: None,
+            severity: None,
             id: "tmp-t-1".into(),
             origin: Origin::Github,
             anchor: Anchor::line("src/a.rs", 3),
@@ -70,6 +77,7 @@ fn create_sample_registry() -> SyncRegistry {
 fn create_sample_snapshot() -> StoreSnapshot {
     StoreSnapshot {
         session: SessionRecord {
+            identity: None,
             pid: Some(42),
             worktree: Some("/tmp/widgets-worktrees/pr-7".into()),
             pr: Some(sample_pr()),
@@ -167,6 +175,11 @@ pub fn check_review_store_rounds(store: &dyn ReviewStore) {
     );
 }
 
+mod canonical;
+pub use canonical::{
+    check_canonical_store, create_numbered_contract_draft, create_viewed_set_delta,
+};
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -182,6 +195,7 @@ mod tests {
         let store = MemoryStore::default();
         let snapshot = StoreSnapshot {
             session: SessionRecord {
+                identity: None,
                 socket: Some("/tmp/ava-review.sock".into()),
                 agent_session_id: Some("11111111-2222-3333-4444-555555555555".into()),
                 agent_kind: Some(AgentKind::Codex),

@@ -72,6 +72,30 @@ pub enum ViewedState {
 }
 
 impl ViewedState {
+    /// Converts a shared protocol viewed mark to its wire state.
+    #[must_use]
+    pub const fn from_protocol(
+        state: review_protocol::documents::viewed::ViewedStateValue,
+    ) -> Self {
+        use review_protocol::documents::viewed::ViewedStateValue;
+        match state {
+            ViewedStateValue::Viewed => Self::Viewed,
+            ViewedStateValue::Unviewed => Self::Unviewed,
+            ViewedStateValue::Dismissed => Self::Dismissed,
+        }
+    }
+
+    /// Converts the wire state to a shared protocol viewed mark.
+    #[must_use]
+    pub const fn to_protocol(self) -> review_protocol::documents::viewed::ViewedStateValue {
+        use review_protocol::documents::viewed::ViewedStateValue;
+        match self {
+            Self::Viewed => ViewedStateValue::Viewed,
+            Self::Unviewed => ViewedStateValue::Unviewed,
+            Self::Dismissed => ViewedStateValue::Dismissed,
+        }
+    }
+
     /// Parses GitHub's `FileViewedState` spelling, for adapters that read it
     /// from the forge. `None` for any other spelling.
     #[must_use]

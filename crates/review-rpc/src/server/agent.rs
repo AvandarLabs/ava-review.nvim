@@ -62,6 +62,10 @@ fn handle_prepass_and_anchor_method(
 ) -> Result<Value, RpcError> {
     match method {
         "confirmSend" => handle_confirm_send(session, params),
+        "preparePrep" => {
+            let kind = get_agent_kind_from_params(params)?;
+            to_value(&engine_result_to_rpc(lock(session)?.prepare_prep(kind))?)
+        }
         "preparePrepass" => {
             let kind = get_agent_kind_from_params(params)?;
             to_value(&engine_result_to_rpc(lock(session)?.prepare_prepass(kind))?)

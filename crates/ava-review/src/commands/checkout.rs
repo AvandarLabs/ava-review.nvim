@@ -127,6 +127,15 @@ pub fn require_repo_outside_git(expected_repo: Option<&str>) -> Result<(String, 
 }
 
 fn load_saved_worktree(pr: &PullRequest) -> Option<PathBuf> {
+    let state = super::state_root_inputs().ok()?;
+    let root = review_protocol::addressing::resolve_state_root(
+        state.xdg_state_home.as_deref(),
+        &state.home,
+    );
+    if let Ok(Some(record)) = review_store_fs::read_pr_index(&root, &pr.owner, &pr.repo, pr.number)
+    {
+        return Some(PathBuf::from(record.worktree));
+    }
     let state_directory = super::state_directory(&pr.owner, &pr.repo, pr.number).ok()?;
     let snapshot = FsStore::new(state_directory).load().ok()?;
     snapshot

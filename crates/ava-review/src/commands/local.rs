@@ -7,7 +7,7 @@ use anyhow::{Context, Result};
 use review_core::ports::Forge;
 use review_forge_github::GhForge;
 use review_model::PullRequest;
-use review_workspace_git::{LocalWorktreeInfo, inspect_local_worktree};
+use review_workspace_git::LocalWorktreeInfo;
 use serde_json::{Value, json};
 
 use crate::theme::Theme;
@@ -25,6 +25,8 @@ pub enum LocalCommandOutput {
         number: u64,
         /// Pull request title.
         title: String,
+        /// Canonical comparison label derived from GitHub's PR base.
+        comparison: String,
     },
     /// Open an unlinked local worktree review against `base_ref`.
     Local {
@@ -51,12 +53,14 @@ impl LocalCommandOutput {
                 repo,
                 number,
                 title,
+                comparison,
             } => json!({
                 "mode": "pr",
                 "worktree": worktree,
                 "repo": repo,
                 "number": number,
                 "title": title,
+                "comparison": comparison,
             }),
             Self::Local {
                 worktree,
@@ -83,7 +87,7 @@ impl LocalCommandOutput {
 /// Runs `ava-review local`, inspecting the current worktree and probing GitHub
 /// for an open PR unless `--base` or `--no-pr` was supplied.
 pub fn run(
-    base: Option<&str>,
+    comparison: Option<&str>,
     repo: Option<&str>,
     should_skip_pr: bool,
     theme: Theme,
@@ -92,25 +96,34 @@ pub fn run(
         let _ = super::parse_repo(explicit_repo)?;
     }
     let current_directory = env::current_dir().context("reading the current directory")?;
-    let worktree_info = inspect_local_worktree(&current_directory, base)
-        .context("inspecting local git worktree")?;
+    let (worktree_info, local_label) =
+        super::target::inspect_comparison(&current_directory, comparison)?;
     let inferred_repo = super::socket_client::infer_repo_from_git_remote(&worktree_info.worktree);
     // Pass ONLY explicit `--repo` to `GhForge` (never `origin`-inferred repo)
     // so forks resolve upstream PRs and non-GitHub remotes report `Ok(None)`.
     let forge = GhForge::new(worktree_info.worktree.clone(), repo.map(str::to_owned));
     let output = create_local_command_output(
         &worktree_info,
-        base,
+        comparison,
         repo,
         inferred_repo.as_deref(),
         should_skip_pr,
         || forge.current_branch_pr(),
         |warning| super::narrate(theme, warning),
     )?;
+    let label = match &output {
+        LocalCommandOutput::Pr { comparison, .. } => comparison,
+        LocalCommandOutput::Local { .. } => &local_label,
+    };
+    let identity = super::target::resolve_identity(&worktree_info.worktree, label)?;
+    let mut json = output.to_json_value();
+    json["branch"] = json!(identity.branch);
+    json["comparison"] = json!(identity.comparison);
+    json["scopeKind"] = json!(identity.scope_kind);
+    json["reviewDir"] = json!(identity.review_dir);
     println!(
         "{}",
-        serde_json::to_string(&output.to_json_value())
-            .context("serializing local review output")?
+        serde_json::to_string(&json).context("serializing local review output")?
     );
     Ok(())
 }
@@ -134,6 +147,7 @@ pub fn create_local_command_output(
                     repo: format!("{}/{}", pr.owner, pr.repo),
                     number: pr.number,
                     title: pr.title,
+                    comparison: format!("origin/{}", pr.base_ref),
                 });
             }
             Ok(None) => {}
@@ -224,6 +238,7 @@ mod tests {
                 repo: "octo/widgets".into(),
                 number: 7,
                 title: "Fix the widget".into(),
+                comparison: "origin/main".into(),
             }
         );
         assert_eq!(output.to_json_value()["mode"], json!("pr"));

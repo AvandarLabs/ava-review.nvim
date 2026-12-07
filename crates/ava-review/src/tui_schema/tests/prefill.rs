@@ -61,10 +61,12 @@ fn assert_partial_checkout_prefill(specs: &[CommandSpec]) {
 
 fn assert_partial_reply_prefill(specs: &[CommandSpec]) {
     let empty_env = TargetEnv {
+        comparison: None,
         socket: None,
         pr: None,
     };
     let complete = Command::Reply {
+        comparison: None,
         thread_id: Some("loc-1".into()),
         body: Some("Done.".into()),
         pr: Some(7),
@@ -76,6 +78,7 @@ fn assert_partial_reply_prefill(specs: &[CommandSpec]) {
         None
     );
     let partial = Command::Reply {
+        comparison: None,
         thread_id: Some("loc-1".into()),
         body: None,
         pr: Some(7),
@@ -105,6 +108,8 @@ fn assert_partial_reply_prefill(specs: &[CommandSpec]) {
 fn assert_partial_state_path_prefill(specs: &[CommandSpec]) {
     assert_eq!(
         initial_answers_for_missing_inputs(&Command::StatePath {
+            comparison: None,
+            base: None,
             pr: Some(7),
             is_local: false,
             repo: Some("octo/widgets".into()),
@@ -113,6 +118,8 @@ fn assert_partial_state_path_prefill(specs: &[CommandSpec]) {
     );
     assert_eq!(
         initial_answers_for_missing_inputs(&Command::StatePath {
+            comparison: None,
+            base: None,
             pr: None,
             is_local: true,
             repo: None,
@@ -120,6 +127,8 @@ fn assert_partial_state_path_prefill(specs: &[CommandSpec]) {
         None
     );
     let (id, answers) = initial_answers_for_missing_inputs(&Command::StatePath {
+        comparison: None,
+        base: None,
         pr: Some(7),
         is_local: false,
         repo: None,
@@ -141,12 +150,14 @@ fn assert_partial_state_path_prefill(specs: &[CommandSpec]) {
 #[test]
 fn threads_prefill_skips_prompt_when_ava_review_socket_env_is_set() {
     let bare_threads = Command::Threads {
+        comparison: None,
         pr: None,
         repo: None,
         socket: None,
         is_local_only: true,
     };
     let empty_env = TargetEnv {
+        comparison: None,
         socket: None,
         pr: None,
     };
@@ -157,6 +168,7 @@ fn threads_prefill_skips_prompt_when_ava_review_socket_env_is_set() {
     assert_eq!(answers, answers_from(&[("is_local_only", "true")]));
 
     let socket_env = TargetEnv {
+        comparison: None,
         socket: Some("/tmp/ava-review.sock"),
         pr: None,
     };
@@ -169,12 +181,14 @@ fn threads_prefill_skips_prompt_when_ava_review_socket_env_is_set() {
 #[test]
 fn threads_prefill_prompts_for_pr_and_ignores_env_when_repo_flag_is_explicit() {
     let repo_only_threads = Command::Threads {
+        comparison: None,
         pr: None,
         repo: Some("octo/widgets".into()),
         socket: None,
         is_local_only: false,
     };
     let ambient_env = TargetEnv {
+        comparison: None,
         socket: Some("/tmp/ava-review.sock"),
         pr: Some("99"),
     };
@@ -194,10 +208,12 @@ fn threads_prefill_prompts_for_pr_and_ignores_env_when_repo_flag_is_explicit() {
 #[test]
 fn prepass_write_prefill_leaves_input_mode_unset_when_input_flag_is_omitted() {
     let empty_env = TargetEnv {
+        comparison: None,
         socket: None,
         pr: None,
     };
     let bare = Command::PrepassWrite {
+        comparison: None,
         input: None,
         pr: None,
         repo: None,
@@ -209,6 +225,7 @@ fn prepass_write_prefill_leaves_input_mode_unset_when_input_flag_is_omitted() {
     assert!(!bare_answers.contains_key("input_mode"));
 
     let with_file = Command::PrepassWrite {
+        comparison: None,
         input: Some(PathBuf::from("findings.json")),
         pr: None,
         repo: None,
@@ -225,6 +242,7 @@ fn prepass_write_prefill_leaves_input_mode_unset_when_input_flag_is_omitted() {
 #[test]
 fn malformed_ava_review_pr_env_is_not_prefilled_into_initial_answers() {
     let partial_reply = Command::Reply {
+        comparison: None,
         thread_id: Some("loc-1".into()),
         body: None,
         pr: None,
@@ -233,6 +251,7 @@ fn malformed_ava_review_pr_env_is_not_prefilled_into_initial_answers() {
     };
     for invalid_pr in ["abc", "0"] {
         let env = TargetEnv {
+            comparison: None,
             socket: None,
             pr: Some(invalid_pr),
         };
@@ -243,6 +262,7 @@ fn malformed_ava_review_pr_env_is_not_prefilled_into_initial_answers() {
     }
 
     let valid_env = TargetEnv {
+        comparison: None,
         socket: None,
         pr: Some("42"),
     };

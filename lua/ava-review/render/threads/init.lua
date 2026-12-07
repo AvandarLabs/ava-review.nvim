@@ -76,7 +76,27 @@ function M.create_local_tags_from_thread(thread)
         status_tag = "local · answered"
     end
     local is_promoted = thread.promotedTo ~= nil and thread.promotedTo ~= vim.NIL and thread.promotedTo ~= ""
-    return is_promoted and { status_tag, "promoted" } or { status_tag }
+    local category
+    if thread.category == "finding" then
+        category = type(thread.severity) == "string" and ("finding · " .. thread.severity) or "finding"
+    elseif thread.category == "explainer" then
+        category = "explainer"
+    end
+    local messages = type(thread.messages) == "table" and thread.messages or {}
+    local agent_only = #messages > 0 and vim.iter(messages):all(function(message)
+        return message.authorRole == "agent"
+    end)
+    local tags = {}
+    if not category or not agent_only then
+        tags[#tags + 1] = status_tag
+    end
+    if category then
+        tags[#tags + 1] = category
+    end
+    if is_promoted then
+        tags[#tags + 1] = "promoted"
+    end
+    return tags
 end
 
 --- Formats the agent delivery state and promotion badge for a local thread,

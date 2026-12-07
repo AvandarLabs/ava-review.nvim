@@ -1,3 +1,4 @@
+use crate::{AgentRoundKind, DriftKind, DriftView, IdentityView, Message, ProtocolWarning};
 use std::collections::BTreeSet;
 
 use super::*;
@@ -24,6 +25,7 @@ fn sync_states_are_tagged_by_state() {
 
 fn create_sample_view() -> SessionView {
     SessionView {
+        protocol: None,
         pr: None,
         local_context: None,
         files: vec![FileRow {
@@ -359,6 +361,8 @@ fn local_context_serializes_camel_case_and_is_omitted_when_none() {
     assert!(encoded_none.get("localContext").is_none());
 
     view.local_context = Some(LocalReviewContext {
+        comparison: String::new(),
+        scope_kind: None,
         branch: "feat/local".into(),
         base_ref: "develop".into(),
         base_sha: "abc1234".into(),
@@ -379,3 +383,5 @@ fn local_context_serializes_camel_case_and_is_omitted_when_none() {
     let encoded_no_repo = serde_json::to_value(&view).unwrap();
     assert!(encoded_no_repo["localContext"].get("repo").is_none());
 }
+
+mod protocol;

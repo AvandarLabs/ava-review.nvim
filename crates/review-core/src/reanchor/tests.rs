@@ -6,6 +6,8 @@ fn create_local_line_thread(start: u64, end: u64, snapshot: &str) -> Thread {
     let mut anchor = Anchor::range("src/lib.rs", Side::Right, start, end);
     anchor.snapshot = Some(snapshot.to_owned());
     Thread {
+        category: None,
+        severity: None,
         id: "loc-1".into(),
         origin: Origin::Local,
         anchor,

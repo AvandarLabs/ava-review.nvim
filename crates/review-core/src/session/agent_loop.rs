@@ -4,9 +4,9 @@
 use anyhow::{Result, bail};
 use review_model::{
     AgentDispatch, AgentKind, AgentLaunchPlan, AgentProfile, AgentRound, AgentRoundKind,
-    AgentThreadState, Anchor, AnchorKind, Event, Origin, PrepassFinding, SessionView, Side, Thread,
-    ThreadState,
+    AgentThreadState, Event, Origin, SessionView,
 };
+mod prepass;
 
 use super::{ReviewSession, SessionTarget};
 use crate::agent::{
@@ -15,7 +15,8 @@ use crate::agent::{
     build_send_prompt_from_threads, build_uuid_v4_from_seed, seed_from_local_context,
     select_dispatchable_threads,
 };
-use crate::reanchor::{normalize_prepass_anchor, validate_safe_relative_path};
+use crate::prompts;
+use crate::reanchor::validate_safe_relative_path;
 
 impl ReviewSession {
     /// Returns the launch/resume plan for `kind`, allocating and persisting a
@@ -90,17 +91,32 @@ impl ReviewSession {
         only_thread_id: Option<&str>,
         kind: AgentKind,
     ) -> Result<AgentDispatch> {
+        self.ensure_protocol_writable()?;
         let selected = select_dispatchable_threads(&self.threads, only_thread_id);
         if selected.is_empty() {
             bail!("no unsent local comments to send");
         }
-        let prompt = match &self.target {
-            SessionTarget::Pr { .. } => {
-                let pr = self.synced_pr()?;
-                build_send_prompt_from_threads(pr, &selected)
+        let prompt = if let Some(identity) = self.review_identity() {
+            if only_thread_id.is_some()
+                && selected[0]
+                    .messages
+                    .last()
+                    .is_some_and(|last| !last.viewer_did_author)
+            {
+                bail!(
+                    "thread {} ends with the agent's reply. Reply to it before sending it again.",
+                    selected[0].id
+                );
             }
-            SessionTarget::Local(context) => {
-                build_local_send_prompt_from_threads(context, &selected)
+            prompts::respond(identity, kind, &selected)
+        } else {
+            match &self.target {
+                SessionTarget::Pr { .. } => {
+                    build_send_prompt_from_threads(self.synced_pr()?, &selected)
+                }
+                SessionTarget::Local(context) => {
+                    build_local_send_prompt_from_threads(context, &selected)
+                }
             }
         };
         Ok(AgentDispatch {
@@ -121,6 +137,7 @@ impl ReviewSession {
         thread_ids: &[String],
         prompt: &str,
     ) -> Result<(AgentRound, SessionView)> {
+        self.ensure_protocol_writable()?;
         self.validate_confirm_send(round, kind, thread_ids)?;
         let entry = AgentRound {
             round,
@@ -155,15 +172,35 @@ impl ReviewSession {
     /// Prepares a pre-pass review prompt for the currently synced pull request
     /// or unlinked local worktree review.
     pub fn prepare_prepass(&self, kind: AgentKind) -> Result<AgentDispatch> {
-        let prompt = match &self.target {
-            SessionTarget::Pr { .. } => build_prepass_prompt_from_pr(self.synced_pr()?),
-            SessionTarget::Local(context) => build_local_prepass_prompt_from_context(context),
+        self.ensure_protocol_writable()?;
+        let prompt = if let Some(identity) = self.review_identity() {
+            prompts::critique(identity, kind)
+        } else {
+            match &self.target {
+                SessionTarget::Pr { .. } => build_prepass_prompt_from_pr(self.synced_pr()?),
+                SessionTarget::Local(context) => build_local_prepass_prompt_from_context(context),
+            }
         };
         Ok(AgentDispatch {
             round: self.saved.local.next_round.max(1),
             kind: AgentRoundKind::Prepass,
             thread_ids: Vec::new(),
             prompt,
+            profile: AgentProfile::from_kind(kind),
+        })
+    }
+
+    /// Prepares a skill invocation to write review artifacts in this comparison.
+    pub fn prepare_prep(&self, kind: AgentKind) -> Result<AgentDispatch> {
+        self.ensure_protocol_writable()?;
+        let Some(identity) = self.review_identity() else {
+            bail!("open a comparison before preparing review artifacts")
+        };
+        Ok(AgentDispatch {
+            round: self.saved.local.next_round.max(1),
+            kind: AgentRoundKind::Prep,
+            thread_ids: Vec::new(),
+            prompt: prompts::prep(identity, kind),
             profile: AgentProfile::from_kind(kind),
         })
     }
@@ -201,43 +238,6 @@ impl ReviewSession {
         })
     }
 
-    /// Creates answered local threads from non-blank pre-pass `findings`,
-    /// capturing disk snapshots on `Side::Right` line/range anchors.
-    pub fn prepass_write(
-        &mut self,
-        findings: Vec<PrepassFinding>,
-    ) -> Result<(Vec<Thread>, SessionView)> {
-        let mut prepared = Vec::new();
-        for finding in findings {
-            if let Some(normalized) = self.normalize_prepass_finding(finding)? {
-                prepared.push(normalized);
-            }
-        }
-        if prepared.is_empty() {
-            return Ok((Vec::new(), self.view()));
-        }
-        let previous_threads = self.threads.clone();
-        let previous_local = self.saved.local.clone();
-        let mut created = Vec::with_capacity(prepared.len());
-        for (anchor, author, body) in prepared {
-            created.push(self.append_prepass_thread(anchor, &author, &body));
-        }
-        if let Err(error) = self.split_and_save_threads() {
-            self.threads = previous_threads;
-            self.saved.local = previous_local;
-            return Err(error);
-        }
-        let view = self.view();
-        self.publish(&Event::ThreadsChanged {
-            view: Box::new(view.clone()),
-        });
-        self.publish(&Event::AgentPrepassWritten {
-            count: created.len(),
-            view: Box::new(view.clone()),
-        });
-        Ok((created, view))
-    }
-
     fn validate_confirm_send(
         &self,
         round: u64,
@@ -254,7 +254,9 @@ impl ReviewSession {
             );
         }
         match kind {
-            AgentRoundKind::Prepass | AgentRoundKind::Conflict if !thread_ids.is_empty() => {
+            AgentRoundKind::Prep | AgentRoundKind::Prepass | AgentRoundKind::Conflict
+                if !thread_ids.is_empty() =>
+            {
                 bail!(
                     "{} round cannot include thread IDs",
                     round_kind_to_label(kind)
@@ -263,7 +265,10 @@ impl ReviewSession {
             AgentRoundKind::Send if thread_ids.is_empty() => {
                 bail!("send round requires at least one thread ID");
             }
-            AgentRoundKind::Prepass | AgentRoundKind::Conflict | AgentRoundKind::Send => Ok(()),
+            AgentRoundKind::Prep
+            | AgentRoundKind::Prepass
+            | AgentRoundKind::Conflict
+            | AgentRoundKind::Send => Ok(()),
         }
     }
 
@@ -282,50 +287,6 @@ impl ReviewSession {
         }
         did_threads_change
     }
-
-    fn normalize_prepass_finding(
-        &self,
-        finding: PrepassFinding,
-    ) -> Result<Option<(Anchor, String, String)>> {
-        if finding.body.trim().is_empty() {
-            return Ok(None);
-        }
-        let mut anchor = normalize_prepass_anchor(finding.anchor)?;
-        self.validate_local_anchor_file(&anchor)?;
-        if anchor.side == Side::Right
-            && matches!(anchor.kind, AnchorKind::Line | AnchorKind::Range)
-            && let Some(path) = anchor.file.as_deref()
-        {
-            anchor.snapshot = self.capture_disk_snapshot(path, &anchor);
-        }
-        let author = finding
-            .author
-            .as_deref()
-            .map(str::trim)
-            .filter(|name| !name.is_empty())
-            .unwrap_or("agent")
-            .to_owned();
-        Ok(Some((anchor, author, finding.body)))
-    }
-
-    fn append_prepass_thread(&mut self, anchor: Anchor, author: &str, body: &str) -> Thread {
-        let sequence = self.allocate_local_id();
-        let thread_id = format!("loc-{sequence}");
-        let message_id = format!("loc-m-{sequence}");
-        let message = self.create_local_message(&message_id, Some(author), body, false);
-        let thread = Thread {
-            id: thread_id,
-            origin: Origin::Local,
-            anchor,
-            state: ThreadState::Open,
-            outdated: false,
-            messages: vec![message],
-            agent: Some(AgentThreadState::Answered),
-            promoted_to: None,
-        };
-        self.threads.push(thread.clone());
-        thread
-    }
 }
 
 const fn round_kind_to_label(kind: AgentRoundKind) -> &'static str {
@@ -333,6 +294,7 @@ const fn round_kind_to_label(kind: AgentRoundKind) -> &'static str {
         AgentRoundKind::Send => "send",
         AgentRoundKind::Prepass => "prepass",
         AgentRoundKind::Conflict => "conflict",
+        AgentRoundKind::Prep => "prep",
     }
 }
 

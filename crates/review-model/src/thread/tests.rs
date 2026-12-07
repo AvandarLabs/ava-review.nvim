@@ -3,6 +3,8 @@ use super::*;
 #[test]
 fn a_thread_round_trips_through_json_with_its_wire_spellings() {
     let thread = Thread {
+        category: None,
+        severity: None,
         id: "T1".into(),
         origin: Origin::Github,
         anchor: Anchor::line("src/a.rs", 12),
@@ -79,6 +81,8 @@ fn thread_preview_ranks_failed_above_draft_above_published_across_messages() {
         thread.messages.push(message);
     };
     let mut thread = Thread {
+        category: None,
+        severity: None,
         id: "T1".into(),
         origin: Origin::Github,
         anchor: Anchor::line("src/a.rs", 7),
@@ -110,6 +114,8 @@ fn thread_preview_ranks_failed_above_draft_above_published_across_messages() {
 #[test]
 fn thread_preview_snippet_uses_trimmed_first_non_empty_line() {
     let thread = Thread {
+        category: None,
+        severity: None,
         id: "T1".into(),
         origin: Origin::Github,
         anchor: Anchor::line("src/a.rs", 7),
@@ -133,6 +139,8 @@ fn thread_preview_snippet_uses_trimmed_first_non_empty_line() {
 #[test]
 fn local_thread_preview_carries_origin_agent_state_and_promotion() {
     let thread = Thread {
+        category: None,
+        severity: None,
         id: "loc-1".into(),
         origin: Origin::Local,
         anchor: Anchor::line("src/lib.rs", 8),

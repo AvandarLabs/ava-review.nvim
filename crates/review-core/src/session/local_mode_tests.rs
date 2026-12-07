@@ -9,6 +9,8 @@ use super::test_support::{Fakes, find_file_row};
 
 fn sample_local_context() -> LocalReviewContext {
     LocalReviewContext {
+        comparison: String::new(),
+        scope_kind: None,
         branch: "feat/local-mode".into(),
         base_ref: "develop".into(),
         base_sha: "base000".into(),
@@ -185,6 +187,8 @@ fn local_mode_prepass_includes_branch_context_and_writes_local_findings() {
 
     let (created, _) = session
         .prepass_write(vec![PrepassFinding {
+            category: None,
+            severity: None,
             anchor: Anchor::line("src/a.rs", 1),
             body: "check edge case".into(),
             author: None,

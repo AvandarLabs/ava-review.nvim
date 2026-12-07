@@ -4,7 +4,8 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use anyhow::{Context, Result, bail};
-use review_core::ports::{FastForwardOutcome, Workspace, WorktreeStatus};
+use review_core::ports::{DiskHash, FastForwardOutcome, Workspace, WorktreeStatus};
+use review_protocol::{addressing::ScopeKind, identity::AddressInputs};
 
 use crate::git_output::{
     is_batch_request_safe, is_commit_id, parse_batch_blob, parse_nul_paths,
@@ -20,6 +21,7 @@ use crate::worktree_path::{collect_safe_sorted_paths, path_to_safe_relative, rea
 pub struct GitWorkspace {
     worktree_directory: PathBuf,
     fetch_timeout: Duration,
+    hash_cache: crate::content_hash::HashCache,
 }
 
 /// How long fetching a missing base commit may take before it is stopped.
@@ -31,10 +33,11 @@ pub const FETCH_TIMEOUT: Duration = Duration::from_secs(90);
 impl GitWorkspace {
     /// A workspace over the worktree at `worktree_directory`.
     #[must_use]
-    pub const fn new(worktree_directory: PathBuf) -> Self {
+    pub fn new(worktree_directory: PathBuf) -> Self {
         Self {
             worktree_directory,
             fetch_timeout: FETCH_TIMEOUT,
+            hash_cache: crate::content_hash::HashCache::default(),
         }
     }
 
@@ -77,6 +80,22 @@ impl GitWorkspace {
         .with_context(|| format!("fetching commit {commit} from origin"))?;
         Ok(())
     }
+
+    fn read_blob(&self, rev: &str, path: &str) -> Result<Option<Vec<u8>>> {
+        path_to_safe_relative(path)?;
+        if !is_batch_request_safe(path) {
+            bail!("{path:?} cannot be read from git: it holds a line break or a NUL byte");
+        }
+        let request = format!("{rev}:{path}\n");
+        let output = run_with_input(
+            "git",
+            &["cat-file", "--batch"],
+            &self.worktree_directory,
+            request.as_bytes(),
+        )
+        .with_context(|| format!("reading {path} from git"))?;
+        parse_batch_blob(output).with_context(|| format!("decoding {path} from git"))
+    }
 }
 
 /// Fails unless `value` is a commit id, so it can never reach git as an option.
@@ -89,6 +108,30 @@ pub fn require_commit_id(value: &str) -> Result<()> {
 }
 
 impl Workspace for GitWorkspace {
+    fn probe_address_inputs(&self) -> Result<AddressInputs> {
+        crate::probe_review_address(&self.worktree_directory)
+    }
+
+    fn probe_branch_input(&self) -> Result<String> {
+        crate::probe_branch_input(&self.worktree_directory)
+    }
+
+    fn file_in_index(&self, path: &str) -> Result<Option<Vec<u8>>> {
+        self.read_blob("", path)
+    }
+
+    fn list_changed_files_in_scope(&self, scope: ScopeKind) -> Result<Vec<String>> {
+        crate::scope_files::list_changed_files(&self.worktree_directory, scope)
+    }
+
+    fn disk_content_hash(&self, path: &str) -> Result<DiskHash> {
+        self.hash_cache.hash(&self.worktree_directory, path)
+    }
+
+    fn fetch_base_ref(&self, name: &str) -> Result<String> {
+        crate::base_fetch::fetch_base(&self.worktree_directory, name, self.fetch_timeout)
+    }
+
     fn merge_base(&self, base_sha: &str) -> Result<String> {
         require_commit_id(base_sha)?;
         self.ensure_commit(base_sha)?;
@@ -108,19 +151,8 @@ impl Workspace for GitWorkspace {
     /// this repository holds.
     fn file_at(&self, commit: &str, path: &str) -> Result<Option<Vec<u8>>> {
         require_commit_id(commit)?;
-        path_to_safe_relative(path)?;
-        if !is_batch_request_safe(path) {
-            bail!("{path:?} cannot be read from git: it holds a line break or a NUL byte");
-        }
-        let request = format!("{commit}:{path}\n");
-        let output = run_with_input(
-            "git",
-            &["cat-file", "--batch"],
-            &self.worktree_directory,
-            request.as_bytes(),
-        )
-        .with_context(|| format!("reading {path} at {commit} from git"))?;
-        parse_batch_blob(output).with_context(|| format!("reading {path} at {commit}"))
+        self.read_blob(commit, path)
+            .with_context(|| format!("reading {path} at {commit}"))
     }
 
     fn file_on_disk(&self, path: &str) -> Result<Option<Vec<u8>>> {

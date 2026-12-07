@@ -1,0 +1,18 @@
+[package]
+name = "review-protocol"
+description = "The tool-agnostic review protocol (M1): addressing, documents, validators, and deltas. Pure."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[dependencies]
+anyhow.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+
+[dev-dependencies]
+jsonschema.workspace = true
+
+[lints]
+workspace = true

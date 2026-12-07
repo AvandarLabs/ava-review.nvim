@@ -31,3 +31,5 @@ pub use view::{
     Event, FileRow, HeadMoveOutcome, LocalReviewContext, PushResult, SessionView, SyncDelta,
     SyncState, TreeRow, WorktreeStatus,
 };
+mod protocol_view;
+pub use protocol_view::{DriftKind, DriftView, IdentityView, ProtocolView, ProtocolWarning};

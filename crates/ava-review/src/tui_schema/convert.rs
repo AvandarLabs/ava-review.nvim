@@ -113,6 +113,7 @@ fn clear_matching_ambient_socket(command: &mut Command, ambient_socket: &str) {
 }
 
 struct ResolvedTarget {
+    comparison: Option<String>,
     pr: Option<u64>,
     repo: Option<String>,
     socket: Option<PathBuf>,
@@ -180,6 +181,7 @@ fn answers_to_checkout(answers: &Answers) -> Result<Command> {
 fn answers_to_threads(answers: &Answers) -> Result<Command> {
     let target = answers_to_target(answers)?;
     Ok(Command::Threads {
+        comparison: target.comparison,
         pr: target.pr,
         repo: target.repo,
         socket: target.socket,
@@ -194,6 +196,7 @@ fn answers_to_reply(answers: &Answers) -> Result<Command> {
     Ok(Command::Reply {
         thread_id: Some(thread_id),
         body: Some(body),
+        comparison: target.comparison,
         pr: target.pr,
         repo: target.repo,
         socket: target.socket,
@@ -210,48 +213,56 @@ fn answers_to_prepass_write(answers: &Answers) -> Result<Command> {
     };
     Ok(Command::PrepassWrite {
         input,
+        comparison: target.comparison,
         pr: target.pr,
         repo: target.repo,
         socket: target.socket,
     })
 }
 
-fn answers_to_local(answers: &Answers) -> Result<Command> {
-    match answers.get("base_mode").map(String::as_str) {
-        Some("custom") => {
+fn comparison_from_answers(answers: &Answers) -> Result<Option<String>> {
+    match answers.get("comparison_mode").map(String::as_str) {
+        Some("base") => {
             let base = require_non_empty(answers, "base")?;
             review_workspace_git::validate_git_ref(&base)?;
-            Ok(Command::Local {
-                base: Some(base),
-                repo: None,
-                should_skip_pr: false,
-            })
+            Ok(Some(base))
         }
-        Some("auto") | None => {
-            let should_skip_pr = has_answer_value(answers, "detect_pr", "false");
-            let repo = if !should_skip_pr && has_answer_value(answers, "custom_repo", "true") {
-                Some(parse_required_repo(answers, "repo")?)
-            } else {
-                None
-            };
-            Ok(Command::Local {
-                base: None,
-                repo,
-                should_skip_pr,
-            })
-        }
-        Some(other) => bail!("unknown local base mode {other:?}"),
+        Some("dot") => Ok(Some(".".into())),
+        Some("working") => Ok(Some("working".into())),
+        Some("staged") => Ok(Some("staged".into())),
+        Some("auto") | None => Ok(None),
+        Some(other) => bail!("unknown comparison mode {other:?}"),
     }
+}
+
+fn answers_to_local(answers: &Answers) -> Result<Command> {
+    let comparison = comparison_from_answers(answers)?;
+    let should_skip_pr = comparison.is_some() || has_answer_value(answers, "detect_pr", "false");
+    let repo = if !should_skip_pr && has_answer_value(answers, "custom_repo", "true") {
+        Some(parse_required_repo(answers, "repo")?)
+    } else {
+        None
+    };
+    Ok(Command::Local {
+        comparison,
+        base: None,
+        repo,
+        should_skip_pr,
+    })
 }
 
 fn answers_to_state_path(answers: &Answers) -> Result<Command> {
     match answers.get("session_mode").map(String::as_str) {
         Some("local") => Ok(Command::StatePath {
+            comparison: comparison_from_answers(answers)?,
+            base: None,
             pr: None,
             is_local: true,
             repo: None,
         }),
         Some("pr") | None => Ok(Command::StatePath {
+            comparison: None,
+            base: None,
             pr: Some(parse_required_pr(answers, "pr")?),
             is_local: false,
             repo: Some(parse_required_repo(answers, "repo")?),
@@ -266,27 +277,19 @@ fn answers_to_serve(answers: &Answers) -> Result<Command> {
         .parse()
         .with_context(|| format!("{raw_poll:?} is not a valid poll interval"))?;
     match answers.get("session_mode").map(String::as_str) {
-        Some("local") => {
-            let base = answers
-                .get("base")
-                .map(|raw| raw.trim())
-                .filter(|trimmed| !trimmed.is_empty())
-                .map(str::to_owned);
-            if let Some(ref base_ref) = base {
-                review_workspace_git::validate_git_ref(base_ref)?;
-            }
-            Ok(Command::Serve {
-                pr: None,
-                is_local: true,
-                base,
-                repo: None,
-                poll,
-            })
-        }
+        Some("local") => Ok(Command::Serve {
+            pr: None,
+            is_local: true,
+            comparison: comparison_from_answers(answers)?,
+            base: None,
+            repo: None,
+            poll,
+        }),
         Some("pr") | None => {
             let pr = parse_required_pr(answers, "pr")?;
             let repo = parse_required_repo(answers, "repo")?;
             Ok(Command::Serve {
+                comparison: None,
                 pr: Some(pr),
                 is_local: false,
                 base: None,
@@ -300,7 +303,23 @@ fn answers_to_serve(answers: &Answers) -> Result<Command> {
 
 fn answers_to_target(answers: &Answers) -> Result<ResolvedTarget> {
     match answers.get("target_mode").map(String::as_str) {
+        Some("comparison") => {
+            let label = comparison_from_answers(answers)?.map_or_else(
+                || {
+                    let directory = std::env::current_dir()?;
+                    review_workspace_git::default_comparison(&directory)
+                },
+                Ok,
+            )?;
+            Ok(ResolvedTarget {
+                comparison: Some(label),
+                pr: None,
+                repo: None,
+                socket: None,
+            })
+        }
         Some("socket") => Ok(ResolvedTarget {
+            comparison: None,
             pr: None,
             repo: None,
             socket: Some(PathBuf::from(require_non_empty(answers, "socket")?)),
@@ -309,6 +328,7 @@ fn answers_to_target(answers: &Answers) -> Result<ResolvedTarget> {
             let pr = parse_required_pr(answers, "pr")?;
             let repo = parse_optional_repo(answers, "repo")?;
             Ok(ResolvedTarget {
+                comparison: None,
                 pr: Some(pr),
                 repo,
                 socket: None,

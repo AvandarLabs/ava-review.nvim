@@ -11,6 +11,7 @@ use super::*;
 
 fn session() -> SessionRecord {
     SessionRecord {
+        identity: None,
         pid: Some(42),
         worktree: Some("/tmp/widgets-worktrees/pr-7".into()),
         pr: Some(sample_pr()),
@@ -109,6 +110,8 @@ fn the_local_file_round_trips_v1_and_refuses_version_9() {
         next_local_id: 4,
         next_round: 2,
         threads: vec![Thread {
+            category: None,
+            severity: None,
             id: "loc-1".into(),
             origin: Origin::Local,
             anchor: Anchor::line("src/a.rs", 10),
@@ -211,6 +214,8 @@ fn create_populated_registry_from_base(mut registry: SyncRegistry) -> SyncRegist
         .agreed_bodies
         .insert("IC_1".into(), "original".into());
     registry.threads.push(Thread {
+        category: None,
+        severity: None,
         id: "tmp-t-1".into(),
         origin: Origin::Github,
         anchor: Anchor::line("src/a.rs", 3),

@@ -40,6 +40,7 @@ pub struct SessionViewInput<'a> {
 #[must_use]
 pub fn session_view(input: &SessionViewInput<'_>) -> SessionView {
     SessionView {
+        protocol: None,
         pr: input.pr.cloned(),
         local_context: input.local_context.cloned(),
         files: create_file_rows_from_files(input.files, input.threads, input.worktree_status),
@@ -118,6 +119,8 @@ mod tests {
 
     fn create_conversation_thread(id: &str) -> Thread {
         Thread {
+            category: None,
+            severity: None,
             id: id.into(),
             origin: Origin::Github,
             anchor: Anchor::pr(),
@@ -145,6 +148,8 @@ mod tests {
         );
         message.viewer_did_author = true;
         Thread {
+            category: None,
+            severity: None,
             id: id.into(),
             origin: Origin::Local,
             anchor: Anchor::line(path, 5),
@@ -338,6 +343,8 @@ mod tests {
     #[test]
     fn session_view_carries_local_context_when_unlinked() {
         let context = review_model::LocalReviewContext {
+            comparison: String::new(),
+            scope_kind: None,
             branch: "feat/local".into(),
             base_ref: "develop".into(),
             base_sha: "base000".into(),

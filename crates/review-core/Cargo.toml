@@ -12,6 +12,7 @@ license.workspace = true
 fakes = []
 
 [dependencies]
+review-protocol.workspace = true
 anyhow.workspace = true
 serde.workspace = true
 review-model.workspace = true
