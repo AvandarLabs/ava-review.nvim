@@ -3,3 +3,6 @@
 //! documents and their validators, and the typed deltas every writer applies
 //! under the protocol locks. No filesystem, Git, process, or clock access.
 //! See docs/architecture.md and docs/decisions.md.
+
+pub mod addressing;
+pub mod identity;
