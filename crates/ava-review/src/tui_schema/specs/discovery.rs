@@ -3,13 +3,13 @@
 use cli_tui::{CommandSpec, SelectOption, StepKind, StepSpec};
 
 use super::super::steps::{
-    create_custom_repo_steps, create_open_pr_picker_step, has_answer_value, non_empty_env,
-    validate_git_ref, validate_non_empty, validate_owner, validate_positive_u32,
+    create_comparison_steps, create_custom_repo_steps, create_open_pr_picker_step,
+    has_answer_value, non_empty_env, validate_non_empty, validate_owner, validate_positive_u32,
     validate_pr_number,
 };
 
 pub(super) fn create_local_spec() -> CommandSpec {
-    let mut steps = create_local_base_steps();
+    let mut steps = create_comparison_steps(|_| true).to_vec();
     steps.extend(create_local_pr_detection_steps());
     CommandSpec::new(
         "local",
@@ -17,35 +17,6 @@ pub(super) fn create_local_spec() -> CommandSpec {
         "Inspects the current worktree for local review or active PR auto-detection as JSON.",
         steps,
     )
-}
-
-fn create_local_base_steps() -> Vec<StepSpec> {
-    vec![
-        StepSpec::new(
-            "base_mode",
-            "Base Branch Selection",
-            "Auto-detect the base branch (and attach to an open PR if one exists) or pick a custom git ref.",
-            StepKind::Select(vec![
-                SelectOption::new("auto", "Auto-detect base branch").with_help(
-                    "Use develop if present else main, and auto-attach if an open PR exists.",
-                ),
-                SelectOption::new("custom", "Custom git ref (local only)").with_help(
-                    "Diff against a specific git ref such as HEAD or a branch; stays local-only.",
-                ),
-            ]),
-        )
-        .with_default("auto"),
-        StepSpec::new(
-            "base",
-            "Base Git Ref",
-            "Enter the git ref to diff the current worktree against (for example develop, main, or HEAD).",
-            StepKind::Text {
-                placeholder: Some("HEAD".to_owned()),
-            },
-        )
-        .with_when(|answers| has_answer_value(answers, "base_mode", "custom"))
-        .with_validate(validate_git_ref),
-    ]
 }
 
 fn create_local_pr_detection_steps() -> Vec<StepSpec> {
@@ -64,7 +35,7 @@ fn create_local_pr_detection_steps() -> Vec<StepSpec> {
             },
         )
         .with_default("true")
-        .with_when(|answers| has_answer_value(answers, "base_mode", "auto")),
+        .with_when(|answers| has_answer_value(answers, "comparison_mode", "auto")),
     ];
     steps.extend(
         create_custom_repo_steps(
@@ -76,7 +47,7 @@ fn create_local_pr_detection_steps() -> Vec<StepSpec> {
         .map(|mut step| {
             let existing_when = step.when.take();
             step.with_when(move |answers| {
-                has_answer_value(answers, "base_mode", "auto")
+                has_answer_value(answers, "comparison_mode", "auto")
                     && has_answer_value(answers, "detect_pr", "true")
                     && existing_when
                         .as_ref()

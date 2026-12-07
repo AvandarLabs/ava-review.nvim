@@ -110,26 +110,26 @@ fn prepass_write_discriminant_branches_between_file_and_stdin() {
 fn local_discriminants_hide_irrelevant_steps() {
     let local_spec = find_spec(&build_command_specs(), "local");
     assert_eq!(
-        active_step_ids(&local_spec, &[("base_mode", "custom")]),
-        vec!["base_mode", "base"]
+        active_step_ids(&local_spec, &[("comparison_mode", "base")]),
+        vec!["comparison_mode", "base"]
     );
     assert_eq!(
         active_step_ids(
             &local_spec,
-            &[("base_mode", "auto"), ("detect_pr", "false")],
+            &[("comparison_mode", "auto"), ("detect_pr", "false")],
         ),
-        vec!["base_mode", "detect_pr"]
+        vec!["comparison_mode", "detect_pr"]
     );
     assert_eq!(
         active_step_ids(
             &local_spec,
             &[
-                ("base_mode", "auto"),
+                ("comparison_mode", "auto"),
                 ("detect_pr", "true"),
                 ("custom_repo", "true"),
             ],
         ),
-        vec!["base_mode", "detect_pr", "custom_repo", "repo"]
+        vec!["comparison_mode", "detect_pr", "custom_repo", "repo"]
     );
 }
 
@@ -139,7 +139,7 @@ fn state_path_and_serve_discriminants_hide_irrelevant_steps() {
     let state_path_spec = find_spec(&specs, "state-path");
     assert_eq!(
         active_step_ids(&state_path_spec, &[("session_mode", "local")]),
-        vec!["session_mode"]
+        vec!["session_mode", "comparison_mode"]
     );
     assert_eq!(
         active_step_ids(&state_path_spec, &[("session_mode", "pr")]),
@@ -149,7 +149,7 @@ fn state_path_and_serve_discriminants_hide_irrelevant_steps() {
     let serve_spec = find_spec(&specs, "serve");
     assert_eq!(
         active_step_ids(&serve_spec, &[("session_mode", "local")]),
-        vec!["session_mode", "base", "poll"]
+        vec!["session_mode", "comparison_mode", "poll"]
     );
     assert_eq!(
         active_step_ids(&serve_spec, &[("session_mode", "pr")]),

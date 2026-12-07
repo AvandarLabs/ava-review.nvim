@@ -14,6 +14,7 @@ use super::support::{
 #[test]
 fn prepass_write_reads_from_input_file_and_serializes_concurrent_fallback_writes() {
     let environment = Arc::new(TestEnvironment::create());
+    let private_dir = environment.pr_state_directory("octo", "widgets", 7);
     let input_path = environment.root.path().join("findings.json");
     fs::write(&input_path, sample_findings_json()).expect("write findings");
     let input_text = input_path.to_str().expect("utf8");
@@ -32,7 +33,7 @@ fn prepass_write_reads_from_input_file_and_serializes_concurrent_fallback_writes
     );
     assert_success(&created, "prepass-write --input");
     spawn_concurrent_replies(&environment, 4);
-    let store = FsStore::new(environment.pr_state_directory("octo", "widgets", 7));
+    let store = FsStore::new(private_dir);
     let local = store.load().expect("load").local;
     let local_thread = local
         .threads
@@ -70,6 +71,7 @@ fn live_socket_prepass_write_creates_threads_and_notifies() {
 #[test]
 fn prepass_write_rejects_blank_unsafe_and_oversized_wire_inputs() {
     let environment = TestEnvironment::create();
+    environment.pr_state_directory("octo", "widgets", 7);
     let run_prepass = |stdin_text: &str| {
         environment.run(
             &["prepass-write", "--pr", "7", "--repo", "octo/widgets"],
@@ -108,6 +110,7 @@ fn fallback_ignores_empty_env_vars_and_captures_git_worktree_snapshot() {
     let environment = TestEnvironment::create();
     let repo_directory = environment.root.path().join("worktree");
     init_git_worktree(&repo_directory);
+    environment.pr_state_directory("octo", "widgets", 7);
     let output = environment.run_in_directory(
         &repo_directory,
         &["prepass-write", "--pr", "7"],

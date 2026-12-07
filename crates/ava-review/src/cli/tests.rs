@@ -18,6 +18,7 @@ fn local_subcommand_accepts_optional_base_repo_and_no_pr() {
     assert_eq!(
         bare.command,
         Some(Command::Local {
+            comparison: None,
             base: None,
             repo: None,
             should_skip_pr: false,
@@ -36,6 +37,7 @@ fn local_subcommand_accepts_optional_base_repo_and_no_pr() {
     assert_eq!(
         full.command,
         Some(Command::Local {
+            comparison: None,
             base: Some("HEAD".into()),
             repo: Some("octo/widgets".into()),
             should_skip_pr: true,
@@ -93,6 +95,7 @@ fn serve_accepts_pr_and_local_mode_flags() {
     assert_eq!(
         pr_cli.command,
         Some(Command::Serve {
+            comparison: None,
             pr: Some(7),
             is_local: false,
             base: None,
@@ -105,6 +108,7 @@ fn serve_accepts_pr_and_local_mode_flags() {
     assert_eq!(
         local_cli.command,
         Some(Command::Serve {
+            comparison: None,
             pr: None,
             is_local: true,
             base: Some("develop".into()),
@@ -149,6 +153,8 @@ fn state_path_accepts_local_flag_and_rejects_conflict_with_pr() {
     assert_eq!(
         local.command,
         Some(Command::StatePath {
+            comparison: None,
+            base: None,
             pr: None,
             is_local: true,
             repo: None,
@@ -178,6 +184,7 @@ fn threads_subcommand_captures_pr_repo_and_local_flag() {
     assert_eq!(
         cli.command,
         Some(Command::Threads {
+            comparison: None,
             pr: Some(7),
             repo: Some("octo/widgets".into()),
             socket: None,
@@ -193,6 +200,7 @@ fn reply_subcommand_captures_positional_thread_id_and_body() {
     assert_eq!(
         cli.command,
         Some(Command::Reply {
+            comparison: None,
             thread_id: Some("loc-1".into()),
             body: Some("Done. (abc1234)".into()),
             pr: None,
@@ -209,6 +217,7 @@ fn prepass_write_subcommand_captures_input_file_flag() {
     assert_eq!(
         cli.command,
         Some(Command::PrepassWrite {
+            comparison: None,
             input: Some(std::path::PathBuf::from("findings.json")),
             pr: None,
             repo: None,
@@ -272,4 +281,33 @@ fn repos_applies_default_limit_accepts_owner_and_rejects_zero_limit() {
         })
     );
     assert!(Cli::try_parse_from(["ava-review", "repos", "--limit", "0"]).is_err());
+}
+
+#[test]
+fn comparison_and_base_together_are_a_usage_error() {
+    assert!(Cli::try_parse_from(["ava-review", "state-path", "--comparison", "."]).is_ok());
+    assert!(Cli::try_parse_from(["ava-review", "state-path", "--base", "main"]).is_ok());
+    let error = Cli::try_parse_from([
+        "ava-review",
+        "state-path",
+        "--comparison",
+        ".",
+        "--base",
+        "main",
+    ])
+    .unwrap_err();
+    assert_eq!(error.exit_code(), 2);
+    let error = Cli::try_parse_from([
+        "ava-review",
+        "reply",
+        "loc-1",
+        "--body",
+        "x",
+        "--comparison",
+        ".",
+        "--pr",
+        "7",
+    ])
+    .unwrap_err();
+    assert_eq!(error.exit_code(), 2);
 }

@@ -60,8 +60,50 @@ pub(super) fn create_custom_repo_steps(
     ]
 }
 
+pub(super) fn create_comparison_steps(visible: fn(&Answers) -> bool) -> [StepSpec; 2] {
+    [
+        StepSpec::new(
+            "comparison_mode",
+            "Comparison",
+            "Choose what to compare in the current worktree.",
+            StepKind::Select(vec![
+                SelectOption::new("auto", "Auto-detect [auto]")
+                    .with_help("Select the default base branch."),
+                SelectOption::new("base", "Base Ref [base]")
+                    .with_help("Choose a particular base ref."),
+                SelectOption::new("dot", "Uncommitted vs HEAD [.]")
+                    .with_help("Include staged, unstaged, and untracked changes."),
+                SelectOption::new("working", "Unstaged vs Index [working]")
+                    .with_help("Include unstaged and untracked changes."),
+                SelectOption::new("staged", "Staged vs HEAD [staged]")
+                    .with_help("Review the staged index contents."),
+            ]),
+        )
+        .with_default("auto")
+        .with_when(visible),
+        StepSpec::new(
+            "base",
+            "Base Git Ref",
+            "Enter the branch, tag, or commit to review against.",
+            StepKind::Text {
+                placeholder: Some("main".into()),
+            },
+        )
+        .with_default_fn(|_| {
+            std::env::current_dir()
+                .ok()
+                .and_then(|cwd| review_workspace_git::default_comparison(&cwd).ok())
+                .unwrap_or_default()
+        })
+        .with_when(move |answers| {
+            visible(answers) && has_answer_value(answers, "comparison_mode", "base")
+        })
+        .with_validate(validate_git_ref),
+    ]
+}
+
 pub(super) fn create_target_steps() -> Vec<StepSpec> {
-    vec![
+    let mut steps = vec![
         create_target_mode_step(),
         StepSpec::new(
             "socket",
@@ -92,17 +134,23 @@ pub(super) fn create_target_steps() -> Vec<StepSpec> {
         )
         .with_when(|answers| has_answer_value(answers, "target_mode", "pr"))
         .with_validate(validate_optional_repo),
-    ]
+    ];
+    steps.extend(create_comparison_steps(|answers| {
+        has_answer_value(answers, "target_mode", "comparison")
+    }));
+    steps
 }
 
 fn create_target_mode_step() -> StepSpec {
     StepSpec::new(
         "target_mode",
         "Review Target",
-        "Choose whether to connect to a running daemon socket or target a PR directly.",
+        "Choose a running daemon, a pull request, or a local comparison.",
         StepKind::Select(vec![
             SelectOption::new("socket", "Live Daemon Socket")
                 .with_help("Talk to an already running ava-review serve daemon via Unix socket."),
+            SelectOption::new("comparison", "Current Worktree Comparison [comparison]")
+                .with_help("Resolve a comparison in the current checkout."),
             SelectOption::new("pr", "Pull Request Number")
                 .with_help("Target a pull request by number and optional owner/name repository."),
         ]),
@@ -110,8 +158,10 @@ fn create_target_mode_step() -> StepSpec {
     .with_default_fn(|_| {
         if non_empty_env("AVA_REVIEW_SOCKET").is_some() {
             "socket".to_owned()
-        } else {
+        } else if non_empty_env("AVA_REVIEW_PR").is_some() {
             "pr".to_owned()
+        } else {
+            "comparison".to_owned()
         }
     })
 }
@@ -228,14 +278,6 @@ pub(super) fn validate_u64(value: &str, _answers: &Answers) -> Result<(), String
 
 pub(super) fn validate_git_ref(value: &str, _answers: &Answers) -> Result<(), String> {
     review_workspace_git::validate_git_ref(value.trim()).map_err(|error| error.to_string())
-}
-
-pub(super) fn validate_optional_git_ref(value: &str, _answers: &Answers) -> Result<(), String> {
-    let trimmed = value.trim();
-    if trimmed.is_empty() {
-        return Ok(());
-    }
-    review_workspace_git::validate_git_ref(trimmed).map_err(|error| error.to_string())
 }
 
 pub(super) fn validate_non_empty(

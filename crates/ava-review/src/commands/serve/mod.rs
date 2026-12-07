@@ -14,7 +14,7 @@ use review_forge_github::GhForge;
 use review_model::LocalReviewContext;
 use review_rpc::ServeOptions;
 use review_store_fs::{FsCanonicalStore, FsReviewDirectory, FsStore, fnv1a_hash32};
-use review_workspace_git::{GitWorkspace, inspect_local_worktree};
+use review_workspace_git::GitWorkspace;
 
 /// Seconds between resends of what GitHub refused, while the server polls.
 pub const RETRY_SECONDS: u64 = 20;
@@ -86,13 +86,13 @@ pub fn run(number: u64, repo: &str, poll: u64) -> Result<()> {
 }
 
 /// Runs `ava-review serve --local` for the current worktree without a linked PR.
-pub fn run_local(base: Option<&str>, repo: Option<&str>, poll: u64) -> Result<()> {
+pub fn run_local(comparison: Option<&str>, repo: Option<&str>, poll: u64) -> Result<()> {
     if let Some(explicit_repo) = repo {
         let _ = super::parse_repo(explicit_repo)?;
     }
     let current_directory = env::current_dir().context("reading the current directory")?;
-    let worktree_info = inspect_local_worktree(&current_directory, base)
-        .context("inspecting local git worktree")?;
+    let (worktree_info, comparison) =
+        super::target::inspect_comparison(&current_directory, comparison)?;
     let effective_repo = repo
         .map(str::to_owned)
         .or_else(|| super::socket_client::infer_repo_from_git_remote(&worktree_info.worktree));
@@ -103,7 +103,7 @@ pub fn run_local(base: Option<&str>, repo: Option<&str>, poll: u64) -> Result<()
     // so mid-session `:AvaReview sync` resolves upstream PRs on forks cleanly.
     let ports = create_session_ports(&worktree_info.worktree, repo, store)?;
     let context = LocalReviewContext {
-        comparison: worktree_info.base_ref.clone(),
+        comparison,
         scope_kind: None,
         branch: worktree_info.branch,
         base_ref: worktree_info.base_ref,

@@ -65,6 +65,7 @@ fn checkout_wizard_with_prefilled_repo_completes_right_after_pr_without_reprompt
         worktree_cmd: None,
     };
     let empty_env = TargetEnv {
+        comparison: None,
         socket: None,
         pr: None,
     };

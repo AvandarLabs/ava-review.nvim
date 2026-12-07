@@ -17,6 +17,7 @@ fn assert_converts(command_id: &str, pairs: &[(&str, &str)], expected: &Command)
 
 fn sample_reply(socket: Option<&str>, body: Option<&str>) -> Command {
     Command::Reply {
+        comparison: None,
         thread_id: Some("loc-1".into()),
         body: body.map(str::to_owned),
         pr: None,
@@ -63,6 +64,7 @@ fn answers_to_command_builds_prs_checkout_and_agent_subcommands() {
             ("is_local_only", "true"),
         ],
         &Command::Threads {
+            comparison: None,
             pr: None,
             repo: None,
             socket: Some(PathBuf::from("/tmp/ava-review.sock")),
@@ -83,6 +85,7 @@ fn assert_converts_reply_and_prepass_subcommands() {
             ("body", "Fixed in abc1234."),
         ],
         &Command::Reply {
+            comparison: None,
             thread_id: Some("loc-1".into()),
             body: Some("Fixed in abc1234.".into()),
             pr: Some(7),
@@ -100,6 +103,7 @@ fn assert_converts_reply_and_prepass_subcommands() {
             ("input", "findings.json"),
         ],
         &Command::PrepassWrite {
+            comparison: None,
             input: Some(PathBuf::from("findings.json")),
             pr: Some(7),
             repo: Some("octo/widgets".into()),
@@ -112,17 +116,19 @@ fn assert_converts_reply_and_prepass_subcommands() {
 fn answers_to_command_builds_local_and_state_path_subcommands() {
     assert_converts(
         "local",
-        &[("base_mode", "custom"), ("base", "HEAD")],
+        &[("comparison_mode", "base"), ("base", "HEAD")],
         &Command::Local {
-            base: Some("HEAD".into()),
+            comparison: Some("HEAD".into()),
+            base: None,
             repo: None,
-            should_skip_pr: false,
+            should_skip_pr: true,
         },
     );
     assert_converts(
         "local",
-        &[("base_mode", "auto"), ("detect_pr", "false")],
+        &[("comparison_mode", "auto"), ("detect_pr", "false")],
         &Command::Local {
+            comparison: None,
             base: None,
             repo: None,
             should_skip_pr: true,
@@ -136,6 +142,8 @@ fn answers_to_command_builds_local_and_state_path_subcommands() {
             ("repo", "octo/widgets"),
         ],
         &Command::StatePath {
+            comparison: None,
+            base: None,
             pr: Some(7),
             is_local: false,
             repo: Some("octo/widgets".into()),
@@ -145,6 +153,8 @@ fn answers_to_command_builds_local_and_state_path_subcommands() {
         "state-path",
         &[("session_mode", "local")],
         &Command::StatePath {
+            comparison: None,
+            base: None,
             pr: None,
             is_local: true,
             repo: None,
@@ -163,6 +173,7 @@ fn answers_to_command_builds_serve_and_guide_subcommands() {
             ("poll", "30"),
         ],
         &Command::Serve {
+            comparison: None,
             pr: Some(7),
             is_local: false,
             base: None,
@@ -174,13 +185,15 @@ fn answers_to_command_builds_serve_and_guide_subcommands() {
         "serve",
         &[
             ("session_mode", "local"),
+            ("comparison_mode", "base"),
             ("base", "develop"),
             ("poll", "0"),
         ],
         &Command::Serve {
+            comparison: Some("develop".into()),
             pr: None,
             is_local: true,
-            base: Some("develop".into()),
+            base: None,
             repo: None,
             poll: 0,
         },

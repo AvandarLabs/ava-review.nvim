@@ -13,7 +13,9 @@ use crate::cli::Command;
 pub fn initial_answers_for_missing_inputs(command: &Command) -> Option<(&'static str, Answers)> {
     let env_socket = non_empty_env("AVA_REVIEW_SOCKET");
     let env_pr = non_empty_env("AVA_REVIEW_PR");
+    let env_comparison = non_empty_env("AVA_REVIEW_COMPARISON");
     let env = TargetEnv {
+        comparison: env_comparison.as_deref(),
         socket: env_socket.as_deref(),
         pr: env_pr.as_deref(),
     };
@@ -22,12 +24,14 @@ pub fn initial_answers_for_missing_inputs(command: &Command) -> Option<(&'static
 
 #[derive(Clone, Copy)]
 pub(super) struct TargetEnv<'a> {
+    pub(super) comparison: Option<&'a str>,
     pub(super) socket: Option<&'a str>,
     pub(super) pr: Option<&'a str>,
 }
 
 #[derive(Clone, Copy)]
 struct TargetFlags<'a> {
+    comparison: Option<&'a str>,
     socket: Option<&'a Path>,
     pr: Option<u64>,
     repo: Option<&'a str>,
@@ -43,8 +47,14 @@ pub(super) fn initial_answers_for_missing_inputs_with_env(
             repo,
             worktree_cmd,
         } => initial_checkout_answers(*pr, repo.as_deref(), worktree_cmd.as_deref()),
-        Command::StatePath { pr, is_local, repo } => {
-            if *is_local {
+        Command::StatePath {
+            pr,
+            is_local,
+            repo,
+            comparison,
+            base,
+        } => {
+            if *is_local || comparison.is_some() || base.is_some() {
                 None
             } else {
                 initial_state_path_answers(*pr, repo.as_deref())
@@ -65,16 +75,23 @@ pub(super) fn initial_answers_for_missing_inputs_with_env(
 fn initial_agent_answers(command: &Command, env: TargetEnv<'_>) -> Option<(&'static str, Answers)> {
     match command {
         Command::Threads {
+            comparison,
             pr,
             repo,
             socket,
             is_local_only,
         } => initial_threads_answers(
-            target_flags(socket.as_deref(), *pr, repo.as_deref()),
+            target_flags(
+                socket.as_deref(),
+                *pr,
+                repo.as_deref(),
+                comparison.as_deref(),
+            ),
             *is_local_only,
             env,
         ),
         Command::Reply {
+            comparison,
             thread_id,
             body,
             pr,
@@ -83,17 +100,28 @@ fn initial_agent_answers(command: &Command, env: TargetEnv<'_>) -> Option<(&'sta
         } => initial_reply_answers(
             thread_id.as_deref(),
             body.as_deref(),
-            target_flags(socket.as_deref(), *pr, repo.as_deref()),
+            target_flags(
+                socket.as_deref(),
+                *pr,
+                repo.as_deref(),
+                comparison.as_deref(),
+            ),
             env,
         ),
         Command::PrepassWrite {
+            comparison,
             input,
             pr,
             repo,
             socket,
         } => initial_prepass_write_answers(
             input.as_deref(),
-            target_flags(socket.as_deref(), *pr, repo.as_deref()),
+            target_flags(
+                socket.as_deref(),
+                *pr,
+                repo.as_deref(),
+                comparison.as_deref(),
+            ),
             env,
         ),
         Command::Checkout { .. }
@@ -111,8 +139,14 @@ const fn target_flags<'a>(
     socket: Option<&'a Path>,
     pr: Option<u64>,
     repo: Option<&'a str>,
+    comparison: Option<&'a str>,
 ) -> TargetFlags<'a> {
-    TargetFlags { socket, pr, repo }
+    TargetFlags {
+        comparison,
+        socket,
+        pr,
+        repo,
+    }
 }
 
 fn initial_checkout_answers(
@@ -221,13 +255,15 @@ fn parse_positive_env_pr(raw: &str) -> Option<u64> {
 }
 
 fn has_resolved_target(flags: TargetFlags<'_>, env: TargetEnv<'_>) -> bool {
-    if flags.socket.is_some() || flags.pr.is_some() {
+    if flags.socket.is_some() || flags.pr.is_some() || flags.comparison.is_some() {
         return true;
     }
     if flags.repo.is_some() {
         return false;
     }
-    env.socket.is_some() || env.pr.and_then(parse_positive_env_pr).is_some()
+    env.socket.is_some()
+        || env.comparison.is_some()
+        || env.pr.and_then(parse_positive_env_pr).is_some()
 }
 
 fn prefill_target_answers(answers: &mut Answers, flags: TargetFlags<'_>, env: TargetEnv<'_>) {
@@ -237,6 +273,8 @@ fn prefill_target_answers(answers: &mut Answers, flags: TargetFlags<'_>, env: Ta
             "socket".to_owned(),
             socket_path.to_string_lossy().into_owned(),
         );
+    } else if let Some(comparison) = flags.comparison {
+        prefill_comparison(answers, comparison);
     } else if let Some(pr_number) = flags.pr {
         answers.insert("target_mode".to_owned(), "pr".to_owned());
         answers.insert("pr".to_owned(), pr_number.to_string());
@@ -247,9 +285,25 @@ fn prefill_target_answers(answers: &mut Answers, flags: TargetFlags<'_>, env: Ta
     } else if let Some(socket_value) = env.socket {
         answers.insert("target_mode".to_owned(), "socket".to_owned());
         answers.insert("socket".to_owned(), socket_value.to_owned());
+    } else if let Some(comparison) = env.comparison {
+        prefill_comparison(answers, comparison);
     } else if let Some(pr_number) = env.pr.and_then(parse_positive_env_pr) {
         answers.insert("target_mode".to_owned(), "pr".to_owned());
         answers.insert("pr".to_owned(), pr_number.to_string());
         answers.insert("repo".to_owned(), String::new());
     }
+}
+
+fn prefill_comparison(answers: &mut Answers, comparison: &str) {
+    answers.insert("target_mode".into(), "comparison".into());
+    let mode = match comparison {
+        "." => "dot",
+        "working" => "working",
+        "staged" => "staged",
+        base => {
+            answers.insert("base".into(), base.into());
+            "base"
+        }
+    };
+    answers.insert("comparison_mode".into(), mode.into());
 }

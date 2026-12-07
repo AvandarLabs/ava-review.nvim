@@ -16,7 +16,7 @@ use review_core::fakes::{
 use review_core::ports::ForgeSnapshot;
 use review_model::{Anchor, Origin, ViewedState};
 use review_rpc::{ServeOptions, serve};
-use review_store_fs::state_dir;
+use review_store_fs::{PrIndexRecord, write_pr_index};
 use serde_json::{Value, json};
 use tempfile::TempDir;
 
@@ -41,17 +41,25 @@ impl TestEnvironment {
         Self { root, home, state }
     }
 
-    /// Computes the state directory for `(owner, repo, number)`.
+    /// Seed a viewer-private PR lookup and return that review's private directory.
     pub fn pr_state_directory(&self, owner: &str, repo: &str, number: u64) -> PathBuf {
-        state_dir(
-            Some(&self.state),
-            &self.home,
-            "ava-review",
-            owner,
-            repo,
-            number,
-        )
-        .expect("state dir")
+        let root = self.state.join("ava-review");
+        let directory = root
+            .join(owner)
+            .join(repo)
+            .join(format!("fixture-pr-{number}"))
+            .join("at-main");
+        let record = PrIndexRecord {
+            version: 1,
+            review_dir: directory.to_string_lossy().into_owned(),
+            worktree: self.root.path().to_string_lossy().into_owned(),
+            repo_key: format!("{owner}/{repo}"),
+            branch: format!("pr-{number}"),
+            comparison: "origin/main".into(),
+            updated_at: "2026-12-07T10:00:00Z".into(),
+        };
+        write_pr_index(&root, owner, repo, number, &record).expect("index PR fixture");
+        directory.join(".ava-review")
     }
 
     /// Executes `ava-review` with isolated environment variables and optional stdin.
@@ -80,6 +88,7 @@ impl TestEnvironment {
             .env("XDG_STATE_HOME", &self.state)
             .env_remove("AVA_REVIEW_SOCKET")
             .env_remove("AVA_REVIEW_PR")
+            .env_remove("AVA_REVIEW_COMPARISON")
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())
             .stdin(if stdin_data.is_some() {

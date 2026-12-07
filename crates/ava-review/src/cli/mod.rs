@@ -35,6 +35,9 @@ pub enum Command {
     },
     /// Inspect the current worktree for local review or active PR auto-detection.
     Local {
+        /// Comparison scope: ., working, staged, or a base ref.
+        #[arg(long, value_name = "SCOPE", conflicts_with = "base")]
+        comparison: Option<String>,
         /// Base git ref to diff against (bypasses active PR auto-detection).
         #[arg(long, value_name = "REF")]
         base: Option<String>,
@@ -49,6 +52,9 @@ pub enum Command {
     Guide,
     /// Print review threads as JSON from a live daemon or saved state.
     Threads {
+        /// Comparison scope in the current worktree.
+        #[arg(long, value_name = "SCOPE", conflicts_with = "pr")]
+        comparison: Option<String>,
         /// The pull request number (or $AVA_REVIEW_PR). Left out on a terminal, you are asked.
         #[arg(long)]
         pr: Option<u64>,
@@ -64,6 +70,9 @@ pub enum Command {
     },
     /// Reply to a local review thread as the coding agent.
     Reply {
+        /// Comparison scope in the current worktree.
+        #[arg(long, value_name = "SCOPE", conflicts_with = "pr")]
+        comparison: Option<String>,
         /// Local thread id (e.g. loc-1). Left out on a terminal, you are asked.
         thread_id: Option<String>,
         /// Reply message body. Left out on a terminal, you are asked.
@@ -81,6 +90,9 @@ pub enum Command {
     },
     /// Write pre-pass review findings as answered local threads from JSON.
     PrepassWrite {
+        /// Comparison scope in the current worktree.
+        #[arg(long, value_name = "SCOPE", conflicts_with = "pr")]
+        comparison: Option<String>,
         /// JSON file of pre-pass findings (reads stdin when omitted).
         #[arg(long, value_name = "FILE")]
         input: Option<PathBuf>,
@@ -116,6 +128,9 @@ pub enum Command {
     },
     /// Serve a review session as JSON-RPC on stdin and stdout.
     Serve {
+        /// Comparison scope for an unlinked local review.
+        #[arg(long, value_name = "SCOPE", requires = "is_local", conflicts_with_all = ["pr", "base"])]
+        comparison: Option<String>,
         /// The pull request number (mutually exclusive with --local).
         #[arg(
             long,
@@ -138,6 +153,12 @@ pub enum Command {
     },
     /// Print the directory that holds a review session's state.
     StatePath {
+        /// Comparison scope in the current worktree.
+        #[arg(long, value_name = "SCOPE", conflicts_with_all = ["pr", "base"])]
+        comparison: Option<String>,
+        /// Legacy base ref spelling (HEAD selects the dot scope).
+        #[arg(long, value_name = "REF", conflicts_with = "pr")]
+        base: Option<String>,
         /// The pull request number. Left out on a terminal, you are asked.
         #[arg(long, conflicts_with = "is_local")]
         pr: Option<u64>,

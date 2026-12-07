@@ -22,6 +22,7 @@ pub mod serve;
 pub mod socket_client;
 /// `state-path`: where a pull request's review state lives on this machine.
 pub mod state_path;
+pub(crate) mod target;
 /// `threads`: list review threads as JSON.
 pub mod threads;
 
@@ -49,23 +50,49 @@ pub fn run_command(command: &Command, theme: Theme) -> Result<()> {
             theme,
         ),
         Command::Local {
+            comparison,
             base,
             repo,
             should_skip_pr,
-        } => local::run(base.as_deref(), repo.as_deref(), *should_skip_pr, theme),
+        } => {
+            let comparison = target::comparison_from_flags(comparison.as_deref(), base.as_deref())?;
+            local::run(
+                comparison.as_deref(),
+                repo.as_deref(),
+                *should_skip_pr,
+                theme,
+            )
+        }
         Command::Guide => guide::run(),
         Command::Owners => owners::run(theme),
         Command::Prs { repo, limit } => prs::run(repo.as_deref(), *limit, theme),
         Command::Repos { owner, limit } => repos::run(owner.as_deref(), *limit, theme),
         Command::Serve {
+            comparison,
             pr,
             is_local,
             base,
             repo,
             poll,
-        } => run_serve_command(*pr, *is_local, base.as_deref(), repo.as_deref(), *poll),
-        Command::StatePath { pr, is_local, repo } => {
-            run_state_path_command(*pr, *is_local, repo.as_deref(), theme)
+        } => {
+            let comparison = target::comparison_from_flags(comparison.as_deref(), base.as_deref())?;
+            run_serve_command(
+                *pr,
+                *is_local,
+                comparison.as_deref(),
+                repo.as_deref(),
+                *poll,
+            )
+        }
+        Command::StatePath {
+            pr,
+            comparison,
+            base,
+            repo,
+            ..
+        } => {
+            let comparison = target::comparison_from_flags(comparison.as_deref(), base.as_deref())?;
+            state_path::run(*pr, repo.as_deref(), comparison.as_deref())
         }
         other => run_agent_command(other, theme),
     }
@@ -86,19 +113,6 @@ fn run_serve_command(
     serve::run(number, repo_name, poll)
 }
 
-fn run_state_path_command(
-    pr: Option<u64>,
-    is_local: bool,
-    repo: Option<&str>,
-    theme: Theme,
-) -> Result<()> {
-    if is_local {
-        return state_path::run_local(repo);
-    }
-    let number = pr_number(pr, theme)?;
-    state_path::run(number, &repo_name(repo, theme)?)
-}
-
 /// Runs the subcommand parsed into `cli`, or fails when no subcommand is present.
 pub fn run(cli: &Cli, theme: Theme) -> Result<()> {
     let command = cli
@@ -111,30 +125,48 @@ pub fn run(cli: &Cli, theme: Theme) -> Result<()> {
 fn run_agent_command(command: &Command, theme: Theme) -> Result<()> {
     match command {
         Command::Threads {
+            comparison,
             pr,
             repo,
             socket,
             is_local_only,
-        } => run_with_target_context(socket.as_deref(), *pr, repo.as_deref(), theme, |target| {
-            threads::run(target, *is_local_only)
-        }),
+        } => run_with_target_context(
+            socket.as_deref(),
+            comparison.as_deref(),
+            *pr,
+            repo.as_deref(),
+            theme,
+            |target| threads::run(target, *is_local_only),
+        ),
         Command::Reply {
+            comparison,
             thread_id,
             body,
             pr,
             repo,
             socket,
-        } => run_with_target_context(socket.as_deref(), *pr, repo.as_deref(), theme, |target| {
-            reply::run(thread_id.as_deref(), body.as_deref(), target)
-        }),
+        } => run_with_target_context(
+            socket.as_deref(),
+            comparison.as_deref(),
+            *pr,
+            repo.as_deref(),
+            theme,
+            |target| reply::run(thread_id.as_deref(), body.as_deref(), target),
+        ),
         Command::PrepassWrite {
+            comparison,
             input,
             pr,
             repo,
             socket,
-        } => run_with_target_context(socket.as_deref(), *pr, repo.as_deref(), theme, |target| {
-            prepass_write::run(input.as_deref(), target)
-        }),
+        } => run_with_target_context(
+            socket.as_deref(),
+            comparison.as_deref(),
+            *pr,
+            repo.as_deref(),
+            theme,
+            |target| prepass_write::run(input.as_deref(), target),
+        ),
         Command::Checkout { .. }
         | Command::Local { .. }
         | Command::Guide
@@ -148,13 +180,23 @@ fn run_agent_command(command: &Command, theme: Theme) -> Result<()> {
 
 fn run_with_target_context(
     socket: Option<&Path>,
+    comparison: Option<&str>,
     pr: Option<u64>,
     repo: Option<&str>,
     theme: Theme,
     action: impl FnOnce(socket_client::TargetContext<'_>) -> Result<()>,
 ) -> Result<()> {
-    let socket_override = get_socket_override_from_cli(socket, pr.is_some() || repo.is_some())?;
-    let target = create_target_context(socket_override.as_ref(), pr, repo, theme)?;
+    let socket_override = get_socket_override_from_cli(
+        socket,
+        comparison.is_some() || pr.is_some() || repo.is_some(),
+    )?;
+    let target = socket_client::TargetContext {
+        socket: socket_override.as_ref().map(CliSocketOverride::as_override),
+        comparison,
+        pr,
+        repo,
+        theme,
+    };
     action(target)
 }
 
@@ -170,20 +212,6 @@ impl CliSocketOverride {
             Self::Env(path) => socket_client::SocketOverride::Env(path),
         }
     }
-}
-
-fn create_target_context<'a>(
-    socket: Option<&'a CliSocketOverride>,
-    pr: Option<u64>,
-    repo: Option<&'a str>,
-    theme: Theme,
-) -> Result<socket_client::TargetContext<'a>> {
-    Ok(socket_client::TargetContext {
-        socket: socket.map(CliSocketOverride::as_override),
-        pr: get_pr_number_from_flag_or_env(pr, repo.is_some())?,
-        repo,
-        theme,
-    })
 }
 
 fn get_socket_override_from_cli(
@@ -203,27 +231,6 @@ fn get_socket_override_from_cli(
         .filter(|value| !value.to_string_lossy().trim().is_empty())
         .map(PathBuf::from)
         .map(CliSocketOverride::Env))
-}
-
-fn get_pr_number_from_flag_or_env(
-    flag: Option<u64>,
-    has_explicit_repo: bool,
-) -> Result<Option<u64>> {
-    if flag.is_some() {
-        return Ok(flag);
-    }
-    if has_explicit_repo {
-        return Ok(None);
-    }
-    let Ok(raw_pr_env_value) = env::var("AVA_REVIEW_PR") else {
-        return Ok(None);
-    };
-    if raw_pr_env_value.trim().is_empty() {
-        return Ok(None);
-    }
-    parse_pr_number(&raw_pr_env_value)
-        .context("parsing AVA_REVIEW_PR environment variable")
-        .map(Some)
 }
 
 /// The pull request number: the flag, else asked for on a terminal.

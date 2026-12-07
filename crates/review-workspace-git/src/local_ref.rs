@@ -112,6 +112,11 @@ pub fn find_default_base_branch(probe: &impl BranchProbe) -> Result<String> {
     )
 }
 
+/// Find the default comparison label for this checkout.
+pub fn default_comparison(directory: &Path) -> Result<String> {
+    find_default_base_branch(&GitBranchProbe::new(directory))
+}
+
 /// Resolves `reference` to a full commit SHA inside `directory` without taking
 /// index locks.
 pub fn resolve_ref_commit(directory: &Path, reference: &str) -> Result<String> {

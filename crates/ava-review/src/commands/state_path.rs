@@ -1,18 +1,18 @@
-use anyhow::Result;
+use anyhow::{Context, Result};
 
-/// Runs `ava-review state-path` for pull request `number` of `repo` (owner/name).
-pub fn run(number: u64, repo: &str) -> Result<()> {
-    let (owner, name) = super::parse_repo(repo)?;
-    println!(
-        "{}",
-        super::state_directory(&owner, &name, number)?.display()
-    );
-    Ok(())
-}
+use super::target::{CliTarget, resolve_directory};
 
-/// Runs `ava-review state-path --local` for the current worktree and branch.
-pub fn run_local(repo: Option<&str>) -> Result<()> {
-    let state_directory = super::current_worktree_local_state_directory(repo)?;
-    println!("{}", state_directory.display());
+/// Print the canonical review directory for this comparison or indexed PR.
+pub fn run(pr: Option<u64>, repo: Option<&str>, comparison: Option<&str>) -> Result<()> {
+    let target = match (pr, comparison) {
+        (Some(number), _) => CliTarget::PrIndex {
+            number,
+            repo: repo.map(str::to_owned),
+        },
+        (None, Some(comparison)) => CliTarget::Comparison(comparison.into()),
+        (None, None) => CliTarget::DefaultComparison,
+    };
+    let cwd = std::env::current_dir().context("reading the current directory")?;
+    println!("{}", resolve_directory(&target, &cwd)?.display());
     Ok(())
 }
