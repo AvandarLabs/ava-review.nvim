@@ -10,6 +10,8 @@ mod atomic;
 mod format;
 mod lock;
 mod paths;
+mod protocol_lock;
+mod random;
 mod retarget;
 
 use std::fs::{self, OpenOptions};
@@ -21,12 +23,18 @@ use anyhow::{Context, Result};
 use review_core::ports::{LocalStoreState, ReviewStore, StoreSnapshot};
 use review_model::AgentRound;
 
+pub use atomic::{ensure_private_dir_chain, write_private_atomic};
 pub use format::{
     GITHUB_VERSION, LOCAL_VERSION, OLDEST_GITHUB_VERSION, OLDEST_SESSION_VERSION, SESSION_VERSION,
     VIEWED_VERSION,
 };
 pub use lock::LOCAL_LOCK_FILE;
 pub use paths::{fnv1a_hash32, local_state_dir, state_dir};
+pub use protocol_lock::{
+    LockStep, LockTiming, ProtocolLockGuard, acquire_protocol_lock, decide_after_conflict,
+    next_delay,
+};
+pub use random::UrandomIds;
 pub use retarget::StateRootConfig;
 
 /// The file, in a pull request's state directory, that holds the daemon and

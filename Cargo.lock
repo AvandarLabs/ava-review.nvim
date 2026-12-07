@@ -737,6 +737,7 @@ dependencies = [
  "anyhow",
  "review-core",
  "review-model",
+ "review-protocol",
  "serde",
  "serde_json",
  "tempfile",

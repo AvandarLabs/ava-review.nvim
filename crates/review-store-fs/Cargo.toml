@@ -12,6 +12,7 @@ serde.workspace = true
 serde_json.workspace = true
 review-core.workspace = true
 review-model.workspace = true
+review-protocol.workspace = true
 # A unique temporary file per write, removed again if the write fails.
 tempfile.workspace = true
 
