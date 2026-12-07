@@ -10,8 +10,8 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use anyhow::{Context, Result, bail};
-use review_core::ports::ReviewStore;
-use review_store_fs::FsStore;
+use review_core::ports::{CanonicalStore, ReviewStore};
+use review_store_fs::{FsCanonicalStore, FsStore};
 pub use review_workspace_git::parse_owner_repo_from_remote_url;
 use serde_json::Value;
 #[cfg(unix)]
@@ -147,7 +147,7 @@ pub fn execute_via_socket_or_store<T>(
     method: &str,
     params: &Value,
     on_socket: impl FnOnce(Value) -> Result<T>,
-    on_store: impl FnOnce(&FsStore) -> Result<T>,
+    on_store: impl FnOnce(&FsStore, &FsCanonicalStore) -> Result<T>,
 ) -> Result<T> {
     match target.socket {
         Some(SocketOverride::Explicit(socket_path)) => {
@@ -163,7 +163,7 @@ pub fn execute_via_socket_or_store<T>(
         }
         None => {}
     }
-    let store = open_store_from_target(target)?;
+    let (store, canonical) = open_store_from_target(target)?;
     if let Some(session_socket) = load_session_socket(&store) {
         let was_already_tried = matches!(
             target.socket,
@@ -173,16 +173,17 @@ pub fn execute_via_socket_or_store<T>(
             return on_socket(result);
         }
     }
-    on_store(&store)
+    on_store(&store, &canonical)
 }
 
-fn open_store_from_target(context: TargetContext<'_>) -> Result<FsStore> {
+fn open_store_from_target(context: TargetContext<'_>) -> Result<(FsStore, FsCanonicalStore)> {
     let target = select_target(context.comparison, context.pr, context.repo)?;
     let cwd = env::current_dir().context("reading the current directory")?;
     let dir = resolve_directory(&target, &cwd)?;
-    Ok(FsStore::new(
-        dir.join(review_protocol::identity::PRIVATE_DIR_NAME),
-    ))
+    let canonical = FsCanonicalStore::new_unbound();
+    canonical.bind_review_dir(&dir)?;
+    let store = FsStore::new(dir.join(review_protocol::identity::PRIVATE_DIR_NAME));
+    Ok((store, canonical))
 }
 
 fn load_session_socket(store: &FsStore) -> Option<PathBuf> {

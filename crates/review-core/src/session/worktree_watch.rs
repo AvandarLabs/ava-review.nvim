@@ -45,6 +45,7 @@ impl ReviewSession {
             }
         }
         if did_change {
+            self.persist_protocol_reanchors()?;
             return self.save_and_announce_threads();
         }
         Ok(self.view())
@@ -110,7 +111,11 @@ impl ReviewSession {
         let previous_github_threads = self.saved.registry.threads.clone();
         let previous_local_threads = self.saved.local.threads.clone();
         let did_reanchor = self.reanchor_changed_local_threads(changed_paths);
-        if did_reanchor && let Err(error) = self.split_and_save_threads() {
+        if did_reanchor
+            && let Err(error) = self
+                .persist_protocol_reanchors()
+                .and_then(|()| self.split_and_save_threads())
+        {
             self.threads = previous_threads;
             self.saved.registry.threads = previous_github_threads;
             self.saved.local.threads = previous_local_threads;

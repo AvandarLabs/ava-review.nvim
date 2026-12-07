@@ -2,8 +2,8 @@ use std::fs;
 use std::sync::Arc;
 use std::time::Duration;
 
-use review_core::ports::{ReviewStore, StoreSnapshot};
-use review_store_fs::FsStore;
+use review_core::ports::{CanonicalStore, FileRead, ReviewStore, StoreSnapshot};
+use review_store_fs::{FsCanonicalStore, FsStore};
 use serde_json::{Value, json};
 
 use super::support::{
@@ -32,14 +32,23 @@ fn prepass_write_reads_from_input_file_and_serializes_concurrent_fallback_writes
         &[],
     );
     assert_success(&created, "prepass-write --input");
-    spawn_concurrent_replies(&environment, 4);
-    let store = FsStore::new(private_dir);
-    let local = store.load().expect("load").local;
-    let local_thread = local
+    let parsed: Value = serde_json::from_slice(&created.stdout).expect("prepass JSON");
+    let id = parsed["threads"][0]["id"]
+        .as_str()
+        .expect("first thread ID");
+    spawn_concurrent_replies(&environment, id, 4);
+    let canonical = FsCanonicalStore::new_unbound();
+    canonical
+        .bind_review_dir(private_dir.parent().unwrap())
+        .unwrap();
+    let FileRead::Document(document) = canonical.load_threads().unwrap() else {
+        panic!("expected valid threads.json");
+    };
+    let local_thread = document
         .threads
         .iter()
-        .find(|thread| thread.id == "loc-1")
-        .expect("loc-1");
+        .find(|thread| thread.id == id)
+        .expect("the created thread");
     assert_eq!(local_thread.messages.len(), 5);
 }
 

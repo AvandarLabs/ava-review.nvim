@@ -5,6 +5,7 @@ use review_model::{
     AgentThreadState, Anchor, AnchorKind, Message, Origin, ReactionContent, SessionView, Side,
     Thread, ThreadState,
 };
+use review_protocol::{delta::threads::ThreadsDelta, documents::threads::ProtocolThreadState};
 
 use super::ReviewSession;
 use crate::agent::is_forbidden_github_thread_target;
@@ -61,12 +62,17 @@ impl ReviewSession {
         if self.find_thread(thread_id).is_none() {
             bail!("unknown local thread {thread_id}");
         }
-        let sequence = self.allocate_local_id();
-        let message_id = format!("loc-m-{sequence}");
         let reply_author = author
             .map(str::trim)
             .filter(|name| !name.is_empty())
             .unwrap_or("agent");
+        if self.ports.protocol.is_some() {
+            let result = self.append_protocol_reply(thread_id, body, Some(reply_author))?;
+            self.publish_agent_replied_event(&result.0, reply_author, &result.1);
+            return Ok(result);
+        }
+        let sequence = self.allocate_local_id();
+        let message_id = format!("loc-m-{sequence}");
         let message = self.create_local_message(&message_id, Some(reply_author), body, false);
         let thread = self
             .find_thread_mut(thread_id)
@@ -160,6 +166,9 @@ impl ReviewSession {
         if !self.is_local_thread(thread_id) {
             bail!("unknown local thread {thread_id}");
         }
+        if self.ports.protocol.is_some() {
+            return self.append_protocol_reply(thread_id, body, None);
+        }
         let sequence = self.allocate_local_id();
         let message_id = format!("loc-m-{sequence}");
         let message = self.create_local_message(&message_id, None, body, true);
@@ -173,6 +182,22 @@ impl ReviewSession {
         Ok((updated, view))
     }
 
+    fn append_protocol_reply(
+        &mut self,
+        thread_id: &str,
+        body: &str,
+        author: Option<&str>,
+    ) -> Result<(Thread, SessionView)> {
+        let message = self.protocol_message_draft(body, author);
+        self.apply_protocol_thread_update(
+            &ThreadsDelta::AppendMessage {
+                thread_id: thread_id.into(),
+                message,
+            },
+            thread_id,
+        )
+    }
+
     /// Replaces the body of local `message_id` and persists the thread.
     pub(super) fn edit_local_message(
         &mut self,
@@ -182,6 +207,28 @@ impl ReviewSession {
         self.ensure_protocol_writable()?;
         if body.trim().is_empty() {
             bail!("message body cannot be empty");
+        }
+        if self.ports.protocol.is_some() {
+            let thread_id = self
+                .threads
+                .iter()
+                .find(|thread| {
+                    thread.origin == Origin::Local
+                        && thread
+                            .messages
+                            .iter()
+                            .any(|message| message.id == message_id)
+                })
+                .context("unknown local message")?
+                .id
+                .clone();
+            return self.apply_protocol_thread_update(
+                &ThreadsDelta::EditMessage {
+                    message_id: message_id.into(),
+                    body: body.into(),
+                },
+                &thread_id,
+            );
         }
         let timestamp = self.ports.clock.now().to_string();
         self.mutate_local_message(message_id, |message| {
@@ -202,6 +249,12 @@ impl ReviewSession {
                 .then(|| item.id.clone())
             })
             .with_context(|| format!("unknown local message {message_id}"))?;
+        if self.ports.protocol.is_some() {
+            self.apply_protocol_threads(&ThreadsDelta::DeleteMessage {
+                message_id: message_id.into(),
+            })?;
+            return self.save_and_announce_threads();
+        }
         self.remove_message_from_threads(&thread_id, message_id);
         if let Some(thread) = self.find_thread_mut(&thread_id)
             && let Some(last) = thread.messages.last()
@@ -222,6 +275,7 @@ impl ReviewSession {
         is_resolved: bool,
     ) -> Result<(Thread, SessionView)> {
         self.ensure_protocol_writable()?;
+        let canonical = self.ports.protocol.is_some();
         let thread = self
             .find_thread_mut(thread_id)
             .with_context(|| format!("unknown local thread {thread_id}"))?;
@@ -230,6 +284,20 @@ impl ReviewSession {
         }
         if thread.anchor.kind == AnchorKind::Pr {
             bail!("pull-request conversation comments cannot be resolved");
+        }
+        if canonical {
+            let state = if is_resolved {
+                ProtocolThreadState::Resolved
+            } else {
+                ProtocolThreadState::Open
+            };
+            return self.apply_protocol_thread_update(
+                &ThreadsDelta::SetState {
+                    thread_id: thread_id.into(),
+                    state,
+                },
+                thread_id,
+            );
         }
         thread.state = if is_resolved {
             ThreadState::Resolved
@@ -294,6 +362,12 @@ impl ReviewSession {
             && let Some(path) = anchor.file.as_deref()
         {
             anchor.snapshot = self.capture_disk_snapshot(path, &anchor);
+        }
+        if self.ports.protocol.is_some() {
+            let message = self.protocol_message_draft(body, None);
+            let draft = self.protocol_thread_draft(anchor, message);
+            return self
+                .apply_protocol_thread_update(&ThreadsDelta::CreateThreads(vec![draft]), "");
         }
         let sequence = self.allocate_local_id();
         let thread_id = format!("loc-{sequence}");

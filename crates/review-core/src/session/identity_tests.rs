@@ -180,3 +180,40 @@ fn viewed_marks_persist_the_disk_hash_and_survive_a_stale_github_viewed_pull() {
     assert_eq!(entry.content_hash, Some(first_hash));
     assert_eq!(entry.source, ViewedSource::Local);
 }
+
+#[test]
+fn local_threads_use_shared_deltas_and_keep_external_changes() {
+    use crate::ports::{CanonicalStore, FileRead};
+    use review_model::{Anchor, Origin};
+
+    let canonical = MemoryCanonicalStore::default();
+    let mut ports = ports(MemoryStore::default(), FakeWorkspace::default());
+    ports.protocol.as_mut().unwrap().canonical = Box::new(canonical.clone());
+    let context = LocalReviewContext {
+        branch: "feature/x".into(),
+        comparison: ".".into(),
+        scope_kind: None,
+        base_ref: "HEAD".into(),
+        base_sha: "base000".into(),
+        repo: None,
+    };
+    let mut session = ReviewSession::open_local(context, ports).unwrap();
+    let (thread, _) = session
+        .comment_with_origin(Anchor::pr(), "human note", Origin::Local)
+        .unwrap();
+    assert!(thread.id.starts_with("thr-"));
+    let FileRead::Document(mut document) = canonical.load_threads().unwrap() else {
+        panic!("expected shared threads");
+    };
+    document.threads[0].messages[0].body = "external edit".into();
+    canonical.write_external_threads(document);
+    let (updated, _) = session
+        .agent_reply(&thread.id, "agent response", None)
+        .unwrap();
+    assert_eq!(updated.messages[0].body, "external edit");
+    assert_eq!(updated.messages[1].body, "agent response");
+    assert_eq!(
+        updated.agent,
+        Some(review_model::AgentThreadState::Answered)
+    );
+}

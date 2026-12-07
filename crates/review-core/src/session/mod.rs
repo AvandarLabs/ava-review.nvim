@@ -16,6 +16,8 @@ mod local;
 mod local_files;
 #[cfg(test)]
 mod local_mode_tests;
+mod protocol_threads;
+pub use protocol_threads::{anchor_to_protocol, protocol_thread_to_wire};
 mod protocol_viewed;
 mod push;
 mod submit;

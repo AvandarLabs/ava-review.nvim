@@ -1,5 +1,8 @@
-use anyhow::{Context, Result};
-use review_core::ports::ReviewStore;
+use anyhow::{Context, Result, bail};
+use review_core::{
+    ports::{CanonicalStore, FileRead, ReviewStore},
+    protocol_thread_to_wire,
+};
 use review_model::{Origin, Thread};
 use serde_json::{Value, json};
 
@@ -12,13 +15,28 @@ pub fn run(target: TargetContext<'_>, is_local_only: bool) -> Result<()> {
         "threads",
         &json!({}),
         |result| parse_threads_from_rpc(result, is_local_only),
-        |store| {
+        |store, canonical| {
             let snapshot = store.load()?;
-            let mut combined = snapshot.registry.threads;
-            combined.extend(snapshot.local.threads);
-            if is_local_only {
-                combined.retain(|thread| thread.origin == Origin::Local);
-            }
+            let document = match canonical.load_threads()? {
+                FileRead::Document(document) => document,
+                FileRead::Corrupt(message) => bail!("Repair threads.json: {message}"),
+                FileRead::Newer(version) => {
+                    bail!("Upgrade ava-review to use threads.json version {version}")
+                }
+            };
+            let mut combined = if is_local_only {
+                Vec::new()
+            } else {
+                snapshot.registry.threads
+            };
+            combined.extend(document.threads.iter().map(|thread| {
+                let private = snapshot
+                    .local
+                    .threads
+                    .iter()
+                    .find(|item| item.id == thread.id);
+                protocol_thread_to_wire(thread, private)
+            }));
             Ok(combined)
         },
     )?;

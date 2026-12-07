@@ -41,15 +41,17 @@ fn offline_prepass_write_and_reply_persist_local_threads_returned_by_threads_loc
         &[],
     );
     assert_success(&prepass, "prepass-write");
-    let store = FsStore::new(private_dir);
-    let saved_local = store.load().expect("load").local;
-    assert_eq!(saved_local.threads.len(), 2);
-    assert_eq!(saved_local.threads[0].id, "loc-1");
-    assert_eq!(saved_local.threads[1].id, "loc-2");
+    let created: Value = serde_json::from_slice(&prepass.stdout).expect("prepass JSON");
+    let first_id = created["threads"][0]["id"]
+        .as_str()
+        .expect("first thread ID");
+    assert!(first_id.starts_with("thr-"));
+    assert_ne!(created["threads"][1]["id"], first_id);
+    assert!(private_dir.parent().unwrap().join("threads.json").is_file());
 
     let reply_args = [
         "reply",
-        "loc-1",
+        first_id,
         "--body",
         "Addressed in 1234567.",
         "--pr",
@@ -65,7 +67,7 @@ fn offline_prepass_write_and_reply_persist_local_threads_returned_by_threads_loc
     let parsed: Value = serde_json::from_slice(&listed.stdout).expect("threads JSON");
     let threads = parsed["threads"].as_array().expect("threads array");
     assert_eq!(threads.len(), 2);
-    assert_eq!(threads[0]["id"], "loc-1");
+    assert_eq!(threads[0]["id"], first_id);
     assert_eq!(
         threads[0]["messages"].as_array().expect("messages").len(),
         2

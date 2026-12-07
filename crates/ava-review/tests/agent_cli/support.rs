@@ -238,16 +238,21 @@ pub fn assert_success(output: &Output, label: &str) {
     );
 }
 
-/// Spawns `reply_count` concurrent `ava-review reply` invocations against `loc-1`.
-pub fn spawn_concurrent_replies(environment: &Arc<TestEnvironment>, reply_count: usize) {
+/// Spawns `reply_count` concurrent `ava-review reply` invocations against a canonical thread.
+pub fn spawn_concurrent_replies(
+    environment: &Arc<TestEnvironment>,
+    thread_id: &str,
+    reply_count: usize,
+) {
     let handles: Vec<_> = (0..reply_count)
         .map(|index| {
             let environment_ref = Arc::clone(environment);
+            let thread_id = thread_id.to_owned();
             thread::spawn(move || {
                 let body = format!("Concurrent reply {index}");
                 let args = [
                     "reply",
-                    "loc-1",
+                    &thread_id,
                     "--body",
                     &body,
                     "--pr",
