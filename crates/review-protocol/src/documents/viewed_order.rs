@@ -40,9 +40,10 @@ impl ViewedFiles {
     }
 
     pub(crate) fn rename(&mut self, from: &str, to: &str) {
-        if from == to || self.get(from).is_none() || self.get(to).is_some() {
+        if from == to || self.get(from).is_none() {
             return;
         }
+        self.0.retain(|(key, _)| key != to);
         if let Some((key, _)) = self.0.iter_mut().find(|(key, _)| key == from) {
             to.clone_into(key);
         }

@@ -173,7 +173,7 @@ impl ReviewSession {
                 to: rename.new_path.clone(),
             })?;
         }
-        self.apply_protocol_viewed(&ViewedDelta::RenameKeys(
+        self.apply_protocol_viewed(&ViewedDelta::RenameUncontestedKeys(
             renames
                 .iter()
                 .map(|rename| (rename.old_path.clone(), rename.new_path.clone()))

@@ -16,6 +16,8 @@ pub enum ViewedDelta {
     CompareAndSet(Vec<ViewedCas>),
     /// Move path entries after a rename.
     RenameKeys(Vec<(String, String)>),
+    /// Move path entries while preserving existing destination marks.
+    RenameUncontestedKeys(Vec<(String, String)>),
     /// Import previously absent mark records.
     InsertMissing(Vec<(String, ViewedEntry)>),
 }
@@ -67,9 +69,12 @@ pub fn apply_viewed_delta(document: ViewedDocument, delta: &ViewedDelta) -> Resu
                 }
             }
         }
-        ViewedDelta::RenameKeys(renames) => {
+        ViewedDelta::RenameKeys(renames) | ViewedDelta::RenameUncontestedKeys(renames) => {
+            let preserve_existing = matches!(delta, ViewedDelta::RenameUncontestedKeys(_));
             for (from, to) in renames {
-                result.document.files.rename(from, to);
+                if !preserve_existing || result.document.files.get(to).is_none() {
+                    result.document.files.rename(from, to);
+                }
             }
         }
     }
