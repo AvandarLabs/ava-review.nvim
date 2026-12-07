@@ -85,7 +85,10 @@ local function spawn_agent_terminal(session, launch_plan, options)
         options.initial_prompt
     )
     local socket = (type(launch_plan) == "table" and type(launch_plan.socket) == "string") and launch_plan.socket or ""
-    local env = binary.create_agent_env_from_session(ava_review().binary_path(), socket, session.number, vim.env.PATH)
+    local protocol = session.view and session.view.protocol
+    local env = binary.create_agent_env_from_session(
+        ava_review().binary_path(), socket, session.number, vim.env.PATH, protocol and protocol.identity
+    )
     local kind = (type(launch_plan) == "table" and type(launch_plan.kind) == "string" and launch_plan.kind ~= "")
         and launch_plan.kind
         or options.agent_kind

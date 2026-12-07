@@ -140,20 +140,24 @@ end
 local function create_local_command_spec()
     return {
         id = "local",
+        arg_completions = { ".", "working", "staged" },
         label = "Review Current Worktree",
         help = "Review the current worktree against its base branch (auto-attaches if an open PR exists).",
         requires_session = false,
         requires_git_repo = true,
         steps = {
             {
-                id = "base_mode",
-                label = "Base Branch",
-                help = "Auto-detect the base branch (and attach to an open PR if one exists) or pick a custom ref.",
+                id = "comparison_mode",
+                label = "Comparison",
+                help = "Choose which Git changes to show in this review.",
                 kind = "select",
                 default = "auto",
                 options = {
-                    { value = "auto", label = "Auto-detect base branch", badge = "[auto]", help = "Use develop if present else main, and auto-attach if an open PR exists." },
-                    { value = "custom", label = "Custom git ref (local only)", badge = "[custom]", help = "Diff against a specific git ref such as HEAD; stays local-only." },
+                    { value = "auto", label = "Auto-detect", badge = "[auto]", help = "Use the default base or attach to the open pull request." },
+                    { value = "base", label = "Base ref", badge = "[base]", help = "Diff against an explicit branch or commit." },
+                    { value = "dot", label = "Uncommitted vs HEAD", badge = "[.]", help = "Review staged, unstaged, and untracked changes against HEAD." },
+                    { value = "working", label = "Unstaged vs index", badge = "[working]", help = "Review unstaged and untracked changes against the index." },
+                    { value = "staged", label = "Staged vs HEAD", badge = "[staged]", help = "Review staged changes in read-only index buffers." },
                 },
             },
             {
@@ -161,8 +165,8 @@ local function create_local_command_spec()
                 label = "Base Git Ref",
                 help = "Enter the git ref to diff the current worktree against (for example develop, main, or HEAD).",
                 kind = "text",
-                default = "HEAD",
-                when = function(answers) return answers.base_mode == "custom" end,
+                default = function() return require("ava-review.session.open_local").default_comparison() end,
+                when = function(answers) return answers.comparison_mode == "base" end,
                 validate = validate_local_base_ref,
             },
         },
@@ -170,8 +174,12 @@ local function create_local_command_spec()
             if type(context) == "table" and context.is_git_repo == false then
                 return ava_review().error("Review Current Worktree requires a local git checkout")
             end
-            local base_ref = answers.base_mode == "custom" and vim.trim(tostring(answers.base or "")) or nil
-            return session_module().open_local(base_ref)
+            local scopes = { dot = ".", working = "working", staged = "staged" }
+            local label = scopes[answers.comparison_mode]
+            if answers.comparison_mode == "base" then
+                label = vim.trim(tostring(answers.base or ""))
+            end
+            return session_module().open_local(label)
         end,
     }
 end
@@ -284,6 +292,9 @@ end
 function M.subcommand_arg_completions(subcommand)
     local resolved_id = M.canonicalize_command_id(subcommand) or subcommand
     local command = M.find_command_spec(resolved_id)
+    if command and command.arg_completions then
+        return vim.deepcopy(command.arg_completions)
+    end
     if not command or type(command.steps) ~= "table" or #command.steps ~= 1 then
         return {}
     end

@@ -1,4 +1,4 @@
--- `:AvaReview local [base_ref]` probe, canonical worktree tab reuse, and local/PR dispatch.
+-- `:AvaReview local [comparison]` probe, canonical worktree tab reuse, and local/PR dispatch.
 local session_core = require("ava-review.session.core")
 local crash = require("ava-review.session.crash")
 
@@ -19,7 +19,12 @@ end
 local function build_local_probe_args(base_ref)
     local args = { ava_review().binary_path(), "local" }
     if type(base_ref) == "string" and vim.trim(base_ref) ~= "" then
-        vim.list_extend(args, { "--base", vim.trim(base_ref) })
+        local comparison = vim.trim(base_ref)
+        if comparison == "." or comparison == "working" or comparison == "staged" then
+            vim.list_extend(args, { "--no-pr", "--comparison", comparison })
+        else
+            vim.list_extend(args, { "--base", comparison })
+        end
     end
     return args
 end
@@ -57,16 +62,16 @@ local function is_matching_session(existing, info)
     if info.mode == "pr" then
         return existing.number == info.number
     end
-    local existing_base = (existing.view and existing.view.localContext and existing.view.localContext.baseRef)
-        or existing.base_ref
-    return existing.mode == "local" and existing_base == info.baseRef
+    local context = existing.view and existing.view.localContext
+    local current = (context and (context.comparison or context.baseRef)) or existing.comparison or existing.base_ref
+    return existing.mode == "local" and current == (info.comparison or info.baseRef)
 end
 
 local function build_mismatch_notice(existing, info)
     local current_label = existing.number and ("PR #" .. tostring(existing.number))
-        or ("local review vs " .. tostring(existing.base_ref or "base"))
+        or ("local review vs " .. tostring(existing.comparison or existing.base_ref or "base"))
     local requested_label = info.mode == "pr" and ("PR #" .. tostring(info.number))
-        or ("local review vs " .. tostring(info.baseRef or "base"))
+        or ("local review vs " .. tostring(info.comparison or info.baseRef or "base"))
     return ("this worktree is already open as %s (requested %s); run :AvaReview close to switch"):format(
         current_label,
         requested_label
@@ -138,12 +143,15 @@ local function start_local_session(info, hooks)
         worktree = info.worktree,
         branch = info.branch,
         base_ref = info.baseRef,
+        comparison = info.comparison,
         repo = info.repo,
         view = {
             localContext = {
                 branch = info.branch,
                 baseRef = info.baseRef,
                 baseSha = info.baseSha,
+                comparison = info.comparison,
+                scopeKind = info.scopeKind,
                 repo = info.repo,
             },
         },
@@ -166,6 +174,17 @@ local function start_local_session(info, hooks)
     hooks.spawn_engine(session)
 end
 
+--- Asks the engine to resolve the default comparison without contacting GitHub.
+function M.default_comparison()
+    local ok, process = pcall(vim.system, { ava_review().binary_path(), "local", "--no-pr" }, { text = true })
+    if not ok then
+        return ""
+    end
+    local result = process:wait(3000)
+    local info = result.code == 0 and parse_local_output(result.stdout)
+    return info and info.comparison or ""
+end
+
 --- Transitions an unlinked local `session` in-place when `pr` is linked.
 function M.upgrade_local_session_to_pr(session, pr)
     session.mode = "pr"
@@ -181,7 +200,7 @@ function M.upgrade_local_session_to_pr(session, pr)
     ava_review().info(("Linked to PR #%d%s"):format(pr.number, suffix))
 end
 
---- Attaches `:AvaReview local [base_ref]` helpers and `start_local` onto `session_module`.
+--- Attaches `:AvaReview local [comparison]` helpers and `start_local` onto `session_module`.
 function M.attach(session_module, hooks)
     --- Builds the argv list for `ava-review local`, appending `--base <base_ref>`
     --- when a non-empty base ref is supplied.
@@ -197,7 +216,7 @@ function M.attach(session_module, hooks)
         return open_from_local_probe_result(session_module, info)
     end
 
-    --- `:AvaReview local [base_ref]`: probes the current worktree via `ava-review local`
+    --- `:AvaReview local [comparison]`: probes the current worktree via `ava-review local`
     --- and opens or focuses the matching PR or local review tab.
     function session_module.open_local(base_ref)
         return open_local_worktree(session_module, base_ref)
