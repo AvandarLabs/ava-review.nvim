@@ -799,6 +799,8 @@ version = "0.9.0"
 dependencies = [
  "anyhow",
  "review-core",
+ "review-protocol",
+ "sha2",
  "tempfile",
 ]
 

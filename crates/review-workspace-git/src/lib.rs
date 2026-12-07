@@ -1,8 +1,11 @@
 //! A pull request's worktree: checking it out, and reading its files and
 //! history. Generic: it knows git and gh, and nothing about any editor.
 
+mod address;
+mod base_fetch;
 mod cache;
 mod checkout;
+mod content_hash;
 mod custom;
 mod default_checkout;
 mod fast_forward;
@@ -12,6 +15,7 @@ mod process;
 mod push;
 mod remote_url;
 mod repo;
+mod scope_files;
 mod status;
 #[cfg(test)]
 mod test_support;
@@ -20,6 +24,7 @@ mod workspace;
 mod worktree_path;
 mod worktree_reuse;
 
+pub use address::{probe_branch_input, probe_review_address};
 pub use cache::{ensure_managed_clone, managed_repo_directory};
 pub use checkout::{WorktreeCommand, checkout_pr, render_custom};
 pub use custom::last_path_line;
@@ -165,3 +170,6 @@ mod cache_tests {
         assert!(format!("{symlink_error:#}").contains("broken"));
     }
 }
+
+#[cfg(test)]
+mod protocol_tests;

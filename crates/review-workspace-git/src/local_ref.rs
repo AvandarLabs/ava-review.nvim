@@ -108,7 +108,7 @@ pub fn find_default_base_branch(probe: &impl BranchProbe) -> Result<String> {
         }
     }
     bail!(
-        "could not auto-detect a base branch (tried develop, main, origin/HEAD, master); pass --base <ref>"
+        "could not auto-detect a comparison (tried develop, origin/develop, main, origin/main, origin/HEAD, master, origin/master); pass --comparison <ref>"
     )
 }
 
@@ -233,7 +233,7 @@ mod tests {
             origin_head: None,
         };
         let error = find_default_base_branch(&empty).unwrap_err();
-        assert!(error.to_string().contains("--base"), "{error:#}");
+        assert!(error.to_string().contains("--comparison"), "{error:#}");
     }
 
     #[test]

@@ -14,6 +14,7 @@ use review_model::{
     ReviewEvent, Thread,
 };
 pub use review_model::{PullRequest, WorktreeStatus};
+use review_protocol::{addressing::ScopeKind, content_hash::ContentHash, identity::AddressInputs};
 use serde::{Deserialize, Serialize};
 pub use store::{LocalStoreState, ReviewStore, SessionRecord, StoreSnapshot, SyncRegistry};
 
@@ -306,12 +307,33 @@ pub enum FastForwardOutcome {
     },
 }
 
+/// A fingerprint of a path or a reason the path cannot have one.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum DiskHash {
+    /// Hash of regular bytes or symlink text, or an absent path.
+    Hash(ContentHash),
+    /// A path that cannot safely be hashed.
+    Unhashable(String),
+}
+
 /// The reviewer's checkout of the pull request.
 ///
 /// It holds the checkout's git history and the files on disk. The session
 /// reads the two sides of every diff through it, so a test can use an
 /// in-memory fake instead of a repository.
 pub trait Workspace: Send {
+    /// Probe the M1 address inputs from Git.
+    fn probe_address_inputs(&self) -> Result<AddressInputs>;
+    /// Read the branch or detached ID for identity drift checks.
+    fn probe_branch_input(&self) -> Result<String>;
+    /// Read the stage-zero index blob, or `None` when absent.
+    fn file_in_index(&self, path: &str) -> Result<Option<Vec<u8>>>;
+    /// List safe changed paths in one of the dot, working, or staged scopes.
+    fn list_changed_files_in_scope(&self, scope: ScopeKind) -> Result<Vec<String>>;
+    /// Compute the canonical disk content fingerprint in any comparison scope.
+    fn disk_content_hash(&self, path: &str) -> Result<DiskHash>;
+    /// Fetch a named base branch tracking ref from verified origin.
+    fn fetch_base_ref(&self, name: &str) -> Result<String>;
     /// The commit the pull request's changes are measured from: where the
     /// checked-out head and `base_sha` diverge.
     fn merge_base(&self, base_sha: &str) -> Result<String>;

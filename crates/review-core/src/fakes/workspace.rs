@@ -2,12 +2,14 @@
 //! files on disk, and renames.
 
 use std::collections::{BTreeSet, HashMap};
+use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard};
 
-use anyhow::{Result, anyhow, bail};
+use anyhow::{Context, Result, anyhow, bail};
 use review_model::{PullRequest, WorktreeStatus};
+use review_protocol::{addressing::ScopeKind, content_hash::ContentHash, identity::AddressInputs};
 
-use crate::ports::{FastForwardOutcome, Workspace};
+use crate::ports::{DiskHash, FastForwardOutcome, Workspace};
 
 /// The merge base a [`FakeWorkspace`] reports for any base commit.
 pub const FAKE_MERGE_BASE: &str = "merge000";
@@ -18,6 +20,13 @@ const DEFAULT_HEAD_COMMIT: &str = "abc123";
 struct WorkspaceState {
     commits: HashMap<String, HashMap<String, Vec<u8>>>,
     disk: HashMap<String, Vec<u8>>,
+    index: HashMap<String, Vec<u8>>,
+    protocol_address: Option<AddressInputs>,
+    protocol_branch: Option<String>,
+    scope_files: HashMap<ScopeKind, Vec<String>>,
+    disk_hashes: HashMap<String, DiskHash>,
+    base_ref_fetches: HashMap<String, Result<String, String>>,
+    base_ref_calls: Vec<String>,
     renames: Vec<(String, String)>,
     merge_base_calls: usize,
     file_at_calls: usize,
@@ -54,6 +63,42 @@ pub struct FakeWorkspace {
 }
 
 impl FakeWorkspace {
+    /// Override the Git-derived protocol address inputs.
+    pub fn set_address_inputs(&self, inputs: AddressInputs) {
+        self.lock().protocol_address = Some(inputs);
+    }
+
+    /// Change the branch label returned by the next protocol probe.
+    pub fn set_branch_input(&self, branch: &str) {
+        self.lock().protocol_branch = Some(branch.into());
+    }
+
+    /// Add a file to the stage-zero index.
+    pub fn put_index(&self, path: &str, bytes: impl Into<Vec<u8>>) {
+        self.lock().index.insert(path.into(), bytes.into());
+    }
+
+    /// Set the files for a particular comparison scope.
+    pub fn set_scope_files(&self, scope: ScopeKind, files: Vec<String>) {
+        self.lock().scope_files.insert(scope, files);
+    }
+
+    /// Override a path's synthetic hash or supply a hash warning.
+    pub fn set_disk_hash(&self, path: &str, hash: DiskHash) {
+        self.lock().disk_hashes.insert(path.into(), hash);
+    }
+
+    /// Set the result of attempting to fetch this named base ref.
+    pub fn set_base_ref_fetch(&self, name: &str, outcome: Result<String, String>) {
+        self.lock().base_ref_fetches.insert(name.into(), outcome);
+    }
+
+    /// The base tracking refs requested by the engine.
+    #[must_use]
+    pub fn fetch_base_ref_calls(&self) -> Vec<String> {
+        self.lock().base_ref_calls.clone()
+    }
+
     /// Puts `text` at `path` in the merge base.
     pub fn put_base(&self, path: &str, text: &str) {
         self.put_at(FAKE_MERGE_BASE, path, text);
@@ -213,6 +258,64 @@ fn collect_changed_paths(
 }
 
 impl Workspace for FakeWorkspace {
+    fn probe_address_inputs(&self) -> Result<AddressInputs> {
+        let state = self.lock();
+        let mut inputs = state
+            .protocol_address
+            .clone()
+            .unwrap_or_else(|| AddressInputs {
+                repo_root: PathBuf::from("/work/widgets"),
+                common_git_dir: PathBuf::from("/work/widgets/.git"),
+                origin_url: Some("git@github.com:octo/widgets.git".into()),
+                branch: "feature/x".into(),
+            });
+        if let Some(branch) = &state.protocol_branch {
+            inputs.branch.clone_from(branch);
+        }
+        drop(state);
+        Ok(inputs)
+    }
+
+    fn probe_branch_input(&self) -> Result<String> {
+        Ok(self.probe_address_inputs()?.branch)
+    }
+
+    fn file_in_index(&self, path: &str) -> Result<Option<Vec<u8>>> {
+        Ok(self.lock().index.get(path).cloned())
+    }
+
+    fn list_changed_files_in_scope(&self, scope: ScopeKind) -> Result<Vec<String>> {
+        Ok(self
+            .lock()
+            .scope_files
+            .get(&scope)
+            .cloned()
+            .unwrap_or_default())
+    }
+
+    fn disk_content_hash(&self, path: &str) -> Result<DiskHash> {
+        let state = self.lock();
+        let hash = state.disk_hashes.get(path).cloned().unwrap_or_else(|| {
+            DiskHash::Hash(state.disk.get(path).map_or(ContentHash::Deleted, |bytes| {
+                let digest = bytes.iter().fold(0xcbf2_9ce4_8422_2325u64, |digest, byte| {
+                    (digest ^ u64::from(*byte)).wrapping_mul(0x0100_0000_01b3)
+                });
+                ContentHash::Sha256(format!("{digest:016x}").repeat(4))
+            }))
+        });
+        drop(state);
+        Ok(hash)
+    }
+
+    fn fetch_base_ref(&self, name: &str) -> Result<String> {
+        let mut state = self.lock();
+        state.base_ref_calls.push(name.into());
+        let outcome = state.base_ref_fetches.get(name).cloned();
+        drop(state);
+        outcome
+            .with_context(|| format!("no fake fetch result for {name}"))?
+            .map_err(anyhow::Error::msg)
+    }
     fn merge_base(&self, _base_sha: &str) -> Result<String> {
         {
             let mut state = self.lock();
