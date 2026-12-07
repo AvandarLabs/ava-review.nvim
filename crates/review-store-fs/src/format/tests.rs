@@ -11,6 +11,7 @@ use super::*;
 
 fn session() -> SessionRecord {
     SessionRecord {
+        identity: None,
         pid: Some(42),
         worktree: Some("/tmp/widgets-worktrees/pr-7".into()),
         pr: Some(sample_pr()),

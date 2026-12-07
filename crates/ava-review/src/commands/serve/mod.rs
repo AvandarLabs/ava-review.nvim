@@ -9,11 +9,11 @@ use std::time::Duration;
 
 use anyhow::{Context, Result, bail};
 use review_core::ReviewSession;
-use review_core::ports::{Ports, ReviewStore, SystemClock};
+use review_core::ports::{Ports, ProtocolPorts, ReviewStore, SystemClock};
 use review_forge_github::GhForge;
 use review_model::LocalReviewContext;
 use review_rpc::ServeOptions;
-use review_store_fs::{FsStore, fnv1a_hash32};
+use review_store_fs::{FsCanonicalStore, FsReviewDirectory, FsStore, fnv1a_hash32};
 use review_workspace_git::{GitWorkspace, inspect_local_worktree};
 
 /// Seconds between resends of what GitHub refused, while the server polls.
@@ -45,7 +45,11 @@ pub fn build_socket_path_from_state_directory(state_directory: &Path, pid: u32) 
     if candidate.as_os_str().len() <= MAX_UNIX_SOCKET_BYTES {
         return candidate;
     }
-    let hash = fnv1a_hash32(state_directory.as_os_str().as_encoded_bytes());
+    temp_socket_path(state_directory, pid)
+}
+
+fn temp_socket_path(key: &Path, pid: u32) -> PathBuf {
+    let hash = fnv1a_hash32(key.as_os_str().as_encoded_bytes());
     let subdirectory = format!("ava-review-{pid}-{hash:08x}");
     let temp_candidate = env::temp_dir().join(&subdirectory).join("s.sock");
     if temp_candidate.as_os_str().len() <= MAX_UNIX_SOCKET_BYTES {
@@ -61,21 +65,19 @@ pub fn build_socket_path_from_state_directory(state_directory: &Path, pid: u32) 
 /// closes stdin. The Neovim plugin starts one per review tab; `poll` is the
 /// seconds between background syncs, 0 for none.
 pub fn run(number: u64, repo: &str, poll: u64) -> Result<()> {
-    let (owner, name) = super::parse_repo(repo)?;
+    super::parse_repo(repo)?;
     let current_directory = env::current_dir().context("reading the current directory")?;
-    let state_directory = super::state_directory(&owner, &name, number)?;
-    let store = FsStore::new_with_root(state_directory.clone(), super::state_root_config()?);
+    let store = FsStore::new_unbound();
     let store_handle = store.clone();
     let pid = std::process::id();
     let (socket_path, _temp_directory_guard) =
-        prepare_daemon_socket(&state_directory, &store, pid)?;
+        prepare_daemon_socket(None, &current_directory, &store, pid)?;
     let ports = create_session_ports(&current_directory, Some(repo), store)?;
     let session = ReviewSession::open(number, ports)
         .with_context(|| format!("opening review session for {repo}#{number}"))?;
     serve_session(
         session,
         &store_handle,
-        &state_directory,
         &current_directory,
         pid,
         poll,
@@ -94,21 +96,14 @@ pub fn run_local(base: Option<&str>, repo: Option<&str>, poll: u64) -> Result<()
     let effective_repo = repo
         .map(str::to_owned)
         .or_else(|| super::socket_client::infer_repo_from_git_remote(&worktree_info.worktree));
-    let state_directory = super::local_state_directory(
-        &worktree_info.worktree,
-        &worktree_info.branch,
-        effective_repo.as_deref(),
-    )?;
-    let store = FsStore::new_with_root(state_directory.clone(), super::state_root_config()?);
+    let store = FsStore::new_unbound();
     let store_handle = store.clone();
     let pid = std::process::id();
-    let (socket_path, _temp_directory_guard) =
-        prepare_daemon_socket(&state_directory, &store, pid)?;
     // Pass ONLY explicit `--repo` to `GhForge` (never `origin`-inferred repo)
     // so mid-session `:AvaReview sync` resolves upstream PRs on forks cleanly.
     let ports = create_session_ports(&worktree_info.worktree, repo, store)?;
     let context = LocalReviewContext {
-        comparison: String::new(),
+        comparison: worktree_info.base_ref.clone(),
         scope_kind: None,
         branch: worktree_info.branch,
         base_ref: worktree_info.base_ref,
@@ -117,10 +112,16 @@ pub fn run_local(base: Option<&str>, repo: Option<&str>, poll: u64) -> Result<()
     };
     let session =
         ReviewSession::open_local(context, ports).context("opening local review session")?;
+    let state_directory = store_handle.current_dir();
+    let (socket_path, _temp_directory_guard) = prepare_daemon_socket(
+        Some(&state_directory),
+        &worktree_info.worktree,
+        &store_handle,
+        pid,
+    )?;
     serve_session(
         session,
         &store_handle,
-        &state_directory,
         &worktree_info.worktree,
         pid,
         poll,
@@ -136,6 +137,10 @@ fn create_session_ports(
     let workspace = GitWorkspace::open(worktree_root)
         .with_context(|| format!("opening git workspace at {}", worktree_root.display()))?;
     Ok(Ports {
+        protocol: Some(ProtocolPorts {
+            canonical: Box::new(FsCanonicalStore::new_unbound()),
+            directory: Box::new(FsReviewDirectory::new(super::state_root_inputs()?)),
+        }),
         forge: Box::new(GhForge::new(
             worktree_root.to_path_buf(),
             explicit_repo.map(str::to_owned),
@@ -149,7 +154,6 @@ fn create_session_ports(
 fn serve_session(
     mut session: ReviewSession,
     store_handle: &FsStore,
-    initial_state_directory: &Path,
     worktree_root: &Path,
     pid: u32,
     poll: u64,
@@ -174,7 +178,7 @@ fn serve_session(
         &options,
     );
     let active_directory = store_handle.current_dir();
-    if result.is_ok() {
+    if result.is_ok() && !active_directory.as_os_str().is_empty() {
         clear_owned_socket_record(
             &active_directory,
             &shared_session,
@@ -182,9 +186,6 @@ fn serve_session(
             worktree_root,
             socket_text.as_deref(),
         );
-    }
-    if active_directory != initial_state_directory {
-        let _ = fs::remove_dir(initial_state_directory);
     }
     result
 }
@@ -222,19 +223,24 @@ fn create_serve_options(poll: u64, socket_path: Option<PathBuf>) -> ServeOptions
 
 #[cfg(unix)]
 fn prepare_daemon_socket(
-    state_directory: &Path,
+    state_directory: Option<&Path>,
+    worktree: &Path,
     store: &FsStore,
     pid: u32,
 ) -> Result<(Option<PathBuf>, TempSocketDirectoryGuard)> {
-    let socket_path = build_socket_path_from_state_directory(state_directory, pid);
+    let socket_path = state_directory.map_or_else(
+        || temp_socket_path(worktree, pid),
+        |directory| build_socket_path_from_state_directory(directory, pid),
+    );
     ensure_no_live_daemon(store, &socket_path)?;
-    let guard = create_temp_socket_directory(state_directory, &socket_path)?;
+    let guard = create_temp_socket_directory(state_directory.unwrap_or(worktree), &socket_path)?;
     Ok((Some(socket_path), guard))
 }
 
 #[cfg(not(unix))]
 fn prepare_daemon_socket(
-    _state_directory: &Path,
+    _state_directory: Option<&Path>,
+    _worktree: &Path,
     _store: &FsStore,
     _pid: u32,
 ) -> Result<(Option<PathBuf>, TempSocketDirectoryGuard)> {

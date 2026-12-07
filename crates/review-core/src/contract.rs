@@ -74,6 +74,7 @@ fn create_sample_registry() -> SyncRegistry {
 fn create_sample_snapshot() -> StoreSnapshot {
     StoreSnapshot {
         session: SessionRecord {
+            identity: None,
             pid: Some(42),
             worktree: Some("/tmp/widgets-worktrees/pr-7".into()),
             pr: Some(sample_pr()),
@@ -191,6 +192,7 @@ mod tests {
         let store = MemoryStore::default();
         let snapshot = StoreSnapshot {
             session: SessionRecord {
+                identity: None,
                 socket: Some("/tmp/ava-review.sock".into()),
                 agent_session_id: Some("11111111-2222-3333-4444-555555555555".into()),
                 agent_kind: Some(AgentKind::Codex),

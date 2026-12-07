@@ -11,9 +11,11 @@ mod canonical;
 mod format;
 mod lock;
 mod paths;
+mod pr_index;
 mod protocol_lock;
 mod random;
 mod retarget;
+mod review_dir;
 
 use std::fs::{self, OpenOptions};
 use std::io::Write;
@@ -32,12 +34,14 @@ pub use format::{
 };
 pub use lock::LOCAL_LOCK_FILE;
 pub use paths::{fnv1a_hash32, local_state_dir, state_dir};
+pub use pr_index::{PrIndexRecord, build_pr_index_path, read_pr_index, write_pr_index};
 pub use protocol_lock::{
     LockStep, LockTiming, ProtocolLockGuard, acquire_protocol_lock, decide_after_conflict,
     next_delay,
 };
 pub use random::UrandomIds;
 pub use retarget::StateRootConfig;
+pub use review_dir::FsReviewDirectory;
 
 /// The file, in a pull request's state directory, that holds the daemon and
 /// what it last saw.
@@ -65,6 +69,12 @@ pub struct FsStore {
 }
 
 impl FsStore {
+    /// A viewer store waiting until the session can pin its shared address.
+    #[must_use]
+    pub fn new_unbound() -> Self {
+        Self::new(PathBuf::new())
+    }
+
     /// A store in `directory`, created on the first save.
     #[must_use]
     pub fn new(directory: impl Into<PathBuf>) -> Self {
@@ -117,18 +127,39 @@ impl FsStore {
 }
 
 impl ReviewStore for FsStore {
+    fn bind_review_dir(&self, directory: &Path) -> Result<()> {
+        let private = directory.join(review_protocol::identity::PRIVATE_DIR_NAME);
+        ensure_private_dir_chain(&private, &[directory, &private])?;
+        *self
+            .directory
+            .write()
+            .map_err(|_| anyhow::anyhow!("store address lock is poisoned"))? = private;
+        Ok(())
+    }
+
     fn load(&self) -> Result<StoreSnapshot> {
         let directory = self.current_dir();
+        if directory.as_os_str().is_empty() {
+            return Ok(StoreSnapshot::default());
+        }
         load_snapshot_from_directory(&directory)
     }
 
     fn save(&self, snapshot: &StoreSnapshot) -> Result<()> {
         let directory = self.current_dir();
+        anyhow::ensure!(
+            !directory.as_os_str().is_empty(),
+            "the review directory is not pinned yet"
+        );
         save_snapshot_with_writer(&directory, snapshot, atomic::write_atomic)
     }
 
     fn append_round(&self, round: &AgentRound) -> Result<()> {
         let directory = self.current_dir();
+        anyhow::ensure!(
+            !directory.as_os_str().is_empty(),
+            "the review directory is not pinned yet"
+        );
         let path = directory.join(ROUNDS_FILE);
         let line = serde_json::to_string(round)
             .with_context(|| format!("encoding round for {}", path.display()))?;
@@ -137,6 +168,9 @@ impl ReviewStore for FsStore {
 
     fn rounds(&self) -> Result<Vec<AgentRound>> {
         let directory = self.current_dir();
+        if directory.as_os_str().is_empty() {
+            return Ok(Vec::new());
+        }
         let path = directory.join(ROUNDS_FILE);
         let Some(bytes) = atomic::read_bytes(&path)? else {
             return Ok(Vec::new());

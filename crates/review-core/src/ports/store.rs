@@ -6,6 +6,7 @@ use anyhow::Result;
 use review_model::{
     AgentKind, AgentRound, ChangedFile, MentionCandidate, PullRequest, Thread, ViewedState,
 };
+use review_protocol::identity::ReviewIdentity;
 use serde::{Deserialize, Serialize};
 
 use super::QueuedCommentOp;
@@ -17,6 +18,9 @@ use super::QueuedCommentOp;
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct SessionRecord {
+    /// Canonical address pinned from the current checkout and comparison.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub identity: Option<ReviewIdentity>,
     /// The process serving the session, once one has recorded itself.
     pub pid: Option<u32>,
     /// The worktree the serving process runs in.
@@ -108,6 +112,10 @@ pub struct StoreSnapshot {
 /// successful sync and when the daemon records itself; for example, a store can
 /// keep files on disk or keep everything in memory for a test.
 pub trait ReviewStore: Send {
+    /// Point the viewer-private store at the pinned shared review directory.
+    fn bind_review_dir(&self, _directory: &std::path::Path) -> Result<()> {
+        Ok(())
+    }
     /// What was saved last, or an empty snapshot when nothing was.
     fn load(&self) -> Result<StoreSnapshot>;
     /// Replaces what is saved.

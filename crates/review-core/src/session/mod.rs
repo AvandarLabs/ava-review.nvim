@@ -8,6 +8,7 @@ mod comments;
 mod diffs;
 #[cfg(test)]
 mod diffs_tests;
+mod identity;
 mod link;
 #[cfg(test)]
 mod link_tests;
@@ -58,6 +59,7 @@ struct PushedHead {
 /// It owns the session state, reaches the outside world only through its
 /// [`Ports`], and announces changes as [`Event`]s to its subscribers.
 pub struct ReviewSession {
+    protocol: identity::ProtocolState,
     target: SessionTarget,
     ports: Ports,
     saved: StoreSnapshot,
@@ -86,6 +88,7 @@ impl ReviewSession {
     /// initial view reflects the worktree without waiting for a forge sync.
     pub fn open_local(context: LocalReviewContext, ports: Ports) -> Result<Self> {
         let mut session = Self::open_with_target(SessionTarget::Local(Box::new(context)), ports)?;
+        session.pin_local_identity()?;
         session.sync = SyncState::Never;
         session.refresh_local_files();
         let initial_digests = session.collect_worktree_digests();
@@ -105,6 +108,7 @@ impl ReviewSession {
         let mut threads = saved.registry.threads.clone();
         threads.extend(saved.local.threads.clone());
         Ok(Self {
+            protocol: identity::ProtocolState::default(),
             target,
             ports,
             saved,
@@ -196,6 +200,9 @@ impl ReviewSession {
         self.saved.session.pid = Some(pid);
         self.saved.session.worktree = Some(worktree.to_owned());
         self.saved.session.socket = socket.map(str::to_owned);
+        if self.ports.protocol.is_some() && self.protocol.identity.is_none() {
+            return Ok(());
+        }
         self.ports.store.save(&self.saved)
     }
 
@@ -216,7 +223,7 @@ impl ReviewSession {
     /// Builds the session status view using a pre-read worktree status.
     pub(super) fn view_with_status(&self, worktree_status: &WorktreeStatus) -> SessionView {
         let effective = self.effective_files();
-        session_view(&SessionViewInput {
+        let mut view = session_view(&SessionViewInput {
             pr: self.saved.session.pr.as_ref(),
             local_context: self.local_context(),
             files: &effective,
@@ -226,7 +233,9 @@ impl ReviewSession {
                 + self.saved.registry.queued_ops.len(),
             worktree_status,
             collapsed_directories: &self.saved.local.collapsed_dirs,
-        })
+        });
+        view.protocol = self.protocol_view();
+        view
     }
 
     /// Remote head SHA to compare `HEAD` against, preferring an in-flight
@@ -393,3 +402,6 @@ mod tests {
         assert!(events.try_recv().is_ok());
     }
 }
+
+#[cfg(test)]
+mod identity_tests;

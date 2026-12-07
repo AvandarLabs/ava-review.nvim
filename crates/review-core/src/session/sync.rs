@@ -72,11 +72,12 @@ impl ReviewSession {
         });
     }
 
-    fn pull(&self) -> Result<(PullRequest, ForgeSnapshot)> {
+    fn pull(&mut self) -> Result<(PullRequest, ForgeSnapshot)> {
         let super::SessionTarget::Pr { number } = self.target else {
             anyhow::bail!("cannot pull pull request while unlinked");
         };
         let pr = self.ports.forge.pull_request(number)?;
+        self.pin_pr_from_metadata(number, &pr)?;
         let snapshot = self.ports.forge.fetch(&pr)?;
         Ok((pr, snapshot))
     }

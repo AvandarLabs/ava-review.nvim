@@ -376,6 +376,7 @@ pub fn create_fake_ports(
     clock: &FixedClock,
 ) -> Ports {
     Ports {
+        protocol: None,
         forge: Box::new(forge.clone()),
         store: Box::new(store.clone()),
         workspace: Box::new(workspace.clone()),

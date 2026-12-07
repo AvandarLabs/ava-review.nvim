@@ -285,6 +285,15 @@ pub fn state_root_config() -> Result<review_store_fs::StateRootConfig> {
     })
 }
 
+/// Environment inputs for deterministic shared state addressing.
+pub fn state_root_inputs() -> Result<review_protocol::identity::StateRootInputs> {
+    let config = state_root_config()?;
+    Ok(review_protocol::identity::StateRootInputs {
+        home: config.home,
+        xdg_state_home: config.xdg_state_home,
+    })
+}
+
 /// This machine's state directory for a pull request.
 pub fn state_directory(owner: &str, name: &str, number: u64) -> Result<PathBuf> {
     let config = state_root_config()?;

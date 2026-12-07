@@ -3,12 +3,16 @@
 //! the in-memory fakes.
 
 mod canonical;
+mod review_dir;
 mod store;
 
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use anyhow::Result;
 pub use canonical::{CanonicalStore, ExternalReads, FileRead};
+pub use review_dir::{
+    PrIndexEntry, ProtocolPorts, ReviewDirReport, ReviewDirRequest, ReviewDirectory,
+};
 use review_model::{
     Anchor, AnchorKind, ChangedFile, MentionCandidate, Message, Reaction, ReactionContent,
     ReviewEvent, Thread,
@@ -381,6 +385,8 @@ impl Clock for SystemClock {
 /// The adapters a session runs on, one per port. Only a composition root,
 /// or a test, builds one.
 pub struct Ports {
+    /// Shared-state adapters, when running with a canonical review directory.
+    pub protocol: Option<ProtocolPorts>,
     /// The forge that hosts the pull request.
     pub forge: Box<dyn Forge>,
     /// Where the session's state is saved.
