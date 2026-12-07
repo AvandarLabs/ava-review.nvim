@@ -113,8 +113,13 @@ function M.create_context_from_session(session, command_options)
         or 0
     local is_stream_visible = current_session ~= nil
         and require("ava-review.views.stream").is_visible(current_session) == true
+    local protocol = current_session and current_session.view and current_session.view.protocol
+    protocol = type(protocol) == "table" and protocol or {}
     return {
         cmd_opts = command_options,
+        is_paused = protocol.isPaused == true,
+        has_identity = type(protocol.identity) == "table",
+        has_drift = type(protocol.drift) == "table",
         has_session = current_session ~= nil,
         has_pending_tab = has_pending_tab,
         is_read_only = current_session ~= nil and current_session.is_read_only == true,

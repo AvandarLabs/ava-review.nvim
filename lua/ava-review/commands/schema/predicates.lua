@@ -61,7 +61,17 @@ end
 --- @param context table|nil
 --- @return boolean
 function M.is_send_executable(context)
-    return M.is_live_session(context) and (tonumber(context.local_unsent_count) or 0) > 0
+    return M.is_live_session(context) and context.is_paused ~= true and (tonumber(context.local_unsent_count) or 0) > 0
+end
+
+--- Enables preparation when the session has a writable shared identity.
+function M.is_prep_executable(context)
+    return M.is_live_session(context) and context.has_identity == true and context.is_paused ~= true
+end
+
+--- Enables retargeting when a live session detects identity drift.
+function M.is_retarget_executable(context)
+    return M.is_live_session(context) and context.has_drift == true
 end
 
 --- Returns `true` when `:AvaReview close` has an active session or pending checkout tab.

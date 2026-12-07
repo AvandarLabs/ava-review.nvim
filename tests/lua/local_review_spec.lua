@@ -51,7 +51,7 @@ end
 
 -- 1. Schema has 21 commands with `local` right after `open`, discriminant-first steps, and ref validation.
 local ids = commands_schema.list_command_ids()
-helpers.assert_equal(#ids, 21, "expected 21 :AvaReview subcommands")
+helpers.assert_equal(#ids, 23, "expected 23 :AvaReview subcommands")
 helpers.assert_equal(ids[1], "open", "first subcommand is open")
 helpers.assert_equal(ids[2], "local", "second subcommand is local")
 local local_spec = commands_schema.find_command_spec("local")

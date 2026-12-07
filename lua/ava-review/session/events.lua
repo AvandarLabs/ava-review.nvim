@@ -267,9 +267,27 @@ local function refresh_files_across_tabs(session)
     end
 end
 
+local function on_protocol_state_changed(session, view, show_session)
+    show_session(session, view)
+    local core = session.core or session
+    core.shown_protocol_warnings = core.shown_protocol_warnings or {}
+    local protocol = type(view) == "table" and view.protocol or nil
+    if type(protocol) == "table" and type(protocol.warnings) == "table" then
+        for _, warning in ipairs(protocol.warnings) do
+            local message = warning.message
+            if type(message) == "string" and not core.shown_protocol_warnings[message] then
+                core.shown_protocol_warnings[message] = true
+                ava_review().warn(crash.build_clean_text_from_raw(message))
+            end
+        end
+    end
+end
+
 local function dispatch_event_notification(session, params, show_session)
     if params.type == "synced" then
         on_synced_notification(session, params, show_session)
+    elseif params.type == "protocolStateChanged" then
+        on_protocol_state_changed(session, params.view, show_session)
     elseif params.type == "viewedChanged" then
         show_session(session, params.view)
     elseif params.type == "threadsChanged" then

@@ -166,7 +166,7 @@ fn get_round_kind_from_params_maps_known_kinds_and_rejects_unknown() {
     assert!(
         invalid_error
             .message
-            .contains("\"send\", \"prepass\", or \"conflict\""),
+            .contains("\"send\", \"prep\", \"prepass\", or \"conflict\""),
         "{}",
         invalid_error.message
     );

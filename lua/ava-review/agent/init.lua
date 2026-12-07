@@ -348,6 +348,15 @@ function M.send(session, only_thread_id, options)
     end)
 end
 
+--- Dispatches the native preparation skill to the agent terminal.
+function M.prep(session)
+    require("ava-review.session").request(session, "preparePrep", {
+        agent = ava_review().config.agent,
+    }, function(dispatch)
+        M.deliver_dispatch(session, dispatch)
+    end)
+end
+
 --- Requests a pre-pass review prompt for `session` and sends it to the agent
 --- terminal.
 function M.prepass(session)

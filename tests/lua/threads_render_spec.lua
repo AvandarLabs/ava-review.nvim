@@ -314,3 +314,12 @@ assert(vim.deep_equal(render.create_local_tags_from_thread(local_nil_fields), { 
 assert(vim.deep_equal(render.create_local_tags_from_thread(vim.NIL), {}), "a vim.NIL thread has no tags")
 
 print("threads_render_spec: ok")
+
+local finding = {
+    origin = "local",
+    category = "finding",
+    severity = "high",
+    agent = { state = "answered" },
+    messages = { { authorRole = "agent" } },
+}
+assert(vim.deep_equal(require("ava-review.render.threads").create_local_tags_from_thread(finding), { "finding · high" }))

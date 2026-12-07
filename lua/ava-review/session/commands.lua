@@ -156,6 +156,32 @@ local function attach_agent_commands(session_module)
         end)
     end
 
+    --- `:AvaReview prep` asks the agent to prepare shared review artifacts.
+    function session_module.prep_current()
+        return session_module.with_current(function(session)
+            require("ava-review.agent").prep(session)
+        end)
+    end
+
+    --- `:AvaReview retarget` resumes a review paused after checkout or base drift.
+    function session_module.retarget_current()
+        return session_module.with_current(function(session)
+            return session_module.request(session, "retargetReview", {}, function(view)
+                if type(view) == "table" then
+                    session.view = view
+                    local context = view.localContext
+                    if type(context) == "table" then
+                        session.comparison = context.comparison
+                    end
+                    for _, tab in ipairs(session_core.list_tabs(session)) do
+                        require("ava-review.views.panel").render(tab, view)
+                        require("ava-review.views.diff").redraw_all(tab)
+                    end
+                end
+            end)
+        end)
+    end
+
     --- `:AvaReview prepass`: sends a pre-pass review prompt to the interactive agent panel.
     function session_module.prepass_current()
         return session_module.with_current(function(session)

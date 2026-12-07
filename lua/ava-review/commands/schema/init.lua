@@ -1,4 +1,4 @@
--- Declarative schema for all 21 `:AvaReview` subcommands, driving the floating
+-- Declarative schema for all 23 `:AvaReview` subcommands, driving the floating
 -- command palette, interactive steppers, and subcommand argument completion.
 -- Command aliases live in `COMMAND_ALIASES` and are not palette entries.
 local comment_spec = require("ava-review.commands.schema.comment")
@@ -184,7 +184,7 @@ local function create_local_command_spec()
     }
 end
 
---- Builds the ordered list of declarative specs for all 21 `:AvaReview` subcommands.
+--- Builds the ordered list of declarative specs for all 23 `:AvaReview` subcommands.
 --- @return table[]
 function M.create_command_specs()
     return {
@@ -207,6 +207,8 @@ function M.create_command_specs()
         create_agent_command_spec(),
         create_session_action_spec("send", "Send Local Threads to Agent", "Prompt the coding agent to address pending local review threads in this worktree.", "send_current", predicates.is_send_executable),
         create_session_action_spec("prepass", "Run Agent Pre-Pass", "Ask the coding agent to scan the pull request diff and post local pre-pass findings.", "prepass_current", predicates.is_live_session),
+        create_session_action_spec("prep", "Prepare Review Guide", "Ask the coding agent to write the guide, summary, test plan, and explainers for this review.", "prep_current", predicates.is_prep_executable),
+        create_session_action_spec("retarget", "Retarget Review to Current Branch", "Move this paused review to the branch and comparison the worktree now shows.", "retarget_current", predicates.is_retarget_executable),
         create_close_command_spec(),
         create_keys_command_spec(),
     }
@@ -275,7 +277,7 @@ function M.validate_command_aliases()
     return true
 end
 
---- Returns the ordered list of all 21 `:AvaReview` subcommand IDs.
+--- Returns the ordered list of all 23 `:AvaReview` subcommand IDs.
 --- @return string[]
 function M.list_command_ids()
     local ids = {}

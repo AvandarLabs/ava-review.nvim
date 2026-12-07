@@ -4,7 +4,7 @@ local function test_command_specs_validate_and_match_ava_review_subcommands(cont
     local specs = commands_schema.create_command_specs()
     local is_valid, validation_error = tui_schema.validate_command_specs(specs)
     assert(is_valid == true, "command specs valid: " .. tostring(validation_error))
-    assert(#specs == 21 and vim.deep_equal(commands_schema.list_command_ids(), ava_review.subcommands))
+    assert(#specs == 23 and vim.deep_equal(commands_schema.list_command_ids(), ava_review.subcommands))
     local are_aliases_valid, aliases_error = commands_schema.validate_command_aliases()
     assert(are_aliases_valid == true, "command aliases are valid: " .. tostring(aliases_error))
     assert(not vim.tbl_contains(ava_review.subcommands, "review"))
