@@ -7,6 +7,7 @@
 pub mod addressing;
 pub mod codec;
 pub mod content_hash;
+pub mod delta;
 pub mod documents;
 pub mod identity;
 pub mod ids;
