@@ -9,11 +9,14 @@ use std::time::Duration;
 
 use anyhow::{Context, Result, bail};
 use review_core::ReviewSession;
-use review_core::ports::{Ports, ProtocolPorts, ReviewStore, SystemClock};
+use review_core::ports::{Ports, ProtocolPorts, ReviewStore, SystemClock, Workspace};
 use review_forge_github::GhForge;
 use review_model::LocalReviewContext;
 use review_rpc::ServeOptions;
-use review_store_fs::{FsCanonicalStore, FsReviewDirectory, FsStore, fnv1a_hash32};
+use review_store_fs::{
+    FsCanonicalStore, FsReviewDirectory, FsStore, LegacyLocator, fnv1a_hash32, local_state_dir,
+    sweep_legacy_bucket,
+};
 use review_workspace_git::GitWorkspace;
 
 /// Seconds between resends of what GitHub refused, while the server polls.
@@ -136,10 +139,28 @@ fn create_session_ports(
 ) -> Result<Ports> {
     let workspace = GitWorkspace::open(worktree_root)
         .with_context(|| format!("opening git workspace at {}", worktree_root.display()))?;
+    let state_root = super::state_root_inputs()?;
+    let mut legacy = open_legacy_locator(&workspace, &state_root, explicit_repo)?;
+    let address = workspace.probe_address_inputs()?;
+    let canonical_root = review_protocol::addressing::resolve_state_root(
+        state_root.xdg_state_home.as_deref(),
+        &state_root.home,
+    );
+    let canonical_key = review_protocol::addressing::build_repo_key(
+        address.origin_url.as_deref(),
+        &address.common_git_dir,
+    )?;
+    legacy.buckets.insert(canonical_root.join(canonical_key));
+    for bucket in &legacy.buckets {
+        match sweep_legacy_bucket(bucket) {
+            Ok(warnings) => warnings.iter().for_each(|warning| eprintln!("{warning}")),
+            Err(error) => eprintln!("{error:#}"),
+        }
+    }
     Ok(Ports {
         protocol: Some(ProtocolPorts {
             canonical: Box::new(FsCanonicalStore::new_unbound()),
-            directory: Box::new(FsReviewDirectory::new(super::state_root_inputs()?)),
+            directory: Box::new(FsReviewDirectory::new(state_root).with_legacy(legacy)),
         }),
         forge: Box::new(GhForge::new(
             worktree_root.to_path_buf(),
@@ -149,6 +170,50 @@ fn create_session_ports(
         workspace: Box::new(workspace),
         clock: Box::new(SystemClock),
     })
+}
+
+fn open_legacy_locator(
+    workspace: &GitWorkspace,
+    state: &review_protocol::identity::StateRootInputs,
+    explicit_repo: Option<&str>,
+) -> Result<LegacyLocator> {
+    let address = workspace.probe_address_inputs()?;
+    let root = review_protocol::addressing::resolve_state_root(
+        state.xdg_state_home.as_deref(),
+        &state.home,
+    );
+    let origin_repo = address
+        .origin_url
+        .as_deref()
+        .and_then(review_protocol::addressing::origin::parse_origin_owner_repo);
+    let legacy_branch =
+        review_workspace_git::read_current_branch(&address.repo_root).unwrap_or(address.branch);
+    let legacy_local = local_state_dir(
+        state.xdg_state_home.as_deref(),
+        &state.home,
+        "ava-review",
+        None,
+        &address.repo_root,
+        &legacy_branch,
+    )?;
+    let mut locator = LegacyLocator {
+        local_name: legacy_local
+            .file_name()
+            .and_then(|name| name.to_str())
+            .map(str::to_owned),
+        ..LegacyLocator::default()
+    };
+    if let Some(parent) = legacy_local.parent() {
+        locator.buckets.insert(parent.to_path_buf());
+    }
+    if let Some((owner, repo)) = origin_repo {
+        locator.buckets.insert(root.join(owner).join(repo));
+    }
+    if let Some(repo) = explicit_repo {
+        let (owner, repo) = super::parse_repo(repo)?;
+        locator.buckets.insert(root.join(owner).join(repo));
+    }
+    Ok(locator)
 }
 
 fn serve_session(

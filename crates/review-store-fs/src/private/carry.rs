@@ -33,7 +33,7 @@ pub fn carry(source: &FsStore, target_dir: &Path) -> Result<()> {
     source.bind_review_dir(target_dir)
 }
 
-fn merge_private(source: &StoreSnapshot, target: &mut StoreSnapshot) {
+pub fn merge_private(source: &StoreSnapshot, target: &mut StoreSnapshot) {
     if target.session.agent_session_id.is_none() {
         target
             .session
@@ -111,7 +111,7 @@ fn merge_local(source: &StoreSnapshot, target: &mut StoreSnapshot) {
         .extend(source.local.collapsed_dirs.iter().cloned());
 }
 
-fn carry_rounds(source: &FsStore, target: &FsStore) -> Result<()> {
+pub fn carry_rounds(source: &FsStore, target: &FsStore) -> Result<()> {
     let mut existing = target.rounds()?;
     for round in source.rounds()? {
         if !existing.contains(&round) {

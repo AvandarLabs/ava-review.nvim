@@ -14,23 +14,36 @@ use review_protocol::{
     timestamp::format_unix_seconds_to_rfc3339,
 };
 
-use crate::{FsStore, PrIndexRecord, ensure_private_dir_chain, write_pr_index};
+use crate::{FsStore, LegacyLocator, PrIndexRecord, ensure_private_dir_chain, write_pr_index};
 
 /// Filesystem implementation of private preparation around the shared files.
 #[derive(Debug, Clone)]
-pub struct FsReviewDirectory(StateRootInputs);
+pub struct FsReviewDirectory {
+    state_root: StateRootInputs,
+    legacy: LegacyLocator,
+}
 
 impl FsReviewDirectory {
     /// A directory adapter using the process's XDG state configuration.
     #[must_use]
-    pub const fn new(state_root: StateRootInputs) -> Self {
-        Self(state_root)
+    pub fn new(state_root: StateRootInputs) -> Self {
+        Self {
+            state_root,
+            legacy: LegacyLocator::default(),
+        }
+    }
+
+    /// Add the pre-protocol bucket addresses for the current checkout.
+    #[must_use]
+    pub fn with_legacy(mut self, legacy: LegacyLocator) -> Self {
+        self.legacy = legacy;
+        self
     }
 }
 
 impl ReviewDirectory for FsReviewDirectory {
     fn state_root(&self) -> StateRootInputs {
-        self.0.clone()
+        self.state_root.clone()
     }
 
     fn prepare(&self, request: &ReviewDirRequest<'_>) -> Result<ReviewDirReport> {
@@ -38,7 +51,8 @@ impl ReviewDirectory for FsReviewDirectory {
         let private = identity.private_dir();
         ensure_private_dir_chain(&private, &[&identity.review_dir, &private])?;
         refuse_other_daemon(identity, &private)?;
-        Ok(ReviewDirReport::default())
+        let warnings = self.legacy.prepare(request, &current_timestamp());
+        Ok(ReviewDirReport { warnings })
     }
 
     fn record_index(&self, request: &ReviewDirRequest<'_>) -> Result<()> {
@@ -69,10 +83,6 @@ fn refuse_other_daemon(identity: &ReviewIdentity, private: &Path) -> Result<()> 
 fn record_index(request: &ReviewDirRequest<'_>) -> Result<()> {
     let Some(pr) = request.pr else { return Ok(()) };
     let identity = request.identity;
-    let now = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .unwrap_or_default()
-        .as_secs();
     let record = PrIndexRecord {
         version: VERSION,
         review_dir: identity.review_dir.to_string_lossy().into_owned(),
@@ -80,7 +90,7 @@ fn record_index(request: &ReviewDirRequest<'_>) -> Result<()> {
         repo_key: identity.repo_key.clone(),
         branch: identity.branch.clone(),
         comparison: identity.comparison.clone(),
-        updated_at: format_unix_seconds_to_rfc3339(now),
+        updated_at: current_timestamp(),
     };
     write_pr_index(
         &identity.state_root,
@@ -89,4 +99,12 @@ fn record_index(request: &ReviewDirRequest<'_>) -> Result<()> {
         pr.number,
         &record,
     )
+}
+
+fn current_timestamp() -> String {
+    let now = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_secs();
+    format_unix_seconds_to_rfc3339(now)
 }

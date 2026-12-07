@@ -9,6 +9,7 @@
 mod atomic;
 mod canonical;
 mod format;
+mod legacy;
 mod lock;
 mod paths;
 mod pr_index;
@@ -33,6 +34,7 @@ pub use format::{
     GITHUB_VERSION, LOCAL_VERSION, OLDEST_GITHUB_VERSION, OLDEST_SESSION_VERSION, SESSION_VERSION,
     VIEWED_VERSION,
 };
+pub use legacy::{LegacyLocator, sweep as sweep_legacy_bucket};
 pub use lock::LOCAL_LOCK_FILE;
 pub use paths::{fnv1a_hash32, local_state_dir, state_dir};
 pub use pr_index::{PrIndexRecord, build_pr_index_path, read_pr_index, write_pr_index};
