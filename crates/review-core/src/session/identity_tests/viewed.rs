@@ -100,7 +100,7 @@ fn a_local_review_never_sends_a_cached_pr_queue() {
     )
     .unwrap();
     session.set_viewed("src/a.rs", true).unwrap();
-    assert!(forge.viewed_calls().is_empty());
+    assert_eq!(forge.viewed_calls(), [] as [(String, bool); 0]);
     assert_eq!(
         store.load().unwrap().registry.queued_viewed.get("other.rs"),
         Some(&true)
