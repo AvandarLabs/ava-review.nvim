@@ -323,3 +323,30 @@ fn retargeting_copies_shared_threads_and_resumes_after_branch_drift() {
     };
     assert_eq!(original, target);
 }
+
+#[test]
+fn staged_diffs_use_the_index_even_when_disk_has_other_changes() {
+    use review_protocol::addressing::ScopeKind;
+    let workspace = FakeWorkspace::default();
+    let head = "a".repeat(40);
+    workspace.set_head_commit(&head);
+    workspace.put_at(&head, "src/a.rs", "one\n");
+    workspace.put_index("src/a.rs", b"one\ntwo\n".to_vec());
+    workspace.put_disk("src/a.rs", "one\ntwo\nthree\n");
+    workspace.set_scope_files(ScopeKind::Staged, vec!["src/a.rs".into()]);
+    let mut session = ReviewSession::open_local(
+        LocalReviewContext {
+            branch: "feature/x".into(),
+            comparison: "staged".into(),
+            scope_kind: None,
+            base_ref: "HEAD".into(),
+            base_sha: head,
+            repo: None,
+        },
+        ports(MemoryStore::default(), workspace),
+    )
+    .unwrap();
+    let diff = session.file_diff("src/a.rs").unwrap();
+    assert!(diff.is_index_side);
+    assert_eq!(diff.current_text.as_deref(), Some("one\ntwo\n"));
+}

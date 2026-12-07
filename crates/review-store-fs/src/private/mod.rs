@@ -2,7 +2,7 @@
 
 mod carry;
 mod envelopes;
-pub(super) use carry::carry;
+pub use carry::carry;
 
 use std::{collections::BTreeMap, path::Path};
 

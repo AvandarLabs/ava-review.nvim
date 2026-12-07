@@ -35,7 +35,7 @@ pub fn carry(source: &FsStore, target_dir: &Path) -> Result<()> {
 
 fn merge_private(source: &StoreSnapshot, target: &mut StoreSnapshot) {
     if target.session.agent_session_id.is_none() {
-        target.session.agent_session_id = source.session.agent_session_id.clone();
+        target.session.agent_session_id.clone_from(&source.session.agent_session_id);
         target.session.agent_kind = source.session.agent_kind;
     }
     target.session.pid = source.session.pid;

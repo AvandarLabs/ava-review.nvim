@@ -64,8 +64,7 @@ impl ReviewSession {
         if !self.has_active_base() || self.prepare_base().is_err() {
             return false;
         }
-        let merge_base = self.base_cache.merge_base.clone();
-        let Ok(changed_paths) = self.ports.workspace.list_changed_files_since(&merge_base) else {
+        let Ok(changed_paths) = self.comparison_file_paths() else {
             return false;
         };
         let saved_paths: BTreeSet<String> = self
@@ -218,7 +217,7 @@ impl ReviewSession {
     }
 
     fn build_local_changed_file(&mut self, path: &str) -> ChangedFile {
-        let disk_bytes = self.ports.workspace.file_on_disk(path).ok().flatten();
+        let disk_bytes = self.comparison_current_bytes(path).ok().flatten();
         let is_deleted = disk_bytes.is_none();
         let digest = disk_bytes
             .as_deref()
@@ -226,6 +225,7 @@ impl ReviewSession {
         let (additions, deletions) = if let Some(&(cached_digest, counts)) =
             self.local_file_counts.get(path)
             && cached_digest == digest
+            && self.scope_kind() != review_protocol::addressing::ScopeKind::Working
         {
             counts
         } else {

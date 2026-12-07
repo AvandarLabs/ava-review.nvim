@@ -27,7 +27,7 @@ impl ReviewSession {
     ) -> Result<SessionView> {
         self.ensure_protocol_writable()?;
         validate_safe_relative_path(path)?;
-        if updates.is_empty() {
+        if self.is_staged_scope() || updates.is_empty() {
             return Ok(self.view());
         }
         let disk_state = self.read_anchor_disk_state(path)?;
@@ -75,7 +75,22 @@ impl ReviewSession {
             self.poll_worktree_status_change();
             return Ok(None);
         };
-        let changed_paths = collect_changed_digest_paths(previous_digests, &current_digests);
+        let mut changed_paths = collect_changed_digest_paths(previous_digests, &current_digests);
+        if self.is_staged_scope()
+            || self.scope_kind() == review_protocol::addressing::ScopeKind::Working
+        {
+            let previous_files = self.local_files.clone();
+            if self.refresh_local_files() {
+                changed_paths.extend(
+                    previous_files
+                        .into_iter()
+                        .chain(self.local_files.iter().cloned())
+                        .map(|file| file.path),
+                );
+                changed_paths.sort_unstable();
+                changed_paths.dedup();
+            }
+        }
         if changed_paths.is_empty() {
             self.poll_worktree_status_change();
             return Ok(None);
@@ -104,7 +119,7 @@ impl ReviewSession {
         &mut self,
         changed_paths: &[String],
     ) -> Result<bool> {
-        if self.ensure_protocol_writable().is_err() {
+        if self.is_staged_scope() || self.ensure_protocol_writable().is_err() {
             return Ok(false);
         }
         let previous_threads = self.threads.clone();
@@ -198,8 +213,7 @@ impl ReviewSession {
             candidates.extend(previous_digests.keys().cloned());
         }
         if self.has_active_base() && self.prepare_base().is_ok() {
-            let merge_base = self.base_cache.merge_base.clone();
-            if let Ok(changed_paths) = self.ports.workspace.list_changed_files_since(&merge_base) {
+            if let Ok(changed_paths) = self.comparison_file_paths() {
                 candidates.extend(changed_paths);
             }
         }

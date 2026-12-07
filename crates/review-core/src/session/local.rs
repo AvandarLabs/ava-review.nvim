@@ -397,6 +397,11 @@ impl ReviewSession {
 
     /// Reads the UTF-8 line snapshot for `anchor` from worktree `path` when within the diff cap.
     pub(super) fn capture_disk_snapshot(&self, path: &str, anchor: &Anchor) -> Option<String> {
+        if self.is_staged_scope() {
+            let bytes = self.ports.workspace.file_in_index(path).ok().flatten()?;
+            let text = std::str::from_utf8(&bytes).ok()?;
+            return crate::reanchor::extract_snapshot_from_text(text, anchor);
+        }
         capture_workspace_snapshot(self.ports.workspace.as_ref(), path, anchor)
     }
 
