@@ -61,6 +61,8 @@ pub fn changed_file(path: &str, viewed: ViewedState) -> ChangedFile {
 #[must_use]
 pub fn github_thread(id: &str, path: &str) -> Thread {
     Thread {
+        category: None,
+        severity: None,
         id: id.into(),
         origin: Origin::Github,
         anchor: Anchor::line(path, 1),

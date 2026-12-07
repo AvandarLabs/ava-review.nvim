@@ -15,6 +15,7 @@ fn file(path: &str, additions: u64, deletions: u64, viewed: ViewedState) -> Chan
 
 fn message(id: &str, body: &str, viewer_did_author: bool) -> Message {
     Message {
+        author_role: None,
         id: id.to_owned(),
         author: if viewer_did_author { "me" } else { "alice" }.to_owned(),
         body: body.to_owned(),
@@ -31,6 +32,8 @@ fn message(id: &str, body: &str, viewer_did_author: bool) -> Message {
 
 fn github_thread(id: &str, state: ThreadState, messages: Vec<Message>) -> Thread {
     Thread {
+        category: None,
+        severity: None,
         id: id.to_owned(),
         origin: Origin::Github,
         anchor: Anchor::line("src/a.rs", 1),
@@ -44,6 +47,8 @@ fn github_thread(id: &str, state: ThreadState, messages: Vec<Message>) -> Thread
 
 fn local_thread(id: &str, messages: Vec<Message>) -> Thread {
     Thread {
+        category: None,
+        severity: None,
         id: id.to_owned(),
         origin: Origin::Local,
         anchor: Anchor::line("src/a.rs", 1),

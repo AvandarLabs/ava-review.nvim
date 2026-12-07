@@ -135,6 +135,8 @@ fn create_retargetable_local_session(root: &Path) -> (ReviewSession, FsStore) {
     };
     let session = ReviewSession::open_local(
         LocalReviewContext {
+            comparison: String::new(),
+            scope_kind: None,
             branch: "fix/widget".into(),
             base_ref: "main".into(),
             base_sha: "base000".into(),

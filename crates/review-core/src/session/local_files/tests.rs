@@ -136,6 +136,8 @@ fn origin_split_allows_local_and_rejects_github_comments_on_local_only_files() {
 
     let (prepass_threads, _) = session
         .prepass_write(vec![PrepassFinding {
+            category: None,
+            severity: None,
             anchor: Anchor::line("src/new.rs", 1),
             body: "prepass note".into(),
             author: None,

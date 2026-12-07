@@ -13,6 +13,8 @@ fn create_local_thread(
     messages: Vec<Message>,
 ) -> Thread {
     Thread {
+        category: None,
+        severity: None,
         id: id.into(),
         origin: Origin::Local,
         anchor,

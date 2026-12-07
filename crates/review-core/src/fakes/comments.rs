@@ -91,6 +91,8 @@ impl FakeForge {
             Some((1000 + sequence).to_string()),
         );
         let thread = Thread {
+            category: None,
+            severity: None,
             id: format!("PRRT_fake_{sequence}"),
             origin: Origin::Github,
             anchor: anchor.clone(),
@@ -121,6 +123,8 @@ impl FakeForge {
         let id = format!("IC_fake_{sequence}");
         let message = create_fake_message(&state, &id, body, MessageSync::Published, None);
         let thread = Thread {
+            category: None,
+            severity: None,
             id,
             origin: Origin::Github,
             anchor: Anchor::pr(),

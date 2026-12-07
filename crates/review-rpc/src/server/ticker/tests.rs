@@ -26,6 +26,8 @@ fn run_expired_ticker_tick(session: &Mutex<ReviewSession>, config: TickerConfig)
 
 fn create_local_context() -> LocalReviewContext {
     LocalReviewContext {
+        comparison: String::new(),
+        scope_kind: None,
         branch: "feat/local".into(),
         base_ref: "develop".into(),
         base_sha: "base000".into(),

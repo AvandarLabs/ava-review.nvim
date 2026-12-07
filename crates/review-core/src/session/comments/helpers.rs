@@ -130,6 +130,8 @@ impl ReviewSession {
         };
         let message = self.create_optimistic_message(&temp_message_id, body, sync, sync_error);
         let thread = Thread {
+            category: None,
+            severity: None,
             id: temp_thread_id,
             origin: Origin::Github,
             anchor,

@@ -108,6 +108,8 @@ pub fn run_local(base: Option<&str>, repo: Option<&str>, poll: u64) -> Result<()
     // so mid-session `:AvaReview sync` resolves upstream PRs on forks cleanly.
     let ports = create_session_ports(&worktree_info.worktree, repo, store)?;
     let context = LocalReviewContext {
+        comparison: String::new(),
+        scope_kind: None,
         branch: worktree_info.branch,
         base_ref: worktree_info.base_ref,
         base_sha: worktree_info.base_sha,

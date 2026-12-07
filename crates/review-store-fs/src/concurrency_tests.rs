@@ -11,6 +11,8 @@ use super::*;
 
 fn create_sample_local_thread(index: u64) -> Thread {
     Thread {
+        category: None,
+        severity: None,
         id: format!("loc-{index}"),
         origin: Origin::Local,
         anchor: Anchor::line("src/lib.rs", index),

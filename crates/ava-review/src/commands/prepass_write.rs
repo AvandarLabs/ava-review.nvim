@@ -93,6 +93,8 @@ fn validate_and_normalize_findings(findings: &[PrepassFinding]) -> Result<Vec<Pr
             .filter(|name| !name.is_empty())
             .map(str::to_owned);
         prepared.push(PrepassFinding {
+            category: None,
+            severity: None,
             anchor,
             body: finding.body.clone(),
             author,
@@ -144,6 +146,8 @@ fn append_prepass_thread(
     );
     message.viewer_did_author = false;
     let thread = Thread {
+        category: None,
+        severity: None,
         id: format!("loc-{sequence}"),
         origin: Origin::Local,
         anchor: finding.anchor,

@@ -254,7 +254,9 @@ impl ReviewSession {
             );
         }
         match kind {
-            AgentRoundKind::Prepass | AgentRoundKind::Conflict if !thread_ids.is_empty() => {
+            AgentRoundKind::Prep | AgentRoundKind::Prepass | AgentRoundKind::Conflict
+                if !thread_ids.is_empty() =>
+            {
                 bail!(
                     "{} round cannot include thread IDs",
                     round_kind_to_label(kind)
@@ -263,7 +265,10 @@ impl ReviewSession {
             AgentRoundKind::Send if thread_ids.is_empty() => {
                 bail!("send round requires at least one thread ID");
             }
-            AgentRoundKind::Prepass | AgentRoundKind::Conflict | AgentRoundKind::Send => Ok(()),
+            AgentRoundKind::Prep
+            | AgentRoundKind::Prepass
+            | AgentRoundKind::Conflict
+            | AgentRoundKind::Send => Ok(()),
         }
     }
 
@@ -314,6 +319,8 @@ impl ReviewSession {
         let message_id = format!("loc-m-{sequence}");
         let message = self.create_local_message(&message_id, Some(author), body, false);
         let thread = Thread {
+            category: None,
+            severity: None,
             id: thread_id,
             origin: Origin::Local,
             anchor,
@@ -333,6 +340,7 @@ const fn round_kind_to_label(kind: AgentRoundKind) -> &'static str {
         AgentRoundKind::Send => "send",
         AgentRoundKind::Prepass => "prepass",
         AgentRoundKind::Conflict => "conflict",
+        AgentRoundKind::Prep => "prep",
     }
 }
 

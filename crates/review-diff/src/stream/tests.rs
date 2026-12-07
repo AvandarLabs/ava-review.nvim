@@ -253,6 +253,8 @@ fn the_view_keeps_its_mode() {
 fn stream_places_file_line_and_outdated_threads_without_duplicating() {
     use review_model::{Anchor, Message, MessageSync, Origin, Side, Thread, ThreadState};
     let make_thread = |id: &str, anchor: Anchor| Thread {
+        category: None,
+        severity: None,
         id: id.into(),
         origin: Origin::Github,
         anchor,

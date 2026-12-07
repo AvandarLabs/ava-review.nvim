@@ -197,6 +197,12 @@ pub struct RemovedBlock {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct FileDiffView {
+    /// Current text when the right side is a virtual index buffer.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub current_text: Option<String>,
+    /// Whether the right side comes from the index rather than the worktree.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub is_index_side: bool,
     /// The file's path from the repository root.
     pub path: String,
     /// Either side is binary, so there are no lines to show.
@@ -300,6 +306,8 @@ mod tests {
     #[test]
     fn a_file_diff_view_uses_camel_case_keys() {
         let view = FileDiffView {
+            current_text: None,
+            is_index_side: false,
             path: "a.rs".into(),
             binary: false,
             base_text: Some("old\n".into()),

@@ -292,6 +292,8 @@ impl ReviewSession {
         let message_id = format!("loc-m-{sequence}");
         let message = self.create_local_message(&message_id, None, body, true);
         let thread = Thread {
+            category: None,
+            severity: None,
             id: thread_id,
             origin: Origin::Local,
             anchor,
