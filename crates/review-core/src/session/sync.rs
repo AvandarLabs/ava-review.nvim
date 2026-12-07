@@ -34,6 +34,12 @@ impl ReviewSession {
             return self.sync_or_link_local(now);
         }
         if self.saved.registry.queue_transfer.is_some() {
+            if let super::SessionTarget::Pr { number } = self.target {
+                let current = self.ports.forge.pull_request(number)?;
+                self.ensure_cached_pr_matches(&current)?;
+                self.check_pr_base_drift(&current.base_ref);
+                self.saved.session.pr = Some(current);
+            }
             return Ok(self.view());
         }
         // GitHub may lag behind a mark that lands now, so the pull that

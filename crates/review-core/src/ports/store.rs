@@ -144,6 +144,10 @@ pub trait ReviewStore: Send {
     fn append_round(&self, round: &AgentRound) -> Result<()>;
     /// All persisted agent rounds, in append order.
     fn rounds(&self) -> Result<Vec<AgentRound>>;
+    /// Reconcile a queue handoff when the destination already has its receipt.
+    fn settle_queue_transfer(&self, _state_root: &std::path::Path) -> Result<()> {
+        Ok(())
+    }
     /// Clear the daemon record from the previously bound review after transfer.
     fn clear_review_daemon(
         &self,

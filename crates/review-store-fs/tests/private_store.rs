@@ -73,7 +73,7 @@ fn retrying_a_queue_handoff_cannot_replay_operations_the_target_dropped() {
     source.bind_review_dir(&old_dir).unwrap();
     source.carry_forward_into(&new_dir, true).unwrap();
     assert!(source.load().unwrap().registry.queued_viewed.is_empty());
-    source.clear_review_daemon(&old_dir, true).unwrap();
+    old_store.settle_queue_transfer(root.path()).unwrap();
     let retired = old_store.load().unwrap();
     assert!(retired.registry.queued_viewed.is_empty());
     assert!(retired.registry.queue_transfer.is_none());

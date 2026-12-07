@@ -215,6 +215,9 @@ impl ReviewSession {
 
     pub(super) fn load_pinned_session(&mut self, identity: &ReviewIdentity) -> Result<()> {
         let daemon = self.saved.session.clone();
+        self.ports
+            .store
+            .settle_queue_transfer(&identity.state_root)?;
         let mut saved = self.ports.store.load()?;
         if daemon.pid.is_some() {
             saved.session.pid = daemon.pid;
@@ -305,7 +308,7 @@ impl ReviewSession {
             warnings.push(ProtocolWarning {
                 file: Some("github.json".into()),
                 message: format!(
-                    "GitHub queue transfer to {} is pending. Retarget to finish it.",
+                    "GitHub queue transfer to {} is pending. Check out the destination and retarget to finish it.",
                     transfer.target.display()
                 ),
             });

@@ -220,6 +220,25 @@ impl ReviewStore for FsStore {
             .collect()
     }
 
+    fn settle_queue_transfer(&self, state_root: &Path) -> Result<()> {
+        let mut snapshot = self.load()?;
+        let Some(transfer) = &snapshot.registry.queue_transfer else {
+            return Ok(());
+        };
+        let target = transfer.target.clone();
+        anyhow::ensure!(
+            target.is_absolute() && target.starts_with(state_root),
+            "the pending GitHub queue target is outside the review state root"
+        );
+        let destination =
+            Self::new(target.join(review_protocol::identity::PRIVATE_DIR_NAME)).load()?;
+        private::finish_queue_transfer(&mut snapshot, &target, &destination);
+        if snapshot.registry.queue_transfer.is_none() {
+            self.save(&snapshot)?;
+        }
+        Ok(())
+    }
+
     fn clear_review_daemon(&self, directory: &Path, finish_forge_transfer: bool) -> Result<()> {
         let source = Self::new(directory.join(review_protocol::identity::PRIVATE_DIR_NAME));
         let mut saved = source.load()?;
