@@ -189,7 +189,7 @@ fn a_stale_anchor_update_loses_to_the_external_edit() {
 }
 
 #[test]
-fn viewed_set_keeps_key_order_and_cas_skips_changed_entries() {
+fn viewed_compare_and_set_preserves_changed_entries_and_key_order() {
     let entry = |state, source| ViewedEntry {
         state,
         content_hash: None,
@@ -222,6 +222,15 @@ fn viewed_set_keeps_key_order_and_cas_skips_changed_entries() {
     ]);
     let applied = apply_viewed_delta(document, &delta).expect("applies");
     assert_eq!(applied.skipped_paths, ["b.rs"]);
+    assert_eq!(
+        applied.document.files.get("b.rs"),
+        applied.before.files.get("b.rs")
+    );
+    assert_eq!(
+        applied.document.files.get("c.rs"),
+        Some(&entry(ViewedStateValue::Viewed, ViewedSource::Github))
+    );
+
     let order: Vec<&str> = applied
         .document
         .files

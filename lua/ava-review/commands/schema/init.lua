@@ -179,7 +179,7 @@ local function create_local_command_spec()
             if answers.comparison_mode == "base" then
                 label = vim.trim(tostring(answers.base or ""))
             end
-            return session_module().open_local(label)
+            return session_module().open_local(label, answers.comparison_mode == "base")
         end,
     }
 end

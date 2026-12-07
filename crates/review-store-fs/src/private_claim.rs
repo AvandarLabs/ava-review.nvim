@@ -37,6 +37,7 @@ struct PrOwner {
 }
 
 impl Claims {
+    /// Claims the directory and validates its linked PR under the same lock.
     pub fn claim(&self, private: &Path, pr: Option<&PrIndexEntry>) -> Result<()> {
         let _lock = acquire_protocol_lock(&private.join("daemon.lock"), &LockTiming::default())?;
         let mut claims = self.0.lock().expect("private claim lock");
@@ -70,6 +71,7 @@ impl Claims {
         Ok(())
     }
 
+    /// Drops a claim if it still belongs to this daemon.
     pub fn release(&self, private: &Path) {
         let Ok(_lock) = acquire_protocol_lock(&private.join("daemon.lock"), &LockTiming::default())
         else {

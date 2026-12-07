@@ -106,7 +106,7 @@ fn viewed_files_keep_disk_order_and_resolve_duplicates_like_python() {
 }
 
 #[test]
-fn newer_and_corrupt_bytes_are_classified_not_rewritten() {
+fn newer_versions_and_corrupt_bytes_have_distinct_decode_outcomes() {
     assert!(matches!(
         decode_threads_bytes(br#"{"version":2,"threads":[]}"#),
         DecodeOutcome::Newer(2)

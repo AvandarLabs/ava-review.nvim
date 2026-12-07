@@ -16,13 +16,16 @@ local function canonical_path(path)
     return resolved:gsub("/+$", "")
 end
 
-local function build_local_probe_args(base_ref)
+local function build_local_probe_args(base_ref, is_base_ref)
     local args = { ava_review().binary_path(), "local" }
     if type(base_ref) == "string" and vim.trim(base_ref) ~= "" then
         local comparison = vim.trim(base_ref)
-        if comparison == "." or comparison == "working" or comparison == "staged" then
+        if not is_base_ref and (comparison == "." or comparison == "working" or comparison == "staged") then
             vim.list_extend(args, { "--no-pr", "--comparison", comparison })
         else
+            if comparison == "working" or comparison == "staged" then
+                comparison = "refs/heads/" .. comparison
+            end
             vim.list_extend(args, { "--base", comparison })
         end
     end
@@ -63,8 +66,8 @@ local function is_matching_session(existing, info)
         return existing.number == info.number
     end
     local context = existing.view and existing.view.localContext
-    local current = (context and (context.comparison or context.baseRef)) or existing.comparison or existing.base_ref
-    return existing.mode == "local" and current == (info.comparison or info.baseRef)
+    local existing_comparison = (context and (context.comparison or context.baseRef)) or existing.comparison or existing.base_ref
+    return existing.mode == "local" and existing_comparison == (info.comparison or info.baseRef)
 end
 
 local function build_mismatch_notice(existing, info)
@@ -93,7 +96,7 @@ local function open_from_local_probe_result(session_module, info)
     return session_module.start_local(info)
 end
 
-local function open_local_worktree(session_module, base_ref)
+local function open_local_worktree(session_module, base_ref, is_base_ref)
     local binary_path = ava_review().binary_path()
     if vim.fn.executable(binary_path) ~= 1 then
         local clean_binary_path = crash.build_clean_text_from_raw(binary_path)
@@ -101,7 +104,7 @@ local function open_local_worktree(session_module, base_ref)
     end
     local is_started, start_error = pcall(
         vim.system,
-        build_local_probe_args(base_ref),
+        build_local_probe_args(base_ref, is_base_ref),
         { cwd = vim.fn.getcwd(), text = true },
         vim.schedule_wrap(function(result)
             if result.code ~= 0 then
@@ -110,7 +113,7 @@ local function open_local_worktree(session_module, base_ref)
                     return auth.prompt_and_resume({
                         is_background = false,
                         on_authenticated = function()
-                            open_local_worktree(session_module, base_ref)
+                            open_local_worktree(session_module, base_ref, is_base_ref)
                         end,
                     })
                 end
@@ -174,15 +177,27 @@ local function start_local_session(info, hooks)
     hooks.spawn_engine(session)
 end
 
---- Asks the engine to resolve the default comparison without contacting GitHub.
-function M.default_comparison()
-    local ok, process = pcall(vim.system, { ava_review().binary_path(), "local", "--no-pr" }, { text = true })
-    if not ok then
-        return ""
+local default_comparisons = {}
+
+--- Prefetches the current checkout's default without blocking the palette.
+function M.prefetch_default_comparison()
+    local directory = vim.fn.getcwd()
+    if default_comparisons[directory] ~= nil then
+        return
     end
-    local result = process:wait(3000)
-    local info = result.code == 0 and parse_local_output(result.stdout)
-    return info and info.comparison or ""
+    default_comparisons[directory] = ""
+    pcall(vim.system, { ava_review().binary_path(), "local", "--no-pr" }, {
+        cwd = directory, text = true, timeout = 3000,
+    }, vim.schedule_wrap(function(result)
+        local info = result.code == 0 and parse_local_output(result.stdout)
+        default_comparisons[directory] = info and info.comparison or ""
+    end))
+end
+
+--- Returns the engine's cached default, or empty while it is loading.
+function M.default_comparison()
+    M.prefetch_default_comparison()
+    return default_comparisons[vim.fn.getcwd()] or ""
 end
 
 --- Transitions an unlinked local `session` in-place when `pr` is linked.
@@ -218,8 +233,8 @@ function M.attach(session_module, hooks)
 
     --- `:AvaReview local [comparison]`: probes the current worktree via `ava-review local`
     --- and opens or focuses the matching PR or local review tab.
-    function session_module.open_local(base_ref)
-        return open_local_worktree(session_module, base_ref)
+    function session_module.open_local(base_ref, is_base_ref)
+        return open_local_worktree(session_module, base_ref, is_base_ref)
     end
 
     --- Opens a new review tab for an unlinked local worktree described by `info`

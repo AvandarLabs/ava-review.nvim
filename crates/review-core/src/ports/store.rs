@@ -130,6 +130,10 @@ pub trait ReviewStore: Send {
     fn append_round(&self, round: &AgentRound) -> Result<()>;
     /// All persisted agent rounds, in append order.
     fn rounds(&self) -> Result<Vec<AgentRound>>;
+    /// Clear the daemon record from the previously bound review after transfer.
+    fn clear_review_daemon(&self, _directory: &std::path::Path) -> Result<()> {
+        Ok(())
+    }
     /// Carries private state into a new shared review directory.
     fn carry_forward_into(&self, target: &std::path::Path) -> Result<()> {
         self.bind_review_dir(target)

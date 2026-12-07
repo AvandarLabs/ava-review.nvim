@@ -124,14 +124,7 @@ fn initial_agent_answers(command: &Command, env: TargetEnv<'_>) -> Option<(&'sta
             ),
             env,
         ),
-        Command::Checkout { .. }
-        | Command::Local { .. }
-        | Command::Guide
-        | Command::Owners
-        | Command::Prs { .. }
-        | Command::Repos { .. }
-        | Command::Serve { .. }
-        | Command::StatePath { .. } => None,
+        _ => None,
     }
 }
 

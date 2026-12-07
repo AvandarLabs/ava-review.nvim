@@ -1,3 +1,5 @@
+use crate::ports::Workspace;
+
 use super::*;
 
 #[test]

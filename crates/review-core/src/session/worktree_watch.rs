@@ -81,21 +81,7 @@ impl ReviewSession {
             return Ok(None);
         };
         let mut changed_paths = collect_changed_digest_paths(previous_digests, &current_digests);
-        if self.is_staged_scope()
-            || self.scope_kind() == review_protocol::addressing::ScopeKind::Working
-        {
-            let previous_files = self.local_files.clone();
-            if self.refresh_local_files() {
-                changed_paths.extend(
-                    previous_files
-                        .into_iter()
-                        .chain(self.local_files.iter().cloned())
-                        .map(|file| file.path),
-                );
-                changed_paths.sort_unstable();
-                changed_paths.dedup();
-            }
-        }
+        self.include_index_scope_file_changes(&mut changed_paths);
         if changed_paths.is_empty() {
             self.poll_worktree_status_change();
             return Ok(None);
@@ -121,6 +107,24 @@ impl ReviewSession {
             });
         }
         Ok(Some(changed_paths))
+    }
+
+    fn include_index_scope_file_changes(&mut self, changed_paths: &mut Vec<String>) {
+        if self.is_staged_scope()
+            || self.scope_kind() == review_protocol::addressing::ScopeKind::Working
+        {
+            let previous_files = self.local_files.clone();
+            if self.refresh_local_files() {
+                changed_paths.extend(
+                    previous_files
+                        .into_iter()
+                        .chain(self.local_files.iter().cloned())
+                        .map(|file| file.path),
+                );
+                changed_paths.sort_unstable();
+                changed_paths.dedup();
+            }
+        }
     }
 
     /// Re-anchors local threads touching `changed_paths`, saves updated thread

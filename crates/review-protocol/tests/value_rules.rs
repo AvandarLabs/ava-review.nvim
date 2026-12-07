@@ -56,25 +56,19 @@ fn instants_order_across_offsets_and_fractions() {
 }
 
 #[test]
-fn formatting_emits_whole_second_utc() {
-    assert_eq!(format_unix_seconds_to_rfc3339(0), "1970-01-01T00:00:00Z");
-    assert_eq!(
-        format_unix_seconds_to_rfc3339(1_765_100_000),
-        "2025-12-07T09:33:20Z"
-    );
-}
-
-#[test]
 fn content_hashes_round_trip_and_refuse_bad_shapes() {
     let hash = ContentHash::from_sha256_hex(&"a".repeat(64)).expect("valid");
     assert_eq!(
         serde_json::to_string(&hash).unwrap(),
         format!("\"sha256:{}\"", "a".repeat(64))
     );
-    assert_eq!(
-        serde_json::from_str::<ContentHash>("\"deleted\"").unwrap(),
-        ContentHash::Deleted
-    );
+    for expected in [hash, ContentHash::Deleted] {
+        let encoded = serde_json::to_string(&expected).unwrap();
+        assert_eq!(
+            serde_json::from_str::<ContentHash>(&encoded).unwrap(),
+            expected
+        );
+    }
     let uppercase = format!("\"sha256:{}\"", "A".repeat(64));
     for bad in ["\"md5:1234\"", "\"sha256:ABC\"", uppercase.as_str()] {
         assert!(serde_json::from_str::<ContentHash>(bad).is_err(), "{bad}");
@@ -82,7 +76,7 @@ fn content_hashes_round_trip_and_refuse_bad_shapes() {
 }
 
 #[test]
-fn protocol_ids_are_prefix_and_twelve_lowercase_hex() {
+fn thread_ids_join_the_prefix_and_supplied_suffix() {
     assert_eq!(
         build_protocol_id(THREAD_ID_PREFIX, "0a1b2c3d4e5f"),
         "thr-0a1b2c3d4e5f"

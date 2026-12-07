@@ -88,7 +88,7 @@ fn contention_times_out_naming_a_foreign_holder_written_as_the_helper_writes_it(
 }
 
 #[test]
-fn a_31_second_old_lock_is_evicted_once_and_acquired() {
+fn a_31_second_old_lock_is_evicted_and_acquired() {
     let directory = tempfile::tempdir().unwrap();
     let lock_path = directory.path().join("threads.lock");
     let file = std::fs::File::create(&lock_path).unwrap();

@@ -4,11 +4,11 @@ use std::collections::BTreeSet;
 
 use anyhow::{Context, Result, ensure};
 use review_model::{AnchorKind, Event, ProtocolWarning, PullRequest, SessionView, Side};
-use review_protocol::identity::create_review_identity_from_inputs;
+use review_protocol::identity::{ReviewIdentity, create_review_identity_from_inputs};
 
 use super::{ReviewSession, SessionTarget};
 use crate::{
-    ports::{CopyMergeRequest, PrIndexEntry, ReviewDirRequest},
+    ports::{CopyMergeReport, CopyMergeRequest, PrIndexEntry, ReviewDirRequest},
     reanchor::extract_snapshot_from_text,
 };
 
@@ -76,44 +76,19 @@ impl ReviewSession {
             &inputs,
             comparison,
         )?;
-        if source.review_dir == target.review_dir {
-            protocol.directory.bind_pr_owner(&ReviewDirRequest {
-                identity: &target,
-                pr,
-            })?;
-            if let Err(error) = protocol.directory.record_index(&ReviewDirRequest {
-                identity: &target,
-                pr,
-            }) {
-                self.protocol.warnings.push(ProtocolWarning {
-                    file: None,
-                    message: format!("{error:#}"),
-                });
-            }
-            return Ok(());
-        }
-        let report = protocol.directory.prepare(&ReviewDirRequest {
+        let request = ReviewDirRequest {
             identity: &target,
             pr,
-        })?;
-        let verified_left_thread_ids = self.verified_left_threads(new_base);
-        let merged = match protocol.canonical.copy_merge_into(&CopyMergeRequest {
-            target_review_dir: target.review_dir.clone(),
-            verified_left_thread_ids,
-        }) {
-            Ok(report) => report,
-            Err(error) => {
-                protocol.directory.release(&target);
-                return Err(error);
-            }
         };
-        if let Err(error) = self.ports.store.carry_forward_into(&target.review_dir) {
-            protocol.directory.release(&target);
-            protocol.canonical.bind_review_dir(&source.review_dir)?;
-            return Err(error);
+        if source.review_dir == target.review_dir {
+            return self.link_in_place(&request);
         }
-        protocol.directory.release(&source);
-        self.load_pinned_session(&target)?;
+        let report = protocol.directory.prepare(&request)?;
+        let merged = self.copy_retarget_state(&source, &target, new_base)?;
+        let retired = self.ports.store.clear_review_daemon(&source.review_dir);
+        if let Some(protocol) = self.ports.protocol.as_ref() {
+            protocol.directory.release(&source);
+        }
         let index = self.record_protocol_index(&target, pr);
         self.protocol.identity = Some(target);
         self.protocol.drift = None;
@@ -123,6 +98,7 @@ impl ReviewSession {
                 .warnings
                 .into_iter()
                 .chain(index.err().map(|error| format!("{error:#}")))
+                .chain(retired.err().map(|error| format!("{error:#}")))
                 .chain(merged.divergent_thread_ids.into_iter().map(|id| {
                     format!(
                         "The destination already has a different thread {id}. Its version was kept."
@@ -135,6 +111,63 @@ impl ReviewSession {
         );
         self.refresh_retargeted_session();
         Ok(())
+    }
+
+    fn link_in_place(&mut self, request: &ReviewDirRequest<'_>) -> Result<()> {
+        let protocol = self
+            .ports
+            .protocol
+            .as_ref()
+            .context("missing protocol store")?;
+        protocol.directory.bind_pr_owner(request)?;
+        if let Err(error) = protocol.directory.record_index(request) {
+            self.protocol.warnings.push(ProtocolWarning {
+                file: None,
+                message: format!("{error:#}"),
+            });
+        }
+        Ok(())
+    }
+
+    fn copy_retarget_state(
+        &mut self,
+        source: &ReviewIdentity,
+        target: &ReviewIdentity,
+        new_base: Option<&str>,
+    ) -> Result<CopyMergeReport> {
+        let protocol = self
+            .ports
+            .protocol
+            .as_ref()
+            .context("missing protocol store")?;
+        let verified_left_thread_ids = self.verified_left_threads(new_base);
+        let merged = match protocol.canonical.copy_merge_into(&CopyMergeRequest {
+            target_review_dir: target.review_dir.clone(),
+            verified_left_thread_ids,
+        }) {
+            Ok(report) => report,
+            Err(error) => {
+                protocol.directory.release(target);
+                return Err(error);
+            }
+        };
+        let prepared = self
+            .ports
+            .store
+            .carry_forward_into(&target.review_dir)
+            .and_then(|()| self.load_pinned_session(target));
+        if let Err(error) = prepared {
+            let protocol = self
+                .ports
+                .protocol
+                .as_ref()
+                .context("missing protocol store")?;
+            protocol.directory.release(target);
+            protocol.canonical.bind_review_dir(&source.review_dir)?;
+            self.ports.store.bind_review_dir(&source.review_dir)?;
+            return Err(error);
+        }
+        Ok(merged)
     }
 
     fn refresh_retargeted_session(&mut self) {

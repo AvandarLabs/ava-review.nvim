@@ -220,6 +220,14 @@ impl ReviewStore for FsStore {
             .collect()
     }
 
+    fn clear_review_daemon(&self, directory: &Path) -> Result<()> {
+        let source = Self::new(directory.join(review_protocol::identity::PRIVATE_DIR_NAME));
+        let mut saved = source.load()?;
+        saved.session.pid = None;
+        saved.session.socket = None;
+        source.save(&saved)
+    }
+
     fn carry_forward_into(&self, target: &Path) -> Result<()> {
         private::carry(self, target)
     }

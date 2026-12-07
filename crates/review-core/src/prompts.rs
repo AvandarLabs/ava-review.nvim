@@ -9,6 +9,7 @@ use crate::agent::append_thread_item;
 
 const BOUNDARIES: &str = "Never push, never merge, and never touch GitHub.";
 
+/// Builds the skill prompt for exactly the selected local threads.
 pub fn respond(identity: &ReviewIdentity, kind: AgentKind, threads: &[&Thread]) -> String {
     let target = skill_invocation(identity, kind, "respond");
     let ids = threads
@@ -38,6 +39,7 @@ pub fn respond(identity: &ReviewIdentity, kind: AgentKind, threads: &[&Thread]) 
     prompt
 }
 
+/// Builds the local-diff critique prompt for the pinned review.
 pub fn critique(identity: &ReviewIdentity, kind: AgentKind) -> String {
     let target = skill_invocation(identity, kind, "critique");
     let directory = identity.review_dir.display();
@@ -46,6 +48,7 @@ pub fn critique(identity: &ReviewIdentity, kind: AgentKind) -> String {
     )
 }
 
+/// Builds the Prepare-mode prompt for the pinned review.
 pub fn prep(identity: &ReviewIdentity, kind: AgentKind) -> String {
     let target = skill_invocation(identity, kind, "prep");
     let directory = identity.review_dir.display();

@@ -27,10 +27,12 @@ pub struct PrivateState {
 }
 
 impl PrivateState {
+    /// Returns current refusals for the viewer warning display.
     pub fn warnings(&self) -> Vec<String> {
         self.warnings.values().cloned().collect()
     }
 
+    /// Loads each private envelope and defaults unreadable versioned bodies.
     pub fn load(&mut self, directory: &Path) -> Result<StoreSnapshot> {
         let session = self.read(directory, SESSION)?;
         let registry = self.read(directory, GITHUB)?;
@@ -45,6 +47,7 @@ impl PrivateState {
         })
     }
 
+    /// Saves changed healthy envelopes and reports rejected files.
     pub fn save(&mut self, directory: &Path, snapshot: &StoreSnapshot) -> Result<()> {
         let ui = Ui {
             collapsed_dirs: snapshot.local.collapsed_dirs.clone(),

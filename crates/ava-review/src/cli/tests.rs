@@ -296,7 +296,17 @@ fn comparison_and_base_together_are_a_usage_error() {
         "main",
     ])
     .unwrap_err();
-    assert_eq!(error.exit_code(), 2);
+    assert_eq!(error.kind(), clap::error::ErrorKind::ArgumentConflict);
+}
+
+#[test]
+fn a_reply_comparison_conflicts_with_explicit_pr_selection() {
+    for (option, value) in [("--comparison", "."), ("--pr", "7")] {
+        assert!(
+            Cli::try_parse_from(["ava-review", "reply", "loc-1", "--body", "x", option, value])
+                .is_ok()
+        );
+    }
     let error = Cli::try_parse_from([
         "ava-review",
         "reply",
@@ -309,5 +319,5 @@ fn comparison_and_base_together_are_a_usage_error() {
         "7",
     ])
     .unwrap_err();
-    assert_eq!(error.exit_code(), 2);
+    assert_eq!(error.kind(), clap::error::ErrorKind::ArgumentConflict);
 }

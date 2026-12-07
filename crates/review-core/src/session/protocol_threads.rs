@@ -187,28 +187,7 @@ impl ReviewSession {
 /// Converts a canonical thread into its viewer representation.
 #[must_use]
 pub fn protocol_thread_to_wire(thread: &ProtocolThread, private: Option<&Thread>) -> Thread {
-    let messages = thread
-        .messages
-        .iter()
-        .map(|message| {
-            let mut wire = Message::create_with_sync(
-                &message.id,
-                &message.author,
-                &message.body,
-                &message.created_at,
-                None,
-            );
-            wire.updated.clone_from(&message.updated_at);
-            wire.author_role = Some(message.author_role);
-            wire.viewer_did_author = message.author_role == AuthorRole::Human;
-            if let Some(previous) =
-                private.and_then(|thread| thread.messages.iter().find(|item| item.id == message.id))
-            {
-                wire.reactions.clone_from(&previous.reactions);
-            }
-            wire
-        })
-        .collect::<Vec<_>>();
+    let messages = protocol_messages_to_wire(thread, private);
     let agent = if messages
         .last()
         .is_some_and(|last| last.author_role == Some(AuthorRole::Agent))
@@ -238,6 +217,31 @@ pub fn protocol_thread_to_wire(thread: &ProtocolThread, private: Option<&Thread>
         agent: Some(agent),
         promoted_to: private.and_then(|thread| thread.promoted_to.clone()),
     }
+}
+
+fn protocol_messages_to_wire(thread: &ProtocolThread, private: Option<&Thread>) -> Vec<Message> {
+    thread
+        .messages
+        .iter()
+        .map(|message| {
+            let mut wire = Message::create_with_sync(
+                &message.id,
+                &message.author,
+                &message.body,
+                &message.created_at,
+                None,
+            );
+            wire.updated.clone_from(&message.updated_at);
+            wire.author_role = Some(message.author_role);
+            wire.viewer_did_author = message.author_role == AuthorRole::Human;
+            if let Some(previous) =
+                private.and_then(|thread| thread.messages.iter().find(|item| item.id == message.id))
+            {
+                wire.reactions.clone_from(&previous.reactions);
+            }
+            wire
+        })
+        .collect()
 }
 
 /// Converts an RPC anchor to the shared protocol shape.

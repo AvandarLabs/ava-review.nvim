@@ -18,7 +18,7 @@ fn load_vectors() -> Value {
 }
 
 #[test]
-fn slugify_cases_match() {
+fn slugify_matches_the_vendored_expected_slugs() {
     for case in load_vectors()["slugifyCases"].as_array().expect("array") {
         let max_len = usize::try_from(case["maxLen"].as_u64().expect("maxLen")).expect("fits");
         let actual = slugify(
@@ -35,7 +35,7 @@ fn slugify_cases_match() {
 }
 
 #[test]
-fn origin_url_cases_match() {
+fn origin_urls_match_vendored_owner_and_repo_pairs() {
     for case in load_vectors()["originUrlCases"].as_array().expect("array") {
         let actual = parse_origin_owner_repo(case["url"].as_str().expect("url"));
         let expected = case["expected"].as_array().map(|pair| {
@@ -49,7 +49,7 @@ fn origin_url_cases_match() {
 }
 
 #[test]
-fn review_path_cases_match() {
+fn review_identities_match_vendored_path_components() {
     for case in load_vectors()["reviewPathCases"].as_array().expect("array") {
         let state = StateRootInputs {
             xdg_state_home: case["xdgStateHome"].as_str().map(PathBuf::from),
@@ -111,9 +111,9 @@ fn python_strip_trims_the_python_whitespace_set_only() {
 fn the_dot_git_rule_follows_the_helper_not_the_spec_prose() {
     // A separate Git dir whose basename is not `.git` names the repo by its own basename.
     let key = build_repo_key(None, Path::new("/srv/git/widgets.git")).expect("utf-8");
-    assert!(key.starts_with("_local/widgets-git-"), "{key}");
+    assert_eq!(key.rsplit_once('-').unwrap().0, "_local/widgets-git");
     let key = build_repo_key(None, Path::new("/work/widgets/.git")).expect("utf-8");
-    assert!(key.starts_with("_local/widgets-"), "{key}");
+    assert_eq!(key.rsplit_once('-').unwrap().0, "_local/widgets");
 }
 
 #[test]

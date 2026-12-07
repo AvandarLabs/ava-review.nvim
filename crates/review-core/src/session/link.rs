@@ -34,19 +34,21 @@ impl ReviewSession {
         // Fetch the full PR snapshot BEFORE retargeting the store so a network
         // failure leaves the local session and on-disk state untouched.
         let snapshot = self.ports.forge.fetch(&pr)?;
+        self.retarget_linked_state(&pr)?;
+        self.ports.forge.pin_repo(&pr.owner, &pr.repo);
+        self.target = SessionTarget::Pr { number: pr.number };
+        self.has_checked_reopen_head = true;
+        let view = self.apply_pull(pr, snapshot, now, false)?;
+        if self.ports.protocol.is_none() {
+            let _ = self.ports.store.finalize_retarget();
+        }
+        Ok(view)
+    }
+
+    fn retarget_linked_state(&mut self, pr: &review_model::PullRequest) -> Result<()> {
         if self.ports.protocol.is_some() {
-            if let Some(saved) = &self.saved.session.pr {
-                anyhow::ensure!(
-                    saved.owner.eq_ignore_ascii_case(&pr.owner)
-                        && saved.repo.eq_ignore_ascii_case(&pr.repo)
-                        && saved.number == pr.number,
-                    "the private GitHub state belongs to {}/{}#{}. Open the requested PR on its own checkout branch",
-                    saved.owner,
-                    saved.repo,
-                    saved.number
-                );
-            }
-            self.retarget_to_protocol_pr(&pr)?;
+            self.ensure_cached_pr_matches(pr)?;
+            self.retarget_to_protocol_pr(pr)?;
             self.threads
                 .retain(|thread| thread.origin == review_model::Origin::Local);
             self.threads.extend(self.saved.registry.threads.clone());
@@ -57,14 +59,7 @@ impl ReviewSession {
         {
             self.merge_preexisting_pr_snapshot(prior);
         }
-        self.ports.forge.pin_repo(&pr.owner, &pr.repo);
-        self.target = SessionTarget::Pr { number: pr.number };
-        self.has_checked_reopen_head = true;
-        let view = self.apply_pull(pr, snapshot, now, false)?;
-        if self.ports.protocol.is_none() {
-            let _ = self.ports.store.finalize_retarget();
-        }
-        Ok(view)
+        Ok(())
     }
 
     fn merge_preexisting_pr_snapshot(&mut self, prior: StoreSnapshot) {

@@ -57,7 +57,7 @@ impl ReviewSession {
                     file.viewed
                 }
             },
-            |entry| viewed_to_wire(entry.state),
+            |entry| ViewedState::from_protocol(entry.state),
         )
     }
 
@@ -67,28 +67,7 @@ impl ReviewSession {
         local: &[String],
         is_viewed: bool,
     ) -> Result<SessionView> {
-        let updated_at = self.viewed_timestamp();
-        let state = if is_viewed {
-            ViewedStateValue::Viewed
-        } else {
-            ViewedStateValue::Unviewed
-        };
-        let entries = linked
-            .iter()
-            .chain(local)
-            .map(|path| {
-                let content_hash = is_viewed.then(|| self.hash_viewed_path(path)).flatten();
-                (
-                    path.clone(),
-                    ViewedEntry {
-                        state,
-                        content_hash,
-                        updated_at: updated_at.clone(),
-                        source: ViewedSource::Local,
-                    },
-                )
-            })
-            .collect();
+        let entries = self.local_viewed_entries(linked.iter().chain(local), is_viewed);
         self.apply_protocol_viewed(&ViewedDelta::Set(entries))?;
         for path in linked {
             self.saved.registry.viewed_holds.remove(path);
@@ -108,6 +87,33 @@ impl ReviewSession {
             });
         }
         Ok(view)
+    }
+
+    fn local_viewed_entries<'a>(
+        &mut self,
+        paths: impl Iterator<Item = &'a String>,
+        is_viewed: bool,
+    ) -> Vec<(String, ViewedEntry)> {
+        let updated_at = self.viewed_timestamp();
+        let state = if is_viewed {
+            ViewedStateValue::Viewed
+        } else {
+            ViewedStateValue::Unviewed
+        };
+        paths
+            .map(|path| {
+                let content_hash = is_viewed.then(|| self.hash_viewed_path(path)).flatten();
+                (
+                    path.clone(),
+                    ViewedEntry {
+                        state,
+                        content_hash,
+                        updated_at: updated_at.clone(),
+                        source: ViewedSource::Local,
+                    },
+                )
+            })
+            .collect()
     }
 
     pub(super) fn reconcile_protocol_viewed(&mut self, incoming: &[ChangedFile]) {
@@ -151,30 +157,13 @@ impl ReviewSession {
     fn github_viewed_change(&mut self, file: &ChangedFile) -> Option<ViewedCas> {
         let path = &file.path;
         let expected = self.protocol.viewed.files.get(path).cloned();
-        if self.saved.registry.queued_viewed.contains_key(path) {
-            return None;
-        }
         let is_local_dismissal = expected.as_ref().is_some_and(|entry| {
             entry.state == ViewedStateValue::Dismissed && entry.source == ViewedSource::Local
         });
-        if file.viewed == ViewedState::Viewed
-            && (self.saved.registry.viewed_holds.contains(path) || is_local_dismissal)
-        {
-            self.saved.registry.viewed_holds.insert(path.clone());
+        if self.keep_local_viewed(file, expected.as_ref(), is_local_dismissal) {
             return None;
         }
-        self.saved.registry.viewed_holds.remove(path);
-        if let Some(entry) = &expected
-            && entry.state == ViewedStateValue::Viewed
-            && entry.source == ViewedSource::Local
-            && entry.content_hash.is_some()
-            && file.viewed != ViewedState::Viewed
-            && self.hash_viewed_path(path) == entry.content_hash
-        {
-            self.saved.registry.queued_viewed.insert(path.clone(), true);
-            return None;
-        }
-        let state = wire_to_viewed(file.viewed);
+        let state = file.viewed.to_protocol();
         if expected
             .as_ref()
             .map_or(ViewedStateValue::Unviewed, |entry| entry.state)
@@ -201,6 +190,36 @@ impl ReviewSession {
             expected,
             entry,
         })
+    }
+
+    fn keep_local_viewed(
+        &mut self,
+        file: &ChangedFile,
+        expected: Option<&ViewedEntry>,
+        is_local_dismissal: bool,
+    ) -> bool {
+        let path = &file.path;
+        if self.saved.registry.queued_viewed.contains_key(path) {
+            return true;
+        }
+        if file.viewed == ViewedState::Viewed
+            && (self.saved.registry.viewed_holds.contains(path) || is_local_dismissal)
+        {
+            self.saved.registry.viewed_holds.insert(path.clone());
+            return true;
+        }
+        self.saved.registry.viewed_holds.remove(path);
+        if let Some(entry) = expected
+            && entry.state == ViewedStateValue::Viewed
+            && entry.source == ViewedSource::Local
+            && entry.content_hash.is_some()
+            && file.viewed != ViewedState::Viewed
+            && self.hash_viewed_path(path) == entry.content_hash
+        {
+            self.saved.registry.queued_viewed.insert(path.clone(), true);
+            return true;
+        }
+        false
     }
 
     pub(super) fn dismiss_protocol_viewed(&mut self, paths: &[String]) -> Result<bool> {
@@ -237,10 +256,10 @@ impl ReviewSession {
     }
 
     fn dismiss_viewed_change(&mut self, path: &str) -> Option<ViewedCas> {
-        let current = self.protocol.viewed.files.get(path)?.clone();
-        if current.state != ViewedStateValue::Viewed
-            || current.content_hash.is_none()
-            || self.hash_viewed_path(path)? == *current.content_hash.as_ref()?
+        let current_entry = self.protocol.viewed.files.get(path)?.clone();
+        if current_entry.state != ViewedStateValue::Viewed
+            || current_entry.content_hash.is_none()
+            || self.hash_viewed_path(path)? == *current_entry.content_hash.as_ref()?
         {
             return None;
         }
@@ -248,11 +267,11 @@ impl ReviewSession {
             state: ViewedStateValue::Dismissed,
             source: ViewedSource::Local,
             updated_at: self.viewed_timestamp(),
-            ..current.clone()
+            ..current_entry.clone()
         };
         Some(ViewedCas {
             path: path.into(),
-            expected: Some(current),
+            expected: Some(current_entry),
             entry,
         })
     }
@@ -298,21 +317,5 @@ impl ReviewSession {
 
     fn viewed_timestamp(&self) -> String {
         format_unix_seconds_to_rfc3339(self.ports.clock.now())
-    }
-}
-
-const fn viewed_to_wire(state: ViewedStateValue) -> ViewedState {
-    match state {
-        ViewedStateValue::Viewed => ViewedState::Viewed,
-        ViewedStateValue::Unviewed => ViewedState::Unviewed,
-        ViewedStateValue::Dismissed => ViewedState::Dismissed,
-    }
-}
-
-const fn wire_to_viewed(state: ViewedState) -> ViewedStateValue {
-    match state {
-        ViewedState::Viewed => ViewedStateValue::Viewed,
-        ViewedState::Unviewed => ViewedStateValue::Unviewed,
-        ViewedState::Dismissed => ViewedStateValue::Dismissed,
     }
 }

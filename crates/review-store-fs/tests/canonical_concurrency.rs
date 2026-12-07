@@ -28,13 +28,13 @@ fn write_batch(review_dir: &std::path::Path, label: &str) {
     }
 }
 
-/// Child-process mode: a no-op unless the parent test set the env var.
+/// Subprocess writer launched by the concurrency test.
 #[test]
+#[ignore = "subprocess entry point for the concurrency test"]
 fn child_writer_mode() {
-    if let Ok(directory) = std::env::var(CHILD_ENV) {
-        let label = std::env::var("AVA_REVIEW_CANONICAL_CHILD_LABEL").unwrap();
-        write_batch(std::path::Path::new(&directory), &label);
-    }
+    let directory = std::env::var(CHILD_ENV).expect("child review directory");
+    let label = std::env::var("AVA_REVIEW_CANONICAL_CHILD_LABEL").expect("child writer label");
+    write_batch(std::path::Path::new(&directory), &label);
 }
 
 #[test]
@@ -44,7 +44,7 @@ fn threads_and_child_processes_never_lose_a_write() {
     let mut children: Vec<_> = (0..4)
         .map(|index| {
             Command::new(std::env::current_exe().unwrap())
-                .args(["--exact", "child_writer_mode", "--nocapture"])
+                .args(["--ignored", "--exact", "child_writer_mode", "--nocapture"])
                 .env(CHILD_ENV, &review_dir)
                 .env("AVA_REVIEW_CANONICAL_CHILD_LABEL", format!("child{index}"))
                 .spawn()

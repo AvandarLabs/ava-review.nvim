@@ -102,6 +102,7 @@ fn is_inactive(directory: &Path) -> Result<bool> {
     Ok(!socket_live && !pid_alive)
 }
 
+/// Returns the preserved archive path for an old session name.
 pub fn archive_path(bucket: &Path, name: &str) -> PathBuf {
     bucket.join(PRIVATE_DIR_NAME).join("legacy").join(name)
 }

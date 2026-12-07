@@ -2,6 +2,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use anyhow::Result;
 use serde::{Deserialize, Serialize};
 
 use crate::reanchor::collect_changed_digest_paths;
@@ -77,4 +78,36 @@ fn collect_rename_paths(renames: &[PathRename]) -> Vec<String> {
         .into_iter()
         .map(str::to_owned)
         .collect()
+}
+
+impl super::ReviewSession {
+    pub(super) fn migrate_shared_renames(
+        &mut self,
+        renames: &[PathRename],
+    ) -> Result<(bool, bool, bool)> {
+        use review_protocol::delta::{threads::ThreadsDelta, viewed::ViewedDelta};
+        if renames.is_empty() {
+            return Ok((false, false, false));
+        }
+        let original_threads = self.protocol.threads.clone();
+        let original_viewed = self.protocol.viewed.clone();
+        for rename in renames {
+            self.apply_protocol_threads(&ThreadsDelta::RenameFile {
+                from: rename.old_path.clone(),
+                to: rename.new_path.clone(),
+            })?;
+        }
+        self.apply_protocol_viewed(&ViewedDelta::RenameUncontestedKeys(
+            renames
+                .iter()
+                .map(|rename| (rename.old_path.clone(), rename.new_path.clone()))
+                .collect(),
+        ))?;
+        let collapsed = self.rewrite_collapsed_directories(renames);
+        Ok((
+            self.protocol.threads != original_threads,
+            self.protocol.viewed != original_viewed,
+            collapsed,
+        ))
+    }
 }

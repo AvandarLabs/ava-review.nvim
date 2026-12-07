@@ -179,10 +179,10 @@ pub fn execute_via_socket_or_store<T>(
 fn open_store_from_target(context: TargetContext<'_>) -> Result<(FsStore, FsCanonicalStore)> {
     let target = select_target(context.comparison, context.pr, context.repo)?;
     let cwd = env::current_dir().context("reading the current directory")?;
-    let dir = resolve_directory(&target, &cwd)?;
+    let review_dir = resolve_directory(&target, &cwd)?;
     let canonical = FsCanonicalStore::new_unbound();
-    canonical.bind_review_dir(&dir)?;
-    let store = FsStore::new(dir.join(review_protocol::identity::PRIVATE_DIR_NAME));
+    canonical.bind_review_dir(&review_dir)?;
+    let store = FsStore::new(review_dir.join(review_protocol::identity::PRIVATE_DIR_NAME));
     Ok((store, canonical))
 }
 

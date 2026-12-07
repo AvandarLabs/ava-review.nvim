@@ -167,33 +167,6 @@ impl ReviewSession {
         Ok(view)
     }
 
-    fn migrate_shared_renames(&mut self, renames: &[PathRename]) -> Result<(bool, bool, bool)> {
-        use review_protocol::delta::{threads::ThreadsDelta, viewed::ViewedDelta};
-        if renames.is_empty() {
-            return Ok((false, false, false));
-        }
-        let original_threads = self.protocol.threads.clone();
-        let original_viewed = self.protocol.viewed.clone();
-        for rename in renames {
-            self.apply_protocol_threads(&ThreadsDelta::RenameFile {
-                from: rename.old_path.clone(),
-                to: rename.new_path.clone(),
-            })?;
-        }
-        self.apply_protocol_viewed(&ViewedDelta::RenameUncontestedKeys(
-            renames
-                .iter()
-                .map(|rename| (rename.old_path.clone(), rename.new_path.clone()))
-                .collect(),
-        ))?;
-        let collapsed = self.rewrite_collapsed_directories(renames);
-        Ok((
-            self.protocol.threads != original_threads,
-            self.protocol.viewed != original_viewed,
-            collapsed,
-        ))
-    }
-
     /// Transitions any local-only `Viewed` file in `changed_paths` to `Dismissed`
     /// and expands only the collapsed ancestor directories needed to reveal it.
     pub(super) fn dismiss_edited_local_viewed(&mut self, changed_paths: &[String]) -> Result<bool> {

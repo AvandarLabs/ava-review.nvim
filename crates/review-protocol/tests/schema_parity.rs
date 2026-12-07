@@ -105,11 +105,30 @@ fn cross_field_fixtures_pass_the_schema_and_fail_the_rust_validator() {
 #[test]
 fn every_invalid_fixture_is_classified_in_exactly_one_layer() {
     let expectations = read_json(&root().join("invalid_expectations.json"));
-    let total: usize = expectations
+    let expected = expectations
         .as_object()
-        .expect("object")
-        .values()
-        .map(|cases| cases.as_object().expect("object").len())
-        .sum();
-    assert_eq!(SCHEMA_LAYER.len() + CROSS_FIELD_LAYER.len(), total);
+        .unwrap()
+        .iter()
+        .flat_map(|(kind, cases)| {
+            cases
+                .as_object()
+                .unwrap()
+                .keys()
+                .map(move |name| (kind.as_str(), name.as_str()))
+        })
+        .collect::<std::collections::BTreeSet<_>>();
+    let classified = SCHEMA_LAYER
+        .iter()
+        .copied()
+        .chain(
+            CROSS_FIELD_LAYER
+                .iter()
+                .map(|(kind, name, _)| (*kind, *name)),
+        )
+        .collect::<std::collections::BTreeSet<_>>();
+    assert_eq!(
+        classified.len(),
+        SCHEMA_LAYER.len() + CROSS_FIELD_LAYER.len()
+    );
+    assert_eq!(expected, classified);
 }

@@ -21,6 +21,7 @@ pub enum CliTarget {
     DefaultComparison,
 }
 
+/// Resolves explicit comparison flags and the legacy HEAD alias.
 pub fn comparison_from_flags(
     comparison: Option<&str>,
     base: Option<&str>,
@@ -48,6 +49,7 @@ fn parse_comparison(label: &str) -> Result<String> {
     Ok(scope.comparison)
 }
 
+/// Resolves the flags before environment defaults for an offline command.
 pub fn select_target(
     comparison: Option<&str>,
     pr: Option<u64>,
@@ -83,6 +85,7 @@ fn nonempty_env(name: &str) -> Option<String> {
     env::var(name).ok().filter(|value| !value.trim().is_empty())
 }
 
+/// Finds the review directory from the checkout or private PR index.
 pub fn resolve_directory(target: &CliTarget, current: &Path) -> Result<PathBuf> {
     match target {
         CliTarget::Comparison(label) => Ok(resolve_identity(current, label)?.review_dir),
@@ -116,6 +119,7 @@ pub fn resolve_directory(target: &CliTarget, current: &Path) -> Result<PathBuf> 
     }
 }
 
+/// Builds the canonical address for an explicit checkout comparison.
 pub fn resolve_identity(worktree: &Path, label: &str) -> Result<ReviewIdentity> {
     create_review_identity_from_inputs(
         &super::state_root_inputs()?,
@@ -124,6 +128,7 @@ pub fn resolve_identity(worktree: &Path, label: &str) -> Result<ReviewIdentity> 
     )
 }
 
+/// Probes the local checkout and returns its effective comparison.
 pub fn inspect_comparison(
     worktree: &Path,
     comparison: Option<&str>,

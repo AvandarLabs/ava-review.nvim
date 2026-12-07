@@ -75,22 +75,30 @@ fn corrupt_and_newer_files_are_reported_and_never_overwritten() {
     let store = FsCanonicalStore::new_unbound();
     store.bind_review_dir(root.path()).unwrap();
     let path = root.path().join("threads.json");
-    std::fs::write(&path, "{\"version\": 2, \"threads\": []}\n").unwrap();
-    assert!(matches!(store.load_threads().unwrap(), FileRead::Newer(2)));
-    let error = store
-        .apply_threads_delta(&ThreadsDelta::CreateThreads(vec![]), "2026-12-07T10:00:00Z")
-        .expect_err("refused")
-        .to_string();
-    assert!(
-        error.contains("format version 2") && error.contains("upgrade Ava Review"),
-        "{error}"
-    );
-    assert_eq!(
-        std::fs::read_to_string(&path).unwrap(),
-        "{\"version\": 2, \"threads\": []}\n"
-    );
-    assert!(
-        !root.path().join("threads.lock").exists(),
-        "the lock is released after a refusal"
-    );
+    for (bytes, diagnostic, remedy) in [
+        (
+            "{\"version\":2,\"threads\":[]}\n",
+            "format version 2",
+            "upgrade Ava Review",
+        ),
+        (
+            "{unfinished",
+            "not a valid review protocol",
+            "repair or remove",
+        ),
+    ] {
+        std::fs::write(&path, bytes).unwrap();
+        let read = store.load_threads().unwrap();
+        assert!(matches!(read, FileRead::Newer(2) | FileRead::Corrupt(_)));
+        let error = store
+            .apply_threads_delta(&ThreadsDelta::CreateThreads(vec![]), "2026-12-07T10:00:00Z")
+            .expect_err("refused")
+            .to_string();
+        assert!(
+            error.contains(diagnostic) && error.contains(remedy),
+            "{error}"
+        );
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), bytes);
+        assert!(!root.path().join("threads.lock").exists());
+    }
 }

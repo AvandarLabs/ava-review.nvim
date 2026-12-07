@@ -49,6 +49,19 @@ pub fn run_command(command: &Command, theme: Theme) -> Result<()> {
             worktree_cmd.as_deref(),
             theme,
         ),
+        Command::Guide => guide::run(),
+        Command::Owners => owners::run(theme),
+        Command::Prs { repo, limit } => prs::run(repo.as_deref(), *limit, theme),
+        Command::Repos { owner, limit } => repos::run(owner.as_deref(), *limit, theme),
+        Command::Local { .. } | Command::Serve { .. } | Command::StatePath { .. } => {
+            run_comparison_command(command, theme)
+        }
+        other => run_agent_command(other, theme),
+    }
+}
+
+fn run_comparison_command(command: &Command, theme: Theme) -> Result<()> {
+    match command {
         Command::Local {
             comparison,
             base,
@@ -63,10 +76,6 @@ pub fn run_command(command: &Command, theme: Theme) -> Result<()> {
                 theme,
             )
         }
-        Command::Guide => guide::run(),
-        Command::Owners => owners::run(theme),
-        Command::Prs { repo, limit } => prs::run(repo.as_deref(), *limit, theme),
-        Command::Repos { owner, limit } => repos::run(owner.as_deref(), *limit, theme),
         Command::Serve {
             comparison,
             pr,
@@ -94,7 +103,7 @@ pub fn run_command(command: &Command, theme: Theme) -> Result<()> {
             let comparison = target::comparison_from_flags(comparison.as_deref(), base.as_deref())?;
             state_path::run(*pr, repo.as_deref(), comparison.as_deref())
         }
-        other => run_agent_command(other, theme),
+        _ => unreachable!("handled by commands::run_command"),
     }
 }
 
@@ -167,14 +176,7 @@ fn run_agent_command(command: &Command, theme: Theme) -> Result<()> {
             theme,
             |target| prepass_write::run(input.as_deref(), target),
         ),
-        Command::Checkout { .. }
-        | Command::Local { .. }
-        | Command::Guide
-        | Command::Owners
-        | Command::Prs { .. }
-        | Command::Repos { .. }
-        | Command::Serve { .. }
-        | Command::StatePath { .. } => unreachable!("handled by commands::run_command"),
+        _ => unreachable!("handled by commands::run_command"),
     }
 }
 

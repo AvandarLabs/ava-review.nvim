@@ -41,7 +41,15 @@ fn linked_worktrees_use_the_canonical_common_dir_and_share_the_repo_key() {
     );
     let main_inputs = probe_review_address(&workspace).unwrap();
     let linked_inputs = probe_review_address(&linked).unwrap();
+    assert_eq!(
+        main_inputs.common_git_dir,
+        workspace.join(".git").canonicalize().unwrap()
+    );
     assert_eq!(main_inputs.common_git_dir, linked_inputs.common_git_dir);
+    assert_eq!(
+        build_repo_key(None, &main_inputs.common_git_dir).unwrap(),
+        build_repo_key(None, &linked_inputs.common_git_dir).unwrap()
+    );
     assert_ne!(main_inputs.repo_root, linked_inputs.repo_root);
     assert_eq!(main_inputs.branch, "main");
     assert_eq!(linked_inputs.branch, "other");

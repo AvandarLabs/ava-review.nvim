@@ -62,7 +62,7 @@ impl ReviewSession {
             return Ok(());
         };
         let observed = self.ports.workspace.probe_branch_input()?;
-        let next = (identity.branch != observed).then(|| DriftView {
+        let next_branch_drift = (identity.branch != observed).then(|| DriftView {
             kind: if observed.starts_with("detached-") {
                 DriftKind::DetachedHead
             } else {
@@ -71,8 +71,8 @@ impl ReviewSession {
             pinned: identity.branch.clone(),
             observed,
         });
-        if self.protocol.drift != next {
-            self.protocol.drift = next;
+        if self.protocol.drift != next_branch_drift {
+            self.protocol.drift = next_branch_drift;
             self.publish(&Event::ProtocolStateChanged {
                 view: Box::new(self.view()),
             });
@@ -85,13 +85,13 @@ impl ReviewSession {
             return;
         };
         let observed = format!("origin/{base_ref_name}");
-        let next = (identity.comparison != observed).then(|| DriftView {
+        let next_pr_base_drift = (identity.comparison != observed).then(|| DriftView {
             kind: DriftKind::PrBase,
             pinned: identity.comparison.clone(),
             observed,
         });
-        if self.protocol.pr_drift != next {
-            self.protocol.pr_drift = next;
+        if self.protocol.pr_drift != next_pr_base_drift {
+            self.protocol.pr_drift = next_pr_base_drift;
             self.publish(&Event::ProtocolStateChanged {
                 view: Box::new(self.view()),
             });
@@ -173,9 +173,18 @@ impl ReviewSession {
             identity: &identity,
             pr,
         })?;
-        self.ports.store.bind_review_dir(&identity.review_dir)?;
-        protocol.canonical.bind_review_dir(&identity.review_dir)?;
-        self.load_pinned_session(&identity)?;
+        let prepared = self
+            .ports
+            .store
+            .bind_review_dir(&identity.review_dir)
+            .and_then(|()| protocol.canonical.bind_review_dir(&identity.review_dir));
+        let prepared = prepared.and_then(|()| self.load_pinned_session(&identity));
+        if let Err(error) = prepared {
+            if let Some(protocol) = self.ports.protocol.as_ref() {
+                protocol.directory.release(&identity);
+            }
+            return Err(error);
+        }
         let index = self.record_protocol_index(&identity, pr);
         self.protocol.identity = Some(identity);
         self.protocol.warnings = report
@@ -213,6 +222,9 @@ impl ReviewSession {
             saved.session.socket = daemon.socket;
         }
         saved.session.identity = Some(identity.clone());
+        if saved.session.pid.is_some() {
+            self.ports.store.save(&saved)?;
+        }
         self.sync = saved
             .session
             .last_synced_at
@@ -224,8 +236,22 @@ impl ReviewSession {
         };
         self.threads.extend(saved.local.threads.clone());
         self.saved = saved;
-        if self.saved.session.pid.is_some() {
-            self.ports.store.save(&self.saved)?;
+        Ok(())
+    }
+
+    pub(super) fn ensure_cached_pr_matches(&self, requested: &PullRequest) -> Result<()> {
+        if self.ports.protocol.is_some()
+            && let Some(saved) = &self.saved.session.pr
+        {
+            ensure!(
+                saved.owner.eq_ignore_ascii_case(&requested.owner)
+                    && saved.repo.eq_ignore_ascii_case(&requested.repo)
+                    && saved.number == requested.number,
+                "the private GitHub state belongs to {}/{}#{}. Open the requested PR on its own checkout branch",
+                saved.owner,
+                saved.repo,
+                saved.number
+            );
         }
         Ok(())
     }
@@ -265,6 +291,15 @@ impl ReviewSession {
 
     pub(super) fn protocol_view(&self) -> Option<ProtocolView> {
         self.ports.protocol.as_ref()?;
+        Some(ProtocolView {
+            identity: self.protocol.identity.as_ref().map(IdentityView::from),
+            is_paused: self.active_drift().is_some(),
+            drift: self.active_drift().cloned(),
+            warnings: self.protocol_warnings(),
+        })
+    }
+
+    fn protocol_warnings(&self) -> Vec<ProtocolWarning> {
         let mut warnings = self.protocol.warnings.clone();
         warnings.extend(self.ports.store.refused_files().into_iter().map(|message| {
             ProtocolWarning {
@@ -305,11 +340,6 @@ impl ReviewSession {
                 message: "Waiting for GitHub to report this pull request's base branch before writing review state.".into(),
             });
         }
-        Some(ProtocolView {
-            identity: self.protocol.identity.as_ref().map(IdentityView::from),
-            is_paused: self.active_drift().is_some(),
-            drift: self.active_drift().cloned(),
-            warnings,
-        })
+        warnings
     }
 }

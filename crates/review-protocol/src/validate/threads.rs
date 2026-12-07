@@ -183,6 +183,15 @@ fn validate_bounds(
             errors,
         );
     }
+    validate_line_numbers(anchor, kind, location, errors);
+}
+
+fn validate_line_numbers(
+    anchor: &Map<String, Value>,
+    kind: &str,
+    location: &str,
+    errors: &mut Vec<String>,
+) {
     let (start, end) = (anchor.get("start"), anchor.get("end"));
     if matches!(kind, "file" | "diff") {
         check(
@@ -254,6 +263,14 @@ fn validate_message<'a>(
         "must be 'human' or 'agent'",
         errors,
     );
+    validate_message_timestamps(message, location, errors);
+}
+
+fn validate_message_timestamps(
+    message: &Map<String, Value>,
+    location: &str,
+    errors: &mut Vec<String>,
+) {
     for field in ["createdAt", "updatedAt"] {
         check(
             is_timestamp(message.get(field)),

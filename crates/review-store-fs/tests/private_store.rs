@@ -15,6 +15,10 @@ fn private_files_are_versioned_and_exclude_shared_content() {
     thread.origin = Origin::Local;
     "private copy must not retain this body".clone_into(&mut thread.messages[0].body);
     snapshot.local.threads.push(thread);
+    snapshot.files.push(review_core::fakes::changed_file(
+        "src/viewed.rs",
+        review_model::ViewedState::Viewed,
+    ));
     store.save(&snapshot).unwrap();
     let private = root.path().join(".ava-review");
     for name in [
@@ -33,6 +37,9 @@ fn private_files_are_versioned_and_exclude_shared_content() {
             !String::from_utf8_lossy(&bytes).contains("private copy must not retain this body")
         );
     }
+    let stats: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(private.join("files.json")).unwrap()).unwrap();
+    assert!(stats["files"]["src/viewed.rs"].get("viewed").is_none());
     assert!(!private.join("local.json").exists());
     assert!(!private.join("viewed.json").exists());
 }
