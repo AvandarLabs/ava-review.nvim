@@ -196,6 +196,9 @@ impl ReviewSession {
         self.reconcile_viewed_and_local_files(&mut snapshot.files);
         self.sync = SyncState::Synced { at: now };
         self.split_and_save_threads()?;
+        if self.ports.protocol.is_some() && self.send_queued().0 {
+            self.ports.store.save(&self.saved)?;
+        }
         if self
             .pushed_head
             .as_ref()

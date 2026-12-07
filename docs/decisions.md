@@ -164,23 +164,12 @@ GitHub is unreachable later.
 
 ## The state files are versioned envelopes
 
-**Decision.** `session.json`, `viewed.json` and `github.json` each carry a
-top-level `"version"`. A file without one is corrupt, and a file with a newer
-version is refused and never overwritten.
-
-**Why.** The state outlives any one build, and later milestones add fields. An
-older build that rewrote a newer file would silently drop what it did not
-understand.
-
-**Consequences.** Changing a file's shape means bumping its version in
-`review-store-fs` and reading the old one. The files are still written one
-after the other, not as a set, and the state directory ignores the forge host
-and letter case; both are known limits for a later milestone. `github.json` is
-written first: the queue only shrinks after GitHub accepts a mark and only
-grows for a mark held locally, so a crash between files can resend a mark but
-never lose a refused one or revive one the reviewer undid. A crash can leave
-`viewed.json` behind the queue, so opening a session applies the queued marks
-to the saved files.
+Shared threads and viewed state use the upstream v1 envelopes. Viewer-private
+JSON uses separate v1 envelopes inside `.ava-review/`. Each file is validated
+and replaced independently. Refusing a corrupt or future shared document
+preserves its bytes and keeps GitHub features available. The repository key
+ignores the Git remote host and compares owner and repository names in lowercase,
+as required by the shared protocol.
 
 ## Queued viewed marks are sent in order, stopping at the first refusal
 
@@ -514,35 +503,15 @@ drafts and `:AvaReview submit` stay in sync.
 immediate replies without a `pullRequestReviewId`, or reviewers want an explicit
 toggle to hold replies as pending drafts even when no pending review exists.
 
-## CLI agent commands talk to the daemon socket first and fall back to local.lock
+## CLI agent commands retain the socket and share the offline store
 
-**Decision.** `ava-review threads`, `ava-review reply`, and
-`ava-review prepass-write` try the live daemon's Unix domain socket first
-(`--socket`, `$AVA_REVIEW_SOCKET`, or the socket recorded in `session.json`, with an
-explicit `--socket` failing loudly rather than falling back), and fall back to
-reading the store or mutating `local.json` under an exclusive `local.lock` file
-(`O_CREAT|O_EXCL`, 5 second wait, 30 second stale eviction) when no daemon is
-reachable. The daemon's socket accepts only `snapshot`, `threads`, `agentReply`,
-and `prepassWrite` (refusing all other RPC methods, including `shutdown`, with
-`-32600`), and flushes any events produced by socket mutations straight to the
-stdio stream so Neovim updates immediately.
+`threads`, `reply`, and `prepass-write` prefer a live daemon through an
+explicit socket, the environment, or the socket recorded in the viewer
+session. Without a daemon they address the same review directory and use
+`threads.lock`. The daemon socket still accepts only `snapshot`, `threads`,
+`agentReply`, and `prepassWrite`. File-based skills reach the same session
+through the protocol watcher.
 
-**Why.** When Neovim is open, the live `ava-review serve` process holds the
-authoritative in-memory session and must observe every agent reply or pre-pass
-write immediately so threads, badges, and counts redraw without polling disk.
-When the agent runs standalone or after `:AvaReview close`, no daemon is serving, so
-`local.lock` still lets `reply` and `prepass-write` update `local.json` safely
-without interleaving writes or corrupting atomic renames.
-
-**Consequences.** Any coding agent or hook running inside the session's shell
-cannot drive GitHub mutations or shut down the Neovim engine over the socket,
-while `agentReply` and `prepassWrite` still reach the live UI in real time.
-Offline writes wait up to 5 seconds for `local.lock` and take over locks older
-than 30 seconds if a prior CLI process crashed.
-
-**Revisit when.** Multiple concurrent frontends need full read/write session
-sharing over a socket rather than one Neovim stdio owner plus an agent helper
-channel.
 
 ## Two-phase agent dispatch confirms rounds only after bracketed paste succeeds
 
@@ -1592,3 +1561,35 @@ the reviewer sent.
 
 **Consequences.** The skills read and write the shared local state. The
 socket and CLI remain available for existing clients and fallback prompts.
+
+
+## Shared comparison directories and viewer state
+
+Resolve the directory from the origin, canonical Git common directory when
+there is no owner/repo, checked-out branch, and comparison. Linked sessions use
+`origin/<base>` and keep the GitHub base OID for the viewer diff. Fetch the
+matching origin tracking ref when origin is the PR's base repository and
+report differences that could affect a skill's diff.
+
+Pin the address while a review is open. Branch and PR base changes pause
+scope-dependent writes. Linking and explicit retargeting copy shared progress
+to the destination under both directories' locks. A conflicting thread ID
+keeps the destination copy, while viewed records use the newer timestamp.
+Inactive legacy directories are archived in the bucket's `.ava-review/`
+directory and imported once. Unknown legacy hashes stay null and queued
+GitHub intent is carried separately.
+
+## Viewed reconciliation and content hashes
+
+Use SHA-256 of the worktree content for viewed marks in every scope. Where
+GitHub still reports VIEWED after an edit, a private hold preserves the local
+DISMISSED state until the reviewer re-marks the file or GitHub changes its
+state. Pending local operations also take precedence over incoming marks.
+External source-local VIEWED and UNVIEWED marks go through the retry queue.
+
+## Staged index navigation
+
+Staged comparisons render HEAD against the index. Their current buffer is
+read-only and has a buffer-local `gf` that opens the separate worktree file.
+The file-comment palette action and mapping remain available on the index
+buffer, and ordinary review buffers keep their configured file-comment key.

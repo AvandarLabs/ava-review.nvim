@@ -46,10 +46,11 @@ read models the engine returns.
 | `review-model` | Domain types (pull requests, changed files, threads, local/GitHub origin, anchors, messages, reactions, review events, mention candidates, submit previews, agent rounds/profiles/plans, forge owner/repo discovery) and read models (`SessionView` with its file tree and `WorktreeStatus`, `PushResult`, `HeadMoveOutcome`, `FileDiffView`, `StreamView`, `SuggestedEdit`, `ThreadPreview`, `Event`). Pure data. |
 | `review-diff` | Line diffs (Histogram) and word diffs (Myers) between two texts through `similar`, suggestion extraction from local edits (`suggest.rs`), and the builders of `FileDiffView` and `StreamView` (with attached `ThreadPreview`s). Pure functions. |
 | `review-core` | The ports (`Forge`, `ReviewStore`, `Workspace`, `Clock`), bundled as one `Ports` value a session opens on, structured auth classification (`auth.rs`: `ForgeAuthError`, `AUTH_EXIT_CODE = 3`), the `ReviewSession` facade (one module per use case under `session/`), pure viewed, comment, re-anchoring, and agent prompt/guide rules, and the presenter that builds `SessionView`. The `fakes` feature adds in-memory fakes, `create_fake_ports`, and the port contract tests. |
-| `review-store-fs` | The `ReviewStore` adapter: one directory per PR, four versioned JSON files written atomically (`session.json`, `viewed.json`, `github.json`, `local.json`) plus `rounds.jsonl` and `local.lock` (see "State on disk"). |
+| `review-protocol` | Shared v1 types, validation, deterministic keys, and pure thread and viewed mutations. It has no Git or filesystem dependency. |
+| `review-store-fs` | Locked shared documents, private viewer envelopes, the PR lookup index, and legacy migration. |
 | `review-forge-github` | The `Forge` adapter: `gh pr view`, `gh api graphql` (queries and mutations for viewed marks, pending reviews, review threads, PR comments, edits, deletions, resolution, reactions, and review submission), `gh api` REST immediate thread replies with pending-review GraphQL fallback, owner/repository discovery (`discovery.rs`), and structured `ForgeAuthError` classification, with a 30 second timeout per call. Adapted from dif. |
 | `review-workspace-git` | Checks a PR out into a worktree: the default (`git worktree add` plus `gh pr checkout`) or a custom command that prints the path, plus on-demand managed repository clones under `$XDG_CACHE_HOME/ava-review/repos/<owner>/<repo>` (`cache.rs`) when checking out outside any local git repository. `GitWorkspace` is the `Workspace` adapter, opened at the worktree's root (`git rev-parse --show-toplevel`) so paths stay root-relative even when `serve` starts in a subdirectory: the merge base, `HEAD` and unlocked worktree dirty/ahead/behind status, a file at a commit (`git cat-file --batch`), a file on disk, renames (`git diff-index`), changed worktree files since base/commit, branch-safe `HEAD:refs/heads/<head_ref>` push, and auto-stash `--ff-only` fast-forward. Missing commits and pushes run unattended with a 90 second deadline. |
-| `review-rpc` | The JSON-RPC protocol (`PROTOCOL_VERSION = 14`, including `-32001` `AUTH_REQUIRED`, multi-path `setViewed`, `syncFailed.{authRequired, isBackground}`, `synced.{isBackground, delta}`, `agentReplied`, `agentPrepassWritten`, file `status`/`previousPath`, `FileDiffView.isDeleted`, and `prepareAgentLaunch.fresh`), stdio server (including `refreshWorktree`, `serve --local`, and `streamProgress` notifications during `stream`), allowlisted Unix domain socket listener, and background poller that syncs and retries linked PR sessions (`sync_background`, `flush_queued_background`) while always watching worktree files and git status for re-anchoring and live refresh. |
+| `review-rpc` | The JSON-RPC protocol (`PROTOCOL_VERSION = 15`, including `-32001` `AUTH_REQUIRED`, multi-path `setViewed`, `syncFailed.{authRequired, isBackground}`, `synced.{isBackground, delta}`, `agentReplied`, `agentPrepassWritten`, file `status`/`previousPath`, `FileDiffView.isDeleted`, and `prepareAgentLaunch.fresh`), stdio server (including `refreshWorktree`, `serve --local`, and `streamProgress` notifications during `stream`), allowlisted Unix domain socket listener, and background poller that syncs and retries linked PR sessions (`sync_background`, `flush_queued_background`) while always watching worktree files and git status for re-anchoring and live refresh. |
 
 ### Inside the crates
 
@@ -75,7 +76,7 @@ The modules worth knowing before changing a crate. Test fixtures
 | `review-core` `session/sync.rs` (with `session/sync/head_move.rs`) | `sync`: resend queued viewed marks, pull, reconcile concurrent edits and unflushed threads, replay queued comment ops, save, fast-forward and re-anchor non-conflicted local threads when `pr.head_sha` moves (`HeadMoved` before `Synced`, retaining `pending_head_move_from` to self-heal failed fast-forwards or saves on the next sync), and announce. A successful pull also runs `create_collapsed_dirs_after_pull`, expanding only the collapsed ancestor directories of a file that newly changes to `DISMISSED` on GitHub (leaving sibling subdirs and unchanged `DISMISSED`/`UNVIEWED` files collapsed, and pruning empty directories only once local files have been scanned) |
 | `review-core` `session/push.rs` | `push`: ahead/behind/dirty guards, pushing `HEAD` to `head_ref`, `PushedHead` tracking so GitHub `headRefOid` propagation lag or post-push sync failure does not report spurious `ahead` commits, and returning `PushResult` |
 | `review-core` `session/diffs.rs` | `file_diff`, `stream`, and `stream_with_progress` (invoking a pure Rust `(completed, total, path)` callback per file so `review-core` stays UI-free): the two sides of each diff, `BaseCache` keyed on `(base_sha, head_sha)` (merge base, renames, and base texts invalidated whenever `base_sha` or checked-out `HEAD` moves), and the 4 MiB size limit |
-| `review-core` `session/viewed.rs` | `set_viewed`, `set_viewed_paths`, and `flush_queued`: single or batched multi-path marks validate atomically, batch linked PR updates via `Forge::set_viewed_many` while updating local-only files in `local.json`, save once, and announce one `viewedChanged` event |
+| `review-core` `session/viewed.rs` | `set_viewed`, `set_viewed_paths`, and `flush_queued`: single or batched multi-path marks validate atomically, batch linked PR updates via `Forge::set_viewed_many` while writing shared marks in `viewed.json`, save once, and announce one `viewedChanged` event |
 | `review-core` `session/comments.rs` (with `session/comments/` `helpers.rs`, `helpers/optimistic.rs`, `queue/mod.rs`, `queue/prune.rs`, `reconcile.rs`, `replay.rs`) | GitHub comment creation, replies, edits, deletions, resolution, reactions, `retry_message`, origin-split anchor validation (`validate_github_anchor_file` blocking GitHub comments on local-only files until pushed vs `validate_local_anchor_file` allowing effective files), optimistic `tmp-*` IDs, FIFO queue replay, ID remapping (`id_map`), and `threadsChanged` announcements |
 | `review-core` `session/local.rs` | Local-only threads (`loc-*`): creation (`origin = local`), local replies, edits, deletions, resolution, reactions, `agent_reply` (marks thread `answered` and enforces non-local refusal), and `promote_thread` (creates GitHub comment with snapshot stripped and links `promotedTo`, refusing local-only files until pushed) |
 | `review-core` `session/local_files.rs` | Effective worktree file merging (`effective_files`, `refresh_local_files`), `local_viewed` persistence/dismissal/promotion/pruning (`dismiss_edited_local_viewed`, which also expands only the collapsed ancestor directories of newly dismissed local-only files via `create_collapsed_dirs_after_dismiss`, `promote_adopted_local_viewed`, `prune_stale_local_viewed`), rename anchor and `local_viewed` migration (`PathRename`, `rewrite_renamed_path`), and immediate `refresh_worktree` refresh |
@@ -91,7 +92,7 @@ The modules worth knowing before changing a crate. Test fixtures
 | `review-core` `tree.rs` | Pure: the changed paths as `TreeRow`s, directories first, a directory holding only one directory joined to it |
 | `review-core` `presenter.rs` | `session_view`: the `SessionView` (including `is_modified` and `local_threads` per file, `local_unsent_count`, and `worktree_status`) every frontend draws |
 | `review-core` `fakes.rs` (with `fakes/workspace.rs`, `fakes/comments.rs`), `contract.rs` | The `fakes` feature: in-memory fakes of every port, `create_fake_ports`, and the contract every `ReviewStore` adapter passes |
-| `review-store-fs` `format.rs`, `atomic.rs`, `lock.rs`, `paths.rs`, `retarget.rs` | The versioned on-disk shapes (`session.json` v3 with v1/v2 compat, `viewed.json` v1, `github.json` v2 with v1 compat, `local.json` v1), append-only `rounds.jsonl`, advisory exclusive `local.lock` (`mutate_local_locked`), crash-safe replaces, PR and local state directories (`state_dir`, `local_state_dir`), and two-phase crash-safe `retarget_to_pr` / `finalize_retarget` |
+| `review-store-fs` `canonical/`, `private/`, `legacy/`, `atomic.rs` | Typed locked deltas and copy-merge, viewer-private persistence, inactive legacy archive and import, and atomic file replacement |
 | `review-forge-github` `gh.rs`, `pr.rs`, `graphql.rs` (with `graphql/documents.rs`), `discovery.rs`, `mutations.rs` (with `mutations/documents.rs`) | Running `gh` with a timeout and wrapping unauthenticated failures as `ForgeAuthError`, reading `gh pr view` (including `current_branch_pr` auto-detection and dynamic `pin_repo`), paginated viewer/org and repository discovery (`list_owners`, `list_repos`), GraphQL queries/mutations (threads, PR comments, pending reviews, mentions, reactions, review submission), REST immediate replies with 422 GraphQL fallback, and transient vs rejected vs `AuthRequired` error classification |
 | `review-workspace-git` `checkout.rs`, `default_checkout.rs`, `cache.rs`, `custom.rs`, `repo.rs`, `remote_url.rs`, `local_ref.rs`, `worktree_reuse.rs` | Checking a pull request out (reusing an already checked-out worktree via `git worktree list --porcelain` and `session.json` before invoking default or custom checkout), on-demand managed clones under `$XDG_CACHE_HOME/ava-review/repos/<owner>/<repo>` (`ensure_managed_clone`) for out-of-repo checkouts, parsing GitHub remote URLs, finding the main checkout, and inspecting the current worktree (`inspect_local_worktree`, `find_default_base_branch`, `validate_git_ref`, `read_current_branch`) |
 | `review-workspace-git` `workspace.rs` | `GitWorkspace`, the `Workspace` adapter (`merge_base`, `head_commit`, `file_at`, `file_on_disk`, `renames`, `list_changed_files_since`, `worktree_status`, `push_head`, and `fast_forward_to`) |
@@ -102,7 +103,7 @@ The modules worth knowing before changing a crate. Test fixtures
 | `review-workspace-git` `git_output.rs` | Pure guards for what reaches git (commit ids, batch requests) and readers of its output (`cat-file --batch`, renames, NUL-delimited porcelain/diff paths) |
 | `review-workspace-git` `process.rs` | Running git (`run`, unlocked `run_bytes_unlocked`), gh and custom commands, optionally with input on stdin, with git's repository variables cleared |
 | `review-workspace-git` `unattended.rs` | Running a command nobody watches (base/head fetches and `git push`): no prompts, a deadline, a process group when there is a terminal, and a bounded wait for its output |
-| `review-rpc` `protocol.rs` | The wire format, `RpcError::AUTH_REQUIRED` (`-32001`), and the protocol version (`PROTOCOL_VERSION = 14`) |
+| `review-rpc` `protocol.rs` | The wire format, `RpcError::AUTH_REQUIRED` (`-32001`), and the protocol version (`PROTOCOL_VERSION = 15`) |
 | `review-rpc` `params.rs` | Reading request params (`path`, `paths`, `viewed`, `mode`, `anchor`, `origin`, `content`, `agent`, `kind`, `round`, `findings`, `updates`, `renames`, etc.); a missing or mistyped one is an invalid-params error |
 | `review-rpc` `socket.rs`, `socket/io.rs` | Unix domain socket listener with `0600` permissions, 64-client cap, bounded 1 MiB framing, and method allowlist (`snapshot`, `threads`, `agentReply`, `prepassWrite`) |
 | `review-rpc` `server.rs`, `server/comments.rs`, `server/agent.rs`, `server/ticker.rs` | Routing requests to the session (including `push`, `refreshWorktree`, comment, suggestion, review submission, agent launch/dispatch, pre-pass, conflict resolution, and anchor update methods), handling `stream` via `ReviewSession::stream_with_progress` to write `streamProgress` JSON-RPC notifications directly to stdio per file before the `stream` response arrives, writing events immediately to stdio, and the poller (`get_poll_step_from_elapsed` + 2 second worktree file and git status watch) |
@@ -248,7 +249,7 @@ changed on GitHub preserves the local edit in `recoverableBody` instead of
 overwriting the remote edit.
 
 Local threads (`origin = "local"`, `loc-*` ids) live exclusively in
-`local.json` and are never pushed to GitHub unless explicitly promoted with
+`threads.json` and reach GitHub only when explicitly promoted with
 `promoteThread` (which strips the anchored snapshot before creating the GitHub
 comment and records `promotedTo`). Local `RIGHT`-side `line` and `range`
 anchors track live buffer edits via extmarks (`BufWritePost` ->
@@ -258,35 +259,42 @@ removed.
 
 ## State on disk
 
-The state of PR `n` lives in `$XDG_STATE_HOME/ava-review/<owner>/<repo>/pr-<n>/`
-(`~/.local/state/...` when `XDG_STATE_HOME` is unset or relative).
-`ava-review state-path` prints it. The owner and repository must each be one
-plain name: empty, `.`, `..` and anything holding a path separator are
-rejected.
+The engine and shared review skills address the same XDG directory at
+`$XDG_STATE_HOME/ava-review/<repo-key>/<branch-key>/<scope-key>/`, with
+`$HOME/.local/state` as the fallback for an unset or relative state home.
+The repo key is the lowercased origin owner/repo or a local key derived from
+the canonical Git common directory. The checkout's branch and the explicit
+comparison determine the remaining keys. `ava-review state-path --comparison`
+resolves from Git. A linked review also records a private PR lookup so
+`state-path --pr <number> --repo <owner/name>` can find its directory later.
 
 | File | Holds |
 | --- | --- |
-| `session.json` | `{"version":3,"pid","socket","agentSessionId","agentKind","worktree","pr","lastSyncedAt"}`: the daemon's pid, live Unix socket path when serving, persistent coding-agent session id and kind, the worktree, the pull request (with its `baseSha`), and the last successful sync (Unix seconds). Versions 1 and 2 still load |
-| `viewed.json` | `{"version":1,"files":[{"path","additions","deletions","viewed"}]}`: the changed files with their counts and viewed state |
-| `github.json` | `{"version":2,"queuedViewed","pendingReviewId","viewerLogin","nextTempId","idMap","agreedBodies","threads","queuedOps","mentionCandidates"}`: queued viewed marks, active pending review node id, authenticated viewer login, optimistic `tmp-*` id counter and `idMap`, `agreedBodies` for concurrent-edit detection, persisted `threads` (published, draft, queued, and failed), queued comment operations (`queuedOps`), and cached `@mention` candidates. Version 1 (`queuedViewed` only) still loads with defaults for the version 2 fields |
-| `local.json` | `{"version":1,"nextLocalId","nextRound","threads","localViewed","collapsedDirs"}`: monotonic `loc-*` thread/message counter, monotonic agent round counter, persisted local threads (`origin = "local"`, `agent` state, optional `promotedTo`), `localViewed` map persisting `VIEWED`/`DISMISSED` state for local-only worktree files, and `collapsedDirs` (sorted joined sidebar directory paths, default empty on older v1 files) |
-| `rounds.jsonl` | Append-only JSON Lines log (`0600`) of `AgentRound` records (`round`, `kind`, `threadIds`, `prompt`, `sentAt`) |
-| `local.lock` | Advisory exclusive lockfile (`O_CREAT\|O_EXCL`, 5 second timeout, 30 second stale eviction) serializing `local.json` and `rounds.jsonl` writes between the daemon and offline fallback CLI commands |
+| `threads.json` | Version 1 local threads and messages with stable IDs, canonical anchors, categories, and roles |
+| `viewed.json` | Version 1 per-path state, disk content hash, update time, and source |
+| `.ava-review/session.json` | Daemon PID and socket, agent session, pinned identity, and last PR metadata |
+| `.ava-review/github.json` | Cached GitHub threads, pending review, queued comment and viewed operations, and dismissal holds |
+| `.ava-review/files.json` | Cached diff statistics and rename paths |
+| `.ava-review/threads-meta.json` | Promotions, dispatch witnesses, reactions, and the next round |
+| `.ava-review/ui.json` | Collapsed sidebar directories |
+| `.ava-review/rounds.jsonl` | Delivered agent rounds |
+| `.ava-review/s.sock` | Local Unix socket when its path fits; long paths and pending PRs use a private temporary directory |
 
-- **Versioned envelopes.** A file without a `version` is rejected as corrupt.
-  A file with a newer version is refused and never overwritten, so an older
-  build cannot drop what a newer one added. Every file is checked before
-  any is written.
-- **Atomic writes.** Each write goes to a temporary file unique to that write,
-  is flushed, renamed over the target, and the directory is flushed. Files are
-  created with mode 0600.
-- **Known limits.** The files are not written atomically as a set, and
-  the directory key ignores the forge host and letter case. `github.json` is
-  written first: the queue only shrinks after GitHub accepts a mark and only
-  grows for a mark held locally, so a crash between files can resend a mark
-  but never lose a refused one or revive one the reviewer undid. Opening a
-  session applies the queue to the saved files, which a crash can leave
-  behind it.
+Each shared file has its own lock. The filesystem adapter acquires the lock
+exclusively, reloads and validates the latest document, applies a typed delta,
+and fsyncs and renames a private temporary file. Directories use mode `0700`,
+files use `0600`, and lock acquisition retries for up to five seconds with
+stale eviction at 30 seconds. The daemon checks shared-file fingerprints every
+500 ms and reports changed bytes without rewriting them. Corrupt or newer
+documents keep their bytes and surface a persistent warning. The 2 s worktree
+tick handles worktree changes and the linked retry tick sends queued GitHub
+mutations.
+
+Checkout or PR base identity drift pauses shared writes and skill dispatch.
+Explicit retargeting copies and merges the shared state while preserving the
+source, carries viewer state, and keeps the live socket discoverable. Legacy
+per-PR and per-worktree directories are archived under the affected bucket's
+`.ava-review/legacy/` before first import.
 
 ## Frontend TUI crate (`crates/cli-tui`)
 
@@ -330,7 +338,7 @@ authentication or exit code `1` otherwise. Its subcommands are `checkout`,
 - `serve` takes only flags when driven non-interactively because its stdin is
   the protocol. `threads`, `reply`, and `prepass-write` connect to the running
   daemon over its Unix domain socket (`--socket`, `$AVA_REVIEW_SOCKET`, or
-  `session.json`) and fall back to reading or locking (`local.lock`) the store
+  `session.json`) and fall back to reading or locking (`threads.lock`) the store
   on disk when no daemon is running.
 
 ## The Neovim plugin
@@ -354,7 +362,7 @@ authentication or exit code `1` otherwise. Its subcommands are `checkout`,
 | `ava-review.auth` (`lua/ava-review/auth/`: `init.lua`, `modal.lua`, `terminal.lua`) | Global single-flight `gh` authentication recovery across all CLI (`exit code 3`), JSON-RPC (`-32001`), and `syncFailed` (`authRequired = true`) auth failures: shows a keyboard-selectable and mouse-clickable (`<LeftMouse>`) floating modal, runs `gh auth login` in a floating terminal, verifies via `gh auth status`, and automatically resumes queued callers (or re-prompts on failure and notifies callers on cancel) |
 | `ava-review.repo_picker` (`lua/ava-review/repo_picker.lua`) | Non-git-repository detection (`is_git_repo` via synchronous upward `.git` lookup) and pre-palette GitHub discovery flow: lists viewer + organizations via `ava-review owners` (skipping the owner step when the viewer has zero orgs), lists repositories via `ava-review repos`, integrates with `ava-review.auth`, and opens the scoped Command Palette or `:AvaReview open` PR picker with `h`/`<Left>`/`<S-Tab>` back-navigation to switch repositories |
 | `ava-review.notify` (`lua/ava-review/notify/`: `init.lua`, `layout.lua`, `window.lua`) | `ava-review`-owned non-focusable top-right floating toast stack with semantic color-coded borders (`AvaReviewNotifyError*` red, `AvaReviewNotifySuccess*` green, `AvaReviewNotifyInfo*` blue, `AvaReviewNotifyWarn*` amber, `AvaReviewNotifyProgress*` blue spinner), downward stacking/reflow, max-6 eviction, delayed-open support (`delay_ms`), and in-place spinner-to-result transitions |
-| `ava-review.rpc` | JSON-RPC client over `jobstart` (`M.PROTOCOL_VERSION = 14`, `M.ERROR_AUTH_REQUIRED = -32001`) |
+| `ava-review.rpc` | JSON-RPC client over `jobstart` (`M.PROTOCOL_VERSION = 15`, `M.ERROR_AUTH_REQUIRED = -32001`) |
 | `ava-review.session` (`lua/ava-review/session/`: `init.lua`, `core.lua`, `buf_key.lua`, `clone/`, `request.lua`, `open.lua`, `open_local.lua`, `commands.lua`, `comments.lua`, `events.lua`, `crash.lua`) | Shared `ReviewCore` + per-tab `TabSession` review lifecycle: open-PR listing via `ava-review prs`, immediate loading tab with cancelable checkout and streamed stderr (`open.lua`, keyed by `repo#number` and using collision-safe `buf_key.lua` suffixes `<number>-tab<tab>` for sibling tabs and `<repo>-<number>` for cross-repo collisions), local worktree review startup (`open_local.lua`), automatic `:tabnew` review layout cloning (`clone/`: `init.lua`, `snapshot.lua`, `editor.lua`), single shared engine process per review with multi-tab event fan-out and last-tab shutdown, protocol + release version handshake check, requests wrapped with `ava-review.auth` recovery (preserving compose drafts when auth is canceled), redraws of panels, streams, diffs, and PR conversation views, `:AvaReview toggle`, `:AvaReview stream`, `:AvaReview comment`, `:AvaReview comment-mode`, `:AvaReview pr-comment`, `:AvaReview suggest`, `:AvaReview expand`, `:AvaReview conversation`, `:AvaReview submit`, `:AvaReview push`, `:AvaReview agent`, `:AvaReview send`, `:AvaReview prepass`, `streamProgress` and `threadsChanged`/`filesChanged`/`agentRound`/`worktreeStatusChanged`/`headMoved` handling (including the `Resolve myself` vs `Ask agent to resolve` restore-conflict prompt), and refcounted teardown |
 | `ava-review.session.crash` (`lua/ava-review/session/crash.lua`) | Mid-review crash recovery: single automatic engine restart, `0600` timestamped crash log at `stdpath("state")/ava-review/engine-pr-<n>.log` (inside a `0700` state directory), `[read-only]` fallback on a second crash or failed restart handshake, and control-character sanitization for error messages |
 | `ava-review.agent` (`lua/ava-review/agent/`: `init.lua`, `command.lua`, `window.lua`, `terminal.lua`, `delivery.lua`) | Interactive coding-agent terminal coordinator built on Neovim's `:terminal` (`bufhidden = "hide"` so `:q`/`<C-q>`/`<M-q>`/`<leader>A` hide without quitting, proportional ~40% right vertical split or `horizontal`/`float`/`tab`, tab-breakout toggling, and on-demand `toggleterm.nvim` loading for `TermOpen` maps and `hl_term` shading without touching `toggleterm`'s window registry), command/flag argv parsing, configured Claude `--model` / `--effort` defaults (skipped when `claude_cmd` already sets that flag), Codex `-c` composer keymap queueing defaults when `agent_queue_messages` is enabled (skipped when `codex_cmd` configures composer keymaps), and Claude Vim-mode detection (`command.lua`), layout geometry and styling (`window.lua`), cold-start Claude CLI `-- <prompt>` dispatch plus `\x1b[?2004h` readiness-gated serialized warm PTY bracketed paste with `VISUAL`-only `<Esc>` guard and toggleable queued submit (`\24` + 50 ms + `\r` for Claude `chat:queueSubmit`, `\t` for Codex, or `\r` when `agent_queue_messages = false`) (`delivery.lua`), focus preservation on `gS`/`send`, and confirmed `:AvaReview send` (`ava-review.views.confirm`) |

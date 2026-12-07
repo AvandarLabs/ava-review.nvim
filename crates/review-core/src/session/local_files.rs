@@ -125,7 +125,11 @@ impl ReviewSession {
             validate_safe_relative_path(&rename.new_path)?;
         }
         let (did_migrate_threads, did_migrate_local, did_migrate_collapsed) =
-            self.migrate_renames(renames);
+            if self.ports.protocol.is_some() {
+                self.migrate_shared_renames(renames)?
+            } else {
+                self.migrate_renames(renames)
+            };
         if did_migrate_threads || did_migrate_local || did_migrate_collapsed {
             self.split_and_save_threads()?;
         }
@@ -154,6 +158,33 @@ impl ReviewSession {
             did_migrate_threads || did_reanchor,
         );
         Ok(view)
+    }
+
+    fn migrate_shared_renames(&mut self, renames: &[PathRename]) -> Result<(bool, bool, bool)> {
+        use review_protocol::delta::{threads::ThreadsDelta, viewed::ViewedDelta};
+        if renames.is_empty() {
+            return Ok((false, false, false));
+        }
+        let original_threads = self.protocol.threads.clone();
+        let original_viewed = self.protocol.viewed.clone();
+        for rename in renames {
+            self.apply_protocol_threads(&ThreadsDelta::RenameFile {
+                from: rename.old_path.clone(),
+                to: rename.new_path.clone(),
+            })?;
+        }
+        self.apply_protocol_viewed(&ViewedDelta::RenameKeys(
+            renames
+                .iter()
+                .map(|rename| (rename.old_path.clone(), rename.new_path.clone()))
+                .collect(),
+        ))?;
+        let collapsed = self.rewrite_collapsed_directories(renames);
+        Ok((
+            self.protocol.threads != original_threads,
+            self.protocol.viewed != original_viewed,
+            collapsed,
+        ))
     }
 
     /// Transitions any local-only `Viewed` file in `changed_paths` to `Dismissed`

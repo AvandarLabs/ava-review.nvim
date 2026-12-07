@@ -1,4 +1,4 @@
-# Engine protocol (version 14)
+# Engine protocol (version 15)
 
 `ava-review serve` speaks JSON-RPC 2.0, one JSON message per line, UTF-8.
 Requests from the primary frontend arrive on stdin. Responses and notifications
@@ -7,7 +7,7 @@ to stderr.
 
 ```
 ava-review serve --pr <number> --repo <owner/name> [--poll <seconds>]
-ava-review serve --local [--base <ref>] [--repo <owner/name>] [--poll <seconds>]
+ava-review serve --local [--comparison <scope> | --base <ref>] [--repo <owner/name>] [--poll <seconds>]
 ```
 
 Run it in the pull request's or local branch's worktree. `--poll` defaults to
@@ -27,7 +27,7 @@ mode, `snapshot` immediately returns the worktree's changed files against
 ## Unix socket transport
 
 Alongside stdio, `ava-review serve` binds a Unix domain socket (`0600`
-permissions) and records its path in `session.json` (`socket`). When Neovim
+permissions) and records its path in `.ava-review/session.json` (`socket`). When Neovim
 spawns the interactive agent terminal, it exports that path as `AVA_REVIEW_SOCKET`.
 
 - Only an allowlisted set of methods is accepted over the socket: `snapshot`,
@@ -51,7 +51,7 @@ with `:Lazy build ava-review.nvim`.
 
 | Method | Params | Result |
 | --- | --- | --- |
-| `initialize` | `{ "protocolVersion": 14, "client": "..." }` (the server reads neither) | `{ "protocolVersion": 14, "version": "0.9.0" }` |
+| `initialize` | `{ "protocolVersion": 15, "client": "..." }` (the server reads neither) | `{ "protocolVersion": 15, "version": "0.10.0" }` |
 | `snapshot` | none | `SessionView` (carries `localContext` when unlinked, `pr` when linked) |
 | `sync` | none | `SessionView`; in PR mode, error `-32001` (`AUTH_REQUIRED`) when `gh` is unauthenticated or `-32000` when GitHub fails otherwise, after a `syncFailed` event (announces `headMoved` before `synced` when `pr.headSha` changes); in local mode, probes `gh pr view` and upgrades the live session in-place if an open PR exists (promoting locally `VIEWED` files to GitHub), returns `-32001` when `gh` is unauthenticated, or returns an informational `-32000` error without `syncFailed` when no open PR exists yet |
 | `push` | none | `PushResult`; pushes `HEAD` to `refs/heads/<headRef>` (stdio-only; refused over `AVA_REVIEW_SOCKET` with `-32600`); error `-32000` before the first sync, when local `HEAD` is behind or already at the remote head, when a cross-repository (`pr.isCrossRepository`) pull request lacks explicit fork tracking or targets the base repository, or when `git push` fails |
@@ -82,6 +82,8 @@ with `:Lazy build ava-review.nvim`.
 | `prepassWrite` | `{ "findings": PrepassFinding[] }` | `{ "threads": Thread[], "view": SessionView }`, after a `threadsChanged` event when threads are created |
 | `updateLocalAnchors` | `{ "path": "src/a.rs", "updates": LocalAnchorUpdate[] }` | `SessionView`, after a `threadsChanged` event when any local anchor moves |
 | `refreshWorktree` | `{ "renames"?: [{ "oldPath": string, "newPath": string }] }` (optional) | `SessionView`, after migrating local thread anchors and `localViewed` entries for `renames`, refreshing local worktree files/digests/status, and emitting `threadsChanged`, `filesChanged`, or `worktreeStatusChanged` when applicable (stdio-only; refused over `AVA_REVIEW_SOCKET` with `-32600`) |
+| `preparePrep` | `{ "agent": "claude" }` | A prepared invocation of the native review-prep skill. Confirm delivery with `confirmSend` and `kind: "prep"`. |
+| `retargetReview` | none | The refreshed SessionView after copying a paused review to the observed comparison. |
 | `shutdown` | none | `null`; the server stops reading and exits (refused over Unix socket) |
 
 The server also exits when stdin closes. Methods without params ignore them,
@@ -91,7 +93,7 @@ so `null`, `{}` or a missing `params` all work. `push`,
 (`AVA_REVIEW_SOCKET`) with `-32600`. `setViewed` succeeds even when GitHub refuses the mark: the mark
 stands, is counted in `queuedCount`, and is sent again by later retries and
 syncs. For local-only worktree files (`isLocalOnly: true`), `setViewed` updates
-`local.json` (`localViewed`) without calling GitHub.
+the shared `viewed.json` without calling GitHub.
 
 Comment mutations behave consistently offline and on errors:
 
@@ -103,7 +105,7 @@ Comment mutations behave consistently offline and on errors:
   worktree files (`isLocalOnly: true`) with `-32000` until those files are
   pushed to GitHub. With `origin: "local"`, `comment`, `reply`, `editMessage`,
   `deleteMessage`, `setResolved`, and `toggleReaction` accept both PR files and
-  local-only worktree files, updating `local.json` only and never calling
+  local-only worktree files, updating `viewed.json` locally and never calling
   GitHub (`retryMessage` refuses local messages with `-32000`).
 - `reply` on a GitHub thread posts immediately via REST when no pending review
   is active, or adds a draft reply when one is active.
@@ -590,3 +592,22 @@ result or an event changes shape, and update this document in the same commit.
 - **Version 13** added `status` (`"added"`, `"modified"`, `"deleted"`,
   `"renamed"`) and optional `previousPath` to `FileRow` and `StreamRow::File`,
   and `isDeleted` to `FileDiffView`.
+
+
+## Shared review state in protocol 15
+
+`SessionView.protocol` reports `identity`, `isPaused`, optional `drift`, and
+`warnings`. `LocalReviewContext` reports the canonical `comparison` and
+`scopeKind`. An index-backed `fileDiff` sets `isIndexSide` and provides
+`currentText` when the staged blob contains text. Local threads and previews
+carry `category` and optional `severity`; local messages carry `authorRole`.
+
+`threadsChanged` and `viewedChanged` also announce valid external writes.
+`protocolStateChanged` carries a fresh SessionView when warnings or drift
+change. New agent responses and findings can also produce `agentReplied` or
+`agentPrepassWritten`. The socket retains its existing allowlist.
+
+The shared documents use independent v1 envelopes and `threads.lock` or
+`viewed.lock`. Viewed records use `state`, `contentHash`, `updatedAt`, and
+`source`. A changed disk hash dismisses a mark locally and preserves its old
+hash. GitHub pulls leave pending local intents and held dismissals in place.

@@ -36,9 +36,16 @@ impl ReviewSession {
                 drift.observed
             );
         }
+        let Some(identity) = &self.protocol.identity else {
+            bail!(
+                "review state is not writable yet: waiting for GitHub to report this pull request's base branch"
+            );
+        };
+        let branch = self.ports.workspace.probe_branch_input()?;
         ensure!(
-            self.protocol.identity.is_some(),
-            "review state is not writable yet: waiting for GitHub to report this pull request's base branch"
+            branch == identity.branch,
+            "review paused: it is pinned to {} but now observes {branch}. Run :AvaReview retarget or reopen the review.",
+            identity.branch
         );
         Ok(())
     }

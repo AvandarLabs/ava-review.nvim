@@ -23,6 +23,13 @@
   command you could type by hand. `just check` runs formatting, clippy, the
   Rust tests and the Lua specs.
 
+## Shared review protocol
+
+Write shared `threads.json` and `viewed.json` through the locked canonical store.
+Keep viewer-only state under the reserved `.ava-review/` directory. Refresh
+vendored schemas and conformance fixtures with
+`scripts/review-protocol/sync-fixtures.sh`; preserve their upstream bytes.
+
 ## Interactive Command Palette & Schema-to-TUI Invariant
 
 **This invariant is binding for every command and option change.**
