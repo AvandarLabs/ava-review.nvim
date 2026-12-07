@@ -103,6 +103,7 @@ dependencies = [
  "review-core",
  "review-forge-github",
  "review-model",
+ "review-protocol",
  "review-rpc",
  "review-store-fs",
  "review-workspace-git",

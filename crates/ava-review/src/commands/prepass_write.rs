@@ -114,7 +114,7 @@ fn write_findings_to_store(store: &FsStore, mut prepared: Vec<PrepassFinding>) -
         }
     }
     populate_disk_snapshots(snapshot.session.worktree.as_deref(), &mut prepared);
-    let timestamp = super::socket_client::format_unix_seconds_to_iso8601(SystemClock.now());
+    let timestamp = review_protocol::timestamp::format_unix_seconds_to_rfc3339(SystemClock.now());
     let created = store
         .mutate_local_locked(|local| {
             let threads: Vec<Thread> = prepared

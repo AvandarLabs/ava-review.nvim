@@ -5,9 +5,7 @@ use review_model::{AgentThreadState, Message, Origin, Thread};
 use review_store_fs::FsStore;
 use serde_json::json;
 
-use super::socket_client::{
-    TargetContext, execute_via_socket_or_store, format_unix_seconds_to_iso8601,
-};
+use super::socket_client::{TargetContext, execute_via_socket_or_store};
 use crate::prompt::{self, Question};
 use crate::theme::Theme;
 
@@ -63,7 +61,7 @@ fn reply_via_store(store: &FsStore, thread_id: &str, body: &str) -> Result<serde
             "refusing to reply to GitHub thread {thread_id}: agent replies are allowed only on local threads"
         );
     }
-    let timestamp = format_unix_seconds_to_iso8601(SystemClock.now());
+    let timestamp = review_protocol::timestamp::format_unix_seconds_to_rfc3339(SystemClock.now());
     let updated: Thread = store
         .mutate_local_locked(|local| {
             let Some(thread) = local
