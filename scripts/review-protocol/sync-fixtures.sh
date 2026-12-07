@@ -28,6 +28,7 @@ if [[ ! -f "$source_dir/SPEC.md" ]]; then
 fi
 echo 'Syncing review-protocol fixtures...' >&2
 mkdir -p "$target_dir/schemas"
+rm -f "$target_dir/schemas"/*.schema.json
 cp "$source_dir"/schemas/*.schema.json "$target_dir/schemas/"
 cp "$source_dir/fixtures/paths.json" "$source_dir/fixtures/invalid_expectations.json" "$target_dir/"
 for kind in threads viewed guide; do

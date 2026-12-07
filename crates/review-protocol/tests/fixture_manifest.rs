@@ -41,10 +41,13 @@ fn every_vendored_file_matches_the_manifest_and_none_is_missing_or_extra() {
             Some(expected_hash),
             "{path} changed"
         );
-        listed.insert(path.to_owned());
+        assert!(
+            listed.insert(path.to_owned()),
+            "duplicate manifest entry: {path}"
+        );
     }
     let mut on_disk = BTreeSet::new();
     collect_json_paths(&root, &root, &mut on_disk);
     assert_eq!(listed, on_disk, "manifest and vendored files differ");
-    assert_eq!(listed.len(), 34);
+    assert!(!listed.is_empty(), "manifest must not be empty");
 }
