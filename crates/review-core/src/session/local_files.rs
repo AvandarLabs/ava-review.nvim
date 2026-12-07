@@ -25,6 +25,7 @@ impl ReviewSession {
                 pr_file.status = FileChangeKind::Renamed;
                 pr_file.previous_path = Some(old_path.clone());
             }
+            pr_file.viewed = self.viewed_state(&pr_file);
             (pr_file, false)
         });
         let local_files = self.local_files.iter().map(|file| {
@@ -36,6 +37,7 @@ impl ReviewSession {
                 .get(&file.path)
                 .copied()
                 .unwrap_or(ViewedState::Unviewed);
+            local_file.viewed = self.viewed_state(&local_file);
             (local_file, true)
         });
         pr_files.chain(local_files).collect()
@@ -158,6 +160,9 @@ impl ReviewSession {
     /// Transitions any local-only `Viewed` file in `changed_paths` to `Dismissed`
     /// and expands only the collapsed ancestor directories needed to reveal it.
     pub(super) fn dismiss_edited_local_viewed(&mut self, changed_paths: &[String]) -> Result<bool> {
+        if self.ports.protocol.is_some() {
+            return self.dismiss_protocol_viewed(changed_paths);
+        }
         let mut dismissed_paths = Vec::new();
         for path in changed_paths {
             if self.is_local_only_file(path)

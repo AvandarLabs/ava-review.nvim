@@ -70,6 +70,8 @@ pub struct SyncRegistry {
     /// Viewed marks the forge has not accepted yet, by path: `true` for
     /// viewed, `false` for unviewed.
     pub queued_viewed: BTreeMap<String, bool>,
+    /// Locally dismissed PR paths awaiting a remote state change or a new mark.
+    pub viewed_holds: BTreeSet<String>,
     /// Node id of the reviewer's active pending review on GitHub, if any.
     pub pending_review_id: Option<String>,
     /// Login of the authenticated reviewer.

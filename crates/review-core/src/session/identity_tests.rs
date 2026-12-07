@@ -136,3 +136,47 @@ fn returning_to_the_branch_does_not_clear_an_independent_pr_base_change() {
         review_model::DriftKind::PrBase
     );
 }
+
+#[test]
+fn viewed_marks_persist_the_disk_hash_and_survive_a_stale_github_viewed_pull() {
+    use crate::ports::{CanonicalStore, DiskHash, FileRead};
+    use review_model::{ChangedFile, FileChangeKind, ViewedState};
+    use review_protocol::{
+        content_hash::ContentHash,
+        documents::viewed::{ViewedSource, ViewedStateValue},
+    };
+
+    let workspace = FakeWorkspace::default();
+    let path = "src/a.rs";
+    let first_hash = ContentHash::from_sha256_hex(&"a".repeat(64)).unwrap();
+    workspace.set_disk_hash(path, DiskHash::Hash(first_hash.clone()));
+    let canonical = MemoryCanonicalStore::default();
+    let mut ports = ports(MemoryStore::default(), workspace.clone());
+    ports.protocol.as_mut().unwrap().canonical = Box::new(canonical.clone());
+    ports.forge = Box::new(FakeForge::new(
+        sample_pr(),
+        ForgeSnapshot {
+            files: vec![ChangedFile {
+                path: path.into(),
+                additions: 1,
+                deletions: 0,
+                viewed: ViewedState::Viewed,
+                status: FileChangeKind::Modified,
+                previous_path: None,
+            }],
+            ..ForgeSnapshot::default()
+        },
+    ));
+    let mut session = ReviewSession::open(7, ports).unwrap();
+    session.sync().unwrap();
+    session.set_viewed(path, true).unwrap();
+    workspace.set_disk_hash(path, DiskHash::Hash(ContentHash::Deleted));
+    session.sync().unwrap();
+    let FileRead::Document(viewed) = canonical.load_viewed().unwrap() else {
+        panic!("expected a valid viewed document");
+    };
+    let entry = viewed.files.get(path).expect("the local mark is persisted");
+    assert_eq!(entry.state, ViewedStateValue::Dismissed);
+    assert_eq!(entry.content_hash, Some(first_hash));
+    assert_eq!(entry.source, ViewedSource::Local);
+}

@@ -35,7 +35,11 @@ impl ReviewSession {
         }
         // GitHub may lag behind a mark that lands now, so the pull that
         // follows can briefly undo it until a later pull.
-        let (has_landed, _) = self.send_queued();
+        let (has_landed, _) = if self.ports.protocol.is_none() {
+            self.send_queued()
+        } else {
+            (false, None)
+        };
         let result = self
             .pull()
             .and_then(|(pr, snapshot)| self.apply_pull(pr, snapshot, now, is_background));
@@ -204,10 +208,18 @@ impl ReviewSession {
     fn reconcile_viewed_and_local_files(&mut self, incoming_files: &mut Vec<ChangedFile>) {
         let previous = viewed_states_from_files(&self.saved.files);
         let forge = viewed_states_from_files(incoming_files);
-        let did_promote = self.promote_adopted_local_viewed(incoming_files);
+        let canonical = self.ports.protocol.is_some();
+        let did_promote = if canonical {
+            self.reconcile_protocol_viewed(incoming_files);
+            false
+        } else {
+            self.promote_adopted_local_viewed(incoming_files)
+        };
         let queue = &mut self.saved.registry.queued_viewed;
         drop_stale_marks(queue, incoming_files);
-        apply_queued(incoming_files, queue);
+        if !canonical {
+            apply_queued(incoming_files, queue);
+        }
         self.saved.files = std::mem::take(incoming_files);
         if did_promote {
             let _ = self.send_queued();

@@ -36,6 +36,7 @@ fn create_sample_local_thread() -> Thread {
 
 fn create_sample_registry() -> SyncRegistry {
     SyncRegistry {
+        viewed_holds: std::collections::BTreeSet::new(),
         queued_viewed: BTreeMap::from([("src/b.rs".to_owned(), true)]),
         pending_review_id: Some("PRR_1".into()),
         viewer_login: Some("alice".into()),

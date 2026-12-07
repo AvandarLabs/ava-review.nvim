@@ -29,6 +29,9 @@ impl ReviewSession {
         self.ensure_protocol_writable()?;
         let unique_paths = deduplicate_paths(paths)?;
         let (linked_paths, local_paths) = self.classify_viewed_paths(&unique_paths)?;
+        if self.ports.protocol.is_some() {
+            return self.set_protocol_viewed(&linked_paths, &local_paths, is_viewed);
+        }
         let auth_message = self.apply_linked_viewed_paths(&linked_paths, is_viewed)?;
         self.apply_local_viewed_paths(&local_paths, is_viewed);
         let view = self.save_and_announce_viewed()?;
@@ -165,6 +168,9 @@ impl ReviewSession {
     /// one that lands, and returns `(has_landed, auth_error_message)`. It
     /// stops at the first failure because the rest would fail the same way.
     pub(super) fn send_queued(&mut self) -> (bool, Option<String>) {
+        if self.ports.protocol.is_some() && self.ensure_protocol_writable().is_err() {
+            return (false, None);
+        }
         let Some(pr) = self.saved.session.pr.clone() else {
             return (false, None);
         };

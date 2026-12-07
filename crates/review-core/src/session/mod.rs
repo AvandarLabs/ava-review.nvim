@@ -16,6 +16,7 @@ mod local;
 mod local_files;
 #[cfg(test)]
 mod local_mode_tests;
+mod protocol_viewed;
 mod push;
 mod submit;
 mod sync;

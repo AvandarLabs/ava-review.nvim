@@ -14,6 +14,8 @@ use super::{ReviewSession, SessionTarget};
 #[derive(Default)]
 pub(super) struct ProtocolState {
     pub(super) identity: Option<ReviewIdentity>,
+    pub(super) viewed: review_protocol::documents::viewed::ViewedDocument,
+    pub(super) viewed_warning: Option<String>,
     pub(super) drift: Option<DriftView>,
     pub(super) pr_drift: Option<DriftView>,
     pub(super) warnings: Vec<ProtocolWarning>,
@@ -173,6 +175,7 @@ impl ReviewSession {
                 message,
             })
             .collect();
+        self.load_protocol_viewed();
         Ok(())
     }
 
@@ -201,6 +204,12 @@ impl ReviewSession {
     pub(super) fn protocol_view(&self) -> Option<ProtocolView> {
         self.ports.protocol.as_ref()?;
         let mut warnings = self.protocol.warnings.clone();
+        if let Some(message) = &self.protocol.viewed_warning {
+            warnings.push(ProtocolWarning {
+                file: Some("viewed.json".into()),
+                message: message.clone(),
+            });
+        }
         if self.protocol.identity.is_none() {
             warnings.push(ProtocolWarning {
                 file: None,
