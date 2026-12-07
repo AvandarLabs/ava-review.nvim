@@ -21,6 +21,7 @@ pub(super) struct ProtocolState {
     pub(super) drift: Option<DriftView>,
     pub(super) pr_drift: Option<DriftView>,
     pub(super) warnings: Vec<ProtocolWarning>,
+    base_warning: Option<String>,
 }
 
 impl ReviewSession {
@@ -204,6 +205,39 @@ impl ReviewSession {
         Ok(())
     }
 
+    pub(super) fn refresh_pr_base_ref(&mut self) {
+        let Some(identity) = &self.protocol.identity else {
+            return;
+        };
+        let Some(pr) = self.saved.session.pr.as_ref() else {
+            return;
+        };
+        let expected = format!("{}/{}", pr.owner, pr.repo);
+        let label = format!("origin/{}", pr.base_ref);
+        let warning = if identity.repo_key.eq_ignore_ascii_case(&expected) {
+            match self.ports.workspace.fetch_base_ref(&pr.base_ref) {
+                Ok(oid) if oid == pr.base_sha => None,
+                Ok(oid) => Some(format!(
+                    "{label} is at {oid} but GitHub reports base {}. Skill diffs may differ from the viewer's.",
+                    pr.base_sha,
+                )),
+                Err(error) => Some(format!(
+                    "Could not fetch {label} ({error:#}). Skill diffs may differ from the viewer's."
+                )),
+            }
+        } else {
+            Some(format!(
+                "Origin is not {expected}. {label} refers to origin's copy of the base branch. Skill diffs may differ from the viewer's."
+            ))
+        };
+        if self.protocol.base_warning != warning {
+            self.protocol.base_warning = warning;
+            self.publish(&Event::ProtocolStateChanged {
+                view: Box::new(self.view()),
+            });
+        }
+    }
+
     pub(super) fn protocol_view(&self) -> Option<ProtocolView> {
         self.ports.protocol.as_ref()?;
         let mut warnings = self.protocol.warnings.clone();
@@ -213,6 +247,21 @@ impl ReviewSession {
                 message,
             }
         }));
+        if let Some(message) = &self.protocol.base_warning {
+            warnings.push(ProtocolWarning {
+                file: None,
+                message: message.clone(),
+            });
+        }
+        if self.is_linked()
+            && self
+                .protocol
+                .identity
+                .as_ref()
+                .is_some_and(|id| id.branch.starts_with("detached-"))
+        {
+            warnings.push(ProtocolWarning {file: None, message: "This pull request worktree is on a detached HEAD. Moving HEAD pauses the review until :AvaReview retarget or reopen.".into() });
+        }
         if let Some(message) = &self.protocol.threads_warning {
             warnings.push(ProtocolWarning {
                 file: Some("threads.json".into()),

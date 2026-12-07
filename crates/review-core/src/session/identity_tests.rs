@@ -265,3 +265,21 @@ fn external_viewed_changes_emit_once_and_queue_local_intent_for_retry() {
     session.poll_protocol_state().unwrap();
     assert!(events.try_recv().is_err());
 }
+
+#[test]
+fn a_fetched_pr_base_mismatch_names_both_oids() {
+    let workspace = FakeWorkspace::default();
+    let fetched = "f".repeat(40);
+    workspace.set_base_ref_fetch("main", Ok(fetched.clone()));
+    let mut session =
+        ReviewSession::open(7, ports(MemoryStore::default(), workspace.clone())).unwrap();
+    session.sync().unwrap();
+    assert_eq!(workspace.fetch_base_ref_calls(), ["main"]);
+    let warnings = session.view().protocol.unwrap().warnings;
+    assert!(
+        warnings
+            .iter()
+            .any(|warning| warning.message.contains(&fetched)
+                && warning.message.contains(&sample_pr().base_sha))
+    );
+}

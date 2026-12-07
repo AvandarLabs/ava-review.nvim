@@ -118,11 +118,12 @@ impl ReviewSession {
             self.view()
         };
         self.publish(&Event::Synced {
-            view: Box::new(view.clone()),
+            view: Box::new(view),
             is_background,
             delta,
         });
-        Ok(view)
+        self.refresh_pr_base_ref();
+        Ok(self.view())
     }
 
     fn create_sync_comparison_snapshot(&self) -> SyncComparisonSnapshot {
