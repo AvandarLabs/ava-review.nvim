@@ -12,6 +12,7 @@ mod format;
 mod lock;
 mod paths;
 mod pr_index;
+mod private;
 mod protocol_lock;
 mod random;
 mod retarget;
@@ -64,6 +65,7 @@ pub const ROUNDS_FILE: &str = "rounds.jsonl";
 #[derive(Debug, Clone)]
 pub struct FsStore {
     directory: Arc<RwLock<PathBuf>>,
+    private: Arc<Mutex<private::PrivateState>>,
     state_root: Option<StateRootConfig>,
     pending_retired_directory: Arc<Mutex<Option<PathBuf>>>,
 }
@@ -80,6 +82,7 @@ impl FsStore {
     pub fn new(directory: impl Into<PathBuf>) -> Self {
         Self {
             directory: Arc::new(RwLock::new(directory.into())),
+            private: Arc::default(),
             state_root: None,
             pending_retired_directory: Arc::new(Mutex::new(None)),
         }
@@ -90,6 +93,7 @@ impl FsStore {
     pub fn new_with_root(directory: impl Into<PathBuf>, state_root: StateRootConfig) -> Self {
         Self {
             directory: Arc::new(RwLock::new(directory.into())),
+            private: Arc::default(),
             state_root: Some(state_root),
             pending_retired_directory: Arc::new(Mutex::new(None)),
         }
@@ -134,13 +138,25 @@ impl ReviewStore for FsStore {
             .directory
             .write()
             .map_err(|_| anyhow::anyhow!("store address lock is poisoned"))? = private;
+        *self.private.lock().expect("private state lock") = private::PrivateState::default();
         Ok(())
+    }
+
+    fn refused_files(&self) -> Vec<String> {
+        self.private.lock().expect("private state lock").warnings()
     }
 
     fn load(&self) -> Result<StoreSnapshot> {
         let directory = self.current_dir();
         if directory.as_os_str().is_empty() {
             return Ok(StoreSnapshot::default());
+        }
+        if is_viewer_private(&directory) {
+            return self
+                .private
+                .lock()
+                .expect("private state lock")
+                .load(&directory);
         }
         load_snapshot_from_directory(&directory)
     }
@@ -151,6 +167,14 @@ impl ReviewStore for FsStore {
             !directory.as_os_str().is_empty(),
             "the review directory is not pinned yet"
         );
+        if is_viewer_private(&directory) {
+            ensure_private_dir_chain(&directory, &[&directory])?;
+            return self
+                .private
+                .lock()
+                .expect("private state lock")
+                .save(&directory, snapshot);
+        }
         save_snapshot_with_writer(&directory, snapshot, atomic::write_atomic)
     }
 
@@ -263,25 +287,40 @@ pub(crate) fn append_rounds_bytes(
     bytes: &[u8],
     error_action: &str,
 ) -> Result<()> {
+    if is_viewer_private(directory) {
+        ensure_private_dir_chain(directory, &[directory])?;
+        let _guard = acquire_protocol_lock(&directory.join("rounds.lock"), &LockTiming::default())?;
+        return append_round_line(directory, bytes, error_action);
+    }
     lock::with_local_lock(directory, || {
-        let path = directory.join(ROUNDS_FILE);
-        let mut file = open_rounds_append(&path)?;
-        let previous_len = file
-            .metadata()
-            .with_context(|| format!("reading {} metadata", path.display()))?
-            .len();
-        let write_result = file.write_all(bytes).and_then(|()| {
-            if bytes.last() != Some(&b'\n') {
-                file.write_all(b"\n")?;
-            }
-            file.sync_all()
-        });
-        if let Err(error) = write_result {
-            let _ = file.set_len(previous_len);
-            return Err(error).with_context(|| format!("{error_action} {}", path.display()));
-        }
-        atomic::sync_directory(directory)
+        append_round_line(directory, bytes, error_action)
     })
+}
+
+fn is_viewer_private(directory: &Path) -> bool {
+    directory
+        .file_name()
+        .is_some_and(|name| name == review_protocol::identity::PRIVATE_DIR_NAME)
+}
+
+fn append_round_line(directory: &Path, bytes: &[u8], error_action: &str) -> Result<()> {
+    let path = directory.join(ROUNDS_FILE);
+    let mut file = open_rounds_append(&path)?;
+    let previous_len = file
+        .metadata()
+        .with_context(|| format!("reading {} metadata", path.display()))?
+        .len();
+    let write_result = file.write_all(bytes).and_then(|()| {
+        if bytes.last() != Some(&b'\n') {
+            file.write_all(b"\n")?;
+        }
+        file.sync_all()
+    });
+    if let Err(error) = write_result {
+        let _ = file.set_len(previous_len);
+        return Err(error).with_context(|| format!("{error_action} {}", path.display()));
+    }
+    atomic::sync_directory(directory)
 }
 
 pub(crate) fn load_snapshot_from_directory(directory: &Path) -> Result<StoreSnapshot> {

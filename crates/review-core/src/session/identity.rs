@@ -207,6 +207,12 @@ impl ReviewSession {
     pub(super) fn protocol_view(&self) -> Option<ProtocolView> {
         self.ports.protocol.as_ref()?;
         let mut warnings = self.protocol.warnings.clone();
+        warnings.extend(self.ports.store.refused_files().into_iter().map(|message| {
+            ProtocolWarning {
+                file: None,
+                message,
+            }
+        }));
         if let Some(message) = &self.protocol.threads_warning {
             warnings.push(ProtocolWarning {
                 file: Some("threads.json".into()),

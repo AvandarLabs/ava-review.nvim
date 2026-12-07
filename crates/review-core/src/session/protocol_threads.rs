@@ -23,6 +23,10 @@ impl ReviewSession {
         };
         self.protocol.threads = ThreadsDocument::default();
         let read = protocol.canonical.load_threads();
+        if !matches!(read, Ok(FileRead::Document(_))) {
+            self.threads
+                .retain(|thread| thread.origin == Origin::Github);
+        }
         self.accept_protocol_threads(read);
     }
 

@@ -118,6 +118,10 @@ pub trait ReviewStore: Send {
     fn bind_review_dir(&self, _directory: &std::path::Path) -> Result<()> {
         Ok(())
     }
+    /// Private files that the store could read only as a default.
+    fn refused_files(&self) -> Vec<String> {
+        Vec::new()
+    }
     /// What was saved last, or an empty snapshot when nothing was.
     fn load(&self) -> Result<StoreSnapshot>;
     /// Replaces what is saved.
