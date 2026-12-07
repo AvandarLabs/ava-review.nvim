@@ -89,6 +89,12 @@ help-me-pick: implement L1 (hours=0.25 cause=known material=familiar stakes=none
 **Files:**
 - Commit: `docs/superpowers/specs/2026-12-07-review-protocol-m5-design.md`, `docs/superpowers/plans/2026-12-07-review-protocol-m5.md`, `docs/decisions.md` (the uncommitted "Milestone 5 prompts use the shared review skills" entry only)
 
+The coordinating chat sets the final branch name before starting a relay run.
+A relay checkpoint records that name and refuses a branch rename by a worker.
+If the design commit already exists, verify its scope with `git log --stat`
+from the original base, confirm the branch and clean status, and run the
+baseline in Step 4. Skip the initial-setup assertions and duplicate commit.
+
 - [ ] **Step 1: Confirm the starting point**
 
 Run:
@@ -101,22 +107,15 @@ git status --short
 
 Expected: `HEAD` and the merge base are both `81cc5c48eb928453a69bac95ea694efe28c6f729`; status shows only ` M docs/decisions.md`, `?? docs/superpowers/specs/2026-12-07-review-protocol-m5-design.md`, and `?? docs/superpowers/plans/2026-12-07-review-protocol-m5.md`. Anything else: stop and report.
 
-- [ ] **Step 2: Name the branch `feat/review-protocol-m5`**
+- [ ] **Step 2: Confirm the branch is `feat/review-protocol-m5`**
 
 Run:
 
 ```bash
-git branch --list 'feat/review-protocol-m5'
-```
-
-Expected: no branch with that local name. Then rename the current branch (a local rename, not a worktree operation):
-
-```bash
-git branch -m "$(git branch --show-current)" feat/review-protocol-m5
 git branch --show-current
 ```
 
-Expected: `feat/review-protocol-m5`. If any check finds the name taken, stop and report.
+Expected: `feat/review-protocol-m5`. If it differs, report the mismatch to the coordinating chat before continuing.
 
 - [ ] **Step 3: Verify the installer-only lockfile rewrite was restored**
 
