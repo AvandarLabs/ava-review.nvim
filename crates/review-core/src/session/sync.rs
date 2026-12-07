@@ -91,6 +91,7 @@ impl ReviewSession {
         now: u64,
         is_background: bool,
     ) -> Result<SessionView> {
+        self.check_pr_base_drift(&pr.base_ref);
         let before_snapshot = self.create_sync_comparison_snapshot();
         let pr_head_sha = pr.head_sha.clone();
         let was_own_push = self

@@ -1,8 +1,9 @@
 //! Resolve and pin shared state from the checkout and verified PR metadata.
 
-use anyhow::{Result, ensure};
+use anyhow::{Result, bail, ensure};
 use review_model::{
-    DriftView, Event, IdentityView, ProtocolView, ProtocolWarning, PullRequest, SyncState,
+    DriftKind, DriftView, Event, IdentityView, ProtocolView, ProtocolWarning, PullRequest,
+    SyncState,
 };
 use review_protocol::identity::{ReviewIdentity, create_review_identity_from_inputs};
 
@@ -14,10 +15,77 @@ use super::{ReviewSession, SessionTarget};
 pub(super) struct ProtocolState {
     pub(super) identity: Option<ReviewIdentity>,
     pub(super) drift: Option<DriftView>,
+    pub(super) pr_drift: Option<DriftView>,
     pub(super) warnings: Vec<ProtocolWarning>,
 }
 
 impl ReviewSession {
+    pub(super) fn ensure_protocol_writable(&self) -> Result<()> {
+        if self.ports.protocol.is_none() {
+            return Ok(());
+        }
+        if let Some(drift) = self.active_drift() {
+            bail!(
+                "review paused: it is pinned to {} but now observes {}. Run :AvaReview retarget to move the review there, or reopen the review.",
+                drift.pinned,
+                drift.observed
+            );
+        }
+        ensure!(
+            self.protocol.identity.is_some(),
+            "review state is not writable yet: waiting for GitHub to report this pull request's base branch"
+        );
+        Ok(())
+    }
+
+    fn active_drift(&self) -> Option<&DriftView> {
+        self.protocol
+            .drift
+            .as_ref()
+            .or(self.protocol.pr_drift.as_ref())
+    }
+
+    pub(super) fn check_branch_drift(&mut self) -> Result<()> {
+        let Some(identity) = &self.protocol.identity else {
+            return Ok(());
+        };
+        let observed = self.ports.workspace.probe_branch_input()?;
+        let next = (identity.branch != observed).then(|| DriftView {
+            kind: if observed.starts_with("detached-") {
+                DriftKind::DetachedHead
+            } else {
+                DriftKind::Branch
+            },
+            pinned: identity.branch.clone(),
+            observed,
+        });
+        if self.protocol.drift != next {
+            self.protocol.drift = next;
+            self.publish(&Event::ProtocolStateChanged {
+                view: Box::new(self.view()),
+            });
+        }
+        Ok(())
+    }
+
+    pub(super) fn check_pr_base_drift(&mut self, base_ref_name: &str) {
+        let Some(identity) = &self.protocol.identity else {
+            return;
+        };
+        let observed = format!("origin/{base_ref_name}");
+        let next = (identity.comparison != observed).then(|| DriftView {
+            kind: DriftKind::PrBase,
+            pinned: identity.comparison.clone(),
+            observed,
+        });
+        if self.protocol.pr_drift != next {
+            self.protocol.pr_drift = next;
+            self.publish(&Event::ProtocolStateChanged {
+                view: Box::new(self.view()),
+            });
+        }
+    }
+
     /// The pinned canonical review identity, when available.
     #[must_use]
     pub const fn review_identity(&self) -> Option<&ReviewIdentity> {
@@ -141,8 +209,8 @@ impl ReviewSession {
         }
         Some(ProtocolView {
             identity: self.protocol.identity.as_ref().map(IdentityView::from),
-            is_paused: self.protocol.drift.is_some(),
-            drift: self.protocol.drift.clone(),
+            is_paused: self.active_drift().is_some(),
+            drift: self.active_drift().cloned(),
             warnings,
         })
     }

@@ -26,6 +26,7 @@ impl ReviewSession {
     /// local-only worktree files stay local. Returns the updated [`SessionView`]
     /// and emits a single [`Event::ViewedChanged`].
     pub fn set_viewed_paths(&mut self, paths: &[String], is_viewed: bool) -> Result<SessionView> {
+        self.ensure_protocol_writable()?;
         let unique_paths = deduplicate_paths(paths)?;
         let (linked_paths, local_paths) = self.classify_viewed_paths(&unique_paths)?;
         let auth_message = self.apply_linked_viewed_paths(&linked_paths, is_viewed)?;

@@ -80,3 +80,59 @@ fn a_pr_pins_from_verified_metadata_and_saves_the_deferred_daemon_record() {
         Some("/tmp/review.sock")
     );
 }
+
+#[test]
+fn changing_checkout_branch_pauses_shared_writes_until_it_returns() {
+    let workspace = FakeWorkspace::default();
+    let context = LocalReviewContext {
+        branch: "feature/x".into(),
+        comparison: "develop".into(),
+        scope_kind: None,
+        base_ref: "develop".into(),
+        base_sha: "base000".into(),
+        repo: None,
+    };
+    let mut session =
+        ReviewSession::open_local(context, ports(MemoryStore::default(), workspace.clone()))
+            .unwrap();
+    workspace.set_branch_input("other");
+    session.poll_worktree_files().unwrap();
+    let protocol = session.view().protocol.unwrap();
+    assert!(protocol.is_paused);
+    assert_eq!(protocol.drift.unwrap().observed, "other");
+    let blocked = session
+        .comment_with_origin(
+            review_model::Anchor::line("src/a.rs", 1),
+            "note",
+            review_model::Origin::Local,
+        )
+        .unwrap_err();
+    assert!(blocked.to_string().contains("retarget"));
+    workspace.set_branch_input("feature/x");
+    session.poll_worktree_files().unwrap();
+    assert!(!session.view().protocol.unwrap().is_paused);
+}
+
+#[test]
+fn returning_to_the_branch_does_not_clear_an_independent_pr_base_change() {
+    let workspace = FakeWorkspace::default();
+    let forge = FakeForge::new(sample_pr(), ForgeSnapshot::default());
+    let mut ports = ports(MemoryStore::default(), workspace.clone());
+    ports.forge = Box::new(forge.clone());
+    let mut session = ReviewSession::open(7, ports).unwrap();
+    session.sync().unwrap();
+    let mut pr = sample_pr();
+    pr.base_ref = "release".into();
+    forge.set_pr(pr);
+    session.sync().unwrap();
+    workspace.set_branch_input("other");
+    session.poll_worktree_files().unwrap();
+    workspace.set_branch_input("feature/x");
+    session.poll_worktree_files().unwrap();
+    let protocol = session.view().protocol.unwrap();
+    assert!(protocol.is_paused);
+    assert_eq!(
+        protocol.drift.unwrap().kind,
+        review_model::DriftKind::PrBase
+    );
+}

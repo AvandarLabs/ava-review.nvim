@@ -118,6 +118,7 @@ impl ReviewSession {
     /// worktree file list, git status, and local thread anchors, publishes any
     /// resulting session events, and returns the updated [`SessionView`].
     pub fn refresh_worktree(&mut self, renames: &[PathRename]) -> Result<SessionView> {
+        self.ensure_protocol_writable()?;
         for rename in renames {
             validate_safe_relative_path(&rename.old_path)?;
             validate_safe_relative_path(&rename.new_path)?;

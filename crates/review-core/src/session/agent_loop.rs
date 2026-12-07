@@ -90,6 +90,7 @@ impl ReviewSession {
         only_thread_id: Option<&str>,
         kind: AgentKind,
     ) -> Result<AgentDispatch> {
+        self.ensure_protocol_writable()?;
         let selected = select_dispatchable_threads(&self.threads, only_thread_id);
         if selected.is_empty() {
             bail!("no unsent local comments to send");
@@ -121,6 +122,7 @@ impl ReviewSession {
         thread_ids: &[String],
         prompt: &str,
     ) -> Result<(AgentRound, SessionView)> {
+        self.ensure_protocol_writable()?;
         self.validate_confirm_send(round, kind, thread_ids)?;
         let entry = AgentRound {
             round,
@@ -155,6 +157,7 @@ impl ReviewSession {
     /// Prepares a pre-pass review prompt for the currently synced pull request
     /// or unlinked local worktree review.
     pub fn prepare_prepass(&self, kind: AgentKind) -> Result<AgentDispatch> {
+        self.ensure_protocol_writable()?;
         let prompt = match &self.target {
             SessionTarget::Pr { .. } => build_prepass_prompt_from_pr(self.synced_pr()?),
             SessionTarget::Local(context) => build_local_prepass_prompt_from_context(context),
@@ -207,6 +210,7 @@ impl ReviewSession {
         &mut self,
         findings: Vec<PrepassFinding>,
     ) -> Result<(Vec<Thread>, SessionView)> {
+        self.ensure_protocol_writable()?;
         let mut prepared = Vec::new();
         for finding in findings {
             if let Some(normalized) = self.normalize_prepass_finding(finding)? {

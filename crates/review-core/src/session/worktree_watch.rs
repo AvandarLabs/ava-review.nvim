@@ -25,6 +25,7 @@ impl ReviewSession {
         path: &str,
         updates: &[LocalAnchorUpdate],
     ) -> Result<SessionView> {
+        self.ensure_protocol_writable()?;
         validate_safe_relative_path(path)?;
         if updates.is_empty() {
             return Ok(self.view());
@@ -57,6 +58,11 @@ impl ReviewSession {
     /// disk edits. Returns `Ok(Some(paths))` with the changed (or newly
     /// discovered local) file paths, or `Ok(None)` when no file contents changed.
     pub fn poll_worktree_files(&mut self) -> Result<Option<Vec<String>>> {
+        self.check_branch_drift()?;
+        if self.ensure_protocol_writable().is_err() {
+            self.poll_worktree_status_change();
+            return Ok(None);
+        }
         let current_digests = self.collect_worktree_digests();
         let Some(previous_digests) = self.disk_digests.as_ref() else {
             if self.saved.session.pr.is_some() || !current_digests.is_empty() {
@@ -97,6 +103,9 @@ impl ReviewSession {
         &mut self,
         changed_paths: &[String],
     ) -> Result<bool> {
+        if self.ensure_protocol_writable().is_err() {
+            return Ok(false);
+        }
         let previous_threads = self.threads.clone();
         let previous_github_threads = self.saved.registry.threads.clone();
         let previous_local_threads = self.saved.local.threads.clone();

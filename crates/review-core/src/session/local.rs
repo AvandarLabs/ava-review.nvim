@@ -48,6 +48,7 @@ impl ReviewSession {
         body: &str,
         author: Option<&str>,
     ) -> Result<(Thread, SessionView)> {
+        self.ensure_protocol_writable()?;
         if body.trim().is_empty() {
             bail!("reply body cannot be empty");
         }
@@ -97,6 +98,7 @@ impl ReviewSession {
     /// or published PR comment) with `body`, records `promoted_to` on the local
     /// thread, saves, and announces the updated threads.
     pub fn promote_thread(&mut self, thread_id: &str, body: &str) -> Result<(Thread, SessionView)> {
+        self.ensure_protocol_writable()?;
         if body.trim().is_empty() {
             bail!("comment body cannot be empty");
         }
@@ -151,6 +153,7 @@ impl ReviewSession {
         thread_id: &str,
         body: &str,
     ) -> Result<(Thread, SessionView)> {
+        self.ensure_protocol_writable()?;
         if body.trim().is_empty() {
             bail!("reply body cannot be empty");
         }
@@ -176,6 +179,7 @@ impl ReviewSession {
         message_id: &str,
         body: &str,
     ) -> Result<(Thread, SessionView)> {
+        self.ensure_protocol_writable()?;
         if body.trim().is_empty() {
             bail!("message body cannot be empty");
         }
@@ -188,6 +192,7 @@ impl ReviewSession {
 
     /// Deletes local `message_id` and reconciles the thread's agent state.
     pub(super) fn delete_local_message(&mut self, message_id: &str) -> Result<SessionView> {
+        self.ensure_protocol_writable()?;
         let thread_id = self
             .threads
             .iter()
@@ -216,6 +221,7 @@ impl ReviewSession {
         thread_id: &str,
         is_resolved: bool,
     ) -> Result<(Thread, SessionView)> {
+        self.ensure_protocol_writable()?;
         let thread = self
             .find_thread_mut(thread_id)
             .with_context(|| format!("unknown local thread {thread_id}"))?;
@@ -241,6 +247,7 @@ impl ReviewSession {
         message_id: &str,
         content: ReactionContent,
     ) -> Result<(Thread, SessionView)> {
+        self.ensure_protocol_writable()?;
         self.mutate_local_message(message_id, |message| {
             toggle_reaction_in_list(&mut message.reactions, content);
         })
@@ -275,6 +282,7 @@ impl ReviewSession {
         mut anchor: Anchor,
         body: &str,
     ) -> Result<(Thread, SessionView)> {
+        self.ensure_protocol_writable()?;
         if anchor.kind == AnchorKind::Pr {
             anchor = Anchor::pr();
         } else {
