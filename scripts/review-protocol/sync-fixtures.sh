@@ -2,6 +2,7 @@
 # Recopies the M1 review-protocol schemas and fixtures from an avandar checkout.
 set -euo pipefail
 export LC_ALL=C
+shopt -s nullglob
 usage() {
   cat <<'HELP'
 Copy review-protocol schemas and fixtures and regenerate their SHA-256 manifest.
@@ -29,13 +30,17 @@ fi
 echo 'Syncing review-protocol fixtures...' >&2
 mkdir -p "$target_dir/schemas"
 rm -f "$target_dir/schemas"/*.schema.json
-cp "$source_dir"/schemas/*.schema.json "$target_dir/schemas/"
+for schema in "$source_dir"/schemas/*.schema.json; do
+  cp "$schema" "$target_dir/schemas/"
+done
 cp "$source_dir/fixtures/paths.json" "$source_dir/fixtures/invalid_expectations.json" "$target_dir/"
 for kind in threads viewed guide; do
   for validity in valid invalid; do
     mkdir -p "$target_dir/$kind/$validity"
     rm -f "$target_dir/$kind/$validity"/*.json
-    cp "$source_dir/fixtures/$kind/$validity"/*.json "$target_dir/$kind/$validity/"
+    for fixture in "$source_dir/fixtures/$kind/$validity"/*.json; do
+      cp "$fixture" "$target_dir/$kind/$validity/"
+    done
   done
 done
 (

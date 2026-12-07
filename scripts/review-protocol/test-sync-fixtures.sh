@@ -15,11 +15,11 @@ cp -R "$target_dir/schemas" "$source_dir/"
 cp "$target_dir/paths.json" "$target_dir/invalid_expectations.json" "$source_dir/fixtures/"
 cp -R "$target_dir/threads" "$target_dir/viewed" "$target_dir/guide" "$source_dir/fixtures/"
 touch "$source_dir/SPEC.md" "$target_dir/schemas/stale.schema.json"
-rm "$source_dir/fixtures/guide/valid/empty.json"
+rm "$source_dir/fixtures/guide/valid/empty.json" "$source_dir/fixtures/guide/valid/multi-group.json"
 printf '#!/usr/bin/env bash\nprintf "test-commit\\n"\n' > "$temporary_dir/bin/git"
 chmod +x "$temporary_dir/bin/git"
 PATH="$temporary_dir/bin:$PATH" "$workspace/scripts/review-protocol/sync-fixtures.sh" "$temporary_dir/avandar"
 test ! -e "$target_dir/schemas/stale.schema.json"
 test ! -e "$target_dir/guide/valid/empty.json"
-test "$(wc -l < "$target_dir/manifest.sha256" | tr -d ' ')" = 33
-test "$(cat "$target_dir/fixture-count")" = 33
+test "$(wc -l < "$target_dir/manifest.sha256" | tr -d ' ')" = 32
+test "$(cat "$target_dir/fixture-count")" = 32
