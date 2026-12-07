@@ -49,5 +49,11 @@ fn every_vendored_file_matches_the_manifest_and_none_is_missing_or_extra() {
     let mut on_disk = BTreeSet::new();
     collect_json_paths(&root, &root, &mut on_disk);
     assert_eq!(listed, on_disk, "manifest and vendored files differ");
+    let expected_count: usize = std::fs::read_to_string(root.join("fixture-count"))
+        .expect("fixture count")
+        .trim()
+        .parse()
+        .expect("valid fixture count");
+    assert_eq!(listed.len(), expected_count, "fixture count changed");
     assert!(!listed.is_empty(), "manifest must not be empty");
 }

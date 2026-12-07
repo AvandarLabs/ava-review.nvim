@@ -43,6 +43,7 @@ done
   find . -type f -name '*.json' | LC_ALL=C sort | sed 's|^\./||' | while read -r path; do
     shasum -a 256 "$path"
   done > manifest.sha256
+  wc -l < manifest.sha256 | tr -d " " > fixture-count
 )
 commit="$(git -C "$1" rev-parse HEAD)"
 echo "✅ Synced from $1 at $commit; update PROVENANCE.md with that commit" >&2

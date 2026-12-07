@@ -10,4 +10,6 @@ last changed in `25ae28a8ece5cd414b375d9d3e4081084978322d`).
 Never edit these files by hand. Refresh them only with
 `scripts/review-protocol/sync-fixtures.sh <avandar-checkout>`, then update the
 commit above. `manifest.sha256` lists one SHA-256 per file and is checked by
-`crates/review-protocol/tests/fixture_manifest.rs`.
+`crates/review-protocol/tests/fixture_manifest.rs`. `fixture-count` records the
+number of files at the last refresh, so removing a fixture and its hash without
+a refresh is detected.

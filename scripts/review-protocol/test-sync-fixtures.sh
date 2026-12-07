@@ -22,3 +22,4 @@ PATH="$temporary_dir/bin:$PATH" "$workspace/scripts/review-protocol/sync-fixture
 test ! -e "$target_dir/schemas/stale.schema.json"
 test ! -e "$target_dir/guide/valid/empty.json"
 test "$(wc -l < "$target_dir/manifest.sha256" | tr -d ' ')" = 33
+test "$(cat "$target_dir/fixture-count")" = 33
