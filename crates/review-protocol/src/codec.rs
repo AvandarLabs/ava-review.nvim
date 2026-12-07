@@ -10,7 +10,7 @@ use crate::{
 };
 
 /// Outcome of reading a shared file without changing it.
-#[derive(Debug, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum DecodeOutcome<T> {
     /// The validated document.
     Document(T),

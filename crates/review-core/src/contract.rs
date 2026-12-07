@@ -167,6 +167,11 @@ pub fn check_review_store_rounds(store: &dyn ReviewStore) {
     );
 }
 
+mod canonical;
+pub use canonical::{
+    check_canonical_store, create_numbered_contract_draft, create_viewed_set_delta,
+};
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -381,5 +381,7 @@ pub fn create_fake_ports(
     }
 }
 
+mod canonical;
 #[cfg(test)]
 mod tests;
+pub use canonical::MemoryCanonicalStore;

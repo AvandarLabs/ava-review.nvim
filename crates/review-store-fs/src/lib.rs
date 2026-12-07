@@ -7,6 +7,7 @@
 //! concurrent writers never interleave inside one file.
 
 mod atomic;
+mod canonical;
 mod format;
 mod lock;
 mod paths;
@@ -24,6 +25,7 @@ use review_core::ports::{LocalStoreState, ReviewStore, StoreSnapshot};
 use review_model::AgentRound;
 
 pub use atomic::{ensure_private_dir_chain, write_private_atomic};
+pub use canonical::FsCanonicalStore;
 pub use format::{
     GITHUB_VERSION, LOCAL_VERSION, OLDEST_GITHUB_VERSION, OLDEST_SESSION_VERSION, SESSION_VERSION,
     VIEWED_VERSION,

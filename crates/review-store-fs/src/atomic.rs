@@ -60,6 +60,11 @@ pub fn ensure_private_dir_chain(directory: &Path, chmod_targets: &[&Path]) -> Re
 
 /// Replace a protocol file via an owner-only temporary file and durable rename.
 pub fn write_private_atomic(target: &Path, bytes: &[u8]) -> Result<()> {
+    write_private_file(target, bytes).map(drop)
+}
+
+/// Return the committed file descriptor so watchers can mark its exact inode.
+pub fn write_private_file(target: &Path, bytes: &[u8]) -> Result<fs::File> {
     let directory = target
         .parent()
         .context("state file needs a parent directory")?;
@@ -80,16 +85,16 @@ pub fn write_private_atomic(target: &Path, bytes: &[u8]) -> Result<()> {
         .as_file()
         .set_permissions(fs::Permissions::from_mode(0o600))
         .with_context(|| format!("protecting {}", temporary.path().display()))?;
-    persist_bytes(temporary, target, bytes)?;
+    let file = persist_bytes(temporary, target, bytes)?;
     let _ = sync_directory(directory);
-    Ok(())
+    Ok(file)
 }
 
 fn persist_bytes(
     mut temporary: tempfile::NamedTempFile,
     target: &Path,
     bytes: &[u8],
-) -> Result<()> {
+) -> Result<fs::File> {
     temporary
         .write_all(bytes)
         .and_then(|()| temporary.as_file().sync_all())
@@ -98,8 +103,7 @@ fn persist_bytes(
     temporary
         .persist(target)
         .map_err(|error| error.error)
-        .with_context(|| format!("replacing {}", target.display()))?;
-    Ok(())
+        .with_context(|| format!("replacing {}", target.display()))
 }
 
 /// Flushes `directory`'s entries (the names in it) to disk.

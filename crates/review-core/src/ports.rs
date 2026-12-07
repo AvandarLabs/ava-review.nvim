@@ -2,11 +2,13 @@
 //! (GitHub, the file store, the system clock) implement them, and tests use
 //! the in-memory fakes.
 
+mod canonical;
 mod store;
 
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use anyhow::Result;
+pub use canonical::{CanonicalStore, ExternalReads, FileRead};
 use review_model::{
     Anchor, AnchorKind, ChangedFile, MentionCandidate, Message, Reaction, ReactionContent,
     ReviewEvent, Thread,

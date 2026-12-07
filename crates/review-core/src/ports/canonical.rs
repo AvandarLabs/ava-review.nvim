@@ -1,0 +1,42 @@
+//! Interoperable store port for shared M1 files.
+
+use std::path::{Path, PathBuf};
+
+use anyhow::Result;
+use review_protocol::{
+    delta::{
+        threads::{AppliedThreads, ThreadsDelta},
+        viewed::{AppliedViewed, ViewedDelta},
+    },
+    documents::{threads::ThreadsDocument, viewed::ViewedDocument},
+};
+
+pub use review_protocol::codec::DecodeOutcome as FileRead;
+
+/// Shared files that changed since the store last observed them.
+#[derive(Debug, Default)]
+pub struct ExternalReads {
+    /// Latest threads on disk, when changed.
+    pub threads: Option<FileRead<ThreadsDocument>>,
+    /// Latest viewed state on disk, when changed.
+    pub viewed: Option<FileRead<ViewedDocument>>,
+}
+
+/// The shared, locked M1 `threads.json` and `viewed.json` of one review dir.
+pub trait CanonicalStore: Send {
+    /// Points the store at `review_dir`, forgetting previous fingerprints.
+    fn bind_review_dir(&self, review_dir: &Path) -> Result<()>;
+    /// The bound review dir, `None` until bound.
+    fn review_dir(&self) -> Option<PathBuf>;
+    /// Reads `threads.json` (missing is an empty document) and records its fingerprint.
+    fn load_threads(&self) -> Result<FileRead<ThreadsDocument>>;
+    /// Reads `viewed.json` (missing is an empty document) and records its fingerprint.
+    fn load_viewed(&self) -> Result<FileRead<ViewedDocument>>;
+    /// Locks `threads.lock`, reads, refuses corrupt or newer bytes, applies `delta`, validates, writes atomically, records the SHA-256, unlocks.
+    fn apply_threads_delta(&self, delta: &ThreadsDelta, now: &str) -> Result<AppliedThreads>;
+    /// The same for `viewed.json` under `viewed.lock`.
+    fn apply_viewed_delta(&self, delta: &ViewedDelta) -> Result<AppliedViewed>;
+    /// Stats both files; when `(dev, inode, size, mtime ns)` changed, reads them and returns
+    /// those whose SHA-256 differs from the last bytes this store wrote or read.
+    fn poll_external(&self) -> Result<ExternalReads>;
+}
