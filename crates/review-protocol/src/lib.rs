@@ -5,6 +5,7 @@
 //! See docs/architecture.md and docs/decisions.md.
 
 pub mod addressing;
+pub mod codec;
 pub mod content_hash;
 pub mod documents;
 pub mod identity;
@@ -12,3 +13,4 @@ pub mod ids;
 pub mod paths;
 pub mod severity_tag;
 pub mod timestamp;
+pub mod validate;
