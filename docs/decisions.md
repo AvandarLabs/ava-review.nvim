@@ -1572,3 +1572,23 @@ normalizes both `"ava-review.nvim"` and `"ava-review"` to `"avareview"`).
 
 **Revisit when.** Pre-1.0 compatibility shims are requested by external users
 upgrading from an earlier private checkout.
+
+## Milestone 5 prompts use the shared review skills
+
+**Decision.** Start each prompt with the skill token the running agent
+recognizes. Pass the checkout and resolved comparison explicitly. These
+templates use the same native tokens and targeting rules as the approved
+difit-wrapper design.
+
+| Action | Claude Code | Codex | Prompt arguments |
+| --- | --- | --- | --- |
+| Prepare | `/review-prep` | `$review-prep` | `--repo <worktree> --comparison <comparison>` |
+| Critique | `/review-critique` | `$review-critique` | `--repo <worktree> --comparison <comparison>`, with the current checkout as a local diff target |
+| Respond | `/review-respond` | `$review-respond` | `--repo <worktree> --comparison <comparison>` and `Handle only threads <id>, <id>.`, followed by the selected thread context |
+
+**Why.** The explicit comparison points the skill at the same shared files
+as the viewer. Selected thread IDs limit a response round to the comments
+the reviewer sent.
+
+**Consequences.** The skills read and write the shared local state. The
+socket and CLI remain available for existing clients and fallback prompts.
