@@ -102,7 +102,9 @@ function M.bind_buffer_keys(config, buffer)
     local keys = config.keys or {}
     bind_plug_key(buffer, { "n", "x" }, keys.comment, "<Plug>(ava-review-comment)", "New GitHub draft comment")
     bind_plug_key(buffer, { "n", "x" }, keys.suggest_comment, "<Plug>(ava-review-suggest-comment)", "New GitHub suggestion comment")
-    bind_plug_key(buffer, "n", keys.file_comment, "<Plug>(ava-review-file-comment)", "New file-level GitHub comment")
+    if keys.file_comment ~= "gf" or not vim.b[buffer].ava_review_index_path then
+        bind_plug_key(buffer, "n", keys.file_comment, "<Plug>(ava-review-file-comment)", "New file-level GitHub comment")
+    end
     bind_plug_key(buffer, "n", keys.full_diff, "<Plug>(ava-review-full-diff)", "Switch to the full branch diff view")
     bind_plug_key(buffer, "n", keys.toggle_viewed, "<Plug>(ava-review-toggle-viewed)", "Toggle viewed for the current file")
     bind_plug_key(buffer, "n", keys.thread_popup, "<Plug>(ava-review-thread-popup)", "Open review thread popup")

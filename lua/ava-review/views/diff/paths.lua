@@ -48,9 +48,16 @@ function M.attach(diff_module)
 
     --- The changed file `buffer` shows, as its path in the pull request, or nil.
     function diff_module.buffer_to_changed_path(session, buffer)
+        local index_buffer = require("ava-review.views.diff.index_buffer")
+        local index_path = vim.b[buffer].ava_review_index_path
+        if index_buffer.is_staged(session) and not index_path then
+            return nil
+        end
         local deleted_path = vim.b[buffer].ava_review_deleted_path
         local path = nil
-        if type(deleted_path) == "string" and deleted_path ~= "" then
+        if type(index_path) == "string" and vim.b[buffer].ava_review_index_worktree == session.worktree then
+            path = index_path
+        elseif type(deleted_path) == "string" and deleted_path ~= "" then
             path = deleted_path
         elseif vim.bo[buffer].buftype == "" then
             path = diff_module.name_to_relative_path(session.worktree, vim.api.nvim_buf_get_name(buffer))
