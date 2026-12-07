@@ -22,7 +22,7 @@ use support::{
 fn initialize_reports_the_protocol_and_server_versions() {
     let written = run(&request(1, "initialize"), &forge());
     let result = &response(&written, 1)["result"];
-    assert_eq!(result["protocolVersion"], 14);
+    assert_eq!(result["protocolVersion"], 15);
     assert_eq!(result["version"], "9.9.9");
 }
 
@@ -154,7 +154,7 @@ fn missing_or_mistyped_params_are_errors_and_serving_goes_on() {
             "{error}"
         );
     }
-    assert_eq!(response(&written, 5)["result"]["protocolVersion"], 14);
+    assert_eq!(response(&written, 5)["result"]["protocolVersion"], 15);
 }
 
 #[test]
