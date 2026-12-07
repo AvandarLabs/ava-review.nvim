@@ -217,3 +217,51 @@ fn local_threads_use_shared_deltas_and_keep_external_changes() {
         Some(review_model::AgentThreadState::Answered)
     );
 }
+
+#[test]
+fn external_viewed_changes_emit_once_and_queue_local_intent_for_retry() {
+    use review_model::{ChangedFile, Event, FileChangeKind, ViewedState};
+    use review_protocol::documents::viewed::{
+        ViewedDocument, ViewedEntry, ViewedSource, ViewedStateValue,
+    };
+
+    let canonical = MemoryCanonicalStore::default();
+    let mut ports = ports(MemoryStore::default(), FakeWorkspace::default());
+    ports.protocol.as_mut().unwrap().canonical = Box::new(canonical.clone());
+    ports.forge = Box::new(FakeForge::new(
+        sample_pr(),
+        ForgeSnapshot {
+            files: vec![ChangedFile {
+                path: "src/a.rs".into(),
+                additions: 1,
+                deletions: 0,
+                viewed: ViewedState::Viewed,
+                status: FileChangeKind::Modified,
+                previous_path: None,
+            }],
+            ..ForgeSnapshot::default()
+        },
+    ));
+    let mut session = ReviewSession::open(7, ports).unwrap();
+    session.sync().unwrap();
+    let events = session.subscribe();
+    let mut document = ViewedDocument::default();
+    document.files.insert(
+        "src/a.rs".into(),
+        ViewedEntry {
+            state: ViewedStateValue::Unviewed,
+            content_hash: None,
+            source: ViewedSource::Local,
+            updated_at: "2026-12-07T12:31:54Z".into(),
+        },
+    );
+    canonical.write_external_viewed(document);
+    session.poll_protocol_state().unwrap();
+    assert!(matches!(
+        events.try_recv().unwrap(),
+        Event::ViewedChanged { .. }
+    ));
+    assert!(session.has_queued());
+    session.poll_protocol_state().unwrap();
+    assert!(events.try_recv().is_err());
+}

@@ -195,6 +195,7 @@ pub fn spawn_socket_daemon(
         retry_every: None,
         socket_path: Some(socket_path.to_path_buf()),
         watch_every: None,
+        protocol_every: None,
     };
     let handle = thread::spawn(move || {
         let reader = BufReader::new(ChannelReader {

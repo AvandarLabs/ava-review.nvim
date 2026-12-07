@@ -23,6 +23,7 @@ pub fn default_options() -> ServeOptions {
         retry_every: None,
         socket_path: None,
         watch_every: None,
+        protocol_every: None,
     }
 }
 

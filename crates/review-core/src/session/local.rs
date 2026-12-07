@@ -85,7 +85,12 @@ impl ReviewSession {
         Ok((updated, view))
     }
 
-    fn publish_agent_replied_event(&mut self, updated: &Thread, author: &str, view: &SessionView) {
+    pub(super) fn publish_agent_replied_event(
+        &mut self,
+        updated: &Thread,
+        author: &str,
+        view: &SessionView,
+    ) {
         let line = updated
             .anchor
             .start

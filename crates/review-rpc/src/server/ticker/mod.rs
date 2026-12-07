@@ -34,6 +34,7 @@ struct TickerConfig {
     poll_every: Option<Duration>,
     retry_every: Option<Duration>,
     watch_every: Option<Duration>,
+    protocol_every: Option<Duration>,
     wake_interval: Duration,
 }
 
@@ -98,11 +99,17 @@ pub(super) fn start_ticker<W: Write + Send + 'static>(
     let poll_every = normalize_interval(options.poll_every);
     let retry_every = poll_every.and_then(|_| normalize_interval(options.retry_every));
     let watch_every = normalize_interval(options.watch_every);
-    let wake_interval = get_wake_interval_from_intervals(poll_every, retry_every, watch_every)?;
+    let protocol_every = normalize_interval(options.protocol_every);
+    let wake_interval = get_wake_interval_from_intervals(poll_every, retry_every, watch_every)
+        .into_iter()
+        .chain(protocol_every)
+        .min()?
+        .max(MIN_TICKER_INTERVAL);
     let config = TickerConfig {
         poll_every,
         retry_every,
         watch_every,
+        protocol_every,
         wake_interval,
     };
     Some(spawn_ticker(shared, stopped, config))
@@ -143,7 +150,17 @@ fn spawn_ticker<W: Write + Send + 'static>(
         let mut last_sync = now;
         let mut last_retry = now;
         let mut last_watch = now;
+        let mut last_protocol = now;
         while stopped.recv_timeout(config.wake_interval) == Err(RecvTimeoutError::Timeout) {
+            if config
+                .protocol_every
+                .is_some_and(|every| last_protocol.elapsed() >= every)
+            {
+                if let Ok(mut guard) = session.lock() {
+                    let _ = guard.poll_protocol_state();
+                }
+                last_protocol = Instant::now();
+            }
             run_ticker_tick(
                 &session,
                 config,

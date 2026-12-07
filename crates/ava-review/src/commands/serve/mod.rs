@@ -218,6 +218,7 @@ fn create_serve_options(poll: u64, socket_path: Option<PathBuf>) -> ServeOptions
         retry_every: poll_interval(poll).map(|_| Duration::from_secs(RETRY_SECONDS)),
         socket_path,
         watch_every: Some(Duration::from_secs(WATCH_SECONDS)),
+        protocol_every: Some(Duration::from_millis(500)),
     }
 }
 

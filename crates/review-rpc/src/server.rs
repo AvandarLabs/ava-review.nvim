@@ -48,6 +48,8 @@ pub struct ServeOptions {
     pub socket_path: Option<PathBuf>,
     /// Optional interval for checking worktree file changes on disk.
     pub watch_every: Option<Duration>,
+    /// How often to check for shared protocol file changes.
+    pub protocol_every: Option<Duration>,
 }
 
 /// Answers one request. Routing only: every rule lives in the session.

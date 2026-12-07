@@ -19,6 +19,7 @@ mod local_mode_tests;
 mod protocol_threads;
 pub use protocol_threads::{anchor_to_protocol, protocol_thread_to_wire};
 mod protocol_viewed;
+mod protocol_watch;
 mod push;
 mod submit;
 mod sync;
