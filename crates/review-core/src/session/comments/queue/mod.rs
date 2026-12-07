@@ -112,6 +112,9 @@ impl ReviewSession {
     /// or auth errors while marking rejected operations failed without wedging
     /// later ops) and returns `(has_progressed, auth_error_message)`.
     pub(in super::super) fn send_queued_comments(&mut self) -> (bool, Option<String>) {
+        if !self.is_linked() || self.saved.registry.queue_transfer.is_some() {
+            return (false, None);
+        }
         let Some(pr) = self.saved.session.pr.clone() else {
             return (false, None);
         };

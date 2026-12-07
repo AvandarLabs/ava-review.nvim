@@ -1578,7 +1578,11 @@ to the destination under both directories' locks. A conflicting thread ID
 keeps the destination copy, while viewed records use the newer timestamp.
 The daemon claims the private directory before writing viewer state. A PR
 using an address already assigned to another PR must open on its own checkout
-branch, which prevents replaying queued GitHub actions against a new PR. The
+branch, which prevents replaying queued GitHub actions against a new PR. A
+linked retarget freezes the source queue and saves a receipt in the same
+private file as the destination operations. Retries recognize that receipt
+even after the destination has sent its operations. An unlinked review
+leaves any saved PR queue alone. The
 legacy importer verifies the PR repository before importing a numbered archive.
 Inactive legacy directories are archived in the bucket's `.ava-review/`
 directory and imported once. Unknown legacy hashes stay null and queued

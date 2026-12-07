@@ -64,13 +64,13 @@ impl ReviewSession {
             self.poll_worktree_status_change();
             return Ok(None);
         }
+        if self.ports.protocol.is_some() && self.refresh_viewed_hashes()? {
+            self.publish(&Event::ViewedChanged {
+                view: Box::new(self.view()),
+            });
+        }
         let current_digests = self.collect_worktree_digests();
         let Some(previous_digests) = self.disk_digests.as_ref() else {
-            if self.ports.protocol.is_some() && self.refresh_viewed_hashes()? {
-                self.publish(&Event::ViewedChanged {
-                    view: Box::new(self.view()),
-                });
-            }
             if self.saved.session.pr.is_some() || !current_digests.is_empty() {
                 self.disk_digests = Some(current_digests);
             }
@@ -87,11 +87,8 @@ impl ReviewSession {
             return Ok(None);
         }
         self.invalidate_base_renames();
-        let did_dismiss = self.dismiss_edited_local_viewed(&changed_paths)?;
-        if did_dismiss && self.ports.protocol.is_some() {
-            self.publish(&Event::ViewedChanged {
-                view: Box::new(self.view()),
-            });
+        if self.ports.protocol.is_none() {
+            self.dismiss_edited_local_viewed(&changed_paths)?;
         }
         self.refresh_local_files();
         let did_reanchor = self.reanchor_and_save_local_threads(&changed_paths)?;

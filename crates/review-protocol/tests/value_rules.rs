@@ -119,6 +119,10 @@ fn subnanosecond_fractions_order_without_rounding() {
 fn formats_known_unix_timestamps_as_iso8601_utc() {
     assert_eq!(format_unix_seconds_to_rfc3339(0), "1970-01-01T00:00:00Z");
     assert_eq!(
+        format_unix_seconds_to_rfc3339(1_765_100_000),
+        "2025-12-07T09:33:20Z"
+    );
+    assert_eq!(
         format_unix_seconds_to_rfc3339(1_709_164_800),
         "2024-02-29T00:00:00Z"
     );

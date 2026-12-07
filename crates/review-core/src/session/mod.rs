@@ -316,6 +316,11 @@ impl ReviewSession {
                 "this review is not linked to a GitHub pull request yet; run :AvaReview sync once a PR is open"
             );
         }
+        if self.saved.registry.queue_transfer.is_some() {
+            bail!(
+                "GitHub mutations are paused while private state transfers. Retarget again to finish moving the queue."
+            );
+        }
         self.synced_pr()
     }
 

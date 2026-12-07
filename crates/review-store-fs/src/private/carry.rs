@@ -3,19 +3,19 @@
 use std::path::Path;
 
 use anyhow::{Result, ensure};
-use review_core::ports::{ReviewStore, StoreSnapshot};
+use review_core::ports::{QueueTransfer, ReviewStore, StoreSnapshot};
 
 use crate::{FsStore, ensure_private_dir_chain};
 
 /// Copies private progress to the target and rebinds the viewer store.
-pub fn carry(source: &FsStore, target_dir: &Path) -> Result<()> {
+pub fn carry(source: &FsStore, target_dir: &Path, carry_forge: bool) -> Result<()> {
     let target_private = target_dir.join(review_protocol::identity::PRIVATE_DIR_NAME);
     if source.current_dir() == target_private {
         return Ok(());
     }
     ensure_private_dir_chain(&target_private, &[target_dir, &target_private])?;
     let target = FsStore::new(target_private);
-    let source_snapshot = source.load()?;
+    let mut source_snapshot = source.load()?;
     let mut target_snapshot = target.load()?;
     ensure!(
         source.refused_files().is_empty(),
@@ -26,11 +26,110 @@ pub fn carry(source: &FsStore, target_dir: &Path) -> Result<()> {
         "repair the target viewer state before retargeting"
     );
     carry_rounds(source, &target)?;
-    merge_private(&source_snapshot, &mut target_snapshot);
+    if carry_forge {
+        transfer_registry(
+            source,
+            &mut source_snapshot,
+            &mut target_snapshot,
+            target_dir,
+        )?;
+    } else {
+        merge_local_viewer_state(&source_snapshot, &mut target_snapshot);
+    }
     target_snapshot.session.pid = None;
     target_snapshot.session.socket = None;
     target.save(&target_snapshot)?;
     source.bind_review_dir(target_dir)
+}
+
+fn transfer_registry(
+    source: &FsStore,
+    source_snapshot: &mut StoreSnapshot,
+    target_snapshot: &mut StoreSnapshot,
+    target_dir: &Path,
+) -> Result<()> {
+    ensure!(
+        target_snapshot.registry.queue_transfer.is_none(),
+        "the destination is transferring its GitHub queue"
+    );
+    let transfer = start_queue_transfer(source, source_snapshot, target_dir)?;
+    if transfer.as_ref().is_some_and(|id| {
+        target_snapshot
+            .registry
+            .received_queue_transfers
+            .contains(id)
+    }) {
+        let mut copied = source_snapshot.clone();
+        copied.registry = review_core::ports::SyncRegistry::default();
+        merge_private(&copied, target_snapshot);
+    } else {
+        merge_private(source_snapshot, target_snapshot);
+    }
+    target_snapshot
+        .registry
+        .received_queue_transfers
+        .extend(transfer);
+    Ok(())
+}
+
+fn start_queue_transfer(
+    source: &FsStore,
+    snapshot: &mut StoreSnapshot,
+    target_dir: &Path,
+) -> Result<Option<String>> {
+    if let Some(transfer) = &snapshot.registry.queue_transfer {
+        ensure!(
+            transfer.target == target_dir,
+            "the source GitHub queue is already transferring to {}",
+            transfer.target.display()
+        );
+        return Ok(Some(transfer.id.clone()));
+    }
+    if snapshot.registry.queued_viewed.is_empty() && snapshot.registry.queued_ops.is_empty() {
+        return Ok(None);
+    }
+    let id = crate::random::read_random_hex12()?;
+    snapshot.registry.queue_transfer = Some(QueueTransfer {
+        id: id.clone(),
+        target: target_dir.to_owned(),
+    });
+    source.save(snapshot)?;
+    Ok(Some(id))
+}
+
+fn merge_local_viewer_state(source: &StoreSnapshot, target: &mut StoreSnapshot) {
+    if target.session.agent_session_id.is_none() {
+        target
+            .session
+            .agent_session_id
+            .clone_from(&source.session.agent_session_id);
+        target.session.agent_kind = source.session.agent_kind;
+    }
+    merge_local(source, target);
+}
+
+/// Clears pending operations only when the active destination persisted their receipt.
+pub fn finish_queue_transfer(
+    source: &mut StoreSnapshot,
+    target_dir: &Path,
+    target: &StoreSnapshot,
+) {
+    if source
+        .registry
+        .queue_transfer
+        .as_ref()
+        .is_some_and(|transfer| {
+            transfer.target == target_dir
+                && target
+                    .registry
+                    .received_queue_transfers
+                    .contains(&transfer.id)
+        })
+    {
+        source.registry.queued_ops.clear();
+        source.registry.queued_viewed.clear();
+        source.registry.queue_transfer = None;
+    }
 }
 
 /// Copies viewer progress with destination records winning conflicts.

@@ -20,7 +20,11 @@ impl ReviewSession {
             self.active_drift().is_some(),
             "nothing to retarget: the review is not paused"
         );
-        let pr = self.saved.session.pr.clone();
+        let pr = if self.is_linked() {
+            self.saved.session.pr.clone()
+        } else {
+            None
+        };
         if let Some(pr) = &pr {
             self.retarget_to_protocol_pr(pr)?;
         } else {
@@ -84,8 +88,12 @@ impl ReviewSession {
             return self.link_in_place(&request);
         }
         let report = protocol.directory.prepare(&request)?;
-        let merged = self.copy_retarget_state(&source, &target, new_base)?;
-        let retired = self.ports.store.clear_review_daemon(&source.review_dir);
+        let carry_forge = pr.is_some();
+        let merged = self.copy_retarget_state(&source, &target, new_base, carry_forge)?;
+        let retired = self
+            .ports
+            .store
+            .clear_review_daemon(&source.review_dir, carry_forge);
         if let Some(protocol) = self.ports.protocol.as_ref() {
             protocol.directory.release(&source);
         }
@@ -134,6 +142,7 @@ impl ReviewSession {
         source: &ReviewIdentity,
         target: &ReviewIdentity,
         new_base: Option<&str>,
+        carry_forge: bool,
     ) -> Result<CopyMergeReport> {
         let protocol = self
             .ports
@@ -154,7 +163,7 @@ impl ReviewSession {
         let prepared = self
             .ports
             .store
-            .carry_forward_into(&target.review_dir)
+            .carry_forward_into(&target.review_dir, carry_forge)
             .and_then(|()| self.load_pinned_session(target));
         if let Err(error) = prepared {
             let protocol = self
@@ -165,6 +174,9 @@ impl ReviewSession {
             protocol.directory.release(target);
             protocol.canonical.bind_review_dir(&source.review_dir)?;
             self.ports.store.bind_review_dir(&source.review_dir)?;
+            if let Ok(saved) = self.ports.store.load() {
+                self.saved.registry.queue_transfer = saved.registry.queue_transfer;
+            }
             return Err(error);
         }
         Ok(merged)

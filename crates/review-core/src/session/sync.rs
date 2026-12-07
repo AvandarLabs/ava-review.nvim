@@ -33,6 +33,9 @@ impl ReviewSession {
         if !self.is_linked() {
             return self.sync_or_link_local(now);
         }
+        if self.saved.registry.queue_transfer.is_some() {
+            return Ok(self.view());
+        }
         // GitHub may lag behind a mark that lands now, so the pull that
         // follows can briefly undo it until a later pull.
         let (has_landed, _) = if self.ports.protocol.is_none() {
@@ -172,6 +175,10 @@ impl ReviewSession {
         now: u64,
     ) -> Result<()> {
         self.ensure_cached_pr_matches(&pr)?;
+        anyhow::ensure!(
+            self.saved.registry.queue_transfer.is_none(),
+            "finish retargeting before syncing this GitHub queue"
+        );
         let pulled_head_sha = pr.head_sha.clone();
         self.saved.session.pr = Some(pr);
         self.saved.session.last_synced_at = Some(now);

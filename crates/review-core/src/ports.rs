@@ -20,7 +20,9 @@ use review_model::{
 pub use review_model::{PullRequest, WorktreeStatus};
 use review_protocol::{addressing::ScopeKind, content_hash::ContentHash, identity::AddressInputs};
 use serde::{Deserialize, Serialize};
-pub use store::{LocalStoreState, ReviewStore, SessionRecord, StoreSnapshot, SyncRegistry};
+pub use store::{
+    LocalStoreState, QueueTransfer, ReviewStore, SessionRecord, StoreSnapshot, SyncRegistry,
+};
 
 /// How a forge write failed: transient errors can be queued and retried,
 /// while rejected requests need the reviewer to edit, retry, or delete.

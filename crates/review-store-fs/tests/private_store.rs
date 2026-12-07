@@ -43,3 +43,38 @@ fn private_files_are_versioned_and_exclude_shared_content() {
     assert!(!private.join("local.json").exists());
     assert!(!private.join("viewed.json").exists());
 }
+
+#[test]
+fn retrying_a_queue_handoff_cannot_replay_operations_the_target_dropped() {
+    let root = tempfile::tempdir().unwrap();
+    let old_dir = root.path().join("old");
+    let new_dir = root.path().join("new");
+    let source = FsStore::new_unbound();
+    source.bind_review_dir(&old_dir).unwrap();
+    let mut snapshot = StoreSnapshot::default();
+    snapshot
+        .registry
+        .queued_viewed
+        .insert("src/a.rs".into(), true);
+    source.save(&snapshot).unwrap();
+
+    source.carry_forward_into(&new_dir, true).unwrap();
+    let old_store = FsStore::new(old_dir.join(".ava-review"));
+    assert!(old_store.load().unwrap().registry.queue_transfer.is_some());
+    let mut destination = source.load().unwrap();
+    assert_eq!(
+        destination.registry.queued_viewed.get("src/a.rs"),
+        Some(&true)
+    );
+    destination.registry.queued_viewed.clear();
+    source.save(&destination).unwrap();
+
+    // Resume from the source after the destination accepted this handoff.
+    source.bind_review_dir(&old_dir).unwrap();
+    source.carry_forward_into(&new_dir, true).unwrap();
+    assert!(source.load().unwrap().registry.queued_viewed.is_empty());
+    source.clear_review_daemon(&old_dir, true).unwrap();
+    let retired = old_store.load().unwrap();
+    assert!(retired.registry.queued_viewed.is_empty());
+    assert!(retired.registry.queue_transfer.is_none());
+}

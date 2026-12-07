@@ -220,16 +220,23 @@ impl ReviewStore for FsStore {
             .collect()
     }
 
-    fn clear_review_daemon(&self, directory: &Path) -> Result<()> {
+    fn clear_review_daemon(&self, directory: &Path, finish_forge_transfer: bool) -> Result<()> {
         let source = Self::new(directory.join(review_protocol::identity::PRIVATE_DIR_NAME));
         let mut saved = source.load()?;
         saved.session.pid = None;
         saved.session.socket = None;
+        if finish_forge_transfer {
+            let target_dir = self.current_dir();
+            let shared_target = target_dir
+                .parent()
+                .context("destination review directory is not pinned")?;
+            private::finish_queue_transfer(&mut saved, shared_target, &self.load()?);
+        }
         source.save(&saved)
     }
 
-    fn carry_forward_into(&self, target: &Path) -> Result<()> {
-        private::carry(self, target)
+    fn carry_forward_into(&self, target: &Path, carry_forge: bool) -> Result<()> {
+        private::carry(self, target, carry_forge)
     }
 
     fn retarget_to_pr(

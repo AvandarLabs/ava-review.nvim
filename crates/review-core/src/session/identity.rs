@@ -301,6 +301,15 @@ impl ReviewSession {
 
     fn protocol_warnings(&self) -> Vec<ProtocolWarning> {
         let mut warnings = self.protocol.warnings.clone();
+        if let Some(transfer) = &self.saved.registry.queue_transfer {
+            warnings.push(ProtocolWarning {
+                file: Some("github.json".into()),
+                message: format!(
+                    "GitHub queue transfer to {} is pending. Retarget to finish it.",
+                    transfer.target.display()
+                ),
+            });
+        }
         warnings.extend(self.ports.store.refused_files().into_iter().map(|message| {
             ProtocolWarning {
                 file: None,

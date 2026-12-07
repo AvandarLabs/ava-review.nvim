@@ -2,7 +2,7 @@
 
 mod carry;
 mod envelopes;
-pub use carry::{carry, carry_rounds, merge_private};
+pub use carry::{carry, carry_rounds, finish_queue_transfer, merge_private};
 
 use std::{collections::BTreeMap, path::Path};
 

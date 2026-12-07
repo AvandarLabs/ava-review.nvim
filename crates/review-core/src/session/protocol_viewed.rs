@@ -117,7 +117,10 @@ impl ReviewSession {
     }
 
     pub(super) fn reconcile_protocol_viewed(&mut self, incoming: &[ChangedFile]) {
-        if self.ensure_protocol_writable().is_err() || self.protocol.viewed_warning.is_some() {
+        if self.ensure_protocol_writable().is_err()
+            || self.protocol.viewed_warning.is_some()
+            || self.saved.registry.queue_transfer.is_some()
+        {
             return;
         }
         let result = self
@@ -240,7 +243,10 @@ impl ReviewSession {
             .filter(|path| !result.skipped_paths.contains(path))
             .collect::<Vec<_>>();
         for path in &dismissed_paths {
-            if self.saved.files.iter().any(|file| file.path == *path) {
+            if self.is_linked()
+                && self.saved.registry.queue_transfer.is_none()
+                && self.saved.files.iter().any(|file| file.path == *path)
+            {
                 self.saved.registry.viewed_holds.insert(path.clone());
                 self.saved.registry.queued_viewed.remove(path);
             }

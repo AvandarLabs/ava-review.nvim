@@ -61,6 +61,16 @@ pub struct LocalStoreState {
     pub collapsed_dirs: BTreeSet<String>,
 }
 
+/// Identifies one idempotent handoff of pending GitHub operations.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct QueueTransfer {
+    /// Stable token written to the source and acknowledged at the destination.
+    pub id: String,
+    /// Destination review directory for this handoff.
+    pub target: std::path::PathBuf,
+}
+
 /// What the engine still owes the forge: changes made while the forge could
 /// not be reached, sent again on the next try. Saved with everything else,
 /// so a restarted engine still delivers them.
@@ -72,6 +82,10 @@ pub struct SyncRegistry {
     pub queued_viewed: BTreeMap<String, bool>,
     /// Locally dismissed PR paths awaiting a remote state change or a new mark.
     pub viewed_holds: BTreeSet<String>,
+    /// Pending handoff that prevents the source from replaying its queue.
+    pub queue_transfer: Option<QueueTransfer>,
+    /// Handoffs received here, including those whose operations already landed.
+    pub received_queue_transfers: BTreeSet<String>,
     /// Node id of the reviewer's active pending review on GitHub, if any.
     pub pending_review_id: Option<String>,
     /// Login of the authenticated reviewer.
@@ -131,11 +145,15 @@ pub trait ReviewStore: Send {
     /// All persisted agent rounds, in append order.
     fn rounds(&self) -> Result<Vec<AgentRound>>;
     /// Clear the daemon record from the previously bound review after transfer.
-    fn clear_review_daemon(&self, _directory: &std::path::Path) -> Result<()> {
+    fn clear_review_daemon(
+        &self,
+        _directory: &std::path::Path,
+        _finish_forge_transfer: bool,
+    ) -> Result<()> {
         Ok(())
     }
     /// Carries private state into a new shared review directory.
-    fn carry_forward_into(&self, target: &std::path::Path) -> Result<()> {
+    fn carry_forward_into(&self, target: &std::path::Path, _carry_forge: bool) -> Result<()> {
         self.bind_review_dir(target)
     }
     /// Retargets persistence from a local review directory to the pull request's

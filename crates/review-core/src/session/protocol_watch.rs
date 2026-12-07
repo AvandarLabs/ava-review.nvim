@@ -100,7 +100,10 @@ impl ReviewSession {
         &mut self,
         previous: &review_protocol::documents::viewed::ViewedDocument,
     ) {
-        if self.ensure_protocol_writable().is_err() || !self.is_linked() {
+        if self.ensure_protocol_writable().is_err()
+            || !self.is_linked()
+            || self.saved.registry.queue_transfer.is_some()
+        {
             return;
         }
         let registry = &mut self.saved.registry;

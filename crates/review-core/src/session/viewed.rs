@@ -48,7 +48,7 @@ impl ReviewSession {
     fn classify_viewed_paths(&self, paths: &[String]) -> Result<(Vec<String>, Vec<String>)> {
         let is_linked = self.is_linked();
         if is_linked {
-            self.synced_pr()?;
+            self.require_linked_pr()?;
         }
         let mut linked_paths = Vec::new();
         let mut local_paths = Vec::new();
@@ -168,6 +168,9 @@ impl ReviewSession {
     /// one that lands, and returns `(has_landed, auth_error_message)`. It
     /// stops at the first failure because the rest would fail the same way.
     pub(super) fn send_queued(&mut self) -> (bool, Option<String>) {
+        if !self.is_linked() || self.saved.registry.queue_transfer.is_some() {
+            return (false, None);
+        }
         if self.ports.protocol.is_some() && self.ensure_protocol_writable().is_err() {
             return (false, None);
         }
