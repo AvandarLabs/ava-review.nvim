@@ -16,7 +16,7 @@ use review_protocol::{
     ids::IdSupplier,
 };
 
-use crate::ports::{CanonicalStore, ExternalReads, FileRead};
+use crate::ports::{CanonicalStore, CopyMergeReport, CopyMergeRequest, ExternalReads, FileRead};
 
 /// A cloneable store that models the locked canonical port in memory.
 #[derive(Debug, Clone, Default)]
@@ -147,6 +147,38 @@ impl CanonicalStore for MemoryCanonicalStore {
         review.changes.viewed = None;
         drop(state);
         Ok(applied)
+    }
+
+    fn copy_merge_into(&self, request: &CopyMergeRequest) -> Result<CopyMergeReport> {
+        use review_protocol::delta::merge::{merge_threads_documents, merge_viewed_documents};
+        let mut state = self.lock();
+        let source = state.current().context("no pinned source")?;
+        let (FileRead::Document(source_threads), FileRead::Document(source_viewed)) =
+            (source.threads.clone(), source.viewed.clone())
+        else {
+            anyhow::bail!("unreadable source")
+        };
+        let target = state
+            .reviews
+            .entry(request.target_review_dir.clone())
+            .or_default();
+        let (FileRead::Document(target_threads), FileRead::Document(target_viewed)) =
+            (target.threads.clone(), target.viewed.clone())
+        else {
+            anyhow::bail!("unreadable target")
+        };
+        let merged = merge_threads_documents(
+            target_threads,
+            &source_threads,
+            request.verified_left_thread_ids.as_ref(),
+        );
+        target.threads = FileRead::Document(merged.document);
+        target.viewed = FileRead::Document(merge_viewed_documents(target_viewed, &source_viewed));
+        state.bound = Some(request.target_review_dir.clone());
+        drop(state);
+        Ok(CopyMergeReport {
+            divergent_thread_ids: merged.divergent_thread_ids,
+        })
     }
 
     fn poll_external(&self) -> Result<ExternalReads> {

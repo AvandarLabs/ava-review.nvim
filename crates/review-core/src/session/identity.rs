@@ -43,7 +43,7 @@ impl ReviewSession {
         Ok(())
     }
 
-    fn active_drift(&self) -> Option<&DriftView> {
+    pub(super) fn active_drift(&self) -> Option<&DriftView> {
         self.protocol
             .drift
             .as_ref()
@@ -169,10 +169,12 @@ impl ReviewSession {
         self.ports.store.bind_review_dir(&identity.review_dir)?;
         protocol.canonical.bind_review_dir(&identity.review_dir)?;
         self.load_pinned_session(&identity)?;
+        let index = self.record_protocol_index(&identity, pr);
         self.protocol.identity = Some(identity);
         self.protocol.warnings = report
             .warnings
             .into_iter()
+            .chain(index.err().map(|error| format!("{error:#}")))
             .map(|message| ProtocolWarning {
                 file: None,
                 message,
@@ -183,7 +185,19 @@ impl ReviewSession {
         Ok(())
     }
 
-    fn load_pinned_session(&mut self, identity: &ReviewIdentity) -> Result<()> {
+    pub(super) fn record_protocol_index(
+        &self,
+        identity: &ReviewIdentity,
+        pr: Option<&PrIndexEntry>,
+    ) -> Result<()> {
+        self.ports.protocol.as_ref().map_or(Ok(()), |protocol| {
+            protocol
+                .directory
+                .record_index(&ReviewDirRequest { identity, pr })
+        })
+    }
+
+    pub(super) fn load_pinned_session(&mut self, identity: &ReviewIdentity) -> Result<()> {
         let daemon = self.saved.session.clone();
         let mut saved = self.ports.store.load()?;
         if daemon.pid.is_some() {

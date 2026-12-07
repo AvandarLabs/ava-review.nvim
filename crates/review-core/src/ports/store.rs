@@ -130,6 +130,10 @@ pub trait ReviewStore: Send {
     fn append_round(&self, round: &AgentRound) -> Result<()>;
     /// All persisted agent rounds, in append order.
     fn rounds(&self) -> Result<Vec<AgentRound>>;
+    /// Carries private state into a new shared review directory.
+    fn carry_forward_into(&self, target: &std::path::Path) -> Result<()> {
+        self.bind_review_dir(target)
+    }
     /// Retargets persistence from a local review directory to the pull request's
     /// canonical state directory, returning any preexisting PR snapshot to merge.
     fn retarget_to_pr(

@@ -283,3 +283,43 @@ fn a_fetched_pr_base_mismatch_names_both_oids() {
                 && warning.message.contains(&sample_pr().base_sha))
     );
 }
+
+#[test]
+fn retargeting_copies_shared_threads_and_resumes_after_branch_drift() {
+    use crate::ports::{CanonicalStore, FileRead};
+    use review_model::{Anchor, Origin};
+    let workspace = FakeWorkspace::default();
+    let canonical = MemoryCanonicalStore::default();
+    let mut ports = ports(MemoryStore::default(), workspace.clone());
+    ports.protocol.as_mut().unwrap().canonical = Box::new(canonical.clone());
+    let mut session = ReviewSession::open_local(
+        LocalReviewContext {
+            branch: "feature/x".into(),
+            comparison: ".".into(),
+            scope_kind: None,
+            base_ref: "HEAD".into(),
+            base_sha: "base000".into(),
+            repo: None,
+        },
+        ports,
+    )
+    .unwrap();
+    let (thread, _) = session
+        .comment_with_origin(Anchor::pr(), "carry me", Origin::Local)
+        .unwrap();
+    let source = session.review_identity().unwrap().review_dir.clone();
+    workspace.set_branch_input("other");
+    session.poll_worktree_files().unwrap();
+    session.retarget_review().unwrap();
+    assert_eq!(session.review_identity().unwrap().branch, "other");
+    assert!(!session.view().protocol.unwrap().is_paused);
+    let FileRead::Document(target) = canonical.load_threads().unwrap() else {
+        panic!("expected target threads")
+    };
+    assert_eq!(target.threads[0].id, thread.id);
+    canonical.bind_review_dir(&source).unwrap();
+    let FileRead::Document(original) = canonical.load_threads().unwrap() else {
+        panic!("expected source threads")
+    };
+    assert_eq!(original, target);
+}

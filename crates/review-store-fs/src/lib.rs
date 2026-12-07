@@ -217,6 +217,10 @@ impl ReviewStore for FsStore {
             .collect()
     }
 
+    fn carry_forward_into(&self, target: &Path) -> Result<()> {
+        private::carry(self, target)
+    }
+
     fn retarget_to_pr(
         &self,
         owner: &str,

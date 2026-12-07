@@ -9,7 +9,7 @@ mod store;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use anyhow::Result;
-pub use canonical::{CanonicalStore, ExternalReads, FileRead};
+pub use canonical::{CanonicalStore, CopyMergeReport, CopyMergeRequest, ExternalReads, FileRead};
 pub use review_dir::{
     PrIndexEntry, ProtocolPorts, ReviewDirReport, ReviewDirRequest, ReviewDirectory,
 };

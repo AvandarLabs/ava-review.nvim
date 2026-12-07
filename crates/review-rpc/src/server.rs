@@ -64,6 +64,7 @@ pub fn handle(
             Ok(json!({ "protocolVersion": PROTOCOL_VERSION, "version": server_version }))
         }
         "snapshot" => to_value(&lock(session)?.view()),
+        "retargetReview" => to_value(&engine_result_to_rpc(lock(session)?.retarget_review())?),
         "sync" => to_value(&engine_result_to_rpc(lock(session)?.sync())?),
         "push" => to_value(&engine_result_to_rpc(lock(session)?.push())?),
         "fileDiff" => {

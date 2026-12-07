@@ -38,12 +38,11 @@ impl ReviewDirectory for FsReviewDirectory {
         let private = identity.private_dir();
         ensure_private_dir_chain(&private, &[&identity.review_dir, &private])?;
         refuse_other_daemon(identity, &private)?;
-        let warnings = record_index(request)
-            .err()
-            .map(|error| format!("{error:#}"))
-            .into_iter()
-            .collect();
-        Ok(ReviewDirReport { warnings })
+        Ok(ReviewDirReport::default())
+    }
+
+    fn record_index(&self, request: &ReviewDirRequest<'_>) -> Result<()> {
+        record_index(request)
     }
 }
 

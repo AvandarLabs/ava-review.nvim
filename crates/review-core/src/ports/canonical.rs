@@ -1,6 +1,9 @@
 //! Interoperable store port for shared M1 files.
 
-use std::path::{Path, PathBuf};
+use std::{
+    collections::BTreeSet,
+    path::{Path, PathBuf},
+};
 
 use anyhow::Result;
 use review_protocol::{
@@ -22,6 +25,21 @@ pub struct ExternalReads {
     pub viewed: Option<FileRead<ViewedDocument>>,
 }
 
+/// Where to copy a pinned review and which base-side anchors still match.
+pub struct CopyMergeRequest {
+    /// New canonical directory.
+    pub target_review_dir: PathBuf,
+    /// Verified LEFT thread IDs after a comparison base change.
+    pub verified_left_thread_ids: Option<BTreeSet<String>>,
+}
+
+/// Conflicts left intact while copying shared state.
+#[derive(Default, Debug)]
+pub struct CopyMergeReport {
+    /// IDs whose target revision was preserved.
+    pub divergent_thread_ids: Vec<String>,
+}
+
 /// The shared, locked M1 `threads.json` and `viewed.json` of one review dir.
 pub trait CanonicalStore: Send {
     /// Points the store at `review_dir`, forgetting previous fingerprints.
@@ -36,6 +54,8 @@ pub trait CanonicalStore: Send {
     fn apply_threads_delta(&self, delta: &ThreadsDelta, now: &str) -> Result<AppliedThreads>;
     /// The same for `viewed.json` under `viewed.lock`.
     fn apply_viewed_delta(&self, delta: &ViewedDelta) -> Result<AppliedViewed>;
+    /// Copies shared data into the target and binds to it on success.
+    fn copy_merge_into(&self, request: &CopyMergeRequest) -> Result<CopyMergeReport>;
     /// Stats both files; when `(dev, inode, size, mtime ns)` changed, reads them and returns
     /// those whose SHA-256 differs from the last bytes this store wrote or read.
     fn poll_external(&self) -> Result<ExternalReads>;

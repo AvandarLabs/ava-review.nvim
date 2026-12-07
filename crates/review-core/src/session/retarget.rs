@@ -1,0 +1,169 @@
+//! Explicit drift recovery and local-to-PR address changes.
+
+use std::collections::BTreeSet;
+
+use anyhow::{Context, Result, ensure};
+use review_model::{AnchorKind, Event, ProtocolWarning, PullRequest, SessionView, Side};
+use review_protocol::identity::create_review_identity_from_inputs;
+
+use super::{ReviewSession, SessionTarget};
+use crate::{
+    ports::{CopyMergeRequest, PrIndexEntry, ReviewDirRequest},
+    reanchor::extract_snapshot_from_text,
+};
+
+impl ReviewSession {
+    /// Copies the paused review into the address now reported by the checkout.
+    pub fn retarget_review(&mut self) -> Result<SessionView> {
+        self.check_branch_drift()?;
+        ensure!(
+            self.active_drift().is_some(),
+            "nothing to retarget: the review is not paused"
+        );
+        let pr = self.saved.session.pr.clone();
+        if let Some(pr) = &pr {
+            self.retarget_to_protocol_pr(pr)?;
+        } else {
+            let label = self
+                .review_identity()
+                .context("no pinned review")?
+                .comparison
+                .clone();
+            self.retarget_protocol(&label, None, None)?;
+        }
+        if pr.is_some() {
+            return self.sync();
+        }
+        self.refresh_local_files();
+        Ok(self.view())
+    }
+
+    pub(super) fn retarget_to_protocol_pr(&mut self, pr: &PullRequest) -> Result<()> {
+        let entry = PrIndexEntry {
+            owner: pr.owner.clone(),
+            repo: pr.repo.clone(),
+            number: pr.number,
+        };
+        self.retarget_protocol(
+            &format!("origin/{}", pr.base_ref),
+            Some(&entry),
+            Some(&pr.base_sha),
+        )
+    }
+
+    fn retarget_protocol(
+        &mut self,
+        comparison: &str,
+        pr: Option<&PrIndexEntry>,
+        new_base: Option<&str>,
+    ) -> Result<()> {
+        let source = self.review_identity().context("no pinned review")?.clone();
+        let protocol = self
+            .ports
+            .protocol
+            .as_ref()
+            .context("missing protocol store")?;
+        let inputs = self.ports.workspace.probe_address_inputs()?;
+        let target = create_review_identity_from_inputs(
+            &protocol.directory.state_root(),
+            &inputs,
+            comparison,
+        )?;
+        if source.review_dir == target.review_dir {
+            if let Err(error) = protocol.directory.record_index(&ReviewDirRequest {
+                identity: &target,
+                pr,
+            }) {
+                self.protocol.warnings.push(ProtocolWarning {
+                    file: None,
+                    message: format!("{error:#}"),
+                });
+            }
+            return Ok(());
+        }
+        let report = protocol.directory.prepare(&ReviewDirRequest {
+            identity: &target,
+            pr,
+        })?;
+        let verified_left_thread_ids = self.verified_left_threads(new_base);
+        let merged = protocol.canonical.copy_merge_into(&CopyMergeRequest {
+            target_review_dir: target.review_dir.clone(),
+            verified_left_thread_ids,
+        })?;
+        if let Err(error) = self.ports.store.carry_forward_into(&target.review_dir) {
+            protocol.canonical.bind_review_dir(&source.review_dir)?;
+            return Err(error);
+        }
+        self.load_pinned_session(&target)?;
+        let index = self.record_protocol_index(&target, pr);
+        self.protocol.identity = Some(target);
+        self.protocol.drift = None;
+        self.protocol.pr_drift = None;
+        self.protocol.warnings.extend(
+            report
+                .warnings
+                .into_iter()
+                .chain(index.err().map(|error| format!("{error:#}")))
+                .chain(merged.divergent_thread_ids.into_iter().map(|id| {
+                    format!(
+                        "The destination already has a different thread {id}. Its version was kept."
+                    )
+                }))
+                .map(|message| ProtocolWarning {
+                    file: None,
+                    message,
+                }),
+        );
+        self.refresh_retargeted_session();
+        Ok(())
+    }
+
+    fn refresh_retargeted_session(&mut self) {
+        if let Some(identity) = self.protocol.identity.as_ref()
+            && let SessionTarget::Local(context) = &mut self.target
+        {
+            context.branch.clone_from(&identity.branch);
+            context.comparison.clone_from(&identity.comparison);
+            context.scope_kind = Some(identity.scope_kind);
+        }
+        self.base_cache = super::diffs::BaseCache::default();
+        self.disk_digests = None;
+        self.load_protocol_viewed();
+        self.load_protocol_threads();
+        self.publish(&Event::ProtocolStateChanged {
+            view: Box::new(self.view()),
+        });
+    }
+
+    fn verified_left_threads(&self, new_base: Option<&str>) -> Option<BTreeSet<String>> {
+        let base = self.ports.workspace.merge_base(new_base?).ok();
+        if base.as_ref() == Some(&self.base_cache.merge_base) {
+            return None;
+        }
+        Some(
+            self.threads
+                .iter()
+                .filter_map(|thread| {
+                    let anchor = &thread.anchor;
+                    if anchor.side != Side::Left
+                        || !matches!(anchor.kind, AnchorKind::Line | AnchorKind::Range)
+                    {
+                        return None;
+                    }
+                    let bytes = self
+                        .ports
+                        .workspace
+                        .file_at(base.as_deref()?, anchor.file.as_deref()?)
+                        .ok()
+                        .flatten()?;
+                    if bytes.len() > super::diffs::MAX_DIFF_BYTES {
+                        return None;
+                    }
+                    let text = std::str::from_utf8(&bytes).ok()?;
+                    (extract_snapshot_from_text(text, anchor)? == *anchor.snapshot.as_ref()?)
+                        .then(|| thread.id.clone())
+                })
+                .collect(),
+        )
+    }
+}

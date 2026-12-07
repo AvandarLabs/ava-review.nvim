@@ -1,9 +1,12 @@
 //! Filesystem adapter for the shared, locked M1 documents.
 
+mod copy_merge;
 mod fingerprint;
 
 use anyhow::{Context, Result, bail};
-use review_core::ports::{CanonicalStore, ExternalReads, FileRead};
+use review_core::ports::{
+    CanonicalStore, CopyMergeReport, CopyMergeRequest, ExternalReads, FileRead,
+};
 use review_protocol::{
     codec::{
         decode_threads_bytes, decode_viewed_bytes, encode_threads_document, encode_viewed_document,
@@ -114,6 +117,17 @@ impl CanonicalStore for FsCanonicalStore {
         )?;
         drop(state);
         Ok(applied)
+    }
+
+    fn copy_merge_into(&self, request: &CopyMergeRequest) -> Result<CopyMergeReport> {
+        let mut state = self.state()?;
+        let report = copy_merge::copy(bound(&state)?, request)?;
+        *state = State {
+            directory: Some(request.target_review_dir.clone()),
+            ..State::default()
+        };
+        drop(state);
+        Ok(report)
     }
 
     fn poll_external(&self) -> Result<ExternalReads> {

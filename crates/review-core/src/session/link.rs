@@ -5,6 +5,7 @@ use std::collections::BTreeSet;
 
 use anyhow::{Result, bail};
 use review_model::{SessionView, Thread, ViewedState};
+use review_protocol::addressing::ScopeKind;
 
 use super::{ReviewSession, SessionTarget};
 use crate::ports::StoreSnapshot;
@@ -20,24 +21,35 @@ impl ReviewSession {
             SessionTarget::Local(context) => context.branch.clone(),
             SessionTarget::Pr { .. } => bail!("session is already linked to a pull request"),
         };
+        self.ensure_protocol_writable()?;
+        if self
+            .review_identity()
+            .is_some_and(|id| id.scope_kind != ScopeKind::BaseRef)
+        {
+            bail!("this comparison stays local. Open a base-ref comparison to link a pull request");
+        }
         let Some(pr) = self.ports.forge.current_branch_pr()? else {
             bail!("no open pull request found for branch {branch}; staying in local review mode");
         };
         // Fetch the full PR snapshot BEFORE retargeting the store so a network
         // failure leaves the local session and on-disk state untouched.
         let snapshot = self.ports.forge.fetch(&pr)?;
-        let existing = self
+        if self.ports.protocol.is_some() {
+            self.retarget_to_protocol_pr(&pr)?;
+        } else if let Some(prior) = self
             .ports
             .store
-            .retarget_to_pr(&pr.owner, &pr.repo, pr.number)?;
-        if let Some(prior) = existing {
+            .retarget_to_pr(&pr.owner, &pr.repo, pr.number)?
+        {
             self.merge_preexisting_pr_snapshot(prior);
         }
         self.ports.forge.pin_repo(&pr.owner, &pr.repo);
         self.target = SessionTarget::Pr { number: pr.number };
         self.has_checked_reopen_head = true;
         let view = self.apply_pull(pr, snapshot, now, false)?;
-        let _ = self.ports.store.finalize_retarget();
+        if self.ports.protocol.is_none() {
+            let _ = self.ports.store.finalize_retarget();
+        }
         Ok(view)
     }
 

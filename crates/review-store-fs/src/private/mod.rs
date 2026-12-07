@@ -1,6 +1,8 @@
 //! Locked persistence of viewer-private state.
 
+mod carry;
 mod envelopes;
+pub(super) use carry::carry;
 
 use std::{collections::BTreeMap, path::Path};
 

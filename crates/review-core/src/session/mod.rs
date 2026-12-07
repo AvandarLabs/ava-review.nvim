@@ -21,6 +21,7 @@ pub use protocol_threads::{anchor_to_protocol, protocol_thread_to_wire};
 mod protocol_viewed;
 mod protocol_watch;
 mod push;
+mod retarget;
 mod submit;
 mod sync;
 #[cfg(test)]

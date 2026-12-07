@@ -37,6 +37,10 @@ pub trait ReviewDirectory: Send {
     fn state_root(&self) -> StateRootInputs;
     /// Prepare viewer-private state for an address.
     fn prepare(&self, request: &ReviewDirRequest<'_>) -> Result<ReviewDirReport>;
+    /// Update the private PR lookup only after the session commits to the address.
+    fn record_index(&self, _request: &ReviewDirRequest<'_>) -> Result<()> {
+        Ok(())
+    }
 }
 
 /// Shared-state adapters for the CLI and RPC compositions.
