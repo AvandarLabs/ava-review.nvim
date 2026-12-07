@@ -1,0 +1,13 @@
+# Standardized Review Protocol Roadmap Status
+
+Tracking integrated progress in `ava-review.nvim` for the six-milestone
+decoupling roadmap.
+
+## Milestone Status
+
+| Milestone | Scope | Repository | Status | Integrated Revision | Artifacts | Verification Evidence |
+| --- | --- | --- | --- | --- | --- | --- |
+| M1-M3 | Canonical XDG protocol, `apps/difit-wrapper` lift-and-shift, and split public skills (`review-prep`, `review-critique`, `review-respond`) | `avandar` | Complete | Merged upstream on `avandar` `develop` | Upstream `avandar` specs, plans, and M3 walkthrough | Upstream suites passing |
+| M4 | Adapt `apps/difit-wrapper` to the M1 schemas, XDG layout, and M3 skills | `avandar` | In progress | - | - | - |
+| M5 | Adapt `ava-review.nvim` to the M1 schemas, XDG layout, and M3 skills | `ava-review.nvim` | Complete | `cacee3d6` | [M5 Spec](superpowers/specs/2026-12-07-review-protocol-m5-design.md), [M5 Plan](superpowers/plans/2026-12-07-review-protocol-m5.md), [M5 Walkthrough](code-walkthroughs/2026-12-07_m5-review-protocol.md) | `just check` (fmt, clippy pedantic+nursery, full workspace Rust tests, all Lua specs), `just build`, 4/4 `helper_interop` tests against canonical `review_store.py`, `avandar-code-review`, Superpowers final review, and independent Initial walkthrough |
+| M6 | Optional companion artifact UI in `ava-review.nvim`, legacy `/diff-review` retirement, and `.difit/` cleanup | `ava-review.nvim` + `avandar` | Pending | - | - | - |
