@@ -170,7 +170,7 @@ pub(crate) fn seed_from_local_context(context: &LocalReviewContext) -> u64 {
     hash
 }
 
-fn append_thread_item(output: &mut String, item_number: usize, thread: &Thread) {
+pub(crate) fn append_thread_item(output: &mut String, item_number: usize, thread: &Thread) {
     let label = build_anchor_label_from_anchor(&thread.anchor);
     let _ = writeln!(output, "{item_number}. [{}] {label}", thread.id);
     if let Some(snapshot) = thread.anchor.snapshot.as_deref()

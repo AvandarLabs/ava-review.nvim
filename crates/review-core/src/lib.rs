@@ -9,6 +9,7 @@ mod comments;
 pub mod guide;
 pub mod ports;
 mod presenter;
+mod prompts;
 pub mod reanchor;
 mod session;
 mod sync_delta;

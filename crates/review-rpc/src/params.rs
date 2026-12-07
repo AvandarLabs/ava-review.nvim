@@ -136,9 +136,10 @@ pub fn get_round_kind_from_params(params: &Value) -> Result<AgentRoundKind, RpcE
     match get_string_from_params(params, "kind")? {
         "send" => Ok(AgentRoundKind::Send),
         "prepass" => Ok(AgentRoundKind::Prepass),
+        "prep" => Ok(AgentRoundKind::Prep),
         "conflict" => Ok(AgentRoundKind::Conflict),
         other => Err(create_invalid_params_error(&format!(
-            "expected \"kind\" to be \"send\", \"prepass\", or \"conflict\", got \"{other}\""
+            "expected \"kind\" to be \"send\", \"prep\", \"prepass\", or \"conflict\", got \"{other}\""
         ))),
     }
 }

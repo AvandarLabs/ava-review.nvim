@@ -350,3 +350,30 @@ fn staged_diffs_use_the_index_even_when_disk_has_other_changes() {
     assert!(diff.is_index_side);
     assert_eq!(diff.current_text.as_deref(), Some("one\ntwo\n"));
 }
+
+#[test]
+fn protocol_dispatch_names_the_native_skill_scope_and_selected_thread() {
+    use review_model::{AgentKind, Anchor, Origin};
+    let mut session = ReviewSession::open_local(
+        LocalReviewContext {
+            branch: "feature/x".into(),
+            comparison: "staged".into(),
+            scope_kind: None,
+            base_ref: "HEAD".into(),
+            base_sha: "base000".into(),
+            repo: None,
+        },
+        ports(MemoryStore::default(), FakeWorkspace::default()),
+    )
+    .unwrap();
+    let (thread, _) = session
+        .comment_with_origin(Anchor::pr(), "address this", Origin::Local)
+        .unwrap();
+    let send = session
+        .prepare_send(Some(&thread.id), AgentKind::Codex)
+        .unwrap();
+    assert!(send.prompt.starts_with("$review-respond --repo "));
+    assert!(send.prompt.contains("--comparison staged"));
+    assert!(send.prompt.contains(&thread.id));
+    assert!(send.prompt.contains("git add and do not commit"));
+}

@@ -19,6 +19,7 @@ use crate::agent::{
     build_send_prompt_from_threads, build_uuid_v4_from_seed, seed_from_local_context,
     select_dispatchable_threads,
 };
+use crate::prompts;
 use crate::reanchor::{normalize_prepass_anchor, validate_safe_relative_path};
 
 impl ReviewSession {
@@ -99,13 +100,27 @@ impl ReviewSession {
         if selected.is_empty() {
             bail!("no unsent local comments to send");
         }
-        let prompt = match &self.target {
-            SessionTarget::Pr { .. } => {
-                let pr = self.synced_pr()?;
-                build_send_prompt_from_threads(pr, &selected)
+        let prompt = if let Some(identity) = self.review_identity() {
+            if only_thread_id.is_some()
+                && selected[0]
+                    .messages
+                    .last()
+                    .is_some_and(|last| !last.viewer_did_author)
+            {
+                bail!(
+                    "thread {} ends with the agent's reply. Reply to it before sending it again.",
+                    selected[0].id
+                );
             }
-            SessionTarget::Local(context) => {
-                build_local_send_prompt_from_threads(context, &selected)
+            prompts::respond(identity, kind, &selected)
+        } else {
+            match &self.target {
+                SessionTarget::Pr { .. } => {
+                    build_send_prompt_from_threads(self.synced_pr()?, &selected)
+                }
+                SessionTarget::Local(context) => {
+                    build_local_send_prompt_from_threads(context, &selected)
+                }
             }
         };
         Ok(AgentDispatch {
@@ -162,15 +177,34 @@ impl ReviewSession {
     /// or unlinked local worktree review.
     pub fn prepare_prepass(&self, kind: AgentKind) -> Result<AgentDispatch> {
         self.ensure_protocol_writable()?;
-        let prompt = match &self.target {
-            SessionTarget::Pr { .. } => build_prepass_prompt_from_pr(self.synced_pr()?),
-            SessionTarget::Local(context) => build_local_prepass_prompt_from_context(context),
+        let prompt = if let Some(identity) = self.review_identity() {
+            prompts::critique(identity, kind)
+        } else {
+            match &self.target {
+                SessionTarget::Pr { .. } => build_prepass_prompt_from_pr(self.synced_pr()?),
+                SessionTarget::Local(context) => build_local_prepass_prompt_from_context(context),
+            }
         };
         Ok(AgentDispatch {
             round: self.saved.local.next_round.max(1),
             kind: AgentRoundKind::Prepass,
             thread_ids: Vec::new(),
             prompt,
+            profile: AgentProfile::from_kind(kind),
+        })
+    }
+
+    /// Prepares a skill invocation to write review artifacts in this comparison.
+    pub fn prepare_prep(&self, kind: AgentKind) -> Result<AgentDispatch> {
+        self.ensure_protocol_writable()?;
+        let Some(identity) = self.review_identity() else {
+            bail!("open a comparison before preparing review artifacts")
+        };
+        Ok(AgentDispatch {
+            round: self.saved.local.next_round.max(1),
+            kind: AgentRoundKind::Prep,
+            thread_ids: Vec::new(),
+            prompt: prompts::prep(identity, kind),
             profile: AgentProfile::from_kind(kind),
         })
     }
