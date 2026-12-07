@@ -136,18 +136,24 @@ impl CanonicalStore for FsCanonicalStore {
             return Ok(ExternalReads::default());
         };
         Ok(ExternalReads {
-            threads: poll(
+            threads: independent_poll(poll(
                 &dir.join("threads.json"),
                 &mut state.threads,
                 decode_threads_bytes,
-            )?,
-            viewed: poll(
+            )),
+            viewed: independent_poll(poll(
                 &dir.join("viewed.json"),
                 &mut state.viewed,
                 decode_viewed_bytes,
-            )?,
+            )),
         })
     }
+}
+
+fn independent_poll<T>(result: Result<Option<FileRead<T>>>) -> Option<Result<FileRead<T>, String>> {
+    result
+        .transpose()
+        .map(|read| read.map_err(|error| format!("{error:#}")))
 }
 
 fn bound(state: &State) -> Result<&Path> {
@@ -180,11 +186,23 @@ fn poll<T: Default>(
     mark: &mut FileMark,
     decode: fn(&[u8]) -> FileRead<T>,
 ) -> Result<Option<FileRead<T>>> {
-    if read_fingerprint(path)? == mark.fingerprint {
+    let result = poll_file(path, mark, decode);
+    if result.is_err() {
+        mark.read_failed = true;
+    }
+    result
+}
+
+fn poll_file<T: Default>(
+    path: &Path,
+    mark: &mut FileMark,
+    decode: fn(&[u8]) -> FileRead<T>,
+) -> Result<Option<FileRead<T>>> {
+    if !mark.read_failed && read_fingerprint(path)? == mark.fingerprint {
         return Ok(None);
     }
     let (snapshot, bytes) = read_snapshot(path)?;
-    let changed = snapshot.hash != mark.hash;
+    let changed = mark.read_failed || snapshot.hash != mark.hash;
     *mark = snapshot;
     Ok(changed.then(|| decode_or_empty(bytes.as_deref(), decode)))
 }

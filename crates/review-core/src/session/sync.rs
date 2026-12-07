@@ -171,6 +171,19 @@ impl ReviewSession {
         mut snapshot: ForgeSnapshot,
         now: u64,
     ) -> Result<()> {
+        if self.ports.protocol.is_some()
+            && let Some(saved) = &self.saved.session.pr
+        {
+            anyhow::ensure!(
+                saved.owner.eq_ignore_ascii_case(&pr.owner)
+                    && saved.repo.eq_ignore_ascii_case(&pr.repo)
+                    && saved.number == pr.number,
+                "the private GitHub state belongs to {}/{}#{}. Open the requested PR on its own checkout branch",
+                saved.owner,
+                saved.repo,
+                saved.number
+            );
+        }
         let pulled_head_sha = pr.head_sha.clone();
         self.saved.session.pr = Some(pr);
         self.saved.session.last_synced_at = Some(now);

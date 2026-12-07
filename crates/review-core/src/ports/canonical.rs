@@ -20,9 +20,9 @@ pub use review_protocol::codec::DecodeOutcome as FileRead;
 #[derive(Debug, Default)]
 pub struct ExternalReads {
     /// Latest threads on disk, when changed.
-    pub threads: Option<FileRead<ThreadsDocument>>,
+    pub threads: Option<Result<FileRead<ThreadsDocument>, String>>,
     /// Latest viewed state on disk, when changed.
-    pub viewed: Option<FileRead<ViewedDocument>>,
+    pub viewed: Option<Result<FileRead<ViewedDocument>, String>>,
 }
 
 /// Where to copy a pinned review and which base-side anchors still match.

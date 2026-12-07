@@ -66,6 +66,11 @@ impl ReviewSession {
         }
         let current_digests = self.collect_worktree_digests();
         let Some(previous_digests) = self.disk_digests.as_ref() else {
+            if self.ports.protocol.is_some() && self.refresh_viewed_hashes()? {
+                self.publish(&Event::ViewedChanged {
+                    view: Box::new(self.view()),
+                });
+            }
             if self.saved.session.pr.is_some() || !current_digests.is_empty() {
                 self.disk_digests = Some(current_digests);
             }
@@ -96,7 +101,12 @@ impl ReviewSession {
             return Ok(None);
         }
         self.invalidate_base_renames();
-        let _ = self.dismiss_edited_local_viewed(&changed_paths)?;
+        let did_dismiss = self.dismiss_edited_local_viewed(&changed_paths)?;
+        if did_dismiss && self.ports.protocol.is_some() {
+            self.publish(&Event::ViewedChanged {
+                view: Box::new(self.view()),
+            });
+        }
         self.refresh_local_files();
         let did_reanchor = self.reanchor_and_save_local_threads(&changed_paths)?;
         self.disk_digests = Some(current_digests);
@@ -209,6 +219,13 @@ impl ReviewSession {
                 .filter(|thread| thread.origin == Origin::Local)
                 .filter_map(|thread| thread.anchor.file.clone()),
         );
+        candidates.extend(
+            self.protocol
+                .viewed
+                .files
+                .iter()
+                .map(|(path, _)| path.to_owned()),
+        );
         if let Some(previous_digests) = self.disk_digests.as_ref() {
             candidates.extend(previous_digests.keys().cloned());
         }
@@ -226,32 +243,41 @@ impl ReviewSession {
         let candidates = self.collect_candidate_paths();
         let mut digests = BTreeMap::new();
         for path in candidates {
-            match self.ports.workspace.file_on_disk(&path) {
-                Ok(Some(bytes)) => {
-                    digests.insert(
-                        path,
-                        hash_bounded_file_bytes(&bytes, super::diffs::MAX_DIFF_BYTES),
-                    );
-                }
-                Ok(None) => {}
-                Err(_) => {
-                    if let Some(previous_digest) = self
-                        .disk_digests
-                        .as_ref()
-                        .and_then(|map| map.get(&path))
-                        .copied()
-                    {
-                        digests.insert(path, previous_digest);
-                    }
-                }
+            if let Some(digest) = self.worktree_digest_for_path(&path) {
+                digests.insert(path, digest);
             }
         }
         digests
     }
 
-    /// Re-anchors `Origin::Local` threads whose file paths appear in
-    /// `changed_paths` against current disk text, returning whether any thread
-    /// changed.
+    fn worktree_digest_for_path(&self, path: &str) -> Option<u64> {
+        let previous = || self.disk_digests.as_ref()?.get(path).copied();
+        let Ok(disk) = self.ports.workspace.file_on_disk(path) else {
+            return previous();
+        };
+        let includes_index = matches!(
+            self.scope_kind(),
+            review_protocol::addressing::ScopeKind::Staged
+                | review_protocol::addressing::ScopeKind::Working,
+        );
+        let index = if includes_index {
+            let Ok(index) = self.ports.workspace.file_in_index(path) else {
+                return previous();
+            };
+            index
+        } else {
+            None
+        };
+        let digest = |bytes: &[u8]| hash_bounded_file_bytes(bytes, super::diffs::MAX_DIFF_BYTES);
+        match (disk.as_deref(), index.as_deref()) {
+            (None, None) => None,
+            (disk, index) => {
+                Some(disk.map_or(0, digest) ^ index.map_or(0, |bytes| digest(bytes).rotate_left(1)))
+            }
+        }
+    }
+
+    /// Re-anchors local threads for files with changed disk content.
     pub(super) fn reanchor_changed_local_threads(&mut self, changed_paths: &[String]) -> bool {
         let changed_set: BTreeSet<&str> = changed_paths.iter().map(String::as_str).collect();
         let mut loaded_texts: BTreeMap<String, LoadedDiskText> = BTreeMap::new();

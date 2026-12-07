@@ -37,6 +37,12 @@ pub trait ReviewDirectory: Send {
     fn state_root(&self) -> StateRootInputs;
     /// Prepare viewer-private state for an address.
     fn prepare(&self, request: &ReviewDirRequest<'_>) -> Result<ReviewDirReport>;
+    /// Bind verified PR ownership when linking in place.
+    fn bind_pr_owner(&self, _request: &ReviewDirRequest<'_>) -> Result<()> {
+        Ok(())
+    }
+    /// Release this daemon's claim on a previously pinned address.
+    fn release(&self, _identity: &ReviewIdentity) {}
     /// Update the private PR lookup only after the session commits to the address.
     fn record_index(&self, _request: &ReviewDirRequest<'_>) -> Result<()> {
         Ok(())

@@ -1561,6 +1561,7 @@ the reviewer sent.
 
 **Consequences.** The skills read and write the shared local state. The
 socket and CLI remain available for existing clients and fallback prompts.
+Claude slash prompts wait for the terminal to start before they are sent.
 
 
 ## Shared comparison directories and viewer state
@@ -1575,6 +1576,10 @@ Pin the address while a review is open. Branch and PR base changes pause
 scope-dependent writes. Linking and explicit retargeting copy shared progress
 to the destination under both directories' locks. A conflicting thread ID
 keeps the destination copy, while viewed records use the newer timestamp.
+The daemon claims the private directory before writing viewer state. A PR
+using an address already assigned to another PR must open on its own checkout
+branch, which prevents replaying queued GitHub actions against a new PR. The
+legacy importer verifies the PR repository before importing a numbered archive.
 Inactive legacy directories are archived in the bucket's `.ava-review/`
 directory and imported once. Unknown legacy hashes stay null and queued
 GitHub intent is carried separately.

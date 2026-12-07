@@ -20,29 +20,42 @@ impl ReviewSession {
         }
         let reads = protocol.canonical.poll_external()?;
         let before = self.protocol_view();
-        if let Some(read) = reads.threads {
+        let threads_result = if let Some(read) = reads.threads {
             let previous = self.threads.clone();
-            if self.accept_protocol_threads(Ok(read)) {
-                self.split_and_save_threads()?;
+            if self.accept_protocol_threads(read.map_err(anyhow::Error::msg)) {
+                let save = self.split_and_save_threads();
                 self.announce_external_threads(&previous);
+                save
+            } else {
+                Ok(())
             }
-        }
-        if let Some(read) = reads.viewed {
+        } else {
+            Ok(())
+        };
+        let viewed_result = if let Some(read) = reads.viewed {
             let previous = self.protocol.viewed.clone();
-            if self.accept_protocol_viewed(Ok(read)) {
+            if self.accept_protocol_viewed(read.map_err(anyhow::Error::msg)) {
                 self.reconcile_external_viewed(&previous);
-                self.save_and_announce_viewed()?;
+                let save = self.ports.store.save(&self.saved);
+                self.publish(&Event::ViewedChanged {
+                    view: Box::new(self.view()),
+                });
+                save
+            } else {
+                Ok(())
             }
-        }
+        } else {
+            Ok(())
+        };
         if before != self.protocol_view() {
             self.publish(&Event::ProtocolStateChanged {
                 view: Box::new(self.view()),
             });
         }
-        Ok(())
+        threads_result.and(viewed_result)
     }
 
-    fn announce_external_threads(&mut self, previous: &[Thread]) {
+    pub(super) fn announce_external_threads(&mut self, previous: &[Thread]) {
         let view = self.view();
         self.publish(&Event::ThreadsChanged {
             view: Box::new(view.clone()),
@@ -83,7 +96,7 @@ impl ReviewSession {
         }
     }
 
-    fn reconcile_external_viewed(
+    pub(super) fn reconcile_external_viewed(
         &mut self,
         previous: &review_protocol::documents::viewed::ViewedDocument,
     ) {

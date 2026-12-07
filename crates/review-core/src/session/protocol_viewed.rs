@@ -114,20 +114,26 @@ impl ReviewSession {
         if self.ensure_protocol_writable().is_err() || self.protocol.viewed_warning.is_some() {
             return;
         }
-        let viewed_paths = self
-            .protocol
-            .viewed
-            .files
-            .iter()
-            .filter(|(_, entry)| entry.state == ViewedStateValue::Viewed)
-            .map(|(path, _)| path.to_owned())
-            .collect::<Vec<_>>();
         let result = self
-            .dismiss_protocol_viewed(&viewed_paths)
+            .refresh_viewed_hashes()
             .and_then(|_| self.apply_github_viewed(incoming));
         if let Err(error) = result {
             self.accept_protocol_viewed(Err(error));
         }
+    }
+
+    pub(super) fn refresh_viewed_hashes(&mut self) -> Result<bool> {
+        let paths = self
+            .protocol
+            .viewed
+            .files
+            .iter()
+            .filter(|(_, entry)| {
+                entry.state == ViewedStateValue::Viewed && entry.content_hash.is_some()
+            })
+            .map(|(path, _)| path.to_owned())
+            .collect::<Vec<_>>();
+        self.dismiss_protocol_viewed(&paths)
     }
 
     fn apply_github_viewed(&mut self, incoming: &[ChangedFile]) -> Result<()> {
@@ -148,12 +154,11 @@ impl ReviewSession {
         if self.saved.registry.queued_viewed.contains_key(path) {
             return None;
         }
+        let is_local_dismissal = expected.as_ref().is_some_and(|entry| {
+            entry.state == ViewedStateValue::Dismissed && entry.source == ViewedSource::Local
+        });
         if file.viewed == ViewedState::Viewed
-            && (self.saved.registry.viewed_holds.contains(path)
-                || expected.as_ref().is_some_and(|entry| {
-                    entry.state == ViewedStateValue::Dismissed
-                        && entry.source == ViewedSource::Local
-                }))
+            && (self.saved.registry.viewed_holds.contains(path) || is_local_dismissal)
         {
             self.saved.registry.viewed_holds.insert(path.clone());
             return None;
@@ -174,6 +179,7 @@ impl ReviewSession {
             .as_ref()
             .map_or(ViewedStateValue::Unviewed, |entry| entry.state)
             == state
+            && !is_local_dismissal
         {
             return None;
         }
@@ -266,6 +272,10 @@ impl ReviewSession {
                 return Err(error);
             }
         };
+        if result.before != self.protocol.viewed {
+            let previous = std::mem::replace(&mut self.protocol.viewed, result.before.clone());
+            self.reconcile_external_viewed(&previous);
+        }
         self.accept_protocol_viewed(Ok(FileRead::Document(result.document.clone())));
         Ok(result)
     }

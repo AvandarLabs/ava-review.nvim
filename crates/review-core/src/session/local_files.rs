@@ -19,7 +19,7 @@ impl ReviewSession {
     /// Returns every pull-request file (`is_local_only = false`) followed by
     /// local-only worktree files (`is_local_only = true`).
     pub(super) fn effective_files(&self) -> Vec<(ChangedFile, bool)> {
-        let pr_files = self.saved.files.iter().map(|file| {
+        let pr_files = self.active_pr_files().iter().map(|file| {
             let mut pr_file = file.clone();
             if let Some(old_path) = self.base_cache.renamed_from.get(&pr_file.path) {
                 pr_file.status = FileChangeKind::Renamed;
@@ -45,14 +45,22 @@ impl ReviewSession {
 
     /// Returns whether `path` is present in either `saved.files` or `local_files`.
     pub(super) fn has_effective_file(&self, path: &str) -> bool {
-        self.saved.files.iter().any(|file| file.path == path)
+        self.active_pr_files().iter().any(|file| file.path == path)
             || self.local_files.iter().any(|file| file.path == path)
     }
 
     /// Returns whether `path` exists only in `local_files` and not `saved.files`.
     pub(super) fn is_local_only_file(&self, path: &str) -> bool {
-        !self.saved.files.iter().any(|file| file.path == path)
+        !self.active_pr_files().iter().any(|file| file.path == path)
             && self.local_files.iter().any(|file| file.path == path)
+    }
+
+    fn active_pr_files(&self) -> &[ChangedFile] {
+        if self.ports.protocol.is_some() && !self.is_linked() {
+            &[]
+        } else {
+            &self.saved.files
+        }
     }
 
     /// Recomputes `local_files` from the worktree delta since `merge_base` so
@@ -68,8 +76,7 @@ impl ReviewSession {
             return false;
         };
         let saved_paths: BTreeSet<String> = self
-            .saved
-            .files
+            .active_pr_files()
             .iter()
             .map(|file| file.path.clone())
             .collect();

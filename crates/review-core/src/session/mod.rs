@@ -96,6 +96,9 @@ impl ReviewSession {
         session.pin_local_identity()?;
         session.sync = SyncState::Never;
         session.refresh_local_files();
+        if session.ports.protocol.is_some() {
+            session.refresh_viewed_hashes()?;
+        }
         let initial_digests = session.collect_worktree_digests();
         session.disk_digests = Some(initial_digests);
         Ok(session)
@@ -229,7 +232,11 @@ impl ReviewSession {
     pub(super) fn view_with_status(&self, worktree_status: &WorktreeStatus) -> SessionView {
         let effective = self.effective_files();
         let mut view = session_view(&SessionViewInput {
-            pr: self.saved.session.pr.as_ref(),
+            pr: if self.ports.protocol.is_some() && !self.is_linked() {
+                None
+            } else {
+                self.saved.session.pr.as_ref()
+            },
             local_context: self.local_context(),
             files: &effective,
             threads: &self.threads,
@@ -276,12 +283,14 @@ impl ReviewSession {
     /// Partitions GitHub and local threads into their separate store slices
     /// before saving so `github.json` and `local.json` stay isolated.
     pub(super) fn split_and_save_threads(&mut self) -> Result<()> {
-        self.saved.registry.threads = self
-            .threads
-            .iter()
-            .filter(|thread| thread.origin == Origin::Github)
-            .cloned()
-            .collect();
+        if self.ports.protocol.is_none() || self.is_linked() {
+            self.saved.registry.threads = self
+                .threads
+                .iter()
+                .filter(|thread| thread.origin == Origin::Github)
+                .cloned()
+                .collect();
+        }
         self.saved.local.threads = self
             .threads
             .iter()

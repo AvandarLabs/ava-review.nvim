@@ -112,6 +112,8 @@ pub struct AnchorCas {
 /// Validated result of applying one thread delta.
 #[derive(Debug, Default)]
 pub struct AppliedThreads {
+    /// Latest document immediately before this locked edit.
+    pub before: ThreadsDocument,
     /// Latest document after the edit.
     pub document: ThreadsDocument,
     /// IDs created by this operation.
@@ -157,6 +159,7 @@ pub fn apply_threads_delta(
     now: &str,
 ) -> Result<AppliedThreads> {
     let mut applied = AppliedThreads {
+        before: document.clone(),
         document,
         ..AppliedThreads::default()
     };

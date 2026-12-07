@@ -272,3 +272,5 @@ test_claude_vim_mode_detects_editor_mode_from_settings_json()
 test_extract_prompt_preview_items_truncates_and_caps_preview_list()
 
 print("agent_command_spec: ok")
+
+assert(not require("ava-review.agent.command").can_use_cli_initial_prompt("claude", "/review-prep --comparison ."))

@@ -35,6 +35,7 @@ impl From<&Metadata> for Fingerprint {
 pub(super) struct FileMark {
     pub(super) fingerprint: Option<Fingerprint>,
     pub(super) hash: Option<[u8; 32]>,
+    pub(super) read_failed: bool,
 }
 
 pub(super) fn read_fingerprint(path: &Path) -> Result<Option<Fingerprint>> {
@@ -74,5 +75,6 @@ pub(super) fn mark_for_file(file: &File, bytes: &[u8]) -> FileMark {
     FileMark {
         fingerprint: file.metadata().ok().as_ref().map(Fingerprint::from),
         hash: Some(Sha256::digest(bytes).into()),
+        read_failed: false,
     }
 }

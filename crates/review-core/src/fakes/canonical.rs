@@ -82,7 +82,7 @@ impl MemoryCanonicalStore {
         let mut guard = self.lock();
         let review = guard.current_mut().expect("bound store");
         review.threads = FileRead::Document(document.clone());
-        review.changes.threads = Some(FileRead::Document(document));
+        review.changes.threads = Some(Ok(FileRead::Document(document)));
         drop(guard);
     }
 
@@ -91,7 +91,7 @@ impl MemoryCanonicalStore {
         let mut guard = self.lock();
         let review = guard.current_mut().expect("bound store");
         review.viewed = FileRead::Document(document.clone());
-        review.changes.viewed = Some(FileRead::Document(document));
+        review.changes.viewed = Some(Ok(FileRead::Document(document)));
         drop(guard);
     }
 }

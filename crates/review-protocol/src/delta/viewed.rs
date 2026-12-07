@@ -36,6 +36,8 @@ pub struct ViewedCas {
 /// Validated result of one viewed operation.
 #[derive(Debug)]
 pub struct AppliedViewed {
+    /// Latest document immediately before this locked edit.
+    pub before: ViewedDocument,
     /// Latest document after the edit.
     pub document: ViewedDocument,
     /// Paths whose original value no longer matched.
@@ -45,6 +47,7 @@ pub struct AppliedViewed {
 /// Apply a viewed delta and validate the resulting document.
 pub fn apply_viewed_delta(document: ViewedDocument, delta: &ViewedDelta) -> Result<AppliedViewed> {
     let mut result = AppliedViewed {
+        before: document.clone(),
         document,
         skipped_paths: Vec::new(),
     };

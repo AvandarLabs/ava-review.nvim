@@ -29,7 +29,14 @@ impl ReviewSession {
                 .context("no pinned review")?
                 .comparison
                 .clone();
-            self.retarget_protocol(&label, None, None)?;
+            let base = self.local_context().and_then(|context| {
+                self.ports
+                    .workspace
+                    .resolve_ref(&context.base_ref)
+                    .ok()
+                    .or_else(|| Some(context.base_sha.clone()))
+            });
+            self.retarget_protocol(&label, None, base.as_deref())?;
         }
         if pr.is_some() {
             return self.sync();
@@ -70,6 +77,10 @@ impl ReviewSession {
             comparison,
         )?;
         if source.review_dir == target.review_dir {
+            protocol.directory.bind_pr_owner(&ReviewDirRequest {
+                identity: &target,
+                pr,
+            })?;
             if let Err(error) = protocol.directory.record_index(&ReviewDirRequest {
                 identity: &target,
                 pr,
@@ -86,14 +97,22 @@ impl ReviewSession {
             pr,
         })?;
         let verified_left_thread_ids = self.verified_left_threads(new_base);
-        let merged = protocol.canonical.copy_merge_into(&CopyMergeRequest {
+        let merged = match protocol.canonical.copy_merge_into(&CopyMergeRequest {
             target_review_dir: target.review_dir.clone(),
             verified_left_thread_ids,
-        })?;
+        }) {
+            Ok(report) => report,
+            Err(error) => {
+                protocol.directory.release(&target);
+                return Err(error);
+            }
+        };
         if let Err(error) = self.ports.store.carry_forward_into(&target.review_dir) {
+            protocol.directory.release(&target);
             protocol.canonical.bind_review_dir(&source.review_dir)?;
             return Err(error);
         }
+        protocol.directory.release(&source);
         self.load_pinned_session(&target)?;
         let index = self.record_protocol_index(&target, pr);
         self.protocol.identity = Some(target);

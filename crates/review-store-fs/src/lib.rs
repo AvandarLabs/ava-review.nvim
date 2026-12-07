@@ -14,6 +14,7 @@ mod lock;
 mod paths;
 mod pr_index;
 mod private;
+mod private_claim;
 mod protocol_lock;
 mod random;
 mod retarget;

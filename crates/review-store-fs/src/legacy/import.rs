@@ -5,7 +5,7 @@ use std::path::Path;
 use anyhow::{Context, Result, ensure};
 use review_core::{
     anchor_to_protocol,
-    ports::{CanonicalStore, ReviewStore, StoreSnapshot},
+    ports::{CanonicalStore, PrIndexEntry, ReviewStore, StoreSnapshot},
 };
 use review_model::{Origin, Thread, ThreadState, ViewedState};
 use review_protocol::{
@@ -25,7 +25,12 @@ use serde_json::json;
 
 use crate::{FsCanonicalStore, FsStore, LockTiming, acquire_protocol_lock, write_private_atomic};
 
-pub fn import(archive: &Path, identity: &ReviewIdentity, now: &str) -> Result<Vec<String>> {
+pub fn import(
+    archive: &Path,
+    identity: &ReviewIdentity,
+    pr: Option<&PrIndexEntry>,
+    now: &str,
+) -> Result<Vec<String>> {
     if !archive.is_dir() {
         return Ok(Vec::new());
     }
@@ -38,6 +43,18 @@ pub fn import(archive: &Path, identity: &ReviewIdentity, now: &str) -> Result<Ve
     let mut from = legacy
         .load()
         .with_context(|| format!("reading legacy review {}", archive.display()))?;
+    if let Some(saved_pr) = &from.session.pr {
+        ensure!(
+            pr.is_some_and(|pr| saved_pr.number == pr.number
+                && saved_pr.owner.eq_ignore_ascii_case(&pr.owner)
+                && saved_pr.repo.eq_ignore_ascii_case(&pr.repo)),
+            "archived review {} belongs to {}/{}#{}",
+            archive.display(),
+            saved_pr.owner,
+            saved_pr.repo,
+            saved_pr.number
+        );
+    }
     let canonical = FsCanonicalStore::new_unbound();
     canonical.bind_review_dir(&identity.review_dir)?;
     let converted = from

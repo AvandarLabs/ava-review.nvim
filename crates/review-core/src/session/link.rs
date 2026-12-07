@@ -35,7 +35,21 @@ impl ReviewSession {
         // failure leaves the local session and on-disk state untouched.
         let snapshot = self.ports.forge.fetch(&pr)?;
         if self.ports.protocol.is_some() {
+            if let Some(saved) = &self.saved.session.pr {
+                anyhow::ensure!(
+                    saved.owner.eq_ignore_ascii_case(&pr.owner)
+                        && saved.repo.eq_ignore_ascii_case(&pr.repo)
+                        && saved.number == pr.number,
+                    "the private GitHub state belongs to {}/{}#{}. Open the requested PR on its own checkout branch",
+                    saved.owner,
+                    saved.repo,
+                    saved.number
+                );
+            }
             self.retarget_to_protocol_pr(&pr)?;
+            self.threads
+                .retain(|thread| thread.origin == review_model::Origin::Local);
+            self.threads.extend(self.saved.registry.threads.clone());
         } else if let Some(prior) = self
             .ports
             .store

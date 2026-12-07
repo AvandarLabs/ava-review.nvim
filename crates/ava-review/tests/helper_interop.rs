@@ -245,3 +245,27 @@ fn a_helpers_writes_reach_an_open_review_within_one_second() {
         value["params"]["type"] == "viewedChanged"
     });
 }
+
+#[test]
+#[ignore = "requires AVA_REVIEW_M1_HELPER"]
+fn helper_cleanup_preserves_the_viewers_legacy_archive() {
+    use review_core::ports::{ReviewStore, StoreSnapshot};
+    use review_store_fs::FsStore;
+
+    let sandbox = Sandbox::new();
+    let scope = sandbox.state_path(".");
+    let bucket = scope.parent().unwrap().parent().unwrap();
+    let legacy = bucket.join("pr-7");
+    FsStore::new(&legacy)
+        .save(&StoreSnapshot::default())
+        .unwrap();
+    let daemon = Daemon::start(&sandbox);
+    assert!(!legacy.exists());
+    sandbox.m1(".", &["cleanup", "--apply"]);
+    assert!(
+        bucket
+            .join(".ava-review/legacy/pr-7/session.json")
+            .is_file()
+    );
+    drop(daemon);
+}

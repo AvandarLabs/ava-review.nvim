@@ -3,10 +3,11 @@
 use std::{
     os::unix::net::UnixStream,
     path::Path,
+    sync::Arc,
     time::{SystemTime, UNIX_EPOCH},
 };
 
-use anyhow::{Result, bail};
+use anyhow::{Result, bail, ensure};
 use review_core::ports::{ReviewDirReport, ReviewDirRequest, ReviewDirectory, ReviewStore};
 use review_protocol::{
     documents::VERSION,
@@ -21,6 +22,7 @@ use crate::{FsStore, LegacyLocator, PrIndexRecord, ensure_private_dir_chain, wri
 pub struct FsReviewDirectory {
     state_root: StateRootInputs,
     legacy: LegacyLocator,
+    claims: Arc<crate::private_claim::Claims>,
 }
 
 impl FsReviewDirectory {
@@ -30,6 +32,7 @@ impl FsReviewDirectory {
         Self {
             state_root,
             legacy: LegacyLocator::default(),
+            claims: Arc::default(),
         }
     }
 
@@ -51,8 +54,20 @@ impl ReviewDirectory for FsReviewDirectory {
         let private = identity.private_dir();
         ensure_private_dir_chain(&private, &[&identity.review_dir, &private])?;
         refuse_other_daemon(identity, &private)?;
+        ensure_existing_pr_matches(&private, request.pr)?;
+        self.claims.claim(&private, request.pr)?;
         let warnings = self.legacy.prepare(request, &current_timestamp());
         Ok(ReviewDirReport { warnings })
+    }
+
+    fn bind_pr_owner(&self, request: &ReviewDirRequest<'_>) -> Result<()> {
+        let private = request.identity.private_dir();
+        ensure_existing_pr_matches(&private, request.pr)?;
+        self.claims.claim(&private, request.pr)
+    }
+
+    fn release(&self, identity: &ReviewIdentity) {
+        self.claims.release(&identity.private_dir());
     }
 
     fn record_index(&self, request: &ReviewDirRequest<'_>) -> Result<()> {
@@ -75,6 +90,27 @@ fn refuse_other_daemon(identity: &ReviewIdentity, private: &Path) -> Result<()> 
         bail!(
             "another ava-review daemon is already serving {}",
             identity.review_dir.display()
+        );
+    }
+    Ok(())
+}
+
+fn ensure_existing_pr_matches(
+    private: &Path,
+    requested: Option<&review_core::ports::PrIndexEntry>,
+) -> Result<()> {
+    let Some(requested) = requested else {
+        return Ok(());
+    };
+    if let Some(pr) = FsStore::new(private).load()?.session.pr {
+        ensure!(
+            pr.owner.eq_ignore_ascii_case(&requested.owner)
+                && pr.repo.eq_ignore_ascii_case(&requested.repo)
+                && pr.number == requested.number,
+            "the private state belongs to {}/{}#{}. Open the requested PR on its own checkout branch",
+            pr.owner,
+            pr.repo,
+            pr.number
         );
     }
     Ok(())

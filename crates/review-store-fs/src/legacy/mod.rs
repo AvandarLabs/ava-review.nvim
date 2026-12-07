@@ -7,7 +7,7 @@ use std::{collections::BTreeSet, path::PathBuf};
 
 use review_core::ports::ReviewDirRequest;
 
-pub use sweep::sweep;
+pub use sweep::{pid_is_alive, sweep};
 
 /// Pre-protocol bucket addresses to search for a review.
 #[derive(Debug, Clone, Default)]
@@ -44,8 +44,17 @@ impl LegacyLocator {
                 Ok(items) => warnings.extend(items),
                 Err(error) => warnings.push(format!("{error:#}")),
             }
-            if let Some(name) = &archive_name {
-                match import::import(&sweep::archive_path(&bucket, name), request.identity, now) {
+            if let Some(name) = &archive_name
+                && request
+                    .pr
+                    .is_none_or(|pr| is_pr_bucket(request, &bucket, pr))
+            {
+                match import::import(
+                    &sweep::archive_path(&bucket, name),
+                    request.identity,
+                    request.pr,
+                    now,
+                ) {
                     Ok(items) => warnings.extend(items),
                     Err(error) => warnings.push(format!("{error:#}")),
                 }
@@ -53,4 +62,16 @@ impl LegacyLocator {
         }
         warnings
     }
+}
+
+fn is_pr_bucket(
+    request: &ReviewDirRequest<'_>,
+    bucket: &std::path::Path,
+    pr: &review_core::ports::PrIndexEntry,
+) -> bool {
+    bucket
+        .strip_prefix(&request.identity.state_root)
+        .ok()
+        .and_then(std::path::Path::to_str)
+        .is_some_and(|value| value.eq_ignore_ascii_case(&format!("{}/{}", pr.owner, pr.repo)))
 }

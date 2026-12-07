@@ -217,7 +217,11 @@ impl ReviewSession {
             .session
             .last_synced_at
             .map_or(SyncState::Never, |at| SyncState::Synced { at });
-        self.threads = saved.registry.threads.clone();
+        self.threads = if self.is_linked() {
+            saved.registry.threads.clone()
+        } else {
+            Vec::new()
+        };
         self.threads.extend(saved.local.threads.clone());
         self.saved = saved;
         if self.saved.session.pid.is_some() {

@@ -32,7 +32,7 @@ fn an_external_write_is_detected_and_an_own_write_is_not() {
     .unwrap();
     assert!(matches!(
         store.poll_external().unwrap().threads,
-        Some(FileRead::Document(_))
+        Some(Ok(FileRead::Document(_)))
     ));
 }
 

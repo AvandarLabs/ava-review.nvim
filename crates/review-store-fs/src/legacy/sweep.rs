@@ -98,17 +98,20 @@ fn is_inactive(directory: &Path) -> Result<bool> {
         .get("pid")
         .and_then(Value::as_u64)
         .filter(|pid| *pid > 0)
-        .is_some_and(|pid| {
-            Command::new("/bin/kill")
-                .args(["-0", &pid.to_string()])
-                .stdout(Stdio::null())
-                .stderr(Stdio::null())
-                .status()
-                .map_or(true, |status| status.success())
-        });
+        .is_some_and(pid_is_alive);
     Ok(!socket_live && !pid_alive)
 }
 
 pub fn archive_path(bucket: &Path, name: &str) -> PathBuf {
     bucket.join(PRIVATE_DIR_NAME).join("legacy").join(name)
+}
+
+/// Reports whether a recorded process still exists using the operating system.
+pub fn pid_is_alive(pid: u64) -> bool {
+    Command::new("/bin/kill")
+        .args(["-0", &pid.to_string()])
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status()
+        .map_or(true, |status| status.success())
 }

@@ -88,6 +88,11 @@ impl ReviewSession {
                 &review_protocol::timestamp::format_unix_seconds_to_rfc3339(self.ports.clock.now()),
             );
         let applied = result?;
+        if applied.before != self.protocol.threads {
+            let previous = self.threads.clone();
+            self.accept_protocol_threads(Ok(FileRead::Document(applied.before.clone())));
+            self.announce_external_threads(&previous);
+        }
         self.accept_protocol_threads(Ok(FileRead::Document(applied.document.clone())));
         Ok(applied)
     }
