@@ -5,6 +5,9 @@
 mod agent_loop;
 mod collapsed;
 mod comments;
+mod companion;
+#[cfg(test)]
+mod companion_tests;
 mod diffs;
 #[cfg(test)]
 mod diffs_tests;
@@ -64,6 +67,7 @@ struct PushedHead {
 /// It owns the session state, reaches the outside world only through its
 /// [`Ports`], and announces changes as [`Event`]s to its subscribers.
 pub struct ReviewSession {
+    companion: companion::CompanionState,
     protocol: identity::ProtocolState,
     target: SessionTarget,
     ports: Ports,
@@ -116,6 +120,7 @@ impl ReviewSession {
         let mut threads = saved.registry.threads.clone();
         threads.extend(saved.local.threads.clone());
         Ok(Self {
+            companion: companion::CompanionState::default(),
             protocol: identity::ProtocolState::default(),
             target,
             ports,
@@ -247,6 +252,7 @@ impl ReviewSession {
             collapsed_directories: &self.saved.local.collapsed_dirs,
         });
         view.protocol = self.protocol_view();
+        view.companion = self.companion_view();
         view
     }
 

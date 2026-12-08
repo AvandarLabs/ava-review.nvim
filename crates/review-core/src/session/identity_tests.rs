@@ -8,7 +8,10 @@ use review_protocol::identity::StateRootInputs;
 
 use crate::{
     ReviewSession,
-    fakes::{FakeForge, FakeWorkspace, FixedClock, MemoryCanonicalStore, MemoryStore, sample_pr},
+    fakes::{
+        FakeForge, FakeWorkspace, FixedClock, MemoryCanonicalStore, MemoryCompanionStore,
+        MemoryStore, sample_pr,
+    },
     ports::{
         ForgeSnapshot, Ports, ProtocolPorts, ReviewDirReport, ReviewDirRequest, ReviewDirectory,
         ReviewStore,
@@ -34,12 +37,22 @@ fn ports(store: MemoryStore, workspace: FakeWorkspace) -> Ports {
         protocol: Some(ProtocolPorts {
             canonical: Box::new(MemoryCanonicalStore::default()),
             directory: Box::new(TestDirectory),
+            companion: Box::new(MemoryCompanionStore::default()),
         }),
         forge: Box::new(FakeForge::new(sample_pr(), ForgeSnapshot::default())),
         store: Box::new(store),
         workspace: Box::new(workspace),
         clock: Box::new(FixedClock::at(100)),
     }
+}
+
+pub(super) fn ports_with_companion(
+    workspace: FakeWorkspace,
+    companion: &MemoryCompanionStore,
+) -> Ports {
+    let mut ports = ports(MemoryStore::default(), workspace);
+    ports.protocol.as_mut().unwrap().companion = Box::new(companion.clone());
+    ports
 }
 
 #[test]

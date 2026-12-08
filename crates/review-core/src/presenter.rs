@@ -1,5 +1,7 @@
 //! Builds the read models frontends draw. Pure functions only.
 
+pub mod companion;
+
 use std::collections::BTreeSet;
 
 use review_model::{
