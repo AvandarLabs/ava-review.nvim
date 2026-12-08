@@ -102,6 +102,25 @@ local function add_navigation_entries(content, view, is_unlinked_local)
     return summary_line, conversation_line
 end
 
+local function add_guide_entry(content, companion)
+    if type(companion) ~= "table" or not companion.hasAny then
+        return
+    end
+    local progress = companion.guide and companion.guide.progress
+    local artifact = companion.artifacts and companion.artifacts.guideJson
+    local suffix = ""
+    if progress then
+        suffix = (" [%d/%d]"):format(progress.viewed, progress.total)
+    elseif artifact and artifact.status ~= "ready" and artifact.status ~= "missing" then
+        suffix = " !"
+    end
+    content.add_line("  🧭 Diff guide" .. suffix, "AvaReviewTitle")
+    local line = #content.lines
+    content.rows[line] = { kind = "guide" }
+    content.selectable_lines[#content.selectable_lines + 1] = line
+    return line
+end
+
 --- The panel's contents for `view` at time `now` (Unix seconds): its lines,
 --- their highlights, row metadata, selectable lines, and which file each line
 --- shows, for the panel window to draw and navigate. `options.hide_viewed`
@@ -127,6 +146,7 @@ function M.build(view, now, options)
     local is_unlinked_local, comment_mode_line, filter_line =
         render_panel_header(content, view, now, header_options)
     local summary_line, conversation_line = add_navigation_entries(content, view, is_unlinked_local)
+    local guide_line = add_guide_entry(content, view.companion)
     tree.render_tree_rows(content, view, collapsed_directories, is_unlinked_local, header_options.hide_viewed)
     if header_options.hide_viewed and tree.are_all_files_viewed(view.files) then
         content.add_line("  all files viewed", "AvaReviewMuted")
@@ -141,6 +161,7 @@ function M.build(view, now, options)
         filter_line = filter_line,
         summary_line = summary_line,
         conversation_line = conversation_line,
+        guide_line = guide_line,
     }
 end
 
