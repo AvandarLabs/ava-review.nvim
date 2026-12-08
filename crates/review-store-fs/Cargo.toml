@@ -17,6 +17,10 @@ review-protocol.workspace = true
 # A unique temporary file per write, removed again if the write fails.
 tempfile.workspace = true
 
+[target.'cfg(unix)'.dependencies]
+# Use only the no-follow and nonblocking flags for companion file observation.
+libc = "0.2"
+
 [dev-dependencies]
 review-core = { workspace = true, features = ["fakes"] }
 

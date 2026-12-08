@@ -1,7 +1,6 @@
 //! Filesystem adapter for the shared, locked M1 documents.
 
 mod copy_merge;
-mod fingerprint;
 
 use anyhow::{Context, Result, bail};
 use review_core::ports::{
@@ -23,11 +22,11 @@ use std::{
     sync::{Arc, Mutex, MutexGuard},
 };
 
+use crate::fingerprint::{FileMark, mark_for_file, read_fingerprint, read_snapshot};
 use crate::{
     LockTiming, UrandomIds, acquire_protocol_lock,
     atomic::{ensure_private_dir_chain, write_private_file},
 };
-use fingerprint::{FileMark, mark_for_file, read_fingerprint, read_snapshot};
 
 /// Available before a session knows the comparison address.
 #[derive(Debug, Clone, Default)]
