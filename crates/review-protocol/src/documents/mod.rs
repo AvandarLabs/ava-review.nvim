@@ -1,5 +1,6 @@
 //! Canonical M1 JSON documents.
 
+pub mod guide;
 pub mod threads;
 pub mod viewed;
 mod viewed_order;

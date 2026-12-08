@@ -5,7 +5,7 @@ use serde::{Serialize, de::DeserializeOwned};
 use serde_json::Value;
 
 use crate::{
-    documents::{threads::ThreadsDocument, viewed::ViewedDocument},
+    documents::{guide::GuideDocument, threads::ThreadsDocument, viewed::ViewedDocument},
     validate::{DocumentKind, EnvelopeStatus, check_envelope_version, validate_document},
 };
 
@@ -18,6 +18,12 @@ pub enum DecodeOutcome<T> {
     Corrupt(String),
     /// A newer format that must be preserved.
     Newer(u64),
+}
+
+/// Read and validate a structured guide.
+#[must_use]
+pub fn decode_guide_bytes(bytes: &[u8]) -> DecodeOutcome<GuideDocument> {
+    decode(bytes, DocumentKind::Guide, serde_json::from_value)
 }
 
 /// Read and validate local threads.
