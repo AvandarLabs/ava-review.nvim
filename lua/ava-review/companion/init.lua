@@ -37,6 +37,16 @@ function M.build_diagnostic_text(artifact)
     )
 end
 
+--- Warns once per review core when cached notes cannot refresh after a crash.
+function M.warn_read_only_refresh(session)
+    local owner = session.core or session
+    if owner.companion_read_only_warning_shown then
+        return
+    end
+    owner.companion_read_only_warning_shown = true
+    require("ava-review").warn("Review notes cannot refresh while the review is read-only; showing the last text.")
+end
+
 --- Opens a prepared document, or explains how to locate or prepare it.
 function M.open_document(session, kind)
     local artifact = session and M.get_artifact(session.view, kind)

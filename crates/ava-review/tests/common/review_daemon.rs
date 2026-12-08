@@ -12,10 +12,12 @@ use serde_json::Value;
 
 /// A temporary checkout and private XDG state root.
 pub struct Sandbox {
+    /// Temporary root containing the checkout, home, and XDG state.
     pub root: tempfile::TempDir,
 }
 
 impl Sandbox {
+    /// Creates a feature-branch checkout with one changed sample file.
     pub fn new() -> Self {
         let this = Self {
             root: tempfile::tempdir().unwrap(),
@@ -45,6 +47,7 @@ impl Sandbox {
         self.root.path().join("worktree")
     }
 
+    /// Runs a Git command in the isolated checkout and requires success.
     pub fn git(&self, args: &[&str]) {
         success(
             Command::new("git")
@@ -55,6 +58,7 @@ impl Sandbox {
         );
     }
 
+    /// Applies the isolated checkout and environment to a child command.
     pub fn configure(&self, command: &mut Command) {
         command
             .current_dir(self.worktree())
@@ -66,12 +70,14 @@ impl Sandbox {
             .env_remove("AVA_REVIEW_SOCKET");
     }
 
+    /// Creates an `ava-review` command configured for this sandbox.
     pub fn ava(&self) -> Command {
         let mut command = Command::new(env!("CARGO_BIN_EXE_ava-review"));
         self.configure(&mut command);
         command
     }
 
+    /// Resolves the canonical review directory for `scope`.
     pub fn state_path(&self, scope: &str) -> PathBuf {
         let bytes = success(
             self.ava()
@@ -83,6 +89,7 @@ impl Sandbox {
     }
 }
 
+/// Requires a successful child result and returns its standard output.
 pub fn success(output: Output) -> Vec<u8> {
     assert!(
         output.status.success(),
@@ -99,6 +106,7 @@ pub struct Daemon {
 }
 
 impl Daemon {
+    /// Starts a local stdio server and completes its initialization handshake.
     pub fn start(sandbox: &Sandbox) -> Self {
         let mut child = sandbox
             .ava()
@@ -122,10 +130,12 @@ impl Daemon {
         daemon
     }
 
+    /// Sends one JSON-RPC request line to the server.
     pub fn send(&mut self, message: &str) {
         writeln!(self.child.stdin.as_mut().unwrap(), "{message}").unwrap();
     }
 
+    /// Waits for and returns the first server message matching `predicate`.
     pub fn expect_within(&self, time: Duration, predicate: impl Fn(&Value) -> bool) -> Value {
         let deadline = Instant::now() + time;
         loop {

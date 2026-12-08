@@ -224,8 +224,8 @@ function M.is_window_moved_out(source_tab, target_buffer, new_buffer)
     return true
 end
 
---- Whether `buffer` is one of `snapshot`'s source-tab Ava Review UI buffers (panel,
---- agent, stream, conversation, or split-diff base) rather than a user file.
+--- Whether `buffer` is one of `snapshot`'s source-tab Ava Review UI buffers
+--- rather than a user file.
 function M.is_source_ui_buffer(snapshot, buffer)
     local source = snapshot.source_session
     if buffer == snapshot.source_panel_buf or buffer == snapshot.agent.buf then
@@ -236,6 +236,13 @@ function M.is_source_ui_buffer(snapshot, buffer)
         return true
     end
     if source.conversation and buffer == source.conversation.buf then
+        return true
+    end
+    if source.guide and buffer == source.guide.buf then
+        return true
+    end
+    local companion_documents = package.loaded["ava-review.views.companion_doc"]
+    if companion_documents and companion_documents.find_kind_by_buffer(source, buffer) then
         return true
     end
     return type(vim.b[buffer].ava_review_base_path) == "string" and vim.b[buffer].ava_review_base_path ~= ""

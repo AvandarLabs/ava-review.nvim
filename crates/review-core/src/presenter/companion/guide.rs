@@ -21,15 +21,15 @@ pub fn build_guide_view(
     tree: &[TreeRow],
     threads: &[Thread],
 ) -> GuideView {
-    let changed = files
+    let viewed_by_changed_path = files
         .iter()
         .map(|file| (file.path.as_str(), file.viewed))
         .collect();
-    let counts = count_open_threads(threads);
+    let open_threads_by_path = count_open_threads(threads);
     let groups: Vec<_> = guide
         .groups
         .iter()
-        .map(|group| build_group_view(group, &changed, &counts))
+        .map(|group| build_group_view(group, &viewed_by_changed_path, &open_threads_by_path))
         .collect();
     let guided_paths: BTreeSet<_> = groups
         .iter()
@@ -72,27 +72,30 @@ fn count_progress(groups: &[GuideGroupView]) -> GuideProgress {
 
 fn build_group_view(
     group: &GuideGroup,
-    changed: &BTreeMap<&str, ViewedState>,
-    counts: &BTreeMap<&str, OpenThreads>,
+    viewed_by_changed_path: &BTreeMap<&str, ViewedState>,
+    open_threads_by_path: &BTreeMap<&str, OpenThreads>,
 ) -> GuideGroupView {
     let files: Vec<_> = group
         .files
         .iter()
         .map(|file| {
-            let open = counts.get(file.path.as_str()).copied().unwrap_or_default();
+            let open_threads = open_threads_by_path
+                .get(file.path.as_str())
+                .copied()
+                .unwrap_or_default();
             GuideFileView {
                 path: file.path.clone(),
                 tag: file.tag.clone(),
-                is_changed: changed.contains_key(file.path.as_str()),
-                open_local_threads: open.local,
-                open_pr_threads: open.pr,
+                is_changed: viewed_by_changed_path.contains_key(file.path.as_str()),
+                open_local_threads: open_threads.local,
+                open_pr_threads: open_threads.pr,
             }
         })
         .collect();
     let is_generated = group.is_generated();
     let viewed_count = files
         .iter()
-        .filter(|file| changed.get(file.path.as_str()) == Some(&ViewedState::Viewed))
+        .filter(|file| viewed_by_changed_path.get(file.path.as_str()) == Some(&ViewedState::Viewed))
         .count();
     let reviewable_count = if is_generated {
         0
@@ -113,18 +116,25 @@ fn build_group_view(
 }
 
 fn count_open_threads(threads: &[Thread]) -> BTreeMap<&str, OpenThreads> {
-    let mut counts = BTreeMap::<_, OpenThreads>::new();
-    for thread in threads
+    threads
         .iter()
         .filter(|thread| thread.state == ThreadState::Open)
-    {
-        if let Some(path) = thread.anchor.file.as_deref() {
-            let count = counts.entry(path).or_default();
-            match thread.origin {
-                Origin::Local => count.local += 1,
-                Origin::Github => count.pr += 1,
-            }
-        }
-    }
-    counts
+        .filter_map(|thread| {
+            thread
+                .anchor
+                .file
+                .as_deref()
+                .map(|path| (path, thread.origin))
+        })
+        .fold(
+            BTreeMap::new(),
+            |mut open_threads_by_path, (path, origin)| {
+                let open_threads = open_threads_by_path.entry(path).or_default();
+                match origin {
+                    Origin::Local => open_threads.local += 1,
+                    Origin::Github => open_threads.pr += 1,
+                }
+                open_threads_by_path
+            },
+        )
 }

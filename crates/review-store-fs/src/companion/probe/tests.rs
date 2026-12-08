@@ -16,6 +16,19 @@ fn refuses_a_symlink_swapped_in_after_observing_a_regular_file() {
 }
 
 #[test]
+fn refuses_a_path_replaced_after_opening_the_observed_file() {
+    let directory = tempfile::tempdir().unwrap();
+    let artifact = directory.path().join("summary.md");
+    let replacement = directory.path().join("replacement.md");
+    fs::write(&artifact, "old").unwrap();
+    fs::write(&replacement, "new").unwrap();
+    let file = File::open(&artifact).unwrap();
+    let original = Fingerprint::from(&file.metadata().unwrap());
+    fs::rename(replacement, &artifact).unwrap();
+    assert_eq!(read_open_text(&artifact, file, original).unwrap(), None);
+}
+
+#[test]
 fn a_fifo_swapped_in_after_observation_does_not_block() {
     let directory = tempfile::tempdir().unwrap();
     let artifact = directory.path().join("summary.md");

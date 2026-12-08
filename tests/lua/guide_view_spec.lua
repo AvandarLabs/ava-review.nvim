@@ -23,6 +23,9 @@ main_window.edit = function(_, _, path) opened = path end
 guide.show(review)
 local buffer = vim.api.nvim_get_current_buf()
 assert(vim.api.nvim_buf_get_name(buffer):find("ava-review://guide/", 1, true))
+local snapshot = require("ava-review.session.clone.snapshot")
+review.agent = {}
+assert(snapshot.is_source_ui_buffer({ source_session = review, agent = {} }, buffer))
 local function line_of(path)
     for line, row in pairs(review.guide.rows) do
         if row.path == path then return line end

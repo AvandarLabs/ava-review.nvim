@@ -110,6 +110,7 @@ function M.refresh(session, kinds)
     local artifact = companion.get_artifact(session.view, "guideMarkdown")
     local uses_fallback = metadata and not metadata.guide and artifact and artifact.status == "ready"
     if uses_fallback and session.is_read_only and not state.fallback_text then
+        companion.warn_read_only_refresh(session)
         state.fallback_error = "The review engine is read-only. Guide Markdown cannot refresh."
     end
     paint(session, state)

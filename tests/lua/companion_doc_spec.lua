@@ -12,6 +12,8 @@ local session = {
     } } },
 }
 local sent = {}
+local warnings = {}
+require("ava-review").warn = function(message) warnings[#warnings + 1] = message end
 session_module.request = function(_, method, params, accept)
     assert(method == "companionDocument" and params.kind == "walkthrough")
     sent[#sent + 1] = accept
@@ -51,6 +53,15 @@ assert(#sent == 3)
 assert(vim.api.nvim_buf_get_lines(buffer, 0, -1, false)[1] == "")
 sent[3]({ text = "new review", path = next_path })
 assert(vim.api.nvim_buf_get_lines(buffer, 0, -1, false)[1] == "new review")
+
+session.is_read_only = true
+documents.refresh(session, { "walkthrough" })
+documents.refresh(session, { "walkthrough" })
+assert(#warnings == 1 and warnings[1]:find("cannot refresh", 1, true))
+
+local snapshot = require("ava-review.session.clone.snapshot")
+session.agent = {}
+assert(snapshot.is_source_ui_buffer({ source_session = session, agent = {} }, buffer))
 documents.close(session)
 assert(not vim.api.nvim_buf_is_valid(buffer))
 

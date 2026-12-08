@@ -57,6 +57,7 @@ local function request_document(session, kind, state, artifact)
         return
     end
     if session.is_read_only then
+        companion.warn_read_only_refresh(session)
         paint(state, artifact, "The review engine is read-only. Showing cached text.")
         return
     end

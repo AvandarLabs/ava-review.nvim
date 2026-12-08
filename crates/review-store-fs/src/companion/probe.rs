@@ -157,33 +157,49 @@ fn regular_metadata(path: &Path, kind: CompanionKind) -> Result<Metadata, ProbeS
 }
 
 fn read_regular_text(path: &Path, expected: Fingerprint) -> io::Result<Option<String>> {
-    let mut file = match open_for_observation(path) {
+    let file = match open_for_observation(path) {
         Ok(file) => file,
-        Err(_)
-            if fs::symlink_metadata(path)
-                .ok()
-                .as_ref()
-                .map(Fingerprint::from)
-                != Some(expected) =>
-        {
+        Err(_) if !path_has_fingerprint(path, expected) => {
             return Ok(None);
         }
         Err(error) => return Err(error),
     };
+    read_open_text(path, file, expected)
+}
+
+fn read_open_text(
+    path: &Path,
+    mut file: File,
+    expected: Fingerprint,
+) -> io::Result<Option<String>> {
     let before = file.metadata()?;
-    if !before.is_file() || Fingerprint::from(&before) != expected {
+    if !before.is_file()
+        || Fingerprint::from(&before) != expected
+        || !path_has_fingerprint(path, expected)
+    {
         return Ok(None);
     }
     let mut bytes = Vec::new();
     (&mut file)
         .take(MAX_TEXT_BYTES + 1)
         .read_to_end(&mut bytes)?;
-    if Fingerprint::from(&file.metadata()?) != expected || bytes.len() as u64 > MAX_TEXT_BYTES {
+    if Fingerprint::from(&file.metadata()?) != expected
+        || !path_has_fingerprint(path, expected)
+        || bytes.len() as u64 > MAX_TEXT_BYTES
+    {
         return Ok(None);
     }
     String::from_utf8(bytes)
         .map(Some)
         .map_err(|_| io::Error::new(ErrorKind::InvalidData, "not valid UTF-8"))
+}
+
+fn path_has_fingerprint(path: &Path, expected: Fingerprint) -> bool {
+    fs::symlink_metadata(path)
+        .ok()
+        .as_ref()
+        .map(Fingerprint::from)
+        == Some(expected)
 }
 
 #[cfg(unix)]
