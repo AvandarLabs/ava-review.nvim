@@ -14,8 +14,9 @@ decoupling roadmap.
 
 ## Follow-ups
 
-After the split review skills are available at a pushed `avandar` revision,
-replace the legacy skill and commit the resulting `skills-lock.json` update.
+The legacy `diff-review` skill is replaced by `review-prep`, `review-critique`,
+and `review-respond`, installed from `AvandarLabs/avandar` and recorded in
+`skills-lock.json`. To reinstall them:
 
 ```sh
 npx skills remove diff-review
