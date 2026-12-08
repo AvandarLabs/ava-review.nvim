@@ -388,3 +388,6 @@ mod canonical;
 #[cfg(test)]
 mod tests;
 pub use canonical::MemoryCanonicalStore;
+
+mod companion;
+pub use companion::MemoryCompanionStore;
