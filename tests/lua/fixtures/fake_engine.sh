@@ -38,6 +38,10 @@ profile_codex='{"kind":"codex","pasteStyle":"bracketed","submitKey":"tab","submi
 agent_round_send='{"round":1,"kind":"send","threadIds":["loc-1"],"prompt":"Review local thread loc-1","sentAt":1}'
 agent_round_prepass='{"round":1,"kind":"prepass","threadIds":[],"prompt":"Run pre-pass review","sentAt":1}'
 agent_round_conflict='{"round":1,"kind":"conflict","threadIds":[],"prompt":"Resolve conflicts in README.md","sentAt":1700000099}'
+base_synced=$view_synced
+base_viewed=$view_viewed
+base_empty=$view_empty
+base_unsent=$view_local_unsent
 if [ -n "$FAKE_ENGINE_STDERR" ]; then printf '%s\n' "$FAKE_ENGINE_STDERR" >&2; fi
 reply() { printf '{"jsonrpc":"2.0","id":%s,"result":%s}\n' "$id" "$1"; }
 announce() { printf '{"jsonrpc":"2.0","method":"event","params":{"type":"%s","view":%s}}\n' "$1" "$2"; }
@@ -56,11 +60,25 @@ agent_kind() {
 }
 fresh_agent_sequence=1
 while IFS= read -r line; do
+  if [ -n "$FAKE_ENGINE_COMPANION_FILE" ] && [ -f "$FAKE_ENGINE_COMPANION_FILE" ]; then
+    companion=$(cat "$FAKE_ENGINE_COMPANION_FILE")
+    view_synced="${base_synced%?},\"companion\":$companion}"
+    view_viewed="${base_viewed%?},\"companion\":$companion}"
+    view_empty="${base_empty%?},\"companion\":$companion}"
+    view_local_unsent="${base_unsent%?},\"companion\":$companion}"
+  fi
   if [ -n "$FAKE_ENGINE_LOG" ]; then printf '%s\n' "$line" >> "$FAKE_ENGINE_LOG"; fi
   id=$(printf '%s' "$line" | sed -n 's/.*"id":\([0-9]*\).*/\1/p')
   case "$line" in
     *'"method":"initialize"'*) reply '{"protocolVersion":'"${FAKE_ENGINE_PROTOCOL:-16}"',"version":"'"${FAKE_ENGINE_VERSION-test}"'"}' ;;
     *'"method":"snapshot"'*) reply "$view_empty" ;;
+    *'"method":"companionDocument"'*)
+      kind=$(printf '%s' "$line" | sed -n 's/.*"kind":"\([A-Za-z]*\)".*/\1/p')
+      if [ -n "$FAKE_ENGINE_COMPANION_DOC_DIR" ] && [ -f "$FAKE_ENGINE_COMPANION_DOC_DIR/$kind.json" ]; then
+        reply "$(cat "$FAKE_ENGINE_COMPANION_DOC_DIR/$kind.json")"
+      else
+        printf '{"jsonrpc":"2.0","id":%s,"error":{"code":-32000,"message":"fake: no companion document for %s"}}\n' "$id" "$kind"
+      fi ;;
     *'"method":"sync"'*) announce synced "$view_synced"; reply "$view_synced" ;;
     *'"method":"push"'*)
       if [ -n "$FAKE_ENGINE_PUSH_SYNC_ERROR" ]; then
@@ -143,7 +161,11 @@ while IFS= read -r line; do
       announce threadsChanged "$view_synced"
       reply '{"thread":'"$thread_code"',"view":'"$view_synced"'}' ;;
     *'"method":"updateLocalAnchors"'*) reply "$view_synced" ;;
-    *'"method":"refreshWorktree"'*) reply "$view_synced" ;;
+    *'"method":"refreshWorktree"'*)
+      if [ -n "$FAKE_ENGINE_COMPANION_EVENT_FILE" ] && [ -f "$FAKE_ENGINE_COMPANION_EVENT_FILE" ]; then
+        printf '{"jsonrpc":"2.0","method":"event","params":%s}\n' "$(cat "$FAKE_ENGINE_COMPANION_EVENT_FILE")"
+      fi
+      reply "$view_synced" ;;
     *'"method":"setCollapsed"'*'"path":"../x"'*)
       printf '{"jsonrpc":"2.0","id":%s,"error":{"code":-32602,"message":"invalid repository-relative path"}}\n' "$id" ;;
     *'"method":"setCollapsed"'*)
