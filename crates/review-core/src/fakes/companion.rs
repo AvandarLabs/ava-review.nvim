@@ -20,7 +20,7 @@ enum Entry {
 #[derive(Debug, Default)]
 struct State {
     binding: Option<(PathBuf, String)>,
-    entries: BTreeMap<(PathBuf, CompanionKind), Entry>,
+    entries: BTreeMap<PathBuf, Entry>,
     marks: BTreeMap<CompanionKind, Option<Entry>>,
 }
 /// A cloneable companion store whose clones share in-memory artifacts.
@@ -35,46 +35,41 @@ impl MemoryCompanionStore {
     /// Writes bytes to the bound directory.
     pub fn put(&self, kind: CompanionKind, bytes: &[u8]) {
         let mut state = self.lock();
-        let dir = state
-            .binding
-            .as_ref()
-            .expect("companion store is unbound")
-            .0
-            .clone();
-        state
-            .entries
-            .insert((dir, kind), Entry::Bytes(bytes.to_vec()));
+        let (dir, pdf_name) = state.binding.as_ref().expect("companion store is unbound");
+        let path = dir.join(kind.relative_path(pdf_name));
+        state.entries.insert(path, Entry::Bytes(bytes.to_vec()));
     }
     /// Writes bytes to a specific directory, even when it is not bound.
+    /// PDF writes require a binding to supply the exact PDF name.
     pub fn put_in(&self, review_dir: &Path, kind: CompanionKind, bytes: &[u8]) {
-        self.lock().entries.insert(
-            (review_dir.to_path_buf(), kind),
-            Entry::Bytes(bytes.to_vec()),
-        );
+        let mut state = self.lock();
+        let pdf_name = if kind.is_text() {
+            ""
+        } else {
+            &state
+                .binding
+                .as_ref()
+                .expect("PDF writes require a binding")
+                .1
+        };
+        let path = review_dir.join(kind.relative_path(pdf_name));
+        state.entries.insert(path, Entry::Bytes(bytes.to_vec()));
     }
     /// Removes an artifact from the bound directory.
     pub fn remove(&self, kind: CompanionKind) {
         let mut state = self.lock();
-        let dir = state
-            .binding
-            .as_ref()
-            .expect("companion store is unbound")
-            .0
-            .clone();
-        state.entries.remove(&(dir, kind));
+        let (dir, pdf_name) = state.binding.as_ref().expect("companion store is unbound");
+        let path = dir.join(kind.relative_path(pdf_name));
+        state.entries.remove(&path);
     }
     /// Makes an artifact unreadable in the bound directory.
     pub fn fail(&self, kind: CompanionKind, message: &str) {
         let mut state = self.lock();
-        let dir = state
-            .binding
-            .as_ref()
-            .expect("companion store is unbound")
-            .0
-            .clone();
+        let (dir, pdf_name) = state.binding.as_ref().expect("companion store is unbound");
+        let path = dir.join(kind.relative_path(pdf_name));
         state
             .entries
-            .insert((dir, kind), Entry::Failure(message.to_owned()));
+            .insert(path, Entry::Failure(message.to_owned()));
     }
 }
 fn status(kind: CompanionKind, entry: Option<&Entry>) -> ProbeStatus {
@@ -112,7 +107,10 @@ impl CompanionStore for MemoryCompanionStore {
         };
         let mut poll = CompanionPoll::default();
         for kind in CompanionKind::ALL {
-            let entry = state.entries.get(&(dir.clone(), kind)).cloned();
+            let entry = state
+                .entries
+                .get(&dir.join(kind.relative_path(&pdf_name)))
+                .cloned();
             let probe_status = status(kind, entry.as_ref());
             if state.marks.get(&kind) != Some(&entry) {
                 poll.changed.push(kind);
@@ -149,7 +147,7 @@ impl CompanionStore for MemoryCompanionStore {
         if !kind.is_text() {
             bail!("{}: PDF is not text", path.display());
         }
-        let entry = state.entries.get(&(dir.clone(), kind)).cloned();
+        let entry = state.entries.get(&path).cloned();
         drop(state);
         match status(kind, entry.as_ref()) {
             ProbeStatus::Missing => bail!("{}: missing", path.display()),
@@ -184,5 +182,33 @@ fn the_memory_store_passes_the_companion_contract() {
         &store,
         Path::new("/state/review"),
         "feature-x--dot-walkthrough.pdf",
+    );
+}
+
+#[test]
+fn changing_pdf_name_observes_the_new_exact_path() {
+    let store = MemoryCompanionStore::default();
+    let directory = Path::new("/state/review");
+    store.bind_review_dir(directory, "first.pdf");
+    store.put(CompanionKind::WalkthroughPdf, b"%PDF");
+    assert_eq!(
+        store.poll().artifacts[&CompanionKind::WalkthroughPdf].status,
+        ProbeStatus::Ready
+    );
+    store.bind_review_dir(directory, "second.pdf");
+    let poll = store.poll();
+    assert_eq!(poll.changed, CompanionKind::ALL);
+    assert_eq!(
+        poll.artifacts[&CompanionKind::WalkthroughPdf].path,
+        directory.join("pdfs/second.pdf")
+    );
+    assert_eq!(
+        poll.artifacts[&CompanionKind::WalkthroughPdf].status,
+        ProbeStatus::Missing
+    );
+    store.bind_review_dir(directory, "first.pdf");
+    assert_eq!(
+        store.poll().artifacts[&CompanionKind::WalkthroughPdf].status,
+        ProbeStatus::Ready
     );
 }
