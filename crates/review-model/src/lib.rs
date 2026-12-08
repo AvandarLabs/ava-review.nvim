@@ -2,6 +2,7 @@
 //! models every frontend draws. Pure data: no IO and no frontend concepts.
 
 mod agent;
+mod companion_view;
 mod diff;
 mod forge;
 mod pr;
@@ -13,6 +14,10 @@ pub use agent::{
     AgentDispatch, AgentKind, AgentLaunchPlan, AgentProfile, AgentRound, AgentRoundKind,
     AgentThreadState, DEFAULT_SUBMIT_DELAY_MS, LocalAnchorUpdate, PasteStyle, PrepassFinding,
     SubmitKey,
+};
+pub use companion_view::{
+    ArtifactStatus, ArtifactView, CompanionArtifacts, CompanionDocument, CompanionKind,
+    CompanionView, GuideFileView, GuideGroupView, GuideProgress, GuideView,
 };
 pub use diff::{
     AddedLine, FileDiffView, LineCell, LineChange, RemovedBlock, RemovedLine, StreamRow,

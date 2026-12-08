@@ -40,6 +40,7 @@ pub struct SessionViewInput<'a> {
 #[must_use]
 pub fn session_view(input: &SessionViewInput<'_>) -> SessionView {
     SessionView {
+        companion: None,
         protocol: None,
         pr: input.pr.cloned(),
         local_context: input.local_context.cloned(),

@@ -337,6 +337,7 @@ const fn get_view_from_event(event: &Event) -> Option<&SessionView> {
     match event {
         Event::Synced { view, .. }
         | Event::ProtocolStateChanged { view }
+        | Event::CompanionChanged { view, .. }
         | Event::ViewedChanged { view }
         | Event::ThreadsChanged { view }
         | Event::FilesChanged { view, .. }

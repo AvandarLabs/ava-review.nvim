@@ -24,6 +24,8 @@ pub struct ProtocolView {
 pub struct IdentityView {
     /// Absolute canonical review directory.
     pub review_dir: String,
+    /// Walkthrough PDF filename.
+    pub pdf_name: String,
     /// Repository key.
     pub repo_key: String,
     /// Checked-out branch key.
@@ -42,6 +44,7 @@ impl From<&ReviewIdentity> for IdentityView {
     fn from(identity: &ReviewIdentity) -> Self {
         Self {
             review_dir: identity.review_dir.to_string_lossy().into_owned(),
+            pdf_name: identity.pdf_name.clone(),
             repo_key: identity.repo_key.clone(),
             branch_key: identity.branch_key.clone(),
             scope_key: identity.scope_key.clone(),
