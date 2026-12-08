@@ -3,6 +3,7 @@
 //! the in-memory fakes.
 
 mod canonical;
+mod companion;
 mod review_dir;
 mod store;
 
@@ -10,6 +11,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use anyhow::Result;
 pub use canonical::{CanonicalStore, CopyMergeReport, CopyMergeRequest, ExternalReads, FileRead};
+pub use companion::{ArtifactProbe, CompanionPoll, CompanionStore, CompanionText, ProbeStatus};
 pub use review_dir::{
     PrIndexEntry, ProtocolPorts, ReviewDirReport, ReviewDirRequest, ReviewDirectory,
 };

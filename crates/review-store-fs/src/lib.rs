@@ -8,6 +8,8 @@
 
 mod atomic;
 mod canonical;
+mod companion;
+mod fingerprint;
 mod format;
 mod legacy;
 mod lock;
@@ -31,6 +33,7 @@ use review_model::AgentRound;
 
 pub use atomic::{ensure_private_dir_chain, write_private_atomic};
 pub use canonical::FsCanonicalStore;
+pub use companion::FsCompanionStore;
 pub use format::{
     GITHUB_VERSION, LOCAL_VERSION, OLDEST_GITHUB_VERSION, OLDEST_SESSION_VERSION, SESSION_VERSION,
     VIEWED_VERSION,

@@ -94,12 +94,25 @@ local function create_editor_leaf_from_window(source_session, window, focused_ed
     }
     local stream_main = source_session.stream and source_session.stream.buffers and source_session.stream.buffers.main
     local conversation_buffer = source_session.conversation and source_session.conversation.buf
+    local guide = source_session.guide
+    local documents = package.loaded["ava-review.views.companion_doc"]
+    local companion_kind, companion_text
+    if documents then
+        companion_kind, companion_text = documents.find_kind_by_buffer(source_session, buffer)
+    end
     local deleted_path = vim.b[buffer].ava_review_deleted_path
     if stream_main and buffer == stream_main then
         leaf.kind = "stream"
     elseif conversation_buffer and buffer == conversation_buffer then
         leaf.kind = "conversation"
         leaf.threads = source_session.conversation.threads
+    elseif guide and guide.buf == buffer then
+        leaf.kind = "guide"
+        leaf.text = guide.fallback_text
+    elseif companion_kind then
+        leaf.kind = "companion"
+        leaf.companion_kind = companion_kind
+        leaf.text = companion_text
     elseif type(deleted_path) == "string" and deleted_path ~= "" then
         leaf.kind = "deleted"
         leaf.path = deleted_path
@@ -211,8 +224,8 @@ function M.is_window_moved_out(source_tab, target_buffer, new_buffer)
     return true
 end
 
---- Whether `buffer` is one of `snapshot`'s source-tab Ava Review UI buffers (panel,
---- agent, stream, conversation, or split-diff base) rather than a user file.
+--- Whether `buffer` is one of `snapshot`'s source-tab Ava Review UI buffers
+--- rather than a user file.
 function M.is_source_ui_buffer(snapshot, buffer)
     local source = snapshot.source_session
     if buffer == snapshot.source_panel_buf or buffer == snapshot.agent.buf then
@@ -223,6 +236,13 @@ function M.is_source_ui_buffer(snapshot, buffer)
         return true
     end
     if source.conversation and buffer == source.conversation.buf then
+        return true
+    end
+    if source.guide and buffer == source.guide.buf then
+        return true
+    end
+    local companion_documents = package.loaded["ava-review.views.companion_doc"]
+    if companion_documents and companion_documents.find_kind_by_buffer(source, buffer) then
         return true
     end
     return type(vim.b[buffer].ava_review_base_path) == "string" and vim.b[buffer].ava_review_base_path ~= ""

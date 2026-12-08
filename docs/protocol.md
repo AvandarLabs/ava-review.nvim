@@ -1,4 +1,4 @@
-# Engine protocol (version 15)
+# Engine protocol (version 16)
 
 `ava-review serve` speaks JSON-RPC 2.0, one JSON message per line, UTF-8.
 Requests from the primary frontend arrive on stdin. Responses and notifications
@@ -51,7 +51,8 @@ with `:Lazy build ava-review.nvim`.
 
 | Method | Params | Result |
 | --- | --- | --- |
-| `initialize` | `{ "protocolVersion": 15, "client": "..." }` (the server reads neither) | `{ "protocolVersion": 15, "version": "0.10.0" }` |
+| `initialize` | `{ "protocolVersion": 16, "client": "..." }` (the server reads neither) | `{ "protocolVersion": 16, "version": "0.11.0" }` |
+| `companionDocument` | `{ "kind": "guideMarkdown" }` with kind `guideMarkdown`, `summary`, `testPlan`, or `walkthrough` | Fresh `{ kind, path, text, modifiedAt? }` over stdio. Unavailable artifacts give `-32000`; bad kinds give `-32602`. |
 | `snapshot` | none | `SessionView` (carries `localContext` when unlinked, `pr` when linked) |
 | `sync` | none | `SessionView`; in PR mode, error `-32001` (`AUTH_REQUIRED`) when `gh` is unauthenticated or `-32000` when GitHub fails otherwise, after a `syncFailed` event (announces `headMoved` before `synced` when `pr.headSha` changes); in local mode, probes `gh pr view` and upgrades the live session in-place if an open PR exists (promoting locally `VIEWED` files to GitHub), returns `-32001` when `gh` is unauthenticated, or returns an informational `-32000` error without `syncFailed` when no open PR exists yet |
 | `push` | none | `PushResult`; pushes `HEAD` to `refs/heads/<headRef>` (stdio-only; refused over `AVA_REVIEW_SOCKET` with `-32600`); error `-32000` before the first sync, when local `HEAD` is behind or already at the remote head, when a cross-repository (`pr.isCrossRepository`) pull request lacks explicit fork tracking or targets the base repository, or when `git push` fails |
@@ -134,6 +135,7 @@ Comment mutations behave consistently offline and on errors:
 { "type": "synced", "view": SessionView, "isBackground": false, "delta": SyncDelta }
 { "type": "syncFailed", "message": "gh timed out after 30s", "authRequired": false, "isBackground": false }
 { "type": "viewedChanged", "view": SessionView }
+{ "type": "companionChanged", "kinds": ["guideJson", "guideMarkdown"], "view": SessionView }
 { "type": "threadsChanged", "view": SessionView }
 { "type": "filesChanged", "paths": ["src/a.rs"], "view": SessionView }
 { "type": "agentRound", "round": AgentRound, "view": SessionView }
@@ -592,6 +594,8 @@ result or an event changes shape, and update this document in the same commit.
 - **Version 13** added `status` (`"added"`, `"modified"`, `"deleted"`,
   `"renamed"`) and optional `previousPath` to `FileRow` and `StreamRow::File`,
   and `isDeleted` to `FileDiffView`.
+- **Version 16** adds prepared review artifact metadata, the stdio-only
+  `companionDocument` request, and the `companionChanged` event.
 
 
 ## Shared review state in protocol 15
@@ -611,3 +615,31 @@ The shared documents use independent v1 envelopes and `threads.lock` or
 `viewed.lock`. Viewed records use `state`, `contentHash`, `updatedAt`, and
 `source`. A changed disk hash dismisses a mark locally and preserves its old
 hash. GitHub pulls leave pending local intents and held dismissals in place.
+
+## Companion artifacts in protocol 16
+
+Protocol 16 adds `companionDocument` on stdio, `companionChanged`,
+`IdentityView.pdfName`, and optional `SessionView.companion` after the
+review identity is pinned. The Unix socket retains its existing allowlist.
+
+`CompanionView` exposes `reviewDir`, `hasAny`, an `artifacts` map keyed by
+kind, and an optional structured `guide`. Each `ArtifactView` includes
+`kind`, absolute `path`, `status`, and available `message`, `sizeBytes`,
+and `modifiedAt` values. The kinds are `guideJson` (`guide.json`),
+`guideMarkdown` (`guide.md`), `summary` (`summary.md`), `testPlan`
+(`test-plan.md`), `walkthrough` (`walkthrough.md`), and `walkthroughPdf`
+(`pdfs/<pdfName>`). Status is `missing`, `ready`, `unreadable`, or
+`tooLarge`. The JSON guide also reports `invalid`, `newer`, and `mismatch`.
+
+The structured `GuideView` carries `comparison`, `generatedAt`, ordered
+`groups`, `notInGuide`, `noLongerChanged`, and `progress` (`viewed` and
+`total`). Groups include their guide metadata, viewed and reviewable counts,
+and ordered file rows. Each guide file has `path`, `tag`, `isChanged`,
+`openLocalThreads`, and `openPrThreads`. Resolve the viewed badge against the
+file row in the same view. Generated groups are excluded from total progress.
+
+The 500 ms protocol tick publishes one `companionChanged` with the changed
+kinds after canonical thread and viewed events. Pinning a new directory
+reports all kinds. The text request re-reads at most 1 MiB per artifact and
+preserves the Markdown as written. The PDF is observed through metadata
+and opened by the frontend.

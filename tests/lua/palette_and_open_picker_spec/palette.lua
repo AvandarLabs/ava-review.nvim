@@ -4,10 +4,23 @@ local function test_command_specs_validate_and_match_ava_review_subcommands(cont
     local specs = commands_schema.create_command_specs()
     local is_valid, validation_error = tui_schema.validate_command_specs(specs)
     assert(is_valid == true, "command specs valid: " .. tostring(validation_error))
-    assert(#specs == 23 and vim.deep_equal(commands_schema.list_command_ids(), ava_review.subcommands))
+    assert(#specs == 29 and vim.deep_equal(commands_schema.list_command_ids(), ava_review.subcommands))
     local are_aliases_valid, aliases_error = commands_schema.validate_command_aliases()
     assert(are_aliases_valid == true, "command aliases are valid: " .. tostring(aliases_error))
     assert(not vim.tbl_contains(ava_review.subcommands, "review"))
+
+    local guide = commands_schema.find_command_spec("diff-guide")
+    local summary = commands_schema.find_command_spec("prep-summary")
+    local pdf = commands_schema.find_command_spec("walkthrough-pdf")
+    assert(not guide.when({ has_session = true }))
+    local context_with_artifacts = { has_session = true, companion = { artifacts = {
+        summary = { status = "unreadable" }, walkthroughPdf = { status = "missing" },
+    } } }
+    assert(guide.when(context_with_artifacts))
+    assert(summary.when(context_with_artifacts))
+    assert(not pdf.when(context_with_artifacts))
+    context_with_artifacts.companion.artifacts.walkthroughPdf.status = "ready"
+    assert(pdf.when(context_with_artifacts))
 
     local summary_spec = commands_schema.find_command_spec("summary")
     assert(summary_spec ~= nil and summary_spec.label == "Open Diff Summary")

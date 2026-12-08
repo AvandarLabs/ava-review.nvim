@@ -198,6 +198,7 @@ impl ReviewSession {
             .collect();
         self.load_protocol_viewed();
         self.load_protocol_threads();
+        self.bind_companion();
         Ok(())
     }
 

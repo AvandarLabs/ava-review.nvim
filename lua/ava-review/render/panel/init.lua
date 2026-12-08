@@ -39,9 +39,7 @@ local function render_protocol_state(content, view, width)
     local protocol = type(view.protocol) == "table" and view.protocol or {}
     local drift = type(protocol.drift) == "table" and protocol.drift or nil
     if drift then
-        content.add_line(("paused: pinned %s, now %s (:AvaReview retarget)"):format(
-            header.one_line(tostring(drift.pinned or "")), header.one_line(tostring(drift.observed or ""))
-        ), "AvaReviewThreadFailed")
+        content.add_line(header.build_paused_text(drift), "AvaReviewThreadFailed")
     end
     for _, warning in ipairs(type(protocol.warnings) == "table" and protocol.warnings or {}) do
         local file = type(warning.file) == "string" and (warning.file .. ": ") or ""
@@ -104,6 +102,32 @@ local function add_navigation_entries(content, view, is_unlinked_local)
     return summary_line, conversation_line
 end
 
+local function add_guide_entry(content, companion)
+    if type(companion) ~= "table" or not companion.hasAny then
+        return
+    end
+    local progress = companion.guide and companion.guide.progress
+    local artifact = companion.artifacts and companion.artifacts.guideJson
+    local suffix = ""
+    if progress then
+        suffix = (" [%d/%d]"):format(progress.viewed, progress.total)
+    elseif artifact and artifact.status ~= "ready" and artifact.status ~= "missing" then
+        suffix = " !"
+    end
+    local title = "  🧭 Diff guide"
+    content.add_line(title .. suffix, "AvaReviewTitle")
+    local line = #content.lines
+    if suffix ~= "" then
+        content.highlights[#content.highlights].col_end = #title
+        content.highlights[#content.highlights + 1] = {
+            line = line - 1, col_start = #title, col_end = #title + #suffix, group = "AvaReviewMuted",
+        }
+    end
+    content.rows[line] = { kind = "guide" }
+    content.selectable_lines[#content.selectable_lines + 1] = line
+    return line
+end
+
 --- The panel's contents for `view` at time `now` (Unix seconds): its lines,
 --- their highlights, row metadata, selectable lines, and which file each line
 --- shows, for the panel window to draw and navigate. `options.hide_viewed`
@@ -129,6 +153,7 @@ function M.build(view, now, options)
     local is_unlinked_local, comment_mode_line, filter_line =
         render_panel_header(content, view, now, header_options)
     local summary_line, conversation_line = add_navigation_entries(content, view, is_unlinked_local)
+    local guide_line = add_guide_entry(content, view.companion)
     tree.render_tree_rows(content, view, collapsed_directories, is_unlinked_local, header_options.hide_viewed)
     if header_options.hide_viewed and tree.are_all_files_viewed(view.files) then
         content.add_line("  all files viewed", "AvaReviewMuted")
@@ -143,6 +168,7 @@ function M.build(view, now, options)
         filter_line = filter_line,
         summary_line = summary_line,
         conversation_line = conversation_line,
+        guide_line = guide_line,
     }
 end
 

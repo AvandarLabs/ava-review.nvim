@@ -115,16 +115,28 @@ function M.build_threads_badge_from_file(file)
     local total_threads = type(file.threads) == "number" and file.threads or 0
     local local_threads = type(file.localThreads) == "number" and file.localThreads or 0
     local github_threads = math.max(0, total_threads - local_threads)
-    if total_threads <= 0 and local_threads <= 0 then
+    return M.build_threads_badge_from_counts(github_threads, local_threads)
+end
+
+--- Formats separate PR and local thread counts for review rows.
+function M.build_threads_badge_from_counts(github_threads, local_threads)
+    if github_threads <= 0 and local_threads <= 0 then
         return nil
     end
     if local_threads <= 0 then
-        return ("[%d]"):format(total_threads)
+        return ("[%d]"):format(github_threads)
     end
     if github_threads <= 0 then
         return ("[%dL]"):format(local_threads)
     end
     return ("[%d · %dL]"):format(github_threads, local_threads)
+end
+
+--- Labels the pinned and observed addresses while a review is paused.
+function M.build_paused_text(drift)
+    return ("paused: pinned %s, now %s (:AvaReview retarget)"):format(
+        M.one_line(drift.pinned or ""), M.one_line(drift.observed or "")
+    )
 end
 
 return M

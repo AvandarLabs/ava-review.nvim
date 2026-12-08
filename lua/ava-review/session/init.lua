@@ -68,6 +68,8 @@ end
 
 local OPTIONAL_TAB_VIEWS = {
     "ava-review.views.conversation",
+    "ava-review.views.companion_doc",
+    "ava-review.views.guide",
     "ava-review.comments.popup",
     "ava-review.comments.compose",
     "ava-review.views.submit",

@@ -25,6 +25,7 @@ fn sync_states_are_tagged_by_state() {
 
 fn create_sample_view() -> SessionView {
     SessionView {
+        companion: None,
         protocol: None,
         pr: None,
         local_context: None,
@@ -385,3 +386,5 @@ fn local_context_serializes_camel_case_and_is_omitted_when_none() {
 }
 
 mod protocol;
+
+mod companion;

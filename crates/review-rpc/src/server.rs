@@ -19,8 +19,8 @@ use serde::Serialize;
 use serde_json::{Value, json};
 
 use crate::params::{
-    get_bool_from_params, get_mode_from_params, get_renames_from_params, get_string_from_params,
-    get_viewed_paths_from_params,
+    get_bool_from_params, get_companion_kind_from_params, get_mode_from_params,
+    get_renames_from_params, get_string_from_params, get_viewed_paths_from_params,
 };
 use crate::protocol::{
     PROTOCOL_VERSION, Request, RpcError, failure, notification, parse_request, success,
@@ -64,6 +64,12 @@ pub fn handle(
             Ok(json!({ "protocolVersion": PROTOCOL_VERSION, "version": server_version }))
         }
         "snapshot" => to_value(&lock(session)?.view()),
+        "companionDocument" => {
+            let kind = get_companion_kind_from_params(params)?;
+            to_value(&engine_result_to_rpc(
+                lock(session)?.companion_document(kind),
+            )?)
+        }
         "retargetReview" => to_value(&engine_result_to_rpc(lock(session)?.retarget_review())?),
         "sync" => to_value(&engine_result_to_rpc(lock(session)?.sync())?),
         "push" => to_value(&engine_result_to_rpc(lock(session)?.push())?),

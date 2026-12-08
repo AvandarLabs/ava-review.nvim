@@ -137,6 +137,16 @@ local function create_sections_from_config(config)
         create_panel_section_from_keys(current_config.keys),
         create_diff_section_from_keys(current_config.keys),
         create_comments_section(current_config.keys),
+        {
+            title = "Diff Guide & Prepared Notes",
+            entries = {
+                { key = "diff-guide / guide-markdown", desc = "Open the live guide or its rendered Markdown" },
+                { key = "prep-summary / test-plan", desc = "Read the prepared summary or manual test plan" },
+                { key = "walkthrough / walkthrough-pdf", desc = "Read the walkthrough or open its PDF" },
+                { key = "<CR> / o", desc = "Open the file under the cursor in the Diff Guide" },
+                { key = "q / ?", desc = "Close prepared notes or show keyboard shortcuts" },
+            },
+        },
         create_session_and_agent_section_from_keys(current_config.keys),
         {
             title = "Command Palette & Steppers",

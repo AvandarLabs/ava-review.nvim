@@ -6,6 +6,25 @@ use serde_json::{Value, json};
 use super::*;
 
 #[test]
+fn companion_document_accepts_only_markdown_kinds() {
+    for kind in ["summary", "testPlan", "walkthrough", "guideMarkdown"] {
+        let result = get_companion_kind_from_params(&json!({ "kind": kind })).unwrap();
+        assert_eq!(result.wire_name(), kind);
+    }
+    for params in [
+        json!({}),
+        json!({"kind": "guideJson"}),
+        json!({"kind": "walkthroughPdf"}),
+        json!({"kind": 0}),
+    ] {
+        assert_eq!(
+            get_companion_kind_from_params(&params).unwrap_err().code,
+            RpcError::INVALID_PARAMS
+        );
+    }
+}
+
+#[test]
 fn primitive_and_mode_extractors_return_typed_values_for_valid_fields() {
     let params = json!({ "path": "a.rs", "viewed": true, "mode": "split" });
     assert_eq!(get_string_from_params(&params, "path").unwrap(), "a.rs");

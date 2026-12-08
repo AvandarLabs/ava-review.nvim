@@ -124,7 +124,7 @@ end
 
 --- Opens a new review tab duplicating `source_session` (including its sidebar
 --- state and a fresh agent session when open), showing `override_target`
---- (`{ kind = "file" | "summary" | "conversation", path? }`) in the main editor.
+--- (`{ kind = "file" | "summary" | "conversation" | "guide", path? }`) in the main editor.
 function M.open_in_new_tab(source_session, override_target)
     if not source_session or source_session.closing or not source_session.ready then
         return nil

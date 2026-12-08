@@ -187,6 +187,7 @@ local function apply_panel_buffer(panel, built)
     panel.filter_line = built.filter_line
     panel.summary_line = built.summary_line
     panel.conversation_line = built.conversation_line
+    panel.guide_line = built.guide_line
     vim.bo[panel.buf].modifiable = true
     vim.api.nvim_buf_set_lines(panel.buf, 0, -1, false, built.lines)
     vim.bo[panel.buf].modifiable = false
@@ -282,6 +283,18 @@ local function open_file_target(session, path, target_mode)
     return main_window.edit(session, main_window.find(session), path)
 end
 
+local function open_guide_target(session, mode)
+    if mode == "tab" then
+        return require("ava-review.session.clone").open_in_new_tab(session, { kind = "guide" })
+    end
+    local window
+    if mode == "vsplit" or mode == "split" then
+        local direction = mode == "vsplit" and "vertical" or "horizontal"
+        window = require("ava-review.views.main_window").open_split(session, direction)
+    end
+    return require("ava-review.views.guide").show(session, { win = window })
+end
+
 --- Opens the diff summary, conversation, or file on the cursor line according
 --- to `target_mode` (`"current"`, `"tab"`, `"vsplit"`, or `"split"`). Directory
 --- and non-selectable rows are no-ops.
@@ -297,6 +310,9 @@ function M.open_under_cursor(session, target_mode)
     end
     if cursor_line == panel.conversation_line then
         return open_conversation_target(session, "conversation", mode)
+    end
+    if cursor_line == panel.guide_line then
+        return open_guide_target(session, mode)
     end
     local path = panel.paths[cursor_line]
     if not path then

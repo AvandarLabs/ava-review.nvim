@@ -1602,3 +1602,28 @@ Staged comparisons render HEAD against the index. Their current buffer is
 read-only and has a buffer-local `gf` that opens the separate worktree file.
 The file-comment palette action and mapping remain available on the index
 buffer, and ordinary review buffers keep their configured file-comment key.
+
+## Companion artifacts and the prepared review workflow
+
+The viewer reads the companion files belonging to the pinned review.
+The Diff Guide presents groups and progress in a separate read-only buffer,
+with a Markdown fallback when the structured guide cannot be used. The
+regular sidebar keeps its tree order and counts. Guide badges count open
+local and PR threads separately. Progress excludes generated groups.
+
+One 500 ms tick serves canonical state and companion observations. Text is
+bounded to 1 MiB. The filesystem adapter takes a direct Unix-only dependency
+on the already locked `libc` package for `O_NOFOLLOW | O_NONBLOCK` through
+safe `OpenOptionsExt`. These flags prevent a final-component symlink or FIFO
+replacement from redirecting or stalling an open. Descriptor checks confirm
+the file did not change during the read.
+
+The Markdown stays literal and the PDF action uses the one filename derived
+from the pinned identity. The adapter checks that `pdfs/` is a real directory.
+Neovim hands the exact PDF path to the system viewer on request.
+
+The finishing workflow uses `review-prep` for the exact comparison and
+archives only text-only walkthrough Markdown. Keep the legacy `.difit/`
+ignore entry while older tools can still write there. The
+[roadmap follow-up](review-protocol-roadmap-status.md#follow-ups) records the
+skill-lock change once upstream is published.

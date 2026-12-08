@@ -22,7 +22,7 @@ use support::{
 fn initialize_reports_the_protocol_and_server_versions() {
     let written = run(&request(1, "initialize"), &forge());
     let result = &response(&written, 1)["result"];
-    assert_eq!(result["protocolVersion"], 15);
+    assert_eq!(result["protocolVersion"], 16);
     assert_eq!(result["version"], "9.9.9");
 }
 
@@ -32,6 +32,15 @@ fn snapshot_before_any_sync_is_empty() {
     let result = &response(&written, 1)["result"];
     assert_eq!(result["sync"]["state"], "never");
     assert_eq!(result["files"], serde_json::json!([]));
+}
+
+#[test]
+fn companion_document_before_the_review_pin_is_an_engine_error() {
+    let input = build_request_with_params(1, "companionDocument", r#"{"kind":"summary"}"#);
+    let written = run(&input, &forge());
+    let error = &response(&written, 1)["error"];
+    assert_eq!(error["code"], -32000);
+    assert!(error["message"].as_str().unwrap().contains("pinned"));
 }
 
 #[test]
@@ -154,7 +163,7 @@ fn missing_or_mistyped_params_are_errors_and_serving_goes_on() {
             "{error}"
         );
     }
-    assert_eq!(response(&written, 5)["result"]["protocolVersion"], 15);
+    assert_eq!(response(&written, 5)["result"]["protocolVersion"], 16);
 }
 
 #[test]

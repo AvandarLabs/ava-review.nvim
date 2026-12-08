@@ -194,6 +194,7 @@ impl ReviewSession {
         self.disk_digests = None;
         self.load_protocol_viewed();
         self.load_protocol_threads();
+        self.bind_companion();
         self.publish(&Event::ProtocolStateChanged {
             view: Box::new(self.view()),
         });

@@ -134,6 +134,9 @@ pub struct LocalReviewContext {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SessionView {
+    /// Read-only companion artifacts.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub companion: Option<crate::CompanionView>,
     /// Canonical local review address and state warnings.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub protocol: Option<ProtocolView>,
@@ -229,6 +232,13 @@ impl SyncDelta {
     rename_all_fields = "camelCase"
 )]
 pub enum Event {
+    /// Companion artifacts changed.
+    CompanionChanged {
+        /// Changed artifact kinds.
+        kinds: Vec<crate::CompanionKind>,
+        /// Updated session view.
+        view: Box<SessionView>,
+    },
     /// A shared protocol identity or warning changed.
     ProtocolStateChanged {
         /// The updated state.

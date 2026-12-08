@@ -10,8 +10,10 @@ use std::{
 use anyhow::{Context, Result, ensure};
 use sha2::{Digest, Sha256};
 
+/// The identity and timestamps of an observed file.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(super) struct Fingerprint {
+pub struct Fingerprint {
+    file_type: fs::FileType,
     device: u64,
     inode: u64,
     size: u64,
@@ -22,6 +24,7 @@ pub(super) struct Fingerprint {
 impl From<&Metadata> for Fingerprint {
     fn from(metadata: &Metadata) -> Self {
         Self {
+            file_type: metadata.file_type(),
             device: metadata.dev(),
             inode: metadata.ino(),
             size: metadata.len(),
@@ -31,14 +34,19 @@ impl From<&Metadata> for Fingerprint {
     }
 }
 
+/// The latest fingerprint and content hash from a canonical file read.
 #[derive(Debug, Default)]
-pub(super) struct FileMark {
-    pub(super) fingerprint: Option<Fingerprint>,
-    pub(super) hash: Option<[u8; 32]>,
-    pub(super) read_failed: bool,
+pub struct FileMark {
+    /// Metadata associated with this read.
+    pub fingerprint: Option<Fingerprint>,
+    /// Content digest from the last successful read.
+    pub hash: Option<[u8; 32]>,
+    /// Whether to try again even if metadata is unchanged.
+    pub read_failed: bool,
 }
 
-pub(super) fn read_fingerprint(path: &Path) -> Result<Option<Fingerprint>> {
+/// Obtain current metadata for a canonical path, following its links.
+pub fn read_fingerprint(path: &Path) -> Result<Option<Fingerprint>> {
     match fs::metadata(path) {
         Ok(metadata) => Ok(Some(Fingerprint::from(&metadata))),
         Err(error) if error.kind() == ErrorKind::NotFound => Ok(None),
@@ -46,7 +54,8 @@ pub(super) fn read_fingerprint(path: &Path) -> Result<Option<Fingerprint>> {
     }
 }
 
-pub(super) fn read_snapshot(path: &Path) -> Result<(FileMark, Option<Vec<u8>>)> {
+/// Read canonical contents and confirm the descriptor stayed unchanged.
+pub fn read_snapshot(path: &Path) -> Result<(FileMark, Option<Vec<u8>>)> {
     let mut file = match File::open(path) {
         Ok(file) => file,
         Err(error) if error.kind() == ErrorKind::NotFound => {
@@ -71,7 +80,8 @@ pub(super) fn read_snapshot(path: &Path) -> Result<(FileMark, Option<Vec<u8>>)> 
     Ok((mark, Some(bytes)))
 }
 
-pub(super) fn mark_for_file(file: &File, bytes: &[u8]) -> FileMark {
+/// Capture the metadata and hash associated with an open file.
+pub fn mark_for_file(file: &File, bytes: &[u8]) -> FileMark {
     FileMark {
         fingerprint: file.metadata().ok().as_ref().map(Fingerprint::from),
         hash: Some(Sha256::digest(bytes).into()),

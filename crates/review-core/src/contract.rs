@@ -214,3 +214,6 @@ mod tests {
         assert_eq!(store.load().expect("loading local state works"), snapshot);
     }
 }
+
+mod companion;
+pub use companion::{CompanionFixture, check_companion_store};

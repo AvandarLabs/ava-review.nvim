@@ -8,6 +8,7 @@ use serde::{Deserialize, Serialize};
 use crate::addressing::{
     ScopeKind, build_branch_key, build_repo_key, build_scope_parts, resolve_state_root,
 };
+use crate::companion::CompanionKind;
 
 /// The reserved viewer-private directory name inside protocol directories.
 pub const PRIVATE_DIR_NAME: &str = ".ava-review";
@@ -66,6 +67,12 @@ pub struct ReviewIdentity {
 }
 
 impl ReviewIdentity {
+    /// Exact path of a companion artifact.
+    #[must_use]
+    pub fn companion_path(&self, kind: CompanionKind) -> PathBuf {
+        self.review_dir.join(kind.relative_path(&self.pdf_name))
+    }
+
     /// `<review-dir>/.ava-review`, the viewer-private directory.
     #[must_use]
     pub fn private_dir(&self) -> PathBuf {

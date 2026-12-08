@@ -1,81 +1,20 @@
 //! Opt-in acceptance checks against the reference Python review-store helper.
 
-use std::{
-    env,
-    io::{BufRead, BufReader, Write},
-    path::{Path, PathBuf},
-    process::{Child, Command, Output, Stdio},
-    sync::mpsc::{self, Receiver},
-    time::{Duration, Instant},
-};
+#[path = "common/review_daemon.rs"]
+mod review_daemon;
 
+use std::{env, path::Path, process::Command, time::Duration};
+
+use review_daemon::{Daemon, Sandbox, success};
 use serde_json::{Value, json};
 
-struct Sandbox {
-    root: tempfile::TempDir,
-    helper: PathBuf,
-}
-
 impl Sandbox {
-    fn new() -> Self {
-        let helper = env::var_os("AVA_REVIEW_M1_HELPER").expect("set AVA_REVIEW_M1_HELPER");
-        let this = Self {
-            root: tempfile::tempdir().unwrap(),
-            helper: helper.into(),
-        };
-        this.git(&["init", "-q", "-b", "develop"]);
-        std::fs::write(this.root.path().join("sample.txt"), "original\n").unwrap();
-        this.git(&["add", "sample.txt"]);
-        this.git(&[
-            "-c",
-            "user.name=M5 Test",
-            "-c",
-            "user.email=m5@example.invalid",
-            "commit",
-            "-qm",
-            "seed",
-        ]);
-        this.git(&["remote", "add", "origin", "git@github.com:Octo/Widgets.git"]);
-        this.git(&["branch", "feature/Review"]);
-        this.git(&["switch", "--quiet", "feature/Review"]);
-        this.git(&["update-ref", "refs/remotes/origin/main", "HEAD"]);
-        std::fs::write(this.root.path().join("sample.txt"), "changed on disk\n").unwrap();
-        this
-    }
-
-    fn git(&self, args: &[&str]) {
-        success(
-            Command::new("git")
-                .current_dir(self.root.path())
-                .args(args)
-                .output()
-                .unwrap(),
-        );
-    }
-
-    fn configure(&self, command: &mut Command) {
-        command
-            .current_dir(self.root.path())
-            .env("HOME", self.root.path().join("home"))
-            .env("XDG_STATE_HOME", self.root.path().join("state"))
-            .env("PYTHONDONTWRITEBYTECODE", "1")
-            .env_remove("AVA_REVIEW_COMPARISON")
-            .env_remove("AVA_REVIEW_PR")
-            .env_remove("AVA_REVIEW_SOCKET");
-    }
-
-    fn ava(&self) -> Command {
-        let mut command = Command::new(env!("CARGO_BIN_EXE_ava-review"));
-        self.configure(&mut command);
-        command
-    }
-
     fn m1(&self, scope: &str, args: &[&str]) -> Vec<u8> {
         let mut command = Command::new("python3");
         self.configure(&mut command);
         success(
             command
-                .arg(&self.helper)
+                .arg(env::var_os("AVA_REVIEW_M1_HELPER").expect("set AVA_REVIEW_M1_HELPER"))
                 .args(["--comparison", scope])
                 .args(args)
                 .output()
@@ -104,25 +43,6 @@ impl Sandbox {
             .unwrap()
             .into()
     }
-
-    fn state_path(&self, scope: &str) -> PathBuf {
-        let bytes = success(
-            self.ava()
-                .args(["state-path", "--comparison", scope])
-                .output()
-                .unwrap(),
-        );
-        PathBuf::from(std::str::from_utf8(&bytes).unwrap().trim_end())
-    }
-}
-
-fn success(output: Output) -> Vec<u8> {
-    assert!(
-        output.status.success(),
-        "{}",
-        String::from_utf8_lossy(&output.stderr)
-    );
-    output.stdout
 }
 
 #[test]
@@ -177,58 +97,65 @@ fn to_text(path: &Path) -> &str {
     path.to_str().unwrap()
 }
 
-struct Daemon {
-    child: Child,
-    lines: Receiver<Value>,
+#[test]
+fn serve_watches_exact_companion_files_and_reads_literal_markdown() {
+    let sandbox = Sandbox::new();
+    let review_dir = sandbox.state_path(".");
+    let mut daemon = Daemon::start(&sandbox);
+    daemon.send(r#"{"jsonrpc":"2.0","id":2,"method":"snapshot"}"#);
+    let snapshot = daemon.expect_within(Duration::from_secs(1), |value| value["id"] == 2);
+    let view = &snapshot["result"];
+    assert_eq!(view["companion"]["hasAny"], false);
+    assert_eq!(view["companion"]["reviewDir"], review_dir.to_str().unwrap());
+    let pdf_name = view["protocol"]["identity"]["pdfName"].as_str().unwrap();
+
+    let summary = review_dir.join("summary.md");
+    let content = "- A prepared summary.\r\n";
+    let temporary = tempfile::NamedTempFile::new_in(&review_dir).unwrap();
+    std::fs::write(temporary.path(), content).unwrap();
+    temporary.persist(&summary).unwrap();
+    let modified = std::fs::metadata(&summary).unwrap().modified().unwrap();
+    let notice = companion_notice(&daemon, "summary");
+    assert_eq!(
+        notice["view"]["companion"]["artifacts"]["summary"]["status"],
+        "ready"
+    );
+    daemon.send(
+        r#"{"jsonrpc":"2.0","id":3,"method":"companionDocument","params":{"kind":"summary"}}"#,
+    );
+    let document = daemon.expect_within(Duration::from_secs(1), |value| value["id"] == 3);
+    assert_eq!(document["result"]["text"], content);
+    assert_eq!(document["result"]["path"], summary.to_str().unwrap());
+    assert_eq!(
+        std::fs::metadata(&summary).unwrap().modified().unwrap(),
+        modified
+    );
+
+    let pdfs = review_dir.join("pdfs");
+    std::fs::create_dir(&pdfs).unwrap();
+    let exact_pdf = pdfs.join(pdf_name);
+    std::fs::write(&exact_pdf, b"%PDF").unwrap();
+    let notice = companion_notice(&daemon, "walkthroughPdf");
+    assert_eq!(
+        notice["view"]["companion"]["artifacts"]["walkthroughPdf"]["path"],
+        exact_pdf.to_str().unwrap()
+    );
+    std::fs::remove_file(&summary).unwrap();
+    std::os::unix::fs::symlink(&exact_pdf, &summary).unwrap();
+    let notice = companion_notice(&daemon, "summary");
+    assert_eq!(
+        notice["view"]["companion"]["artifacts"]["summary"]["status"],
+        "unreadable"
+    );
+    assert!(std::fs::symlink_metadata(summary).unwrap().is_symlink());
+    assert_eq!(std::fs::read(exact_pdf).unwrap(), b"%PDF");
 }
 
-impl Daemon {
-    fn start(sandbox: &Sandbox) -> Self {
-        let mut child = sandbox
-            .ava()
-            .args(["serve", "--local", "--comparison", ".", "--poll", "0"])
-            .stdin(Stdio::piped())
-            .stdout(Stdio::piped())
-            .spawn()
-            .unwrap();
-        let stdout = child.stdout.take().unwrap();
-        let (tx, lines) = mpsc::channel();
-        std::thread::spawn(move || {
-            for line in BufReader::new(stdout).lines().map_while(Result::ok) {
-                if let Ok(value) = serde_json::from_str(&line) {
-                    let _ = tx.send(value);
-                }
-            }
-        });
-        let mut daemon = Self { child, lines };
-        daemon.send(r#"{"jsonrpc":"2.0","id":1,"method":"initialize"}"#);
-        daemon.expect_within(Duration::from_secs(3), |value| value["id"] == 1);
-        daemon
-    }
-
-    fn send(&mut self, message: &str) {
-        writeln!(self.child.stdin.as_mut().unwrap(), "{message}").unwrap();
-    }
-
-    fn expect_within(&self, time: Duration, predicate: impl Fn(&Value) -> bool) {
-        let deadline = Instant::now() + time;
-        loop {
-            let value = self
-                .lines
-                .recv_timeout(deadline.saturating_duration_since(Instant::now()))
-                .expect("review daemon notification");
-            if predicate(&value) {
-                return;
-            }
-        }
-    }
-}
-
-impl Drop for Daemon {
-    fn drop(&mut self) {
-        let _ = self.child.kill();
-        let _ = self.child.wait();
-    }
+fn companion_notice(daemon: &Daemon, kind: &str) -> Value {
+    daemon.expect_within(Duration::from_secs(2), |value| {
+        value["params"]["type"] == "companionChanged" && value["params"]["kinds"] == json!([kind])
+    })["params"]
+        .clone()
 }
 
 #[test]

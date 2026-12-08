@@ -117,6 +117,7 @@ function M.create_context_from_session(session, command_options)
     protocol = type(protocol) == "table" and protocol or {}
     return {
         cmd_opts = command_options,
+        companion = current_session and require("ava-review.companion").get_companion(current_session.view) or nil,
         is_paused = protocol.isPaused == true,
         has_identity = type(protocol.identity) == "table",
         has_drift = type(protocol.drift) == "table",

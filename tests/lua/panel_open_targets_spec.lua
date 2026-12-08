@@ -275,6 +275,31 @@ local function test_custom_panel_open_keys_override_and_disable_default_mappings
     reset_review_tabs()
 end
 
+local function test_guide_row_opens_and_clones_without_changing_tree_order()
+    local tab = setup_multi_file_review({ mode = "unified" })
+    assert(tab.panel.guide_line == nil)
+    local original = vim.deepcopy(tab.view.tree)
+    tab.view.companion = { reviewDir = "/review", hasAny = true, artifacts = {} }
+    panel_view.render(tab, tab.view)
+    assert(tab.panel.guide_line and tab.panel.rows[tab.panel.guide_line].kind == "guide")
+    assert(vim.deep_equal(original, tab.view.tree))
+    focus_panel_row(tab, tab.panel.guide_line)
+    helpers.press_key("<C-v>")
+    assert(tab.guide and vim.api.nvim_get_current_buf() == tab.guide.buf)
+    focus_panel_row(tab, tab.panel.guide_line)
+    helpers.press_key("<C-t>")
+    local sibling = session.current()
+    assert(sibling.core == tab.core and sibling.guide.buf ~= tab.guide.buf)
+    assert(vim.api.nvim_get_current_buf() == sibling.guide.buf)
+    vim.cmd.tabnew()
+    assert(vim.wait(1000, function()
+        local clone = session.current()
+        return clone and clone ~= sibling and clone.guide and clone.guide.buf ~= sibling.guide.buf
+    end), "tabnew clones the guide into its own read-only buffer")
+    reset_review_tabs()
+end
+
+test_guide_row_opens_and_clones_without_changing_tree_order()
 test_ctrl_t_opens_file_with_cloned_width_filter_and_fresh_agent()
 test_ctrl_t_opens_summary_and_conversation_in_new_tab()
 test_vsplit_keeps_split_diff_pairs_adjacent_when_splitright_is_false()

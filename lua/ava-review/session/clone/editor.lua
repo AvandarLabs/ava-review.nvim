@@ -39,6 +39,16 @@ local function populate_editor_leaf(new_session, window, leaf)
         })
         return
     end
+    if leaf.kind == "guide" then
+        return require("ava-review.views.guide").show(new_session, {
+            win = window, focus = false, initial_text = leaf.text, restore_view = leaf.view,
+        })
+    end
+    if leaf.kind == "companion" then
+        return require("ava-review.views.companion_doc").show(new_session, leaf.companion_kind, {
+            win = window, focus = false, initial_text = leaf.text, restore_view = leaf.view,
+        })
+    end
     if leaf.kind == "deleted" and type(leaf.path) == "string" then
         main_window.edit(new_session, window, leaf.path)
         restore_window_view(window, leaf.view, leaf.cursor)
@@ -84,6 +94,9 @@ local function apply_override_target(new_session, target_window, override_target
             focus = true,
         })
         return target_window
+    end
+    if override_target.kind == "guide" then
+        require("ava-review.views.guide").show(new_session, { win = target_window })
     end
     return target_window
 end

@@ -156,9 +156,7 @@ fn spawn_ticker<W: Write + Send + 'static>(
                 .protocol_every
                 .is_some_and(|every| last_protocol.elapsed() >= every)
             {
-                if let Ok(mut guard) = session.lock() {
-                    let _ = guard.poll_protocol_state();
-                }
+                run_protocol_step(&session);
                 last_protocol = Instant::now();
             }
             run_ticker_tick(
@@ -173,6 +171,13 @@ fn spawn_ticker<W: Write + Send + 'static>(
             }
         }
     })
+}
+
+fn run_protocol_step(session: &Mutex<ReviewSession>) {
+    if let Ok(mut guard) = session.lock() {
+        let _ = guard.poll_protocol_state();
+        let _ = guard.poll_companion_state();
+    }
 }
 
 fn run_ticker_tick(

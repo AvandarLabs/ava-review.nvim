@@ -191,34 +191,39 @@ When in doubt, write the test.
 
 ## Plan completion & phase status checklist
 
-### Mandatory code review and diff-review after implementing a plan
+### Mandatory code review and review-prep walkthrough after implementing a plan
 
 1. **Run `/avandar-code-review`:** Whenever you finish implementing a plan and
    resolving all loose ends, automatically run `/avandar-code-review`
    (`avandar-code-review` skill) across the branch. Fix every violation
    surfaced by the review, run `just check` to verify the workspace is
    completely green, and **commit the review changes** on the working branch.
-2. **Run full `/diff-review` and archive the walkthrough:** Immediately after
-   `/avandar-code-review` is committed and green, automatically run the **full**
-   `/diff-review` skill (`diff-review` skill in Initial mode - **never**
-   walkthrough-only mode `/diff-review walkthrough`) so it produces both the
-   full difit review with explainer comments/guides in `.difit/` **and** the
-   walkthrough markdown file (`.difit/<stem>-walkthrough.md`).
-3. **Copy and commit the walkthrough under `docs/code-walkthroughs/`:** Copy the
-   generated `.difit/<stem>-walkthrough.md` to `docs/code-walkthroughs/` named
-   with a date prefix, the milestone number (when the plan belongs to one), and
-   a short plan slug:
+2. **Run `review-prep` Prepare for the exact comparison.** After
+   `/avandar-code-review` is green and any fixes are committed, run
+   `/review-prep <base>` (`$review-prep <base>` in Codex) from the worktree
+   root, for example `/review-prep main`. Prepare writes the guide, summary,
+   test plan, explainer threads, and any first walkthrough under the XDG
+   review directory. Request a text-only walkthrough for the archive.
+   If Prepare reports that the existing walkthrough may be stale, explicitly
+   run `/review-prep walkthrough <base>` before archiving.
+3. **Archive only the walkthrough Markdown.** Locate the directory with
+   `ava-review state-path --comparison <base>` or the skill's reported
+   `reviewDir`. Copy its `walkthrough.md` to `docs/code-walkthroughs/`:
    - With a milestone: `docs/code-walkthroughs/{YYYY-MM-DD}_m{N}-{short-plan-title}.md`
-     (for example `docs/code-walkthroughs/2026-11-21_m0-server-foundations.md`).
-   - Without a milestone: `docs/code-walkthroughs/{YYYY-MM-DD}_{short-plan-title}.md`.
-   Commit the copied walkthrough file on the working branch before reporting
-   ready for full-branch human review.
+   - Without a milestone: `docs/code-walkthroughs/{YYYY-MM-DD}_{short-plan-title}.md`
+   Commit the Markdown on the working branch before reporting ready for
+   full-branch human review. Keep PDFs, captures, and other review files
+   in the XDG review directory.
+
+Run `just skills-install` to restore locked skills in a fresh worktree.
+Until the deferred [skill swap](docs/review-protocol-roadmap-status.md#follow-ups),
+use an available `review-prep` installation or a read-only local copy.
 
 ### Phase status checklist
 
 At the end of **every phase of work** (writing a spec, writing a plan,
 finishing implementation, resolving loose ends, completing
-`/avandar-code-review`, or completing `/diff-review` and saving the
+`/avandar-code-review`, or completing `review-prep` and archiving the
 walkthrough), include this status checklist at the bottom of your response so
 the user can immediately see where the work stands when returning to a session:
 
@@ -230,7 +235,7 @@ the user can immediately see where the work stands when returning to a session:
 - Once all six preceding items are `✅`, switch that final item from `❌` to
   `👍`.
 - **Readiness gate:** Do not ask for a full-branch human review until both
-  `/avandar-code-review` and the full `/diff-review` (including copying and
+  `/avandar-code-review` and `review-prep` Prepare (including copying and
   committing the walkthrough in `docs/code-walkthroughs/`) are finished and
   checked off (`✅`), and `just check` passes.
 
@@ -242,11 +247,11 @@ In-progress example (after writing the plan):
 - [ ] Full plan implemented
 - [ ] Resolved loose ends
 - [ ] Finished avandar code review
-- [ ] Finished diff-review and code walkthrough
+- [ ] Finished review-prep and code walkthrough
 - ❌ Ready for full-branch review, awaiting approval
 ```
 
-Ready-for-review example (after `/avandar-code-review`, full `/diff-review`, and
+Ready-for-review example (after `/avandar-code-review`, `review-prep` Prepare, and
 saving the walkthrough to `docs/code-walkthroughs/` are committed and verified):
 
 ```markdown
@@ -255,7 +260,7 @@ saving the walkthrough to `docs/code-walkthroughs/` are committed and verified):
 - ✅ Full plan implemented
 - ✅ Resolved loose ends
 - ✅ Finished avandar code review
-- ✅ Finished diff-review and code walkthrough
+- ✅ Finished review-prep and code walkthrough
 - 👍 Ready for full-branch review, awaiting approval
 ```
 

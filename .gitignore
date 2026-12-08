@@ -32,5 +32,6 @@ logs
 .cursor/skills/
 .opencode/
 
-# Difit session comments
+# Legacy difit and /diff-review output. Kept ignored as a safety net so stray
+# legacy runs never reach Git; review-prep writes to the XDG state directory.
 .difit/

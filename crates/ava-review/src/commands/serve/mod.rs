@@ -161,6 +161,7 @@ fn create_session_ports(
         protocol: Some(ProtocolPorts {
             canonical: Box::new(FsCanonicalStore::new_unbound()),
             directory: Box::new(FsReviewDirectory::new(state_root).with_legacy(legacy)),
+            companion: Box::new(review_store_fs::FsCompanionStore::new_unbound()),
         }),
         forge: Box::new(GhForge::new(
             worktree_root.to_path_buf(),

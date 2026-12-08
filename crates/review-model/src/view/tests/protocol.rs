@@ -7,6 +7,7 @@ fn the_protocol_view_serializes_with_the_v15_shape() {
     let view = ProtocolView {
         identity: Some(IdentityView {
             review_dir: "/s/ava-review/octo/widgets/feat-x-1/dot".into(),
+            pdf_name: "walkthrough.pdf".into(),
             repo_key: "octo/widgets".into(),
             branch_key: "feat-x-1".into(),
             scope_key: "dot".into(),

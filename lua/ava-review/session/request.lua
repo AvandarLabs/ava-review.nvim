@@ -72,6 +72,12 @@ local function on_request_error(request_context, progress_handle, request_error)
     if on_error then
         on_error(request_error)
     end
+    if request_context.options and request_context.options.quiet_error then
+        if progress_handle then
+            progress_handle:cancel()
+        end
+        return
+    end
     local error_message = ("%s failed: %s"):format(request_context.method, request_error.message)
     if progress_handle then
         return progress_handle:fail(error_message)

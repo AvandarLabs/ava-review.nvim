@@ -5,6 +5,11 @@ local M = {}
 
 local VIEWED_MARK = { VIEWED = "✓", DISMISSED = "●", UNVIEWED = " " }
 
+--- Returns the indicator for a canonical viewed state.
+function M.build_viewed_mark(viewed)
+    return VIEWED_MARK[viewed] or " "
+end
+
 local function split_directory_and_name(path)
     if type(path) ~= "string" then
         return nil, nil
@@ -122,7 +127,7 @@ end
 
 --- Appends one file row and its highlights onto `content`.
 function M.add_file_line(content, file, name, indent, depth, parent_directory, is_unlinked_local)
-    local mark = VIEWED_MARK[file.viewed] or " "
+    local mark = M.build_viewed_mark(file.viewed)
     local modified_icon = file.isModified == true and "✎" or nil
     local modified_prefix = modified_icon and (modified_icon .. " ") or ""
     local shown_name = header.one_line(name)

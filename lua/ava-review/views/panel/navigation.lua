@@ -126,6 +126,9 @@ function M.find_preserved_cursor_line(built, previous_row, previous_line)
     if previous_row.kind == "conversation" then
         return built.conversation_line or built.selectable_lines[1]
     end
+    if previous_row.kind == "guide" then
+        return built.guide_line or built.conversation_line or built.selectable_lines[1]
+    end
     if previous_row.path then
         local fallback_line = nil
         for _, line in ipairs(built.selectable_lines) do

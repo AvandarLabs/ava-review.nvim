@@ -3,7 +3,7 @@
 use anyhow::Result;
 use review_protocol::identity::{ReviewIdentity, StateRootInputs};
 
-use super::CanonicalStore;
+use super::{CanonicalStore, CompanionStore};
 
 /// Viewer-private preparation indexed by one GitHub pull request.
 #[derive(Debug, Clone)]
@@ -55,4 +55,6 @@ pub struct ProtocolPorts {
     pub canonical: Box<dyn CanonicalStore>,
     /// XDG inputs and viewer-private preparation.
     pub directory: Box<dyn ReviewDirectory>,
+    /// Read-only observations of this review's companion files.
+    pub companion: Box<dyn CompanionStore>,
 }
