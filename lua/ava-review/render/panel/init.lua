@@ -39,9 +39,7 @@ local function render_protocol_state(content, view, width)
     local protocol = type(view.protocol) == "table" and view.protocol or {}
     local drift = type(protocol.drift) == "table" and protocol.drift or nil
     if drift then
-        content.add_line(("paused: pinned %s, now %s (:AvaReview retarget)"):format(
-            header.one_line(tostring(drift.pinned or "")), header.one_line(tostring(drift.observed or ""))
-        ), "AvaReviewThreadFailed")
+        content.add_line(header.build_paused_text(drift), "AvaReviewThreadFailed")
     end
     for _, warning in ipairs(type(protocol.warnings) == "table" and protocol.warnings or {}) do
         local file = type(warning.file) == "string" and (warning.file .. ": ") or ""
