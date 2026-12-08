@@ -35,6 +35,15 @@ fn snapshot_before_any_sync_is_empty() {
 }
 
 #[test]
+fn companion_document_before_the_review_pin_is_an_engine_error() {
+    let input = build_request_with_params(1, "companionDocument", r#"{"kind":"summary"}"#);
+    let written = run(&input, &forge());
+    let error = &response(&written, 1)["error"];
+    assert_eq!(error["code"], -32000);
+    assert!(error["message"].as_str().unwrap().contains("pinned"));
+}
+
+#[test]
 fn sync_answers_with_the_view_and_announces_it() {
     let written = run(&request(1, "sync"), &forge());
     let result = &response(&written, 1)["result"];

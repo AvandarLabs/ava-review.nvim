@@ -13,15 +13,12 @@ use serde_json::{Value, json};
 
 struct Sandbox {
     root: tempfile::TempDir,
-    helper: PathBuf,
 }
 
 impl Sandbox {
     fn new() -> Self {
-        let helper = env::var_os("AVA_REVIEW_M1_HELPER").expect("set AVA_REVIEW_M1_HELPER");
         let this = Self {
             root: tempfile::tempdir().unwrap(),
-            helper: helper.into(),
         };
         this.git(&["init", "-q", "-b", "develop"]);
         std::fs::write(this.root.path().join("sample.txt"), "original\n").unwrap();
@@ -75,7 +72,7 @@ impl Sandbox {
         self.configure(&mut command);
         success(
             command
-                .arg(&self.helper)
+                .arg(env::var_os("AVA_REVIEW_M1_HELPER").expect("set AVA_REVIEW_M1_HELPER"))
                 .args(["--comparison", scope])
                 .args(args)
                 .output()
@@ -210,7 +207,7 @@ impl Daemon {
         writeln!(self.child.stdin.as_mut().unwrap(), "{message}").unwrap();
     }
 
-    fn expect_within(&self, time: Duration, predicate: impl Fn(&Value) -> bool) {
+    fn expect_within(&self, time: Duration, predicate: impl Fn(&Value) -> bool) -> Value {
         let deadline = Instant::now() + time;
         loop {
             let value = self
@@ -218,10 +215,71 @@ impl Daemon {
                 .recv_timeout(deadline.saturating_duration_since(Instant::now()))
                 .expect("review daemon notification");
             if predicate(&value) {
-                return;
+                return value;
             }
         }
     }
+}
+
+#[test]
+fn serve_watches_exact_companion_files_and_reads_literal_markdown() {
+    let sandbox = Sandbox::new();
+    let review_dir = sandbox.state_path(".");
+    let mut daemon = Daemon::start(&sandbox);
+    daemon.send(r#"{"jsonrpc":"2.0","id":2,"method":"snapshot"}"#);
+    let snapshot = daemon.expect_within(Duration::from_secs(1), |value| value["id"] == 2);
+    let view = &snapshot["result"];
+    assert_eq!(view["companion"]["hasAny"], false);
+    assert_eq!(view["companion"]["reviewDir"], review_dir.to_str().unwrap());
+    let pdf_name = view["protocol"]["identity"]["pdfName"].as_str().unwrap();
+
+    let summary = review_dir.join("summary.md");
+    let content = "- A prepared summary.\r\n";
+    let temporary = tempfile::NamedTempFile::new_in(&review_dir).unwrap();
+    std::fs::write(temporary.path(), content).unwrap();
+    temporary.persist(&summary).unwrap();
+    let modified = std::fs::metadata(&summary).unwrap().modified().unwrap();
+    let notice = companion_notice(&daemon, "summary");
+    assert_eq!(
+        notice["view"]["companion"]["artifacts"]["summary"]["status"],
+        "ready"
+    );
+    daemon.send(
+        r#"{"jsonrpc":"2.0","id":3,"method":"companionDocument","params":{"kind":"summary"}}"#,
+    );
+    let document = daemon.expect_within(Duration::from_secs(1), |value| value["id"] == 3);
+    assert_eq!(document["result"]["text"], content);
+    assert_eq!(document["result"]["path"], summary.to_str().unwrap());
+    assert_eq!(
+        std::fs::metadata(&summary).unwrap().modified().unwrap(),
+        modified
+    );
+
+    let pdfs = review_dir.join("pdfs");
+    std::fs::create_dir(&pdfs).unwrap();
+    let exact_pdf = pdfs.join(pdf_name);
+    std::fs::write(&exact_pdf, b"%PDF").unwrap();
+    let notice = companion_notice(&daemon, "walkthroughPdf");
+    assert_eq!(
+        notice["view"]["companion"]["artifacts"]["walkthroughPdf"]["path"],
+        exact_pdf.to_str().unwrap()
+    );
+    std::fs::remove_file(&summary).unwrap();
+    std::os::unix::fs::symlink(&exact_pdf, &summary).unwrap();
+    let notice = companion_notice(&daemon, "summary");
+    assert_eq!(
+        notice["view"]["companion"]["artifacts"]["summary"]["status"],
+        "unreadable"
+    );
+    assert!(std::fs::symlink_metadata(summary).unwrap().is_symlink());
+    assert_eq!(std::fs::read(exact_pdf).unwrap(), b"%PDF");
+}
+
+fn companion_notice(daemon: &Daemon, kind: &str) -> Value {
+    daemon.expect_within(Duration::from_secs(2), |value| {
+        value["params"]["type"] == "companionChanged" && value["params"]["kinds"] == json!([kind])
+    })["params"]
+        .clone()
 }
 
 impl Drop for Daemon {

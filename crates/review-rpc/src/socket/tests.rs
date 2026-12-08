@@ -52,6 +52,7 @@ fn allowlist_permits_only_expected_socket_methods() {
     for refused in [
         "initialize",
         "shutdown",
+        "companionDocument",
         "submitReview",
         "comment",
         "promoteThread",

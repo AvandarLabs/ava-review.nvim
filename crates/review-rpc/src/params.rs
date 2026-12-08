@@ -3,13 +3,26 @@
 
 use review_core::PathRename;
 use review_model::{
-    AgentKind, AgentRoundKind, Anchor, LocalAnchorUpdate, Origin, PrepassFinding, ReactionContent,
-    ReviewEvent, ViewMode,
+    AgentKind, AgentRoundKind, Anchor, CompanionKind, LocalAnchorUpdate, Origin, PrepassFinding,
+    ReactionContent, ReviewEvent, ViewMode,
 };
 use serde::Deserialize;
 use serde_json::Value;
 
 use crate::protocol::RpcError;
+
+/// Resolves the Markdown artifact kind accepted by the companion request.
+pub fn get_companion_kind_from_params(params: &Value) -> Result<CompanionKind, RpcError> {
+    let name = get_string_from_params(params, "kind")?;
+    CompanionKind::MARKDOWN
+        .into_iter()
+        .find(|kind| kind.wire_name() == name)
+        .ok_or_else(|| {
+            create_invalid_params_error(
+                "expected kind guideMarkdown, summary, testPlan, or walkthrough",
+            )
+        })
+}
 
 /// The string param `name`.
 pub fn get_string_from_params<'a>(params: &'a Value, name: &str) -> Result<&'a str, RpcError> {
