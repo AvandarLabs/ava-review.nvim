@@ -24,7 +24,7 @@ fn real_prep_writes_reach_an_open_review_and_remain_untouched() {
     let mut daemon = Daemon::start(&sandbox);
     check_markdown(&sandbox, &skill, &mut daemon);
     write_guide(&sandbox, &skill);
-    let guide = daemon.expect_within(Duration::from_secs(2), |value| {
+    let guide = daemon.expect_within(Duration::from_secs(1), |value| {
         let companion = &value["params"]["view"]["companion"];
         value["params"]["type"] == "companionChanged"
             && companion["artifacts"]["guideMarkdown"]["status"] == "ready"
@@ -55,7 +55,7 @@ fn check_markdown(sandbox: &Sandbox, skill: &Path, daemon: &mut Daemon) {
         (3, "testPlan", "test-plan.md", "1. Run the sample.\n"),
     ] {
         save(sandbox, skill, name, text);
-        daemon.expect_within(Duration::from_secs(2), |value| {
+        daemon.expect_within(Duration::from_secs(1), |value| {
             value["params"]["type"] == "companionChanged"
                 && value["params"]["kinds"] == json!([kind])
         });

@@ -96,8 +96,9 @@ function M.refresh(session, kinds)
     end
     local metadata = companion.get_companion(session.view)
     local directory = metadata and metadata.reviewDir or nil
-    if state.review_dir ~= directory or vim.tbl_contains(kinds or {}, "guideJson")
-        or vim.tbl_contains(kinds or {}, "guideMarkdown") then
+    local invalidated = state.review_dir ~= directory or vim.tbl_contains(kinds or {}, "guideJson")
+        or vim.tbl_contains(kinds or {}, "guideMarkdown")
+    if invalidated then
         state.review_dir = directory
         state.request_id = state.request_id + 1
         state.fallback_text = nil
@@ -105,6 +106,9 @@ function M.refresh(session, kinds)
         state.requested = false
     end
     if not M.is_visible(session) then
+        if invalidated then
+            paint(session, state)
+        end
         return
     end
     local artifact = companion.get_artifact(session.view, "guideMarkdown")
@@ -136,6 +140,12 @@ local function create_state(session, metadata, options)
     for _, keymap in ipairs({ "<CR>", "o" }) do
         vim.keymap.set("n", keymap, open_file, { buffer = buffer, silent = true })
     end
+    vim.api.nvim_create_autocmd("BufWinEnter", {
+        buffer = buffer,
+        callback = function()
+            M.refresh(session)
+        end,
+    })
     return state
 end
 
@@ -148,6 +158,9 @@ function M.show(session, options)
     options = options or {}
     if not is_valid(session.guide) then
         session.guide = create_state(session, metadata, options)
+    elseif session.guide.fallback_error and not session.is_read_only then
+        session.guide.fallback_error = nil
+        session.guide.requested = false
     end
     local window = scratch.show(session, session.guide.buf, options)
     M.refresh(session)

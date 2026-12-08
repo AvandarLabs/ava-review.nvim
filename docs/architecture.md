@@ -298,7 +298,9 @@ changed UTF-8 text up to 1 MiB, and observes the exact PDF through metadata.
 Its Unix-only direct `libc` dependency uses the version already in the lockfile
 for safe `OpenOptionsExt` flags. No-follow and nonblocking opens keep a
 concurrent symlink or FIFO replacement from redirecting a read or stalling
-the tick. The adapter verifies regular-file identity on the open descriptor.
+the tick. The adapter verifies the open regular-file descriptor and compares
+the PDF parent before and after observing the leaf. Transient text IO errors
+can recover on the next tick without a write from the producer.
 
 `review-core` validates the structured guide for the pinned comparison and
 joins it to the effective files, viewed marks, and open local and PR threads

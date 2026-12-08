@@ -114,8 +114,15 @@ local function add_guide_entry(content, companion)
     elseif artifact and artifact.status ~= "ready" and artifact.status ~= "missing" then
         suffix = " !"
     end
-    content.add_line("  🧭 Diff guide" .. suffix, "AvaReviewTitle")
+    local title = "  🧭 Diff guide"
+    content.add_line(title .. suffix, "AvaReviewTitle")
     local line = #content.lines
+    if suffix ~= "" then
+        content.highlights[#content.highlights].col_end = #title
+        content.highlights[#content.highlights + 1] = {
+            line = line - 1, col_start = #title, col_end = #title + #suffix, group = "AvaReviewMuted",
+        }
+    end
     content.rows[line] = { kind = "guide" }
     content.selectable_lines[#content.selectable_lines + 1] = line
     return line

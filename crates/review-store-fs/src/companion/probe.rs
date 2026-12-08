@@ -36,6 +36,7 @@ pub(super) struct Observation {
     pub(super) text: Option<String>,
 }
 
+#[derive(Debug)]
 pub(super) struct ChangedDuringRead;
 
 pub(super) fn observe(
@@ -43,7 +44,21 @@ pub(super) fn observe(
     kind: CompanionKind,
     previous: Option<&Mark>,
 ) -> Result<Option<Observation>, ChangedDuringRead> {
-    let metadata = match regular_metadata(path, kind) {
+    observe_with_reader(path, kind, previous, read_regular_text)
+}
+
+fn observe_with_reader(
+    path: &Path,
+    kind: CompanionKind,
+    previous: Option<&Mark>,
+    read: impl FnOnce(&Path, Fingerprint) -> io::Result<Option<String>>,
+) -> Result<Option<Observation>, ChangedDuringRead> {
+    let observed = if kind.is_text() {
+        regular_metadata(path)
+    } else {
+        with_stable_pdf_parent(path, regular_metadata)
+    };
+    let metadata = match observed {
         Ok(metadata) => metadata,
         Err(status) => return Ok(Some(make_observation(path, status, None, None))),
     };
@@ -51,26 +66,25 @@ pub(super) fn observe(
     if previous.is_some_and(|mark| mark.fingerprint == Some(fingerprint)) {
         return Ok(None);
     }
-    if !kind.is_text() {
-        return Ok(Some(make_observation(
-            path,
-            ProbeStatus::Ready,
-            Some(&metadata),
-            None,
-        )));
+    if !kind.is_text() || metadata.len() > MAX_TEXT_BYTES {
+        let status = if kind.is_text() {
+            ProbeStatus::TooLarge
+        } else {
+            ProbeStatus::Ready
+        };
+        return Ok(Some(make_observation(path, status, Some(&metadata), None)));
     }
-    if metadata.len() > MAX_TEXT_BYTES {
-        return Ok(Some(make_observation(
-            path,
-            ProbeStatus::TooLarge,
-            Some(&metadata),
-            None,
-        )));
-    }
-    let observation = match read_regular_text(path, fingerprint) {
+    let observation = match read(path, fingerprint) {
         Ok(Some(text)) => make_observation(path, ProbeStatus::Ready, Some(&metadata), Some(text)),
         Ok(None) => return Err(ChangedDuringRead),
-        Err(error) => make_observation(path, unreadable(&error), Some(&metadata), None),
+        Err(error) => {
+            let mut observation = make_observation(path, unreadable(&error), Some(&metadata), None);
+            // Cache stable UTF-8 failures. An IO failure can clear without a writer touching the file.
+            if error.kind() != ErrorKind::InvalidData {
+                observation.mark.fingerprint = None;
+            }
+            observation
+        }
     };
     Ok(Some(observation))
 }
@@ -78,7 +92,7 @@ pub(super) fn observe(
 pub(super) fn read_text(path: &Path, kind: CompanionKind) -> Result<CompanionText> {
     let result = (|| {
         ensure!(kind.is_text(), "expected a text artifact");
-        let metadata = regular_metadata(path, kind).map_err(status_error)?;
+        let metadata = regular_metadata(path).map_err(status_error)?;
         ensure!(metadata.len() <= MAX_TEXT_BYTES, "larger than 1 MiB");
         let text = read_regular_text(path, Fingerprint::from(&metadata))?
             .context("changed while it was being read; try again")?;
@@ -130,16 +144,28 @@ fn make_observation(
     }
 }
 
-fn regular_metadata(path: &Path, kind: CompanionKind) -> Result<Metadata, ProbeStatus> {
-    if !kind.is_text() {
-        let parent = path.parent().ok_or(ProbeStatus::Missing)?;
-        let parent_metadata = fs::symlink_metadata(parent).map_err(|error| stat_error(&error))?;
-        if !parent_metadata.is_dir() {
-            return Err(ProbeStatus::Unreadable(
-                "pdfs is not a real directory".to_owned(),
-            ));
-        }
+fn with_stable_pdf_parent(
+    path: &Path,
+    inspect: impl FnOnce(&Path) -> Result<Metadata, ProbeStatus>,
+) -> Result<Metadata, ProbeStatus> {
+    let parent = path.parent().ok_or(ProbeStatus::Missing)?;
+    let before = fs::symlink_metadata(parent).map_err(|error| stat_error(&error))?;
+    if !before.is_dir() {
+        return Err(ProbeStatus::Unreadable(
+            "pdfs is not a real directory".to_owned(),
+        ));
     }
+    let observed = inspect(path);
+    // A replacement invalidates the leaf observation, including a result reached through a symlink.
+    if !path_has_fingerprint(parent, Fingerprint::from(&before)) {
+        return Err(ProbeStatus::Unreadable(
+            "pdfs changed while it was being checked; try again".to_owned(),
+        ));
+    }
+    observed
+}
+
+fn regular_metadata(path: &Path) -> Result<Metadata, ProbeStatus> {
     let metadata = fs::symlink_metadata(path).map_err(|error| stat_error(&error))?;
     if metadata.is_file() {
         return Ok(metadata);
