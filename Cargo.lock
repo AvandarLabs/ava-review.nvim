@@ -95,7 +95,7 @@ checksum = "f2032f911046de80f0a198e0901378627c33f59ea0ac00e363d481118bd70a53"
 
 [[package]]
 name = "ava-review"
-version = "0.10.0"
+version = "0.11.0"
 dependencies = [
  "anyhow",
  "clap",
@@ -217,7 +217,7 @@ checksum = "e0921b3876b3a1df8a1c9f912e7f94342458022c2e84288015893d83c4d62a79"
 
 [[package]]
 name = "cli-tui"
-version = "0.10.0"
+version = "0.11.0"
 dependencies = [
  "anyhow",
  "crossterm",
@@ -723,7 +723,7 @@ checksum = "d902046e6a28a1e4c3cab97258a0ce11e994903f01c2d97a9447a0b3df85f4f6"
 
 [[package]]
 name = "review-core"
-version = "0.10.0"
+version = "0.11.0"
 dependencies = [
  "anyhow",
  "review-diff",
@@ -734,7 +734,7 @@ dependencies = [
 
 [[package]]
 name = "review-diff"
-version = "0.10.0"
+version = "0.11.0"
 dependencies = [
  "review-model",
  "similar",
@@ -742,7 +742,7 @@ dependencies = [
 
 [[package]]
 name = "review-forge-github"
-version = "0.10.0"
+version = "0.11.0"
 dependencies = [
  "anyhow",
  "review-core",
@@ -752,7 +752,7 @@ dependencies = [
 
 [[package]]
 name = "review-model"
-version = "0.10.0"
+version = "0.11.0"
 dependencies = [
  "review-protocol",
  "serde",
@@ -761,7 +761,7 @@ dependencies = [
 
 [[package]]
 name = "review-protocol"
-version = "0.10.0"
+version = "0.11.0"
 dependencies = [
  "anyhow",
  "jsonschema",
@@ -771,7 +771,7 @@ dependencies = [
 
 [[package]]
 name = "review-rpc"
-version = "0.10.0"
+version = "0.11.0"
 dependencies = [
  "anyhow",
  "review-core",
@@ -782,7 +782,7 @@ dependencies = [
 
 [[package]]
 name = "review-store-fs"
-version = "0.10.0"
+version = "0.11.0"
 dependencies = [
  "anyhow",
  "libc",
@@ -797,7 +797,7 @@ dependencies = [
 
 [[package]]
 name = "review-workspace-git"
-version = "0.10.0"
+version = "0.11.0"
 dependencies = [
  "anyhow",
  "review-core",
