@@ -3,12 +3,14 @@
 use std::collections::BTreeMap;
 
 use anyhow::{Context, Result, ensure};
-use review_model::{CompanionDocument, CompanionKind, CompanionView, Event};
+use review_model::{CompanionDocument, CompanionKind, CompanionView, Event, FileRow, TreeRow};
 use review_protocol::documents::guide::GuideDocument;
 
 use crate::{
     ports::{ArtifactProbe, CompanionPoll},
-    presenter::companion::{GuideProblem, classify_guide_bytes, create_companion_view},
+    presenter::companion::{
+        GuideProblem, build_guide_view, classify_guide_bytes, create_companion_view,
+    },
 };
 
 use super::ReviewSession;
@@ -56,13 +58,23 @@ impl ReviewSession {
         }
     }
 
-    pub(super) fn companion_view(&self) -> Option<CompanionView> {
+    pub(super) fn companion_view(
+        &self,
+        files: &[FileRow],
+        tree: &[TreeRow],
+    ) -> Option<CompanionView> {
         let identity = self.review_identity()?;
-        Some(create_companion_view(
+        let mut companion = create_companion_view(
             identity,
             &self.companion.probes,
             self.companion.guide_problem.as_ref(),
-        ))
+        );
+        companion.guide = self
+            .companion
+            .guide
+            .as_ref()
+            .map(|guide| build_guide_view(guide, files, tree, &self.threads));
+        Some(companion)
     }
 
     fn refresh_companion(&mut self) {

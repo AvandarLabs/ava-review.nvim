@@ -252,7 +252,7 @@ impl ReviewSession {
             collapsed_directories: &self.saved.local.collapsed_dirs,
         });
         view.protocol = self.protocol_view();
-        view.companion = self.companion_view();
+        view.companion = self.companion_view(&view.files, &view.tree);
         view
     }
 

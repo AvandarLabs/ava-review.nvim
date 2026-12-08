@@ -1,6 +1,7 @@
 //! Companion observations across the review session lifecycle.
 
 use review_model::{ArtifactStatus, CompanionKind, Event, LocalReviewContext};
+use review_protocol::addressing::ScopeKind;
 
 use super::ReviewSession;
 use crate::fakes::{FakeWorkspace, MemoryCompanionStore};
@@ -220,4 +221,38 @@ fn documents_read_fresh_markdown_without_mutating_observations() {
         session.view().companion.unwrap().artifacts.test_plan.status,
         ArtifactStatus::Unreadable
     );
+}
+
+#[test]
+fn existing_viewed_and_comment_actions_refresh_guide_badges() {
+    let store = MemoryCompanionStore::default();
+    let workspace = FakeWorkspace::default();
+    workspace.set_head_commit(crate::fakes::FAKE_MERGE_BASE);
+    workspace.put_disk("src/a.rs", "changed\n");
+    workspace.set_scope_files(ScopeKind::Dot, vec!["src/a.rs".into()]);
+    let mut session = create_local_review(".", workspace, &store);
+    let guide = br#"{
+        "version": 1, "comparison": ".", "generatedAt": "2026-12-07T00:00:00Z",
+        "groups": [{"n": 1, "kind":"feature", "name":"Basic", "orient":"",
+                    "files":[{"path":"src/a.rs","tag":"entry point"}]}]
+    }"#;
+    store.put(CompanionKind::GuideJson, guide);
+    session.poll_companion_state().unwrap();
+    let events = session.subscribe();
+    session.set_viewed("src/a.rs", true).unwrap();
+    session
+        .comment_with_origin(
+            review_model::Anchor::line("src/a.rs", 1),
+            "Check this",
+            review_model::Origin::Local,
+        )
+        .unwrap();
+    let notices: Vec<_> = events.try_iter().collect();
+    assert!(
+        !notices
+            .iter()
+            .any(|event| matches!(event, Event::CompanionChanged { .. }))
+    );
+    assert!(notices.iter().any(|event| matches!(event, Event::ViewedChanged { view } if view.companion.as_ref().unwrap().guide.as_ref().unwrap().progress.viewed == 1)));
+    assert!(notices.iter().any(|event| matches!(event, Event::ThreadsChanged { view } if view.companion.as_ref().unwrap().guide.as_ref().unwrap().groups[0].files[0].open_local_threads == 1)));
 }

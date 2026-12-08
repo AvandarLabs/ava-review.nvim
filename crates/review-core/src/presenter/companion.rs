@@ -14,6 +14,12 @@ use review_protocol::{
 
 use crate::ports::{ArtifactProbe, ProbeStatus};
 
+mod guide;
+pub use guide::build_guide_view;
+
+#[cfg(test)]
+mod tests;
+
 /// A structured guide that cannot be shown for the current review.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct GuideProblem {
