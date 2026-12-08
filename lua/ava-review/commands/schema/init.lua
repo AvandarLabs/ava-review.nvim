@@ -1,7 +1,8 @@
--- Declarative schema for all 23 `:AvaReview` subcommands, driving the floating
+-- Declarative schema for `:AvaReview` subcommands, driving the floating
 -- command palette, interactive steppers, and subcommand argument completion.
 -- Command aliases live in `COMMAND_ALIASES` and are not palette entries.
 local comment_spec = require("ava-review.commands.schema.comment")
+local companion_spec = require("ava-review.commands.schema.companion")
 local open_spec = require("ava-review.commands.schema.open")
 local predicates = require("ava-review.commands.schema.predicates")
 
@@ -184,10 +185,10 @@ local function create_local_command_spec()
     }
 end
 
---- Builds the ordered list of declarative specs for all 23 `:AvaReview` subcommands.
+--- Builds the ordered list of declarative specs for `:AvaReview` subcommands.
 --- @return table[]
 function M.create_command_specs()
-    return {
+    local specs = {
         open_spec.create_open_command_spec(),
         create_local_command_spec(),
         create_session_action_spec("sync", "Sync with GitHub", "Sync with GitHub (or detect and link an open PR when reviewing locally).", "sync_current", predicates.is_live_session),
@@ -201,6 +202,9 @@ function M.create_command_specs()
         create_session_action_spec("expand", "Expand Inline Threads", "Toggle inline expansion of review threads across diff and stream buffers.", "expand_current"),
         create_session_action_spec("summary", "Open Diff Summary", "View the pull request description and diff stats above the conversation in the main review window.", "summary_current", predicates.is_conversation_executable),
         create_session_action_spec("conversation", "Open PR Conversation", "Read and post top-level pull request issue comments in the main review window.", "conversation_current", predicates.is_conversation_executable),
+    }
+    vim.list_extend(specs, companion_spec.create_specs())
+    return vim.list_extend(specs, {
         create_session_action_spec("pr-comment", "Add PR Comment", "Post a standalone pull request conversation comment, separate from the pending review.", "pr_comment_current", predicates.is_live_session),
         create_session_action_spec("submit", "Submit Review", "Preview pending draft comments and submit your review decision to GitHub.", "submit_current", predicates.is_live_linked_pr_session),
         create_session_action_spec("push", "Push Head Branch", "Push local commits on the checked-out pull request branch back to GitHub.", "push_current", predicates.is_live_linked_pr_session),
@@ -211,7 +215,7 @@ function M.create_command_specs()
         create_session_action_spec("retarget", "Retarget Review to Current Branch", "Move this paused review to the branch and comparison the worktree now shows.", "retarget_current", predicates.is_retarget_executable),
         create_close_command_spec(),
         create_keys_command_spec(),
-    }
+    })
 end
 
 --- Finds the declarative command spec matching `id`, or `nil` if unknown.

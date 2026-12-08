@@ -35,6 +35,21 @@ fn every_cli_subcommand_is_registered_in_tui_schema() {
 }
 
 #[test]
+fn companion_actions_are_only_offered_by_the_neovim_palette() {
+    let specs = build_command_specs();
+    for id in [
+        "diff-guide",
+        "guide-markdown",
+        "prep-summary",
+        "test-plan",
+        "walkthrough",
+        "walkthrough-pdf",
+    ] {
+        assert!(!specs.iter().any(|spec| spec.id == id), "{id}");
+    }
+}
+
+#[test]
 fn checkout_discriminants_branch_between_default_and_custom_options() {
     let checkout_spec = find_spec(&build_command_specs(), "checkout");
 

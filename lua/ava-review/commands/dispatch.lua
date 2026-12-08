@@ -185,6 +185,14 @@ local function dispatch_direct_subcommand(ava_review, session, args, command_opt
         end
         return session[method_name]()
     end
+    local companion_commands = require("ava-review.commands.schema.companion")
+    local companion_action = companion_commands.find_action(subcommand)
+    if companion_action then
+        if #args > 1 then
+            return ava_review.error((":AvaReview %s does not accept arguments"):format(subcommand))
+        end
+        return companion_commands.open(companion_action)
+    end
     local pr_number, pr_repo = M.parse_pr_arg(subcommand)
     if pr_number then
         if #args > 1 then
