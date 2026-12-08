@@ -105,6 +105,12 @@ binary manually.
 | `:AvaReview suggest` | Turn an uncommitted edit around the cursor into a GitHub draft suggestion and revert just that hunk |
 | `:AvaReview expand` | Toggle inline expansion of review thread messages across diff and stream buffers |
 | `:AvaReview conversation` | Open the top-level PR conversation view beside the panel |
+| `:AvaReview diff-guide` | Open the grouped Diff Guide with live viewed progress and open thread badges |
+| `:AvaReview guide-markdown` | Read the rendered guide Markdown |
+| `:AvaReview prep-summary` | Read the prepared review summary |
+| `:AvaReview test-plan` | Read the prepared manual test plan |
+| `:AvaReview walkthrough` | Read the walkthrough Markdown |
+| `:AvaReview walkthrough-pdf` | Open this comparison's walkthrough PDF in the system viewer |
 | `:AvaReview submit` (default key: `gs`) | Open the review submission preview modal (`COMMENT`, `APPROVE`, or `REQUEST_CHANGES`) with a confirmation prompt showing the action and draft count before publishing to GitHub |
 | `:AvaReview agent [claude \| codex]` (default key: `<leader>A`) | Toggle the coding-agent terminal without quitting it (`bufhidden = "hide"`, so `:q`, `<C-q>`, `<M-q>`, and `<leader>A` hide only the window while Claude keeps running; lazy-loads `toggleterm.nvim` when installed for `TermOpen` maps and shading), optionally selecting `claude` or `codex` directly |
 | `:AvaReview send` (default key: `gS`) | Preview the exact count of unsent local threads in a confirmation dialog, then auto-submit them to the coding agent (preserving focus in your review buffer) |
@@ -120,15 +126,21 @@ The left sidebar panel acts as a vertical-only collapsible menu:
 | `j` / `k` | Move selection down / up across selectable rows |
 | `h` / `<Left>` | Collapse directory or jump to its parent directory |
 | `l` / `<Right>` | Expand a collapsed directory or step into its first child |
-| `<CR>` / `o` | Open the PR conversation view or file from the worktree (`<CR>` also toggles directories) |
-| `<C-t>` | Open the selected file, Diff summary, or PR conversation in a new duplicated review tab (including a fresh agent session if open) |
-| `<C-v>` | Open the selected file, Diff summary, or PR conversation in a vertical split in the current editor |
-| `<C-x>` | Open the selected file, Diff summary, or PR conversation in a horizontal split in the current editor |
+| `<CR>` / `o` | Open the selected file or review view, including Diff guide (`<CR>` also toggles directories) |
+| `<C-t>` | Open the selected file or review view in a new duplicated review tab (including a fresh agent session if open) |
+| `<C-v>` | Open the selected file or review view in a vertical split |
+| `<C-x>` | Open the selected file or review view in a horizontal split |
 | `r` | Rename or move the file or directory under the cursor (inline input + automatic LSP import updates) |
 | `a` | Create a new file or directory (inline input; trailing `/` creates a directory + LSP `willCreateFiles`/`didCreateFiles`) |
 | `v` | Toggle viewed for the file or directory (recursively across subdirectories) under the cursor |
 | `u` | Show only files and directories that still need review (`UNVIEWED` or `DISMISSED`), or click the `filter: [u]` pill in the sidebar header. Press again to show the full tree. The filter is tab-specific (inherited on `:tabnew` / `<C-t>`, kept across `gP`, and not written to disk) |
 | `?` | Show the keyboard shortcuts cheatsheet |
+
+When `review-prep` has prepared companion files, **Diff guide** appears in the
+sidebar. Its badge shows viewed progress for reviewable groups or `!` if the
+structured guide needs attention. These read-only views refresh as the XDG
+review directory changes. Use `ava-review state-path --comparison <scope>`
+to locate the directory and **Open Walkthrough PDF** to see rendered figures.
 
 `j` and `k` highlight the row without a cursor block. The row background is
 5% brighter in OKLab, and each colored piece of the line keeps its hue and

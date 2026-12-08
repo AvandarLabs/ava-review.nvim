@@ -33,6 +33,9 @@ frontends expect.
 
 ## Changing the skill set
 
+See the [roadmap follow-up](review-protocol-roadmap-status.md#follow-ups)
+for the pending switch to the split review skills.
+
 ```sh
 npx skills add <owner>/<repo> --skill <name> --agent claude-code cursor opencode codex
 npx skills remove <name>
