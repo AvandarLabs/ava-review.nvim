@@ -288,6 +288,9 @@ local function dispatch_event_notification(session, params, show_session)
         on_synced_notification(session, params, show_session)
     elseif params.type == "protocolStateChanged" then
         on_protocol_state_changed(session, params.view, show_session)
+    elseif params.type == "companionChanged" then
+        apply_session_view(session, params.view)
+        render_panels_across_tabs(session)
     elseif params.type == "viewedChanged" then
         show_session(session, params.view)
     elseif params.type == "threadsChanged" then
@@ -360,6 +363,10 @@ end
 function M.on_notification(session, method, params, show_session)
     if method == "event" and params then
         dispatch_event_notification(session, params, show_session)
+        if type(params.view) == "table" then
+            local kinds = params.type == "companionChanged" and params.kinds or nil
+            require("ava-review.companion.events").refresh(session, kinds)
+        end
     elseif method == "streamProgress" then
         on_stream_progress(session, params)
     elseif method == "protocolError" then
