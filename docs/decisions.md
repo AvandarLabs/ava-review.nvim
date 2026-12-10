@@ -1627,3 +1627,36 @@ archives only text-only walkthrough Markdown. Keep the legacy `.difit/`
 ignore entry while older tools can still write there. The
 [roadmap follow-up](review-protocol-roadmap-status.md#follow-ups) records the
 skill-lock change once upstream is published.
+
+## Standalone per-tab coding-agent panels and native Visual `<leader>A` references
+
+**Decision.** `<leader>A` (`keys.toggle_agent`) is bound globally in Normal and
+Visual modes through `<Plug>(ava-review-toggle-agent)` and `:AvaReview agent` is
+executable outside review sessions. When no review session exists in the current
+tab, `lua/ava-review/agent/standalone.lua` manages an isolated per-tab host
+outside `ava-review.session.by_tab`, spawning the configured CLI in the tab's
+`vim.fn.getcwd()` without `prepareAgentLaunch` RPC, session persistence flags,
+or `AVA_REVIEW_*` environment variables, and cleaning up on `TabClosed` and
+`VimLeavePre`. In Visual mode (or with an Ex range on `:[range]AvaReview agent`),
+`lua/ava-review/agent/reference.lua` formats `[basename:L1-L2](/abs/path:L1-L2)`
+references across real files, review base splits, and diff stream buffers, and
+`delivery.enqueue_pty_insert` bracketed-pastes the link without submit bytes
+through the same `\x1b[?2004h` readiness gate and FIFO queue used by `:AvaReview send`.
+
+**Why.** Keeping standalone tabs out of `session.by_tab` guarantees they never
+leak into `statusline()`, review-only commands (`gc`, `sync`, `close`, `panel`),
+`<C-w>=` review layout reset, or `:tabnew` review cloning, while reusing the
+same `:terminal`, `toggleterm.nvim`, window layout, and PTY delivery machinery.
+Routing visual reference pasting through `delivery.lua` eliminates polling loops
+and serializes cleanly behind in-flight review dispatches. Visual `ga` remains
+unbound by default to preserve Vim's built-in `ga` and the four-tier shortcut
+convention; users who want it can map `xmap ga <Plug>(ava-review-toggle-agent)`.
+
+**Consequences.** Zero Rust or protocol changes are needed (`PROTOCOL_VERSION`
+stays `16`). Closing a terminal in `agent/terminal.lua:M.close` runs a bounded
+`jobwait` (200 ms max) after `jobstop` before deleting the buffer so Neovim 0.11
+reaps the PTY child before freeing the terminal struct instead of spinning in
+`term_delayed_free`.
+
+**Revisit when.** Cross-session transcript persistence or project-wide shared
+standalone agent panels are requested.

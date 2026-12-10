@@ -31,6 +31,7 @@ With [lazy.nvim](https://github.com/folke/lazy.nvim):
   cmd = { "AvaReview", "AvaRev" },
   keys = {
     { "<leader>a", "<cmd>AvaReview<cr>", desc = "Open Ava Review command palette" },
+    { "<leader>A", "<Plug>(ava-review-toggle-agent)", mode = { "n", "x" }, desc = "Toggle coding agent or insert visual code reference" },
   },
   opts = {
     -- Optional: a command that creates the worktree and prints its path (`{n}` is the PR number).
@@ -49,7 +50,7 @@ With [lazy.nvim](https://github.com/folke/lazy.nvim):
     -- agent_direction = "vertical", -- "vertical" | "horizontal" | "float" | "tab"
     -- agent_width = nil, -- nil computes ~40% of columns; set a number to pin width
     -- agent_load_toggleterm = true, -- lazy-load toggleterm.nvim for TermOpen maps & shading
-    -- Optional: override or disable (false) global (`palette`, `reset_layout`) and review-buffer keys.
+    -- Optional: override or disable (false) global (`palette`, `toggle_agent`, `reset_layout`) and review-buffer keys.
     -- keys = {
     --   palette = "<leader>a",
     --   reset_layout = "<C-w>=",
@@ -112,7 +113,7 @@ binary manually.
 | `:AvaReview walkthrough` | Read the walkthrough Markdown |
 | `:AvaReview walkthrough-pdf` | Open this comparison's walkthrough PDF in the system viewer |
 | `:AvaReview submit` (default key: `gs`) | Open the review submission preview modal (`COMMENT`, `APPROVE`, or `REQUEST_CHANGES`) with a confirmation prompt showing the action and draft count before publishing to GitHub |
-| `:AvaReview agent [claude \| codex]` (default key: `<leader>A`) | Toggle the coding-agent terminal without quitting it (`bufhidden = "hide"`, so `:q`, `<C-q>`, `<M-q>`, and `<leader>A` hide only the window while Claude keeps running; lazy-loads `toggleterm.nvim` when installed for `TermOpen` maps and shading), optionally selecting `claude` or `codex` directly |
+| `:[range]AvaReview agent [claude \| codex]` (default key: `<leader>A` in Normal/Visual) | Toggle the coding-agent terminal anywhere (in an active review tab or as a standalone per-tab panel rooted at the tab's `getcwd()`) without quitting it (`bufhidden = "hide"`, so `:q`, `<C-q>`, `<M-q>`, and `<leader>A` hide only the window while the agent keeps running; lazy-loads `toggleterm.nvim` when installed for `TermOpen` maps and shading), optionally selecting `claude` or `codex` directly. With a Visual selection or Ex range, opens/focuses the panel and bracketed-pastes a `[file:L1-L2](/abs/path:L1-L2)` link without submitting |
 | `:AvaReview send` (default key: `gS`) | Preview the exact count of unsent local threads in a confirmation dialog, then auto-submit them to the coding agent (preserving focus in your review buffer) |
 | `:AvaReview prepass` | Ask the agent to critique the current comparison and write shared findings |
 | `:AvaReview prep` | Ask the agent to prepare a guide, summary, test plan, and explainers |
@@ -215,12 +216,14 @@ Across all review buffers (diffs, base splits, stream, PR sidebar panel, and PR 
 | `<C-w>=` | `<Plug>(ava-review-reset-layout)` | Reset sidebar and agent panel sizes for the visible layout and equalize editor splits (global Normal-mode key: passes through to native `<C-w>=` in tabs without an Ava Review session) |
 | `gS` | `<Plug>(ava-review-send-agent)` | Confirm count and auto-submit unsent local threads to the coding agent (keeps focus in review buffer) |
 | `gs` | `<Plug>(ava-review-submit-review)` | Open the GitHub review submission modal (confirms action and draft count before publishing) |
-| `<leader>A` | `<Plug>(ava-review-toggle-agent)` | Toggle the coding-agent terminal window without stopping the running agent |
+| `<leader>A` (normal/visual, global) | `<Plug>(ava-review-toggle-agent)` | Normal mode toggles the coding-agent panel without stopping it (works both inside reviews and as a standalone per-tab panel outside reviews). Visual mode keeps the panel open and inserts a clickable `[file:L1-L2](/abs/path:L1-L2)` reference into the prompt without submitting (works on real files, split base buffers, and diff stream rows) |
 
 Set any entry in `setup({ keys = { ... } })` to `false` (or another key) to
 disable or remap the default binding (including `panel_open_tab = "<C-t>"`,
 `panel_open_vsplit = "<C-v>"`, and `panel_open_split = "<C-x>"` in the diff
-sidebar) while keeping the `<Plug>(ava-review-...)` mappings available.
+sidebar) while keeping the `<Plug>(ava-review-...)` mappings available. For an
+extra visual-mode shorthand (for example `ga`), map it directly to
+`<Plug>(ava-review-toggle-agent)` (`vim.keymap.set("x", "ga", "<Plug>(ava-review-toggle-agent)", { remap = true })`).
 
 Running `:tabnew` (or `:tabedit` / `:tab split`) from any panel inside an active
 review duplicates that tab (diff sidebar, manual panel widths, `u` filter,

@@ -97,6 +97,7 @@ local EXPECTED_DEFAULT_ITEMS = {
     "gS",
     "gs",
     "<leader>A",
+    "Toggle coding agent panel anywhere, or insert visual code reference (Normal / Visual)",
     "gp",
     "gm",
     "Toggle default comment mode",
