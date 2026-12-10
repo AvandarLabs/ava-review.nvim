@@ -149,10 +149,19 @@ local function dispatch_optional_arg_subcommand(ava_review, session, subcommand,
         return dispatch_validated_arg(ava_review, "comment-mode", argument, "comment mode", session.set_comment_mode_current)
     end
     if subcommand == "agent" then
-        if argument == nil or argument == "" then
-            return session.agent_current()
+        local selection = nil
+        if type(command_options) == "table" and tonumber(command_options.range) and command_options.range > 0 then
+            selection = require("ava-review.agent.reference").capture_range_selection(
+                command_options.line1,
+                command_options.line2
+            )
         end
-        return dispatch_validated_arg(ava_review, "agent", argument, "agent", session.agent_current)
+        if argument == nil or argument == "" then
+            return session.agent_current(nil, selection)
+        end
+        return dispatch_validated_arg(ava_review, "agent", argument, "agent", function(agent_kind)
+            return session.agent_current(agent_kind, selection)
+        end)
     end
     return nil
 end
@@ -277,6 +286,10 @@ function M.action(ava_review, name)
         end
         return session.comment_current(comment_options)
     end
+    if name == "toggle_agent" then
+        local selection = require("ava-review.agent.reference").capture_visual_selection()
+        return session.agent_current(nil, selection)
+    end
     local dispatch = {
         file_comment = function() session.comment_current({ file = true }) end,
         pr_comment = session.pr_comment_current,
@@ -288,7 +301,6 @@ function M.action(ava_review, name)
         prev_thread = function() session.jump_thread_current(-1) end,
         send_agent = session.send_current,
         submit_review = session.submit_current,
-        toggle_agent = session.agent_current,
         toggle_panel = session.panel_current,
         panel_open_tab = function() session.panel_open_current("tab") end,
         panel_open_vsplit = function() session.panel_open_current("vsplit") end,

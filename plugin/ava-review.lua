@@ -67,9 +67,9 @@ end, { desc = "Send unsent local review threads to the coding agent (confirms)" 
 vim.keymap.set("n", "<Plug>(ava-review-submit-review)", function()
     require("ava-review").action("submit_review")
 end, { desc = "Open the GitHub review submission modal (confirms before submitting)" })
-vim.keymap.set("n", "<Plug>(ava-review-toggle-agent)", function()
+vim.keymap.set({ "n", "x" }, "<Plug>(ava-review-toggle-agent)", function()
     require("ava-review").action("toggle_agent")
-end, { desc = "Toggle the coding agent terminal panel without quitting it" })
+end, { desc = "Toggle the coding agent panel or insert visual code reference" })
 vim.keymap.set("n", "<Plug>(ava-review-toggle-panel)", function()
     require("ava-review").action("toggle_panel")
 end, { desc = "Toggle or reopen the diff sidebar panel in the current review tab" })
@@ -86,6 +86,24 @@ vim.keymap.set("n", "<Plug>(ava-review-reset-layout)", function()
     require("ava-review").action("reset_layout")
 end, { desc = "Reset Ava Review tab window layout" })
 local loaded_ava_review = package.loaded["ava-review"]
+local should_bind_default_toggle_agent = loaded_ava_review == nil
+    or (
+        type(loaded_ava_review.config) == "table"
+        and type(loaded_ava_review.config.keys) == "table"
+        and loaded_ava_review.config.keys.toggle_agent == "<leader>A"
+    )
+if should_bind_default_toggle_agent then
+    for _, mode in ipairs({ "n", "x" }) do
+        if vim.fn.maparg("<leader>A", mode) == "" then
+            vim.keymap.set(
+                mode,
+                "<leader>A",
+                "<Plug>(ava-review-toggle-agent)",
+                { remap = true, silent = true, desc = "Toggle coding agent panel or insert visual code reference" }
+            )
+        end
+    end
+end
 local should_bind_default_reset_layout = loaded_ava_review == nil
     or (
         type(loaded_ava_review.config) == "table"

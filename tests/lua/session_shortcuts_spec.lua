@@ -57,7 +57,9 @@ local function test_default_session_shortcuts_bind_on_all_review_buffers()
     }
 
     assert_session_maps(review.panel.buf, "panel", default_maps)
+    assert(helpers.find_buffer_map(review.panel.buf, "x", "<leader>A").rhs == "<Plug>(ava-review-toggle-agent)", "panel binds visual <leader>A")
     assert_session_maps(review.stream.buffers.main, "stream", default_maps)
+    assert(helpers.find_buffer_map(review.stream.buffers.main, "x", "<leader>A").rhs == "<Plug>(ava-review-toggle-agent)", "stream binds visual <leader>A")
 
     local main_window_id = main_window.find(review)
     main_window.edit(review, main_window_id, "README.md", 1)
@@ -132,7 +134,9 @@ local function test_custom_session_shortcuts_rebind_and_disabled_keys_stay_unbou
     }
 
     assert_session_maps(review.panel.buf, "custom panel", custom_maps)
+    assert(helpers.find_buffer_map(review.panel.buf, "x", "<leader>A") == nil, "disabled toggle_agent skips visual <leader>A on panel")
     assert_session_maps(review.stream.buffers.main, "custom stream", custom_maps)
+    assert(helpers.find_buffer_map(review.stream.buffers.main, "x", "<leader>A") == nil, "disabled toggle_agent skips visual <leader>A on stream")
     conversation_view.show(review)
     assert_session_maps(review.conversation.buf, "custom conversation", custom_maps)
 

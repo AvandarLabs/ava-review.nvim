@@ -117,36 +117,12 @@ local function redraw_all_session_views(session_module, mode)
     ava_review().success(("%s view"):format(mode))
 end
 
-local function find_agent_session(session_module)
-    local current_buffer = vim.api.nvim_get_current_buf()
-    if vim.bo[current_buffer].buftype == "terminal" then
-        for _, candidate in pairs(session_module.by_tab or {}) do
-            if candidate.agent and candidate.agent.buf == current_buffer then
-                return candidate
-            end
-        end
-    end
-    local current_session = session_module.current()
-    if current_session then
-        return current_session
-    end
-    for _, candidate in pairs(session_module.by_tab or {}) do
-        if candidate.agent and candidate.agent.buf == current_buffer then
-            return candidate
-        end
-    end
-    return nil
-end
-
 local function attach_agent_commands(session_module)
-    --- `:AvaReview agent [claude|codex]`: toggles the interactive agent terminal panel
-    --- for the current review, optionally selecting the provider when opening.
-    function session_module.agent_current(agent_kind)
-        local session = find_agent_session(session_module)
-        if not session then
-            return ava_review().error("no pull request is open in this tab")
-        end
-        return require("ava-review.agent").toggle(session, agent_kind)
+    --- `:[range]AvaReview agent [claude|codex]`: toggles the interactive agent
+    --- terminal panel (for the active review or as a standalone per-tab panel)
+    --- or inserts a visual/range code reference without submitting.
+    function session_module.agent_current(agent_kind, selection)
+        return require("ava-review.agent").toggle_or_insert(agent_kind, selection)
     end
 
     --- `:AvaReview send`: sends unsent local review threads to the interactive agent panel.

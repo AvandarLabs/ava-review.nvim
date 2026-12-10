@@ -130,9 +130,12 @@ local function collect_default_key_violations(
     return violations
 end
 
-local function collect_plug_parity_violations(defaults_keys, lookup_normal_map)
+local function collect_plug_parity_violations(defaults_keys, lookup_normal_map, lookup_visual_map)
     local map_lookup = lookup_normal_map or function(key_sequence)
         return vim.fn.maparg(key_sequence, "n", false, true)
+    end
+    local visual_lookup = lookup_visual_map or function(key_sequence)
+        return vim.fn.maparg(key_sequence, "x", false, true)
     end
     local violations = {}
     for _, key_name in ipairs(create_sorted_key_names_from_table(defaults_keys)) do
@@ -150,6 +153,21 @@ local function collect_plug_parity_violations(defaults_keys, lookup_normal_map)
         local palette_mapping = map_lookup(palette_sequence)
         if type(palette_mapping) ~= "table" or palette_mapping.rhs ~= "<Plug>(ava-review-palette)" then
             violations[#violations + 1] = ("plugin/ava-review.lua must bind %q to <Plug>(ava-review-palette)"):format(palette_sequence)
+        end
+    end
+    local toggle_agent_sequence = defaults_keys and defaults_keys.toggle_agent or nil
+    if type(toggle_agent_sequence) == "string" and toggle_agent_sequence ~= "" then
+        local visual_plug = visual_lookup("<Plug>(ava-review-toggle-agent)")
+        if type(visual_plug) ~= "table" or visual_plug.lhs ~= "<Plug>(ava-review-toggle-agent)" then
+            violations[#violations + 1] = "missing Visual-mode <Plug>(ava-review-toggle-agent) mapping"
+        end
+        local normal_agent = map_lookup(toggle_agent_sequence)
+        if type(normal_agent) ~= "table" or normal_agent.rhs ~= "<Plug>(ava-review-toggle-agent)" then
+            violations[#violations + 1] = ("plugin/ava-review.lua must bind Normal %q to <Plug>(ava-review-toggle-agent)"):format(toggle_agent_sequence)
+        end
+        local visual_agent = visual_lookup(toggle_agent_sequence)
+        if type(visual_agent) ~= "table" or visual_agent.rhs ~= "<Plug>(ava-review-toggle-agent)" then
+            violations[#violations + 1] = ("plugin/ava-review.lua must bind Visual %q to <Plug>(ava-review-toggle-agent)"):format(toggle_agent_sequence)
         end
     end
     return violations

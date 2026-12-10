@@ -2,7 +2,9 @@
 local M = {}
 
 local RESET_LAYOUT_DESCRIPTION = "Reset Ava Review layout or equalize windows"
+local TOGGLE_AGENT_DESCRIPTION = "Toggle coding agent panel or insert visual code reference"
 local bound_palette_key = "<leader>a"
+local bound_toggle_agent_key = "<leader>A"
 local bound_reset_layout_key = "<C-w>="
 
 local function bind_plug_key(buffer, modes, lhs, plug, description)
@@ -48,6 +50,27 @@ local function bind_palette_key(config)
     end
 end
 
+local function bind_toggle_agent_key(config)
+    if type(bound_toggle_agent_key) == "string" and bound_toggle_agent_key ~= "" then
+        for _, mode in ipairs({ "n", "x" }) do
+            local existing = vim.fn.maparg(bound_toggle_agent_key, mode, false, true)
+            if existing and existing.rhs == "<Plug>(ava-review-toggle-agent)" then
+                pcall(vim.keymap.del, mode, bound_toggle_agent_key)
+            end
+        end
+    end
+    bound_toggle_agent_key = nil
+    local toggle_key = config.keys and config.keys.toggle_agent
+    if type(toggle_key) == "string" and toggle_key ~= "" then
+        vim.keymap.set({ "n", "x" }, toggle_key, "<Plug>(ava-review-toggle-agent)", {
+            remap = true,
+            silent = true,
+            desc = TOGGLE_AGENT_DESCRIPTION,
+        })
+        bound_toggle_agent_key = toggle_key
+    end
+end
+
 local function bind_reset_layout_key(config)
     if type(bound_reset_layout_key) == "string" and bound_reset_layout_key ~= "" then
         local existing = vim.fn.maparg(bound_reset_layout_key, "n", false, true)
@@ -74,11 +97,13 @@ local function bind_reset_layout_key(config)
     end
 end
 
---- Binds the configured global `<Plug>(ava-review-palette)` (default `<leader>a`) and
+--- Binds the configured global `<Plug>(ava-review-palette)` (default `<leader>a`),
+--- `<Plug>(ava-review-toggle-agent)` (default `<leader>A`, Normal and Visual), and
 --- tab-aware `reset_layout` (default `<C-w>=`) shortcuts, removing any
 --- previous plugin-owned global mappings when changed or disabled.
 function M.bind_global_keys(config)
     bind_palette_key(config)
+    bind_toggle_agent_key(config)
     bind_reset_layout_key(config)
 end
 
@@ -92,7 +117,7 @@ function M.bind_session_keys(config, buffer)
     bind_plug_key(buffer, "n", keys.comment_mode, "<Plug>(ava-review-comment-mode)", "Toggle default comment mode (github / local)")
     bind_plug_key(buffer, "n", keys.send_agent, "<Plug>(ava-review-send-agent)", "Send local threads to coding agent")
     bind_plug_key(buffer, "n", keys.submit_review, "<Plug>(ava-review-submit-review)", "Open GitHub review submission modal")
-    bind_plug_key(buffer, "n", keys.toggle_agent, "<Plug>(ava-review-toggle-agent)", "Toggle coding agent terminal panel")
+    bind_plug_key(buffer, { "n", "x" }, keys.toggle_agent, "<Plug>(ava-review-toggle-agent)", TOGGLE_AGENT_DESCRIPTION)
     bind_plug_key(buffer, "n", keys.toggle_panel, "<Plug>(ava-review-toggle-panel)", "Toggle diff sidebar panel")
 end
 

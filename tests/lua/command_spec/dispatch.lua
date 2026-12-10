@@ -101,6 +101,9 @@ local function create_recording_session_stub(calls)
             calls[#calls + 1] = { method_name = "jump_thread_current", step = step }
         end,
         reset_layout_current = record("reset_layout_current"),
+        agent_current = function(provider, selection)
+            calls[#calls + 1] = { method_name = "agent_current", provider = provider, selection = selection }
+        end,
     }
 end
 
@@ -212,6 +215,71 @@ local function test_reverse_visual_and_ranged_ex_commands_dispatch_expected_opti
     wizard.close()
 end
 
+local function test_global_leader_a_and_ranged_agent_command_forward_selections(calls)
+    local plain_buffer = vim.api.nvim_create_buf(false, true)
+    vim.api.nvim_win_set_buf(0, plain_buffer)
+    vim.api.nvim_buf_set_lines(plain_buffer, 0, -1, false, { "alpha", "beta", "gamma", "delta", "epsilon" })
+
+    local leader_a = vim.api.nvim_replace_termcodes("<leader>A", true, false, true)
+    vim.api.nvim_win_set_cursor(0, { 1, 0 })
+    vim.api.nvim_feedkeys(leader_a, "xt", false)
+    local normal_agent = calls[#calls]
+    assert(
+        normal_agent.method_name == "agent_current" and normal_agent.provider == nil and normal_agent.selection == nil and vim.fn.mode(1) == "n",
+        "normal global <leader>A toggles agent: " .. vim.inspect(normal_agent)
+    )
+
+    vim.api.nvim_win_set_cursor(0, { 1, 0 })
+    vim.api.nvim_feedkeys("Vjj" .. leader_a, "xt", false)
+    local visual_agent = calls[#calls]
+    assert(
+        visual_agent.method_name == "agent_current"
+            and visual_agent.provider == nil
+            and visual_agent.selection ~= nil
+            and visual_agent.selection.line1 == 1
+            and visual_agent.selection.line2 == 3
+            and vim.fn.mode(1) == "n",
+        "visual global Vjj<leader>A forwards selection and exits visual mode: " .. vim.inspect(visual_agent) .. " mode=" .. vim.fn.mode(1)
+    )
+
+    vim.api.nvim_win_set_cursor(0, { 4, 0 })
+    vim.api.nvim_feedkeys("Vkk", "xt", false)
+    vim.api.nvim_feedkeys(leader_a, "xt", false)
+    local reverse_agent = calls[#calls]
+    assert(
+        reverse_agent.method_name == "agent_current"
+            and reverse_agent.selection ~= nil
+            and reverse_agent.selection.line1 == 2
+            and reverse_agent.selection.line2 == 4
+            and vim.fn.mode(1) == "n",
+        "reverse visual global Vkk<leader>A sorts selection: " .. vim.inspect(reverse_agent)
+    )
+
+    vim.cmd("1,3AvaReview agent")
+    local ranged_agent = calls[#calls]
+    assert(
+        ranged_agent.method_name == "agent_current"
+            and ranged_agent.provider == nil
+            and ranged_agent.selection ~= nil
+            and ranged_agent.selection.line1 == 1
+            and ranged_agent.selection.line2 == 3,
+        "1,3AvaReview agent forwards range selection: " .. vim.inspect(ranged_agent)
+    )
+
+    vim.cmd("1,3AvaReview agent codex")
+    local ranged_codex = calls[#calls]
+    assert(
+        ranged_codex.method_name == "agent_current"
+            and ranged_codex.provider == "codex"
+            and ranged_codex.selection ~= nil
+            and ranged_codex.selection.line1 == 1
+            and ranged_codex.selection.line2 == 3,
+        "1,3AvaReview agent codex forwards provider and range selection: " .. vim.inspect(ranged_codex)
+    )
+
+    vim.api.nvim_buf_delete(plain_buffer, { force = true })
+end
+
 local function test_invalid_subcommand_arguments_emit_error_notifications(ava_review, messages)
     local error_cases = {
         { args = { "toggle", "split", "extra" }, expected = "too many arguments", label = "extra arg on toggle errors" },
@@ -248,6 +316,7 @@ return function()
     test_subcommands_and_plug_actions_invoke_expected_session_methods(ava_review, calls)
     test_normal_and_visual_comment_keymaps_forward_expected_ranges(ava_review, calls, range_buffer)
     test_reverse_visual_and_ranged_ex_commands_dispatch_expected_options(calls)
+    test_global_leader_a_and_ranged_agent_command_forward_selections(calls)
     test_invalid_subcommand_arguments_emit_error_notifications(ava_review, messages)
 
     vim.api.nvim_buf_delete(range_buffer, { force = true })
