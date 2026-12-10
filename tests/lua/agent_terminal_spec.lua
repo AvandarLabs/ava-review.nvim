@@ -227,9 +227,27 @@ local function test_float_footer_reflects_default_and_custom_toggle_agent_key()
     ava_review.setup({})
 end
 
+local function test_standalone_terminal_binds_toggle_agent_without_toggle_panel()
+    ava_review.setup({ agent_load_toggleterm = false, agent_direction = "vertical" })
+    local standalone_session = create_mock_session()
+    standalone_session.is_standalone = true
+    local state = terminal.spawn(standalone_session, { "/bin/sh", "-c", "sleep 30" }, {}, {
+        kind = "claude",
+        focus = false,
+        on_toggle_hide = function() end,
+    })
+    assert(state ~= nil, "spawned standalone terminal")
+    assert(helpers.has_buffer_map(state.buf, "n", "<leader>A"), "standalone terminal maps <leader>A")
+    assert(not helpers.has_buffer_map(state.buf, "n", "gP"), "standalone terminal skips gP toggle_panel")
+    terminal.close(standalone_session, state)
+    pcall(vim.cmd, "tabclose!")
+    ava_review.setup({})
+end
+
 test_get_vertical_width_clamps_default_and_explicit_column_widths()
 test_terminal_loads_toggleterm_on_demand_and_attaches_shading_and_mappings()
 test_terminal_skips_toggleterm_when_disabled_and_maps_custom_toggle_key()
+test_standalone_terminal_binds_toggle_agent_without_toggle_panel()
 test_hide_keeps_terminal_job_alive_and_preserves_editor_focus()
 test_float_direction_spawns_hidden_in_background_when_unfocused()
 test_dedicated_agent_tab_hide_closes_tab_and_returns_to_review_tab()

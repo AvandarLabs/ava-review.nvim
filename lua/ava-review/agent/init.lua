@@ -3,6 +3,8 @@
 local command = require("ava-review.agent.command")
 local session_core = require("ava-review.session.core")
 local delivery = require("ava-review.agent.delivery")
+local reference = require("ava-review.agent.reference")
+local standalone = require("ava-review.agent.standalone")
 local terminal = require("ava-review.agent.terminal")
 local confirm = require("ava-review.views.confirm")
 
@@ -74,8 +76,63 @@ local function close_send_confirm(session)
     end
 end
 
-local function spawn_agent_terminal(session, launch_plan, options)
+local function find_review_session_for_current()
+    local session_module = package.loaded["ava-review.session"]
+    if type(session_module) ~= "table" then
+        return nil
+    end
+    local current_buffer = vim.api.nvim_get_current_buf()
+    if vim.bo[current_buffer].buftype == "terminal" then
+        for _, candidate in pairs(session_module.by_tab or {}) do
+            if candidate.agent and candidate.agent.buf == current_buffer then
+                return candidate
+            end
+        end
+    end
+    local current_session = type(session_module.current) == "function" and session_module.current() or nil
+    if current_session then
+        return current_session
+    end
+    for _, candidate in pairs(session_module.by_tab or {}) do
+        if candidate.agent and candidate.agent.buf == current_buffer then
+            return candidate
+        end
+    end
+    return nil
+end
+
+--- Resolves the active review session (including its agent breakout tab) or
+--- standalone tab host for the current tab, optionally creating a standalone
+--- host when `should_create` is true.
+function M.find_target_for_current(should_create)
+    local review_session = find_review_session_for_current()
+    if review_session then
+        return review_session
+    end
+    local standalone_host = standalone.find_for_current()
+    if standalone_host then
+        return standalone_host
+    end
+    if should_create == true then
+        return standalone.get_or_create_for_tab(vim.api.nvim_get_current_tabpage())
+    end
+    return nil
+end
+
+local function build_agent_spawn_env(session, launch_plan)
+    if session.is_standalone == true then
+        return standalone.create_clean_env(), true
+    end
     local binary = require("ava-review.binary")
+    local socket = (type(launch_plan) == "table" and type(launch_plan.socket) == "string") and launch_plan.socket or ""
+    local protocol = session.view and session.view.protocol
+    local env = binary.create_agent_env_from_session(
+        ava_review().binary_path(), socket, session.number, vim.env.PATH, protocol and protocol.identity
+    )
+    return env, false
+end
+
+local function spawn_agent_terminal(session, launch_plan, options)
     local config = ava_review().config
     local argv = command.create_launch_argv_from_plan(
         config,
@@ -84,11 +141,7 @@ local function spawn_agent_terminal(session, launch_plan, options)
         nil,
         options.initial_prompt
     )
-    local socket = (type(launch_plan) == "table" and type(launch_plan.socket) == "string") and launch_plan.socket or ""
-    local protocol = session.view and session.view.protocol
-    local env = binary.create_agent_env_from_session(
-        ava_review().binary_path(), socket, session.number, vim.env.PATH, protocol and protocol.identity
-    )
+    local env, should_clear_env = build_agent_spawn_env(session, launch_plan)
     local kind = (type(launch_plan) == "table" and type(launch_plan.kind) == "string" and launch_plan.kind ~= "")
         and launch_plan.kind
         or options.agent_kind
@@ -100,6 +153,7 @@ local function spawn_agent_terminal(session, launch_plan, options)
         direction = options.direction,
         width = options.width,
         height = options.height,
+        clear_env = should_clear_env,
         on_stdout = delivery.on_stdout,
         on_toggle_hide = function()
             M.toggle(session)
@@ -145,6 +199,15 @@ local function finish_pending_launch(session, pending, launch_plan, options)
     end
 end
 
+local function ensure_standalone_open(session, selected_agent, on_ready, options)
+    session.worktree = vim.fn.getcwd()
+    terminal.close(session, session.agent)
+    local agent_state = spawn_agent_terminal(session, { kind = selected_agent }, options)
+    if agent_state and on_ready then
+        on_ready(agent_state)
+    end
+end
+
 --- Ensures `session`'s interactive agent terminal is alive and shown according
 --- to `options_or_kind` (`string` kind or `{ agent_kind?, focus?, initial_prompt?,
 --- fresh?, direction?, width?, height? }`), invoking `on_ready(agent_state)`
@@ -163,6 +226,13 @@ function M.ensure_open(session, on_ready, options_or_kind)
         end
         return
     end
+    local selected_agent = (type(options.agent_kind) == "string" and options.agent_kind ~= "")
+        and options.agent_kind
+        or ava_review().config.agent
+    options.agent_kind = selected_agent
+    if session.is_standalone == true then
+        return ensure_standalone_open(session, selected_agent, on_ready, options)
+    end
     if session.agent_pending_callbacks then
         if on_ready then
             session.agent_pending_callbacks[#session.agent_pending_callbacks + 1] = on_ready
@@ -170,10 +240,6 @@ function M.ensure_open(session, on_ready, options_or_kind)
         return
     end
     local pending = on_ready and { on_ready } or {}
-    local selected_agent = (type(options.agent_kind) == "string" and options.agent_kind ~= "")
-        and options.agent_kind
-        or ava_review().config.agent
-    options.agent_kind = selected_agent
     session.agent_pending_callbacks = pending
     local request_params = { agent = selected_agent }
     if should_request_fresh_session(session, options) then
@@ -200,6 +266,27 @@ local function toggle_explicit_agent_kind(session, agent_kind)
     M.ensure_open(session, nil, { focus = true })
 end
 
+--- Toggles the current tab's review or standalone coding-agent panel, or
+--- inserts a visual/range `selection` code reference into the agent prompt
+--- without submitting when `selection` is provided.
+function M.toggle_or_insert(agent_kind, selection)
+    if type(selection) == "table" then
+        local existing_target = M.find_target_for_current(false)
+        local link = reference.build_from_selection(existing_target, selection)
+        if not link then
+            return ava_review().warn("no file reference for this selection")
+        end
+        local target = existing_target or M.find_target_for_current(true)
+        local should_append = terminal.has_live_agent(target)
+        local insertion_text = reference.build_insertion_text(link, should_append)
+        return M.ensure_open(target, function(agent_state)
+            delivery.enqueue_pty_insert(target, agent_state, insertion_text)
+        end, { agent_kind = agent_kind, focus = true })
+    end
+    local target = M.find_target_for_current(true)
+    return M.toggle(target, agent_kind)
+end
+
 --- Toggles `session`'s agent terminal window without stopping a live agent
 --- process when hiding. When optional `agent_kind` (`"claude"` or `"codex"`) is
 --- provided, launches or focuses the panel explicitly.
@@ -218,6 +305,27 @@ function M.toggle(session, agent_kind)
         return terminal.hide(session, session.agent)
     end
     M.ensure_open(session, nil, { focus = true })
+end
+
+--- Toggles the current tab's review or standalone coding-agent panel, or
+--- inserts a visual/range `selection` code reference into the agent prompt
+--- without submitting when `selection` is provided.
+function M.toggle_or_insert(agent_kind, selection)
+    if type(selection) == "table" then
+        local existing_target = M.find_target_for_current(false)
+        local link = reference.build_from_selection(existing_target, selection)
+        if not link then
+            return ava_review().warn("no file reference for this selection")
+        end
+        local target = existing_target or M.find_target_for_current(true)
+        local should_append = terminal.has_live_agent(target)
+        local insertion_text = reference.build_insertion_text(link, should_append)
+        return M.ensure_open(target, function(agent_state)
+            delivery.enqueue_pty_insert(target, agent_state, insertion_text)
+        end, { agent_kind = agent_kind, focus = true })
+    end
+    local target = M.find_target_for_current(true)
+    return M.toggle(target, agent_kind)
 end
 
 local function confirm_dispatch_round(session, dispatch)

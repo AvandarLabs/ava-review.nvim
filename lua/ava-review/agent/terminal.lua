@@ -34,7 +34,7 @@ function M.ensure_toggleterm_hooks(config)
     return package.loaded["toggleterm"] ~= nil
 end
 
-local function bind_agent_buffer_keys(config, buffer_id, on_toggle_hide)
+local function bind_agent_buffer_keys(config, buffer_id, on_toggle_hide, should_bind_panel_key)
     if type(on_toggle_hide) ~= "function" then
         return
     end
@@ -49,7 +49,7 @@ local function bind_agent_buffer_keys(config, buffer_id, on_toggle_hide)
         })
     end
     local panel_key = keys.toggle_panel
-    if type(panel_key) == "string" and panel_key ~= "" then
+    if should_bind_panel_key ~= false and type(panel_key) == "string" and panel_key ~= "" then
         vim.keymap.set("n", panel_key, "<Plug>(ava-review-toggle-panel)", {
             buffer = buffer_id,
             remap = true,
@@ -205,6 +205,7 @@ local function start_terminal_job(window_id, buffer_id, argv, cwd, env, is_backg
         term = true,
         cwd = cwd,
         env = (type(env) == "table" and next(env) ~= nil) and env or nil,
+        clear_env = options.clear_env == true or nil,
         on_stdout = function(_, data)
             if type(options.on_stdout) == "function" then
                 options.on_stdout(agent_state, data)
@@ -242,8 +243,9 @@ local function create_agent_state(buffer_id, window_id, kind)
     }
 end
 
-local function attach_window_integrations(config, agent_state, window_id, on_toggle_hide)
-    bind_agent_buffer_keys(config, agent_state.buf, on_toggle_hide)
+local function attach_window_integrations(session, config, agent_state, window_id, on_toggle_hide)
+    local should_bind_panel_key = not (type(session) == "table" and session.is_standalone == true)
+    bind_agent_buffer_keys(config, agent_state.buf, on_toggle_hide, should_bind_panel_key)
     if window_id and vim.api.nvim_win_is_valid(window_id) then
         apply_toggleterm_window_hooks(config, agent_state.buf, window_id, on_toggle_hide)
         attach_window_closed_guard(agent_state, window_id)
@@ -286,7 +288,7 @@ function M.spawn(session, argv, env, options)
 
     agent_state.job = job
     vim.bo[buffer_id].bufhidden = "hide"
-    attach_window_integrations(config, agent_state, window_id, active_options.on_toggle_hide)
+    attach_window_integrations(session, config, agent_state, window_id, active_options.on_toggle_hide)
     session.agent = agent_state
     require("ava-review.views.layout").reconcile(session, { force = true })
     apply_focus_policy(agent_state, origin_window_id, should_focus)
@@ -323,7 +325,7 @@ function M.show(session, agent_state, options)
         return nil
     end
     agent_state.win = window_id
-    attach_window_integrations(config, agent_state, window_id, active_options.on_toggle_hide)
+    attach_window_integrations(session, config, agent_state, window_id, active_options.on_toggle_hide)
     require("ava-review.views.layout").reconcile(session, { force = true })
     apply_focus_policy(agent_state, origin_window_id, should_focus)
     return window_id
@@ -376,6 +378,7 @@ function M.close(session, agent_state)
     end
     if not target.exited and type(target.job) == "number" and target.job > 0 then
         pcall(vim.fn.jobstop, target.job)
+        pcall(vim.fn.jobwait, { target.job }, 200)
     end
     if target.buf and vim.api.nvim_buf_is_valid(target.buf) then
         for _, window_id in ipairs(vim.fn.win_findbuf(target.buf)) do
