@@ -159,60 +159,71 @@ local function test_plugin_registers_commands_completions_plugs_and_palette_over
     assert(vim.fn.maparg("<leader>gj", "n", false, true).lhs == nil, "previous custom palette key is cleaned up")
 end
 
-local function test_toggle_agent_global_overrides_preserve_user_maps_and_survive_reload(root, ava_review)
+local function find_global_keymap_in_mode(mode, lhs)
+    local target = vim.api.nvim_replace_termcodes(lhs, true, true, true)
+    for _, entry in ipairs(vim.api.nvim_get_keymap(mode)) do
+        if entry.lhsraw == target then
+            return entry
+        end
+    end
+    return nil
+end
+
+local function test_toggle_agent_setup_overrides_preserve_global_user_maps(ava_review)
     for _, mode in ipairs({ "n", "x" }) do
-        assert(
-            vim.fn.maparg("<leader>A", mode, false, true).rhs == "<Plug>(ava-review-toggle-agent)",
-            "plugin/ava-review.lua binds default <leader>A in " .. mode
-        )
+        assert(find_global_keymap_in_mode(mode, "<leader>A").rhs == "<Plug>(ava-review-toggle-agent)", "default <leader>A in " .. mode)
     end
     ava_review.setup({ keys = { toggle_agent = false } })
     for _, mode in ipairs({ "n", "x" }) do
-        assert(vim.fn.maparg("<leader>A", mode, false, true).lhs == nil, "disabling toggle_agent removes global <leader>A in " .. mode)
-        assert(
-            vim.fn.maparg("<Plug>(ava-review-toggle-agent)", mode, false, true).lhs == "<Plug>(ava-review-toggle-agent)",
-            "<Plug>(ava-review-toggle-agent) stays defined in " .. mode
-        )
+        assert(find_global_keymap_in_mode(mode, "<leader>A") == nil, "disabling toggle_agent removes global <leader>A in " .. mode)
+        assert(vim.fn.maparg("<Plug>(ava-review-toggle-agent)", mode, false, true).lhs == "<Plug>(ava-review-toggle-agent)")
     end
+
+    -- A buffer-local review <leader>A must never trick setup() into deleting
+    -- an unrelated global user map.
+    local review_buffer = vim.api.nvim_create_buf(false, true)
+    vim.api.nvim_win_set_buf(0, review_buffer)
+    vim.keymap.set({ "n", "x" }, "<leader>A", "<Plug>(ava-review-toggle-agent)", { buffer = review_buffer, remap = true })
     vim.keymap.set({ "n", "x" }, "<leader>A", "<Nop>", { desc = "User custom agent map" })
     ava_review.setup({ keys = { toggle_agent = false } })
-    for _, mode in ipairs({ "n", "x" }) do
-        assert(
-            vim.fn.maparg("<leader>A", mode, false, true).desc == "User custom agent map",
-            "disabling toggle_agent preserves unrelated user <leader>A in " .. mode
-        )
-    end
     ava_review.setup({ keys = { toggle_agent = "gA" } })
     for _, mode in ipairs({ "n", "x" }) do
-        assert(
-            vim.fn.maparg("<leader>A", mode, false, true).desc == "User custom agent map",
-            "remapping toggle_agent preserves unrelated user <leader>A in " .. mode
-        )
-        assert(
-            vim.fn.maparg("gA", mode, false, true).rhs == "<Plug>(ava-review-toggle-agent)",
-            "custom toggle_agent binds gA in " .. mode
-        )
+        assert(find_global_keymap_in_mode(mode, "<leader>A").desc == "User custom agent map", "preserves global user <leader>A in " .. mode)
+        assert(find_global_keymap_in_mode(mode, "gA").rhs == "<Plug>(ava-review-toggle-agent)", "binds custom gA in " .. mode)
     end
+    vim.api.nvim_buf_delete(review_buffer, { force = true })
     pcall(vim.keymap.del, { "n", "x" }, "<leader>A")
     ava_review.setup({})
     for _, mode in ipairs({ "n", "x" }) do
-        assert(vim.fn.maparg("<leader>A", mode, false, true).rhs == "<Plug>(ava-review-toggle-agent)", "default setup restores <leader>A in " .. mode)
-        assert(vim.fn.maparg("gA", mode, false, true).lhs == nil, "previous custom toggle_agent cleaned up in " .. mode)
+        assert(find_global_keymap_in_mode(mode, "<leader>A").rhs == "<Plug>(ava-review-toggle-agent)", "restores <leader>A in " .. mode)
+        assert(find_global_keymap_in_mode(mode, "gA") == nil, "cleans up previous gA in " .. mode)
     end
+end
 
+local function test_toggle_agent_plugin_reload_preserves_user_maps_and_setup_overrides(root, ava_review)
     ava_review.setup({ keys = { toggle_agent = false } })
     vim.g.loaded_ava_review = nil
     dofile(root .. "/plugin/ava-review.lua")
     for _, mode in ipairs({ "n", "x" }) do
-        assert(vim.fn.maparg("<leader>A", mode, false, true).lhs == nil, "plugin reload respects disabled toggle_agent in " .. mode)
+        assert(find_global_keymap_in_mode(mode, "<leader>A") == nil, "reload respects disabled toggle_agent in " .. mode)
     end
+
     ava_review.setup({ keys = { toggle_agent = "gA" } })
     vim.g.loaded_ava_review = nil
     dofile(root .. "/plugin/ava-review.lua")
     for _, mode in ipairs({ "n", "x" }) do
-        assert(vim.fn.maparg("<leader>A", mode, false, true).lhs == nil, "plugin reload respects remapped toggle_agent in " .. mode)
-        assert(vim.fn.maparg("gA", mode, false, true).rhs == "<Plug>(ava-review-toggle-agent)", "remapped toggle_agent survives reload in " .. mode)
+        assert(find_global_keymap_in_mode(mode, "<leader>A") == nil, "reload respects remapped toggle_agent in " .. mode)
+        assert(find_global_keymap_in_mode(mode, "gA").rhs == "<Plug>(ava-review-toggle-agent)", "gA survives reload in " .. mode)
     end
+
+    ava_review.setup({})
+    vim.keymap.set({ "n", "x" }, "<leader>A", "<Nop>", { desc = "Pre-existing user map" })
+    vim.g.loaded_ava_review = nil
+    dofile(root .. "/plugin/ava-review.lua")
+    for _, mode in ipairs({ "n", "x" }) do
+        assert(find_global_keymap_in_mode(mode, "<leader>A").desc == "Pre-existing user map", "reload preserves pre-existing <leader>A in " .. mode)
+    end
+    pcall(vim.keymap.del, { "n", "x" }, "<leader>A")
     ava_review.setup({})
 end
 
@@ -282,7 +293,8 @@ return function(root)
     test_completions_filter_subcommands_arguments_and_ava_rev_alias(ava_review)
     test_setup_preserves_default_keys_and_defines_highlight_groups(root, ava_review)
     test_plugin_registers_commands_completions_plugs_and_palette_overrides(root, ava_review)
-    test_toggle_agent_global_overrides_preserve_user_maps_and_survive_reload(root, ava_review)
+    test_toggle_agent_setup_overrides_preserve_global_user_maps(ava_review)
+    test_toggle_agent_plugin_reload_preserves_user_maps_and_setup_overrides(root, ava_review)
     test_reset_layout_overrides_preserve_user_maps_and_survive_reload(root, ava_review)
     test_buffer_keys_bind_defaults_and_skip_disabled_entries(helpers, ava_review)
 end

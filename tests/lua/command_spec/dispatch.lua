@@ -215,7 +215,7 @@ local function test_reverse_visual_and_ranged_ex_commands_dispatch_expected_opti
     wizard.close()
 end
 
-local function test_global_leader_a_and_ranged_agent_command_forward_selections(calls)
+local function test_global_leader_a_forwards_normal_and_visual_selections(calls)
     local plain_buffer = vim.api.nvim_create_buf(false, true)
     vim.api.nvim_win_set_buf(0, plain_buffer)
     vim.api.nvim_buf_set_lines(plain_buffer, 0, -1, false, { "alpha", "beta", "gamma", "delta", "epsilon" })
@@ -239,7 +239,7 @@ local function test_global_leader_a_and_ranged_agent_command_forward_selections(
             and visual_agent.selection.line1 == 1
             and visual_agent.selection.line2 == 3
             and vim.fn.mode(1) == "n",
-        "visual global Vjj<leader>A forwards selection and exits visual mode: " .. vim.inspect(visual_agent) .. " mode=" .. vim.fn.mode(1)
+        "visual global Vjj<leader>A forwards selection and exits visual mode: " .. vim.inspect(visual_agent)
     )
 
     vim.api.nvim_win_set_cursor(0, { 4, 0 })
@@ -254,6 +254,13 @@ local function test_global_leader_a_and_ranged_agent_command_forward_selections(
             and vim.fn.mode(1) == "n",
         "reverse visual global Vkk<leader>A sorts selection: " .. vim.inspect(reverse_agent)
     )
+    vim.api.nvim_buf_delete(plain_buffer, { force = true })
+end
+
+local function test_ranged_ava_review_agent_forwards_line_selection_and_provider(calls)
+    local plain_buffer = vim.api.nvim_create_buf(false, true)
+    vim.api.nvim_win_set_buf(0, plain_buffer)
+    vim.api.nvim_buf_set_lines(plain_buffer, 0, -1, false, { "alpha", "beta", "gamma", "delta", "epsilon" })
 
     vim.cmd("1,3AvaReview agent")
     local ranged_agent = calls[#calls]
@@ -276,7 +283,6 @@ local function test_global_leader_a_and_ranged_agent_command_forward_selections(
             and ranged_codex.selection.line2 == 3,
         "1,3AvaReview agent codex forwards provider and range selection: " .. vim.inspect(ranged_codex)
     )
-
     vim.api.nvim_buf_delete(plain_buffer, { force = true })
 end
 
@@ -316,7 +322,8 @@ return function()
     test_subcommands_and_plug_actions_invoke_expected_session_methods(ava_review, calls)
     test_normal_and_visual_comment_keymaps_forward_expected_ranges(ava_review, calls, range_buffer)
     test_reverse_visual_and_ranged_ex_commands_dispatch_expected_options(calls)
-    test_global_leader_a_and_ranged_agent_command_forward_selections(calls)
+    test_global_leader_a_forwards_normal_and_visual_selections(calls)
+    test_ranged_ava_review_agent_forwards_line_selection_and_provider(calls)
     test_invalid_subcommand_arguments_emit_error_notifications(ava_review, messages)
 
     vim.api.nvim_buf_delete(range_buffer, { force = true })

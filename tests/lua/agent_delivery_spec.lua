@@ -305,101 +305,13 @@ local function test_mid_chord_arrival_preserves_fifo_serialization()
     command.is_claude_vim_mode_enabled = original_vim_mode
 end
 
-local function test_pty_insert_waits_for_readiness_and_pastes_without_submitting()
-    with_delivery_stubs(false, function(writes)
-        ava_review.setup({ agent_ready_settle_ms = 10 })
-        local inserted = {}
-        local session, agent_state = create_fake_agent_state({ "> " }, false)
-        delivery.enqueue_pty_insert(session, agent_state, "[a.lua:1-3](/tmp/a.lua:1-3)\27[31m", function(payload)
-            inserted[#inserted + 1] = payload
-        end)
-        assert(#writes == 0, "insert waits until PTY reports bracketed-paste readiness")
-
-        delivery.on_stdout(agent_state, { "\27[?2004h> " })
-        assert(vim.wait(1000, function() return #inserted == 1 end), "insert flushes once ready")
-        vim.wait(60, function() return false end)
-        assert(#writes == 1, "insert writes only bracketed paste with zero submit bytes: " .. vim.inspect(writes))
-        assert(writes[1].bytes == "\27[200~[a.lua:1-3](/tmp/a.lua:1-3)[31m\27[201~", "insert sanitizes ESC and skips submit")
-        vim.api.nvim_buf_delete(agent_state.buf, { force = true })
-    end)
-
-    with_delivery_stubs(false, function(writes)
-        ava_review.setup({ agent_ready_settle_ms = 10 })
-        local inserted = {}
-        local fallback_session, fallback_state = create_fake_agent_state({ "" }, false)
-        delivery.start_ready_fallback_timer(fallback_session, fallback_state, 35)
-        delivery.enqueue_pty_insert(fallback_session, fallback_state, "[b.lua:5](/tmp/b.lua:5)", function(payload)
-            inserted[#inserted + 1] = payload
-        end)
-        assert(#writes == 0, "insert stays queued until fallback timer fires")
-        assert(vim.wait(1000, function() return #inserted == 1 end), "fallback timer flushes queued insert")
-        assert(#writes == 1 and writes[1].bytes == "\27[200~[b.lua:5](/tmp/b.lua:5)\27[201~", "fallback insert writes no submit bytes")
-        vim.api.nvim_buf_delete(fallback_state.buf, { force = true })
-    end)
-end
-
-local function test_pty_insert_serializes_after_dispatch_exits_claude_visual_and_skips_inactive()
-    with_delivery_stubs(false, function(writes)
-        ava_review.setup({ agent_submit_delay_ms = 25, agent_chord_delay_ms = 15 })
-        local events = {}
-        local session, agent_state = create_fake_agent_state({ "> " }, true, "claude")
-        delivery.enqueue_pty_dispatch(session, agent_state, create_sample_dispatch("First", 25), function()
-            events[#events + 1] = "dispatch"
-        end)
-        delivery.enqueue_pty_insert(session, agent_state, " [a.lua:2](/tmp/a.lua:2)", function()
-            events[#events + 1] = "insert"
-        end)
-        assert(vim.wait(1000, function() return #events == 2 end), "dispatch and insert both complete")
-        vim.wait(60, function() return false end)
-        assert(vim.deep_equal(events, { "dispatch", "insert" }), "insert runs after in-flight dispatch finishes")
-        assert(#writes == 4, "dispatch writes 3 frames and insert writes 1 frame: " .. vim.inspect(writes))
-        assert(writes[3].bytes == "\r" and writes[4].bytes == "\27[200~ [a.lua:2](/tmp/a.lua:2)\27[201~", "insert follows CR with no submit")
-        vim.api.nvim_buf_delete(agent_state.buf, { force = true })
-    end)
-
-    with_delivery_stubs(true, function(writes)
-        local inserted = {}
-        local visual_session, visual_state = create_fake_agent_state({ "prompt>", "-- VISUAL --" }, true, "claude")
-        delivery.enqueue_pty_insert(visual_session, visual_state, "[v.lua:9](/tmp/v.lua:9)", function()
-            inserted[#inserted + 1] = true
-        end)
-        assert(vim.wait(1000, function() return #inserted == 1 end), "claude visual mode insert finishes")
-        vim.wait(60, function() return false end)
-        assert(#writes == 2 and writes[1].bytes == "\27" and writes[2].bytes == "\27[200~[v.lua:9](/tmp/v.lua:9)\27[201~", "exits Claude VISUAL without submitting")
-        vim.api.nvim_buf_delete(visual_state.buf, { force = true })
-    end)
-
-    with_delivery_stubs(false, function(writes)
-        local called = 0
-        local dead_session, dead_state = create_fake_agent_state({ "> " }, true)
-        dead_state.exited = true
-        delivery.enqueue_pty_insert(dead_session, dead_state, "[x.lua:1](/tmp/x.lua:1)", function()
-            called = called + 1
-        end)
-        local closing_session, closing_state = create_fake_agent_state({ "> " }, true)
-        closing_session.closing = true
-        delivery.enqueue_pty_insert(closing_session, closing_state, "[y.lua:1](/tmp/y.lua:1)", function()
-            called = called + 1
-        end)
-        assert(#writes == 0 and called == 0, "exited or closing targets skip insert")
-        vim.api.nvim_buf_delete(dead_state.buf, { force = true })
-        vim.api.nvim_buf_delete(closing_state.buf, { force = true })
-    end)
-end
-
-test_bracketed_paste_strips_esc_bytes_before_wrapping()
-test_submit_bytes_and_delays_honor_queue_config_and_provider_defaults()
-test_is_buffer_in_visual_mode_matches_only_active_bottom_visual_indicator()
-test_pty_dispatch_flushes_after_bracketed_paste_ready_sequence()
-test_pty_dispatch_flushes_after_split_chunk_ready_sequence()
-test_pty_dispatch_serializes_arrivals_during_settle_window_in_fifo_order()
-test_pty_dispatch_flushes_when_fallback_readiness_timer_fires()
-test_queue_toggle_switches_warm_claude_and_codex_submit_bytes()
-test_claude_vim_mode_sends_esc_only_from_visual_mode_before_paste()
-test_pty_dispatch_skips_submit_and_callback_when_agent_exits_during_settle()
-test_mid_chord_exit_and_close_skip_trailing_cr()
 test_mid_chord_arrival_preserves_fifo_serialization()
-test_pty_insert_waits_for_readiness_and_pastes_without_submitting()
-test_pty_insert_serializes_after_dispatch_exits_claude_visual_and_skips_inactive()
+dofile(root .. "/tests/lua/agent_delivery_spec/insert.lua")({
+    ava_review = ava_review,
+    delivery = delivery,
+    create_fake_agent_state = create_fake_agent_state,
+    with_delivery_stubs = with_delivery_stubs,
+    create_sample_dispatch = create_sample_dispatch,
+})
 
 print("agent_delivery_spec: ok")

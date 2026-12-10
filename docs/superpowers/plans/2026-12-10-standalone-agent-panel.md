@@ -17,7 +17,7 @@
 - Interactive Command Palette & Schema-to-TUI Invariant (`AGENTS.md`): `:AvaReview agent [claude|codex]` stays in `lua/ava-review/commands/schema/` with human-readable label, concise helper text (no em dashes), smart defaults, and non-interactive parity.
 - Standalone hosts must never be stored in `ava-review.session.by_tab` or returned by `session.current()`, and must never inherit `AVA_REVIEW_SOCKET`, `AVA_REVIEW_PR`, `AVA_REVIEW_DIR`, or `AVA_REVIEW_COMPARISON`.
 - Visual code-range insertion must bracketed-paste without submitting (no `\r`, `\t`, or `\24`).
-- Code style (`AGENTS.md`): functions `<= 45` lines, descriptive names, docstrings on exported functions, no em dashes (`—`), update `docs/` and `README.md` in the same branch.
+- Code style (`AGENTS.md`): functions `<= 45` lines, descriptive names, docstrings on exported functions, no em dashes (`U+2014`), update `docs/` and `README.md` in the same branch.
 
 ## Review Focus
 

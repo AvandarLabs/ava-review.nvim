@@ -50,10 +50,20 @@ local function bind_palette_key(config)
     end
 end
 
+local function find_global_keymap(mode, lhs)
+    local target = vim.api.nvim_replace_termcodes(lhs, true, true, true)
+    for _, entry in ipairs(vim.api.nvim_get_keymap(mode)) do
+        if entry.lhsraw == target then
+            return entry
+        end
+    end
+    return nil
+end
+
 local function bind_toggle_agent_key(config)
     if type(bound_toggle_agent_key) == "string" and bound_toggle_agent_key ~= "" then
         for _, mode in ipairs({ "n", "x" }) do
-            local existing = vim.fn.maparg(bound_toggle_agent_key, mode, false, true)
+            local existing = find_global_keymap(mode, bound_toggle_agent_key)
             if existing and existing.rhs == "<Plug>(ava-review-toggle-agent)" then
                 pcall(vim.keymap.del, mode, bound_toggle_agent_key)
             end
@@ -97,10 +107,10 @@ local function bind_reset_layout_key(config)
     end
 end
 
---- Binds the configured global `<Plug>(ava-review-palette)` (default `<leader>a`),
---- `<Plug>(ava-review-toggle-agent)` (default `<leader>A`, Normal and Visual), and
---- tab-aware `reset_layout` (default `<C-w>=`) shortcuts, removing any
---- previous plugin-owned global mappings when changed or disabled.
+--- Binds global `<Plug>(ava-review-palette)` (`<leader>a`),
+--- `<Plug>(ava-review-toggle-agent)` (`<leader>A`, Normal and Visual), and
+--- tab-aware `reset_layout` (`<C-w>=`), removing previous plugin-owned
+--- global mappings when changed or disabled.
 function M.bind_global_keys(config)
     bind_palette_key(config)
     bind_toggle_agent_key(config)

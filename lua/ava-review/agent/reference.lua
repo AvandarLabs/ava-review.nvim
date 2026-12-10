@@ -82,7 +82,8 @@ local function create_selection_from_buffer(buffer_id, first_line, last_line)
 end
 
 --- Builds a Markdown link `[basename:L1](/abs/path:L1)` or `[basename:L1-L2]`
---- with reversed line bounds sorted and special characters escaped.
+--- with reversed line bounds sorted and special characters escaped, for
+--- pasting code-range citations into the coding-agent prompt.
 function M.build_reference_link(absolute_path, first_line, last_line)
     if type(absolute_path) ~= "string" or absolute_path == "" or type(first_line) ~= "number" then
         return nil

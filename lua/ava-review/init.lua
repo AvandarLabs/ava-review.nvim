@@ -50,9 +50,9 @@ M.defaults = {
     lsp_file_ops_timeout_ms = 30000,
     -- Timeout in milliseconds to wait for an LSP client to attach on cold-start rename.
     lsp_attach_timeout_ms = 3000,
-    -- Global (`palette`, `toggle_agent`, `reset_layout`) and buffer-local keybindings; set any
-    -- entry to false to disable it while keeping its `<Plug>(ava-review-*)` mapping
-    -- available.
+    -- Global (`palette`, `toggle_agent`, `reset_layout`) and buffer-local
+    -- keybindings; set any entry to false to disable it while keeping its
+    -- `<Plug>(ava-review-*)` mapping available.
     keys = {
         palette = "<leader>a",
         reset_layout = "<C-w>=",
@@ -90,10 +90,10 @@ function M.define_highlights()
     require("ava-review.highlights").define_highlights()
 end
 
---- Binds the configured global `<Plug>(ava-review-palette)` (default `<leader>a`),
---- `<Plug>(ava-review-toggle-agent)` (default `<leader>A`), and
---- tab-aware `reset_layout` (default `<C-w>=`) shortcuts, removing any previous
---- plugin-owned mappings when changed or disabled.
+--- Binds global `<Plug>(ava-review-palette)` (`<leader>a`),
+--- `<Plug>(ava-review-toggle-agent)` (`<leader>A`), and tab-aware
+--- `reset_layout` (`<C-w>=`), removing previous plugin-owned mappings when
+--- changed or disabled.
 function M.bind_global_keys()
     keymaps.bind_global_keys(M.config)
 end

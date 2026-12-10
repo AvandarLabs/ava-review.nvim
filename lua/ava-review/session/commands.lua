@@ -117,6 +117,23 @@ local function redraw_all_session_views(session_module, mode)
     ava_review().success(("%s view"):format(mode))
 end
 
+local function retarget_session(session_module, session)
+    return session_module.request(session, "retargetReview", {}, function(view)
+        if type(view) ~= "table" then
+            return
+        end
+        session.view = view
+        local context = view.localContext
+        if type(context) == "table" then
+            session.comparison = context.comparison
+        end
+        for _, tab in ipairs(session_core.list_tabs(session)) do
+            require("ava-review.views.panel").render(tab, view)
+            require("ava-review.views.diff").redraw_all(tab)
+        end
+    end)
+end
+
 local function attach_agent_commands(session_module)
     --- `:[range]AvaReview agent [claude|codex]`: toggles the interactive agent
     --- terminal panel (for the active review or as a standalone per-tab panel)
@@ -142,19 +159,7 @@ local function attach_agent_commands(session_module)
     --- `:AvaReview retarget` resumes a review paused after checkout or base drift.
     function session_module.retarget_current()
         return session_module.with_current(function(session)
-            return session_module.request(session, "retargetReview", {}, function(view)
-                if type(view) == "table" then
-                    session.view = view
-                    local context = view.localContext
-                    if type(context) == "table" then
-                        session.comparison = context.comparison
-                    end
-                    for _, tab in ipairs(session_core.list_tabs(session)) do
-                        require("ava-review.views.panel").render(tab, view)
-                        require("ava-review.views.diff").redraw_all(tab)
-                    end
-                end
-            end)
+            return retarget_session(session_module, session)
         end)
     end
 

@@ -85,6 +85,15 @@ end, { desc = "Open selected sidebar item in a horizontal split" })
 vim.keymap.set("n", "<Plug>(ava-review-reset-layout)", function()
     require("ava-review").action("reset_layout")
 end, { desc = "Reset Ava Review tab window layout" })
+local function has_global_keymap(mode, lhs)
+    local target = vim.api.nvim_replace_termcodes(lhs, true, true, true)
+    for _, entry in ipairs(vim.api.nvim_get_keymap(mode)) do
+        if entry.lhsraw == target then
+            return true
+        end
+    end
+    return false
+end
 local loaded_ava_review = package.loaded["ava-review"]
 local should_bind_default_toggle_agent = loaded_ava_review == nil
     or (
@@ -94,7 +103,7 @@ local should_bind_default_toggle_agent = loaded_ava_review == nil
     )
 if should_bind_default_toggle_agent then
     for _, mode in ipairs({ "n", "x" }) do
-        if vim.fn.maparg("<leader>A", mode) == "" then
+        if not has_global_keymap(mode, "<leader>A") then
             vim.keymap.set(
                 mode,
                 "<leader>A",

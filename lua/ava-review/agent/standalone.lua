@@ -1,5 +1,5 @@
 -- Per-tab standalone coding-agent host registry outside review sessions,
--- with clean environment isolation, layout reconciliation, and tab/exit cleanup.
+-- with clean env isolation, layout reconciliation, and tab/exit cleanup.
 local M = {}
 
 local REVIEW_ENV_KEYS = {
@@ -80,24 +80,12 @@ end
 --- (supporting breakout tabs) or the current tabpage, or returns `nil`.
 function M.find_for_current()
     local current_buffer = vim.api.nvim_get_current_buf()
-    if vim.bo[current_buffer].buftype == "terminal" then
-        for _, host in pairs(M.by_tab) do
-            if host.agent and host.agent.buf == current_buffer then
-                return host
-            end
-        end
-    end
-    local current_tab = vim.api.nvim_get_current_tabpage()
-    local tab_host = M.by_tab[current_tab]
-    if tab_host then
-        return tab_host
-    end
     for _, host in pairs(M.by_tab) do
         if host.agent and host.agent.buf == current_buffer then
             return host
         end
     end
-    return nil
+    return M.by_tab[vim.api.nvim_get_current_tabpage()]
 end
 
 --- Returns the existing standalone host for `tab` (defaulting to the current
