@@ -175,13 +175,16 @@ local function write_submit_and_finish(session, agent_state, dispatch, on_submit
     end, M.get_chord_delay_ms(active_config))
 end
 
-local function paste_and_submit(session, agent_state, dispatch, on_submitted)
+local function paste_and_submit(session, agent_state, dispatch, on_submitted, should_submit)
     if not is_active_target(session, agent_state) then
         return finish_dispatch(agent_state)
     end
     local paste_bytes = M.build_bracketed_paste_from_prompt(dispatch.prompt)
     if not send_terminal_bytes(agent_state, paste_bytes, "could not write prompt to the agent terminal") then
         return finish_dispatch(agent_state)
+    end
+    if should_submit == false then
+        return complete_submitted_dispatch(agent_state, dispatch, on_submitted)
     end
     local delay_ms = M.get_submit_delay_ms(ava_review().config, dispatch.profile, agent_state.kind)
     vim.defer_fn(function()
@@ -196,17 +199,18 @@ local function deliver_entry(agent_state, entry)
     if not is_active_target(entry.session, agent_state) then
         return finish_dispatch(agent_state)
     end
+    local should_submit = entry.submit ~= false
     local needs_visual_exit = agent_state.kind == "claude"
         and command.is_claude_vim_mode_enabled()
         and M.is_buffer_in_visual_mode(agent_state.buf)
     if not needs_visual_exit then
-        return paste_and_submit(entry.session, agent_state, entry.dispatch, entry.on_submitted)
+        return paste_and_submit(entry.session, agent_state, entry.dispatch, entry.on_submitted, should_submit)
     end
     if not send_terminal_bytes(agent_state, "\27", "could not exit visual mode in the agent terminal") then
         return finish_dispatch(agent_state)
     end
     vim.defer_fn(function()
-        paste_and_submit(entry.session, agent_state, entry.dispatch, entry.on_submitted)
+        paste_and_submit(entry.session, agent_state, entry.dispatch, entry.on_submitted, should_submit)
     end, VISUAL_EXIT_DELAY_MS)
 end
 
@@ -295,7 +299,24 @@ function M.enqueue_pty_dispatch(session, agent_state, dispatch, on_submitted)
     agent_state.pending_dispatches[#agent_state.pending_dispatches + 1] = {
         session = session,
         dispatch = dispatch,
+        submit = true,
         on_submitted = on_submitted,
+    }
+    drain_next_dispatch(agent_state)
+end
+
+--- Enqueues `text` for bracketed-paste insertion into `agent_state` once ready,
+--- serialized behind any in-flight dispatches without sending submit bytes.
+function M.enqueue_pty_insert(session, agent_state, text, on_inserted)
+    if not is_active_target(session, agent_state) or type(text) ~= "string" or text == "" then
+        return
+    end
+    agent_state.pending_dispatches = agent_state.pending_dispatches or {}
+    agent_state.pending_dispatches[#agent_state.pending_dispatches + 1] = {
+        session = session,
+        dispatch = { prompt = text },
+        submit = false,
+        on_submitted = on_inserted,
     }
     drain_next_dispatch(agent_state)
 end
