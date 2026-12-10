@@ -83,14 +83,16 @@ local function has_cached_conversation_buffer(current_session)
 end
 
 local function read_agent_state(current_session)
-    if current_session == nil then
+    local agent_module = require("ava-review.agent")
+    local target = current_session
+        or (type(agent_module.find_target_for_current) == "function" and agent_module.find_target_for_current(false) or nil)
+    if target == nil then
         return false, false
     end
-    local agent_module = require("ava-review.agent")
     local is_agent_open = type(agent_module.is_open) == "function"
-        and agent_module.is_open(current_session) == true
+        and agent_module.is_open(target) == true
     local has_live_agent = type(agent_module.has_live_agent) == "function"
-        and agent_module.has_live_agent(current_session) == true
+        and agent_module.has_live_agent(target) == true
     return is_agent_open, has_live_agent
 end
 

@@ -49,7 +49,7 @@ local function test_pending_checkout_tab_exposes_close_without_session_commands(
     }, function()
         context.ava_review.command({})
         local pending_ids = context.extract_visible_command_ids(context.helpers.palette_results_text())
-        assert(vim.deep_equal(pending_ids, { "open", "local", "close", "keys" }), vim.inspect(pending_ids))
+        assert(vim.deep_equal(pending_ids, { "open", "local", "agent", "close", "keys" }), vim.inspect(pending_ids))
         context.wizard.close()
     end)
 end

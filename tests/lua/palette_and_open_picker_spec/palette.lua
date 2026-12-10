@@ -26,6 +26,8 @@ local function test_command_specs_validate_and_match_ava_review_subcommands(cont
     assert(summary_spec ~= nil and summary_spec.label == "Open Diff Summary")
     local keys_spec = commands_schema.find_command_spec("keys")
     assert(keys_spec ~= nil and keys_spec.label == "Keyboard Shortcuts" and keys_spec.requires_session == false)
+    local agent_spec = commands_schema.find_command_spec("agent")
+    assert(agent_spec ~= nil and agent_spec.label == "Coding Agent Panel" and agent_spec.requires_session == false)
     local stream_spec = commands_schema.find_command_spec("stream")
     assert(stream_spec ~= nil and stream_spec.label == "Full Branch Diff")
     local reset_layout_spec = commands_schema.find_command_spec("reset-layout")
@@ -53,7 +55,7 @@ local function test_bare_ava_review_opens_palette_with_only_executable_commands_
     assert(wizard.is_open() == true, "empty command dispatch opens floating Command Palette")
 
     local first_text = helpers.palette_results_text()
-    assert(vim.deep_equal(context.extract_visible_command_ids(first_text), { "open", "local", "keys" }))
+    assert(vim.deep_equal(context.extract_visible_command_ids(first_text), { "open", "local", "agent", "keys" }), vim.inspect(context.extract_visible_command_ids(first_text)))
     assert(first_text:find("▸ Open Pull Request  [open]", 1, true) ~= nil)
     assert(first_text:find("Pick an open pull request", 1, true) ~= nil and first_text:find("Review the current worktree", 1, true) == nil)
 
@@ -64,6 +66,20 @@ local function test_bare_ava_review_opens_palette_with_only_executable_commands_
 
     wizard.close()
     assert(wizard.is_open() == false, "palette closed cleanly")
+
+    local recorded = {}
+    context.with_stubbed_session_methods({
+        agent_current = function(provider)
+            recorded[#recorded + 1] = provider
+        end,
+    }, function()
+        ava_review.setup({ agent = "claude" })
+        ava_review.command({})
+        context.select_palette_command("agent")
+        assert(wizard.is_open() and helpers.current_text():find("▸ Claude Code  [claude]", 1, true) ~= nil, "outside-session palette agent opens provider stepper")
+        helpers.press_key("j<CR>")
+        assert(not wizard.is_open() and vim.deep_equal(recorded, { "codex" }), "outside-session palette agent dispatches chosen provider")
+    end)
 end
 
 local function with_base_diff_buffer(callback)

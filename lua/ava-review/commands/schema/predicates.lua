@@ -48,13 +48,14 @@ function M.is_conversation_executable(context)
         and (context.is_read_only ~= true or context.has_cached_conversation == true)
 end
 
---- Returns `true` when `:AvaReview agent` can launch or toggle the coding-agent split.
+--- Returns `true` when `:AvaReview agent` can launch or toggle the coding-agent
+--- split (always available outside reviews, and available inside reviews unless
+--- crashed into read-only mode with no live agent).
 --- @param context table|nil
 --- @return boolean
 function M.is_agent_executable(context)
     return type(context) == "table"
-        and context.has_session == true
-        and (context.is_read_only ~= true or context.has_live_agent == true)
+        and (context.has_session ~= true or context.is_read_only ~= true or context.has_live_agent == true)
 end
 
 --- Returns `true` when unsent local comments exist in a live session for `:AvaReview send`.

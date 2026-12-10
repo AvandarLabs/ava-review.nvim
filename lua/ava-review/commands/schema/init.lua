@@ -62,14 +62,14 @@ local function create_agent_command_spec()
     return {
         id = "agent",
         label = "Coding Agent Panel",
-        help = "Open, configure, or hide the interactive coding-agent terminal split for this review.",
-        requires_session = true,
+        help = "Open, configure, or hide the interactive coding-agent terminal split in a review or standalone tab.",
+        requires_session = false,
         when = predicates.is_agent_executable,
         steps = {
             {
                 id = "provider",
                 label = "Coding Agent Provider",
-                help = "Choose which coding agent CLI to launch in the review terminal split.",
+                help = "Choose which coding agent CLI to launch in the terminal split.",
                 kind = "select",
                 when = function(_answers, context)
                     return not (context and (context.is_agent_open or context.has_live_agent))
@@ -78,8 +78,8 @@ local function create_agent_command_spec()
                     return ava_review().config.agent or "claude"
                 end,
                 options = {
-                    { value = "claude", label = "Claude Code", badge = "[claude]", help = "Launch Claude Code in the review worktree terminal split." },
-                    { value = "codex", label = "Codex", badge = "[codex]", help = "Launch Codex in the review worktree terminal split." },
+                    { value = "claude", label = "Claude Code", badge = "[claude]", help = "Launch Claude Code in the current tab's terminal split." },
+                    { value = "codex", label = "Codex", badge = "[codex]", help = "Launch Codex in the current tab's terminal split." },
                 },
             },
         },

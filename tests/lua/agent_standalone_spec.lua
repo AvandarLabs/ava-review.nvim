@@ -321,12 +321,102 @@ local function test_review_session_takes_precedence_and_inserts_stream_reference
     vim.fn.delete(worktree, "rf")
 end
 
+local function test_end_to_end_leader_a_normal_and_visual_keys_outside_and_inside_review(harness)
+    local dir = create_temp_dir()
+    local file_path = dir .. "/chat.lua"
+    vim.fn.writefile({ "alpha", "beta", "gamma", "delta" }, file_path)
+
+    vim.cmd("tabnew")
+    local tab = vim.api.nvim_get_current_tabpage()
+    vim.cmd.tcd(vim.fn.fnameescape(dir))
+    vim.cmd("edit " .. vim.fn.fnameescape(file_path))
+    local file_win = vim.api.nvim_get_current_win()
+    local file_buf = vim.api.nvim_get_current_buf()
+    local normalized_path = vim.fs.normalize(vim.fn.fnamemodify(vim.api.nvim_buf_get_name(file_buf), ":p"))
+    local leader_a = vim.api.nvim_replace_termcodes("<leader>A", true, false, true)
+
+    -- Real Normal <leader>A toggles standalone agent open and hidden.
+    vim.api.nvim_feedkeys(leader_a, "xt", false)
+    local host = standalone.by_tab[tab]
+    assert(host ~= nil and agent.is_open(host), "Normal <leader>A opens standalone agent")
+    vim.cmd("stopinsert")
+    vim.api.nvim_feedkeys(leader_a, "xt", false)
+    assert(not agent.is_open(host) and agent.has_live_agent(host), "Normal <leader>A inside standalone agent hides it")
+
+    -- Real Visual Vjj<leader>A reopens standalone agent and pastes link with leading space (already live) and zero submit bytes.
+    vim.api.nvim_set_current_win(file_win)
+    local bytes_before = #read_bytes(harness.capture_file)
+    vim.api.nvim_win_set_cursor(file_win, { 1, 0 })
+    vim.api.nvim_feedkeys("Vjj" .. leader_a, "xt", false)
+    assert(agent.is_open(host), "Visual <leader>A opens standalone agent")
+    vim.cmd("stopinsert")
+    local expected_first = (" [chat.lua:1-3](%s:1-3)"):format(normalized_path)
+    assert(vim.wait(2000, function()
+        return read_bytes(harness.capture_file):sub(bytes_before + 1):find("\27[200~" .. expected_first .. "\27[201~", 1, true) ~= nil
+    end), "Visual Vjj<leader>A pasted link: " .. read_bytes(harness.capture_file):sub(bytes_before + 1))
+    vim.wait(60, function() return false end)
+    assert(
+        read_bytes(harness.capture_file):sub(bytes_before + 1) == "\27[200~" .. expected_first .. "\27[201~",
+        "Visual Vjj<leader>A wrote zero submit bytes"
+    )
+
+    -- Second real Visual V<leader>A leaves panel open and appends another reference.
+    vim.api.nvim_set_current_win(file_win)
+    local bytes_before_second = #read_bytes(harness.capture_file)
+    vim.api.nvim_win_set_cursor(file_win, { 4, 0 })
+    vim.api.nvim_feedkeys("V" .. leader_a, "xt", false)
+    assert(agent.is_open(host), "second Visual <leader>A leaves standalone panel open")
+    vim.cmd("stopinsert")
+    local expected_second = (" [chat.lua:4](%s:4)"):format(normalized_path)
+    assert(vim.wait(2000, function()
+        return read_bytes(harness.capture_file):sub(bytes_before_second + 1) == "\27[200~" .. expected_second .. "\27[201~"
+    end), "second Visual V<leader>A appended link: " .. read_bytes(harness.capture_file):sub(bytes_before_second + 1))
+
+    standalone.close_tab(tab)
+    pcall(vim.cmd, "tabclose!")
+    vim.fn.delete(dir, "rf")
+
+    -- Real Visual <leader>A on a review stream buffer pastes stream reference without hiding.
+    view_mode.path = vim.fn.tempname()
+    vim.env.FAKE_ENGINE_LOG = vim.fn.tempname()
+    local worktree = create_temp_dir()
+    vim.fn.writefile({ "hello", "new" }, worktree .. "/README.md")
+    session.start({ worktree = worktree, repo = "octo/widgets", number = 7 })
+    local review = session.current()
+    assert(vim.wait(3000, function()
+        return review ~= nil and review.view.pr ~= nil and review.stream ~= nil and review.stream.layout ~= nil
+    end), "review session started for visual key test")
+    local stream_win = vim.fn.win_findbuf(review.stream.buffers.main)[1]
+    local target_line = nil
+    for line_num, row_target in pairs(review.stream.layout.targets) do
+        if type(row_target) == "table" and type(row_target.line) == "number" then
+            target_line = line_num
+            break
+        end
+    end
+    assert(stream_win ~= nil and target_line ~= nil, "stream window and target line available")
+    vim.api.nvim_set_current_win(stream_win)
+    vim.api.nvim_win_set_cursor(stream_win, { target_line, 0 })
+    local review_bytes_before = #read_bytes(harness.capture_file)
+    vim.api.nvim_feedkeys("V" .. leader_a, "xt", false)
+    assert(vim.wait(3000, function() return agent.is_open(review) end), "Visual <leader>A in stream opens review agent")
+    vim.cmd("stopinsert")
+    assert(vim.wait(2000, function()
+        return #read_bytes(harness.capture_file) > review_bytes_before
+    end), "Visual <leader>A in stream pasted reference")
+    local review_paste = read_bytes(harness.capture_file):sub(review_bytes_before + 1)
+    assert(review_paste:find("\27[200~[README.md:", 1, true) ~= nil and review_paste:sub(-6) == "\27[201~", "stream visual <leader>A paste: " .. vim.inspect(review_paste))
+    session.close_current()
+    vim.fn.delete(worktree, "rf")
+end
+
 local harness = setup_harness()
 test_standalone_toggle_launches_clean_env_isolates_session_and_hides_without_quitting(harness)
 test_per_tab_isolation_tabclose_cleanup_and_tcd_respawn(harness)
 test_standalone_breakout_tab_toggle_and_hidden_tabclose_cleanup()
 test_visual_selection_insert_in_standalone_tab_and_invalid_buffer_warning(harness)
 test_review_session_takes_precedence_and_inserts_stream_reference(harness)
+test_end_to_end_leader_a_normal_and_visual_keys_outside_and_inside_review(harness)
 
 vim.fn.delete(harness.scratch, "rf")
 print("agent_standalone_spec: ok")

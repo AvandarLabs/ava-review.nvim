@@ -35,6 +35,35 @@ local function test_live_agent_skips_provider_step_from_palette(context)
     end
 end
 
+local function test_live_standalone_agent_skips_provider_step_from_palette(context)
+    local ava_review, wizard = context.ava_review, context.wizard
+    local standalone = require("ava-review.agent.standalone")
+    local tab = vim.api.nvim_get_current_tabpage()
+    local live_buffer = vim.api.nvim_create_buf(false, true)
+    local agent_calls = {}
+
+    standalone.by_tab[tab] = {
+        tab = tab,
+        worktree = vim.fn.getcwd(),
+        is_standalone = true,
+        agent = { win = nil, buf = live_buffer, job = 88, exited = false, kind = "claude" },
+    }
+    local is_ok, call_error = pcall(context.with_stubbed_session_methods, {
+        agent_current = function(provider)
+            agent_calls[#agent_calls + 1] = { provider = provider }
+        end,
+    }, function()
+        ava_review.command({})
+        context.select_palette_command("agent")
+        assert(not wizard.is_open() and #agent_calls == 1 and agent_calls[1].provider == nil, "live standalone agent skips provider stepper")
+    end)
+    standalone.by_tab[tab] = nil
+    pcall(vim.api.nvim_buf_delete, live_buffer, { force = true })
+    if not is_ok then
+        error(call_error, 0)
+    end
+end
+
 local function test_agent_toggle_launches_explicit_provider_when_idle(context)
     local launched_params = nil
     local fake_session = { number = 7, tab = vim.api.nvim_get_current_tabpage() }
@@ -157,6 +186,7 @@ end
 
 return function(context)
     test_live_agent_skips_provider_step_from_palette(context)
+    test_live_standalone_agent_skips_provider_step_from_palette(context)
     test_agent_toggle_launches_explicit_provider_when_idle(context)
     test_agent_toggle_reopens_hidden_agent_silently_for_same_provider(context)
     test_agent_toggle_keeps_running_agent_open_and_emits_info_on_provider_mismatch(context)
